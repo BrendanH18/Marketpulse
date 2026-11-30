@@ -68,7 +68,14 @@ HISTORY_SOURCES = {
     "holding-periods": ("episode", "opened"),
     "snapshot-changes": ("gap_days", "date"),
 }
-PRESET_SOURCES = {**PREVIOUS_SOURCES, **AUDIT_SOURCES, **HISTORY_SOURCES}
+TRADE_HISTORY_SOURCES = {
+    "trade-fx-coverage": ("account_id", "account"),
+    "trade-fee-activity": ("account_id", "month"),
+    "transaction-intervals": ("days_elapsed", "date"),
+    "symbol-activity-years": ("transactions", "symbol"),
+    "transfer-counterparties": ("account_id", "account"),
+}
+PRESET_SOURCES = {**PREVIOUS_SOURCES, **AUDIT_SOURCES, **HISTORY_SOURCES, **TRADE_HISTORY_SOURCES}
 
 
 def spelled(names):
@@ -262,7 +269,9 @@ def test_every_syntax_runs_on_each_command_that_lists_it(source, populated_store
 
 
 @pytest.mark.parametrize(
-    "sources", [PREVIOUS_SOURCES, AUDIT_SOURCES, HISTORY_SOURCES], ids=["previous", "audit", "history"]
+    "sources",
+    [PREVIOUS_SOURCES, AUDIT_SOURCES, HISTORY_SOURCES, TRADE_HISTORY_SOURCES],
+    ids=["previous", "audit", "history", "trade-history"],
 )
 def test_exact_number_of_capabilities_in_each_batch(sources):
     assert set(sources) <= reports.SOURCES.keys()
@@ -364,7 +373,29 @@ def history_store(tracker, monkeypatch):
 
 
 @pytest.fixture
+def trade_history_store(tracker, monkeypatch):
+    monkeypatch.setattr(App, "tracker", property(lambda self: tracker))
+    store = tracker.store
+    first, second, third = (store.add_account(Account(name)).saved_id for name in ("Maple", "Cedar", "Birch"))
+    store.add_transactions(
+        [
+            Transaction(first, TxnType.BUY, "2024-01-01", "FIG", 10, 5, fees=1, currency="USD", fx_rate=1.3),
+            Transaction(first, TxnType.BUY, "2024-01-02", "FIG", 5, 6, currency="USD"),
+            Transaction(first, TxnType.TRANSFER, "2024-01-02", "FIG", 3, target_account_id=second),
+            Transaction(second, TxnType.TRANSFER, "2024-01-05", "FIG", 1, target_account_id=first),
+            Transaction(first, TxnType.SELL, "2024-03-01", "FIG", 2, 7, fees=1, currency="USD"),
+            Transaction(first, TxnType.TRANSFER, "2024-03-02", "FIG", 1, target_account_id=third),
+            Transaction(second, TxnType.BUY, "2024-04-01", "KIWI", 1, 6, currency="USD", fx_rate=1.32),
+            Transaction(third, TxnType.DRIP, "2024-05-10", "PEAR", 1, 4, fees=1, currency="USD"),
+        ]
+    )
+    return store
+
+
+@pytest.fixture
 def populated_store(source, request):
+    if source in TRADE_HISTORY_SOURCES:
+        return request.getfixturevalue("trade_history_store")
     if source in HISTORY_SOURCES:
         return request.getfixturevalue("history_store")
     return request.getfixturevalue("audit_store" if source in AUDIT_SOURCES else "report_store")

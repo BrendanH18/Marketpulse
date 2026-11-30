@@ -34,7 +34,7 @@ and [one hundred more](cli-tui-more-hundred-improvements.md) add JSON Lines outp
 filters, dry runs and receipts, recording helpers, automation and T1135 reports, and
 terminal app keys for row details, find, go-to and copying.
 
-For a shared offline query and export interface across 74 datasets, see
+For a shared offline query and export interface across 79 datasets, see
 [Composable offline reports](cli-composable-reports.md) (`marketpulse report SOURCE`),
 including [1,000 more filtering and output capabilities](cli-report-improvements.md)
 and [1,000 grouped-summary capabilities](cli-report-summaries.md)
@@ -61,6 +61,8 @@ for transaction currencies, transfer routes, watchlist and alert quote coverage,
 and monthly snapshot coverage. [Ledger history reports](cli-ledger-history-reports.md)
 add 1,000 more for likely duplicate transactions, asset usage, income payment
 months, holding periods and changes between saved snapshots.
+[Trade and posting history](cli-trade-history-reports.md) covers broker FX rates,
+monthly fees, gaps between postings, annual activity by symbol and transfer counterparties.
 
 On short terminals, transaction forms scroll to the field or validation message. Enter
 decimals with a point (for example `12.5`). Commas group thousands (`1,234.56`).
