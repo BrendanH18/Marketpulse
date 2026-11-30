@@ -14,7 +14,7 @@ marketpulse report trade-fx-coverage --gt unrecorded=0 --fields account,currency
 | `trade-fee-activity` | Positive commissions paid in one month, account and charged currency, using the same fees as the `fees` report. Standalone fee postings are excluded. | `buy-fees`, `sale-fees`, `reinvestment-fees` each select rows containing that kind of charge. |
 | `transaction-intervals` | Two successive distinct posting dates in one account, with the elapsed calendar days and posting count on each date. An account needs two posting dates to appear. | `consecutive-days` selects a one-day gap, `long-break` selects at least 30 days, and `multiple-postings` selects intervals ending on a day with several postings. |
 | `symbol-activity-years` | One calendar year, account and symbol, with its first and last dates, distinct posting days and counts by transaction type. | `bought-and-sold` requires both a buy and a sell, `single-day` selects one posting day, and `transfers` selects activity including a transfer. |
-| `transfer-counterparties` | Transfers between two distinct active accounts, viewed from the named account. Each transfer appears in both accounts’ counts. | `two-way`, `sent-only`, `received-only` |
+| `transfer-counterparties` | Transfers between two distinct active accounts, viewed from the named account. Each transfer appears in both accounts’ counts. The range uses valid dates only, with null endpoints if none qualify. | `two-way`, `sent-only`, `received-only` |
 
 For monthly fees, keep each charged currency in its own group:
 

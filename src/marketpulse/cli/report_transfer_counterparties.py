@@ -7,6 +7,7 @@ from typing import Any
 
 from ..models import Transaction, TxnType
 from .base import App
+from .report_dates import parse_date_argument
 
 GROUP = "ledger"
 SOURCES = {
@@ -50,6 +51,7 @@ def load_source(name: str, app: App) -> list[dict[str, Any]]:
 
     rows = []
     for (account_id, counterparty_id), entries in sorted(groups.items()):
+        dates = [txn.date for txn in entries if isinstance(txn.date, str) and parse_date_argument(txn.date)]
         sent = sum(txn.account_id == account_id for txn in entries)
         received = len(entries) - sent
         direction = "two-way"
@@ -67,8 +69,8 @@ def load_source(name: str, app: App) -> list[dict[str, Any]]:
                 "sent": sent,
                 "received": received,
                 "transfers": len(entries),
-                "first_date": entries[0].date,
-                "last_date": entries[-1].date,
+                "first_date": min(dates, default=None),
+                "last_date": max(dates, default=None),
                 "symbols": sorted({txn.symbol for txn in entries if txn.symbol}),
             }
         )

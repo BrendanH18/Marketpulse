@@ -60,3 +60,20 @@ def test_transfer_counterparty_presets(app, preset, pairs):
     summary = runner.invoke(main, ["summarize", SOURCE, "--preset", preset, "--metric", "rows=count"])
     assert summary.exit_code == 0, summary.output
     assert json.loads(summary.output) == [{"rows": len(pairs)}]
+
+
+def test_malformed_dates_do_not_distort_transfer_ranges(tracker, monkeypatch):
+    monkeypatch.setattr(App, "tracker", property(lambda self: tracker))
+    store = tracker.store
+    a, b, c = (store.add_account(Account(name)).saved_id for name in ("Maple", "Cedar", "Birch"))
+    for target, day in [(b, "2024-01-01"), (b, "2024-01-02"), (c, "2024-01-01")]:
+        store.add_transaction(Transaction(a, TxnType.TRANSFER, day, "FIG", 1, target_account_id=target))
+    with store._conn:
+        store._conn.execute("UPDATE transactions SET date = 'invalid' WHERE date = '2024-01-01'")
+    rows = load_source(SOURCE, App())
+    assert [(r["transfers"], r["first_date"], r["last_date"]) for r in rows] == [
+        (2, "2024-01-02", "2024-01-02"),
+        (1, None, None),
+        (2, "2024-01-02", "2024-01-02"),
+        (1, None, None),
+    ]
