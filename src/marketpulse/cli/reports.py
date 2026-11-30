@@ -32,10 +32,13 @@ from . import (
     report_ledger_quality,
     report_output,
     report_portfolio,
+    report_posting_history,
     report_quote_coverage,
     report_reference,
     report_snapshot_coverage,
     report_system,
+    report_trade_audit,
+    report_transfer_counterparties,
 )
 from .base import App, pass_app
 from .report_discovery import SourceChoice
@@ -59,6 +62,9 @@ SOURCE_MODULES = (
     report_ledger_quality,
     report_income_calendar,
     report_holding_periods,
+    report_trade_audit,
+    report_posting_history,
+    report_transfer_counterparties,
 )
 SOURCES: dict[str, tuple[str, ...]] = {
     name: schema for module in SOURCE_MODULES for name, schema in module.SOURCES.items()
@@ -73,6 +79,9 @@ SOURCE_PRESETS = {
     **report_ledger_quality.PRESETS,
     **report_income_calendar.PRESETS,
     **report_holding_periods.PRESETS,
+    **report_trade_audit.PRESETS,
+    **report_posting_history.PRESETS,
+    **report_transfer_counterparties.PRESETS,
 }
 FORMATS = ("json", "jsonl", "csv", "tsv", "markdown", *report_formats.FORMATS)
 
