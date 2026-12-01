@@ -49,10 +49,10 @@ def test_foreign_property_assets_reports_inference_overrides_and_active_usage(ap
     assert all(tuple(row) == SOURCES["foreign-property-assets"] for row in rows)
     assert [tuple(row.values()) for row in rows] == [
         ("FIGMENT", "market", "foreign", "inferred", None, 1, 1, 4, "2024-01-07"),
-        ("FIGMENT-LOCAL", "market", "canadian", "override", False, 1, 0, 1, "2024-01-05"),
-        ("FIGMENT-UNUSED", "manual", "canadian", "inferred", None, 0, 0, 0, None),
-        ("FIGMENT.TO", "market", "canadian", "inferred", None, 0, 1, 2, "2024-01-08"),
-        ("FIGMENT.V", "market", "foreign", "override", True, 1, 0, 1, "2024-01-04"),
+        ("FIGMENT-LOCAL", "market", "excluded", "override", False, 1, 0, 1, "2024-01-05"),
+        ("FIGMENT-UNUSED", "manual", "excluded", "inferred", None, 0, 0, 0, None),
+        ("FIGMENT.TO", "market", "foreign", "inferred", None, 0, 1, 2, "2024-01-08"),
+        ("FIGMENT.V", "market", "foreign", "inferred", None, 1, 0, 1, "2024-01-04"),
     ]
 
 

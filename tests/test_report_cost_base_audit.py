@@ -40,6 +40,9 @@ def app(tracker, monkeypatch, fake):
     split = store.add_transaction(Transaction(taxable, TxnType.SPLIT, "2024-01-31", "BRAMBLE", ratio=2.0))
     store._exec("UPDATE transactions SET date = ? WHERE id IN (?, ?)", ("2024-02-30", roc.saved_id, split.saved_id))
     store._exec("UPDATE transactions SET ratio = ? WHERE id = ?", (float("inf"), split.saved_id))
+    for ratio in (0, -2):
+        split = store.add_transaction(Transaction(taxable, TxnType.SPLIT, "2024-05-10", "BRAMBLE", ratio=2.0))
+        store._exec("UPDATE transactions SET ratio = ? WHERE id = ?", (ratio, split.saved_id))
     changes = store._conn.total_changes
     yield App()
     assert store._conn.total_changes == changes
@@ -66,6 +69,8 @@ def test_split_history_counts_distinct_dates_in_each_pool_and_year(app):
         (9, "2024-01-10", 2, "Fictional TFSA", "registered", "BERRY.TO", "BERRY.TO", 2.0, "forward", 2),
         (16, "2024-02-30", 1, "Fictional Cash", "taxable", "BRAMBLE", "BERRY.TO", None, "unknown", 0),
         (11, "2024-05-10", 1, "Fictional Cash", "taxable", "BRAMBLE", "BERRY.TO", 0.25, "reverse", 2),
+        (17, "2024-05-10", 1, "Fictional Cash", "taxable", "BRAMBLE", "BERRY.TO", 0.0, "unknown", 2),
+        (18, "2024-05-10", 1, "Fictional Cash", "taxable", "BRAMBLE", "BERRY.TO", -2.0, "unknown", 2),
         (12, "2025-01-10", 2, "Fictional TFSA", "registered", "BRAMBLE", "BERRY.TO", 1.0, "neutral", 1),
     ]
 

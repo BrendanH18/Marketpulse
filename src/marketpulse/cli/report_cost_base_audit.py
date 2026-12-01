@@ -139,11 +139,11 @@ def _split_history(app: App) -> list[dict[str, Any]]:
         symbol = (txn.symbol or "").upper()
         pool = links.get(symbol, symbol)
         ratio = txn.ratio if isinstance(txn.ratio, (int, float)) and math.isfinite(txn.ratio) else None
-        if ratio is None:
+        if ratio is None or ratio <= 0:
             direction = "unknown"
         elif ratio > 1:
             direction = "forward"
-        elif 0 < ratio < 1:
+        elif ratio < 1:
             direction = "reverse"
         else:
             direction = "neutral"

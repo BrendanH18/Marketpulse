@@ -6,7 +6,7 @@ from collections import defaultdict
 from typing import Any
 
 from ..models import Account, AssetKind, Transaction, TxnType
-from ..tax import is_foreign_property
+from ..tax import is_foreign_property, pool_symbol
 from .base import App
 from .report_dates import parse_date_argument
 
@@ -86,6 +86,7 @@ def _foreign_property_assets(app: App) -> list[dict[str, Any]]:
     with store._read_snapshot():
         active_accounts, transactions = store.accounts(), store.transactions()
         assets = store.assets()
+        links = store.identical_property()
     accounts = {account.saved_id: account for account in active_accounts}
     activity = _activity_by_symbol(transactions, accounts)
     symbols = {symbol.upper() for symbol in assets if symbol} | activity.keys()
@@ -93,14 +94,16 @@ def _foreign_property_assets(app: App) -> list[dict[str, Any]]:
     rows = []
     for symbol in sorted(symbols):
         asset = assets.get(symbol)
-        override = asset.foreign_property if asset is not None else None
+        pool = pool_symbol(symbol, links)
+        pool_asset = assets.get(pool)
+        override = pool_asset.foreign_property if pool_asset is not None else None
         matching = activity.get(symbol, [])
         active, taxable = _account_usage(matching, accounts)
         rows.append(
             {
                 "symbol": symbol,
                 "asset_kind": asset.kind.value if asset is not None else AssetKind.MARKET.value,
-                "classification": "foreign" if is_foreign_property(symbol, asset) else "canadian",
+                "classification": "foreign" if is_foreign_property(pool, pool_asset) else "excluded",
                 "source": "override" if override is not None else "inferred",
                 "override": override,
                 "taxable_accounts": taxable,
