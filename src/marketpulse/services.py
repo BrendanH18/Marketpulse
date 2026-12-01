@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from time import monotonic, time
 
@@ -63,6 +63,14 @@ class StripItem:
     symbol: str
     label: str
     quote: Quote | None
+
+
+@dataclass
+class BackfillDiagnostics:
+    skipped_days: int = 0
+    missing_prices: dict[str, list[str]] = field(default_factory=dict)
+    missing_fx: dict[str, list[str]] = field(default_factory=dict)
+    before_first_snapshot: list[str] = field(default_factory=list)
 
 
 STRIP_LABELS = {
@@ -409,10 +417,20 @@ class Tracker:
 
     def backfill(self, progress: Callable[[str], None] | None = None) -> int:
         """Rebuild daily net-worth snapshots from the ledger and historical closes."""
+        return len(self.rebuild_history(progress))
+
+    def rebuild_history(
+        self,
+        progress: Callable[[str], None] | None = None,
+        *,
+        write: bool = True,
+        diagnostics: BackfillDiagnostics | None = None,
+    ) -> list[Snapshot]:
+        """Return the rebuilt snapshots in date order, optionally without saving them."""
         restore_id = self.store.restore_id
         txns = self.store.transactions()
         if not txns:
-            return 0
+            return []
         say = progress or (lambda _msg: None)
         accounts = self.store.account_map()
         assets = self.store.assets()
@@ -441,8 +459,9 @@ class Tracker:
             except MarketError:
                 closes[sym] = {}
 
+        flows = external_flows(txns, accounts)  # sorted by date
         ccys = {h.currency for h in full.holdings.values()} | set(listing_ccy.values())
-        ccys |= {ccy for (_, ccy) in full.cash} | {c for _, _, c in external_flows(txns, accounts)}
+        ccys |= {ccy for (_, ccy) in full.cash} | {c for _, _, c in flows}
         fx_hist: dict[str, dict[str, float]] = {}
         for ccy in sorted(c for c in ccys if c and c != base):
             say(f"fx {ccy}/{base}")
@@ -451,7 +470,10 @@ class Tracker:
             except MarketError:
                 fx_hist[ccy] = {}
 
-        flows = external_flows(txns, accounts)  # sorted by date
+        first_flow: dict[str, str] = {}
+        if diagnostics is not None:
+            for day, _, ccy in flows:
+                first_flow.setdefault(ccy, day)
         last_px: dict[str, float] = {}
         last_fx: dict[str, float] = {base: 1.0}
         snaps: list[Snapshot] = []
@@ -467,6 +489,8 @@ class Tracker:
                     last_fx[ccy] = series[iso]
             value = book = 0.0
             complete = True
+            missing_prices: set[str] | None = set() if diagnostics is not None else None
+            missing_fx: set[str] | None = set() if diagnostics is not None else None
             # Each flow converts at the rate in force on its own day; if that rate isn't
             # known yet the day is incomplete and the flow waits for the next rate.
             while pending < len(flows) and flows[pending][0] <= iso:
@@ -474,6 +498,9 @@ class Tracker:
                 rate = last_fx.get(ccy)
                 if rate is None:
                     complete = False
+                    if missing_fx is not None:
+                        # The first blocked flow stops calculation. Report every due currency with no rate.
+                        missing_fx.update(c for c, day in first_flow.items() if day <= iso and c not in last_fx)
                     break
                 contributions += amount * rate
                 pending += 1
@@ -483,10 +510,17 @@ class Tracker:
                 kind = asset.kind if asset else AssetKind.MARKET
                 if kind is AssetKind.MARKET:
                     px = last_px.get(h.symbol)
+                    if missing_prices is not None and px is None:
+                        missing_prices.add(h.symbol)
                     lc = listing_ccy.get(h.symbol, h.currency)
-                    if px is not None and lc != h.currency:
+                    if lc != h.currency:
                         lr = last_fx.get(lc)
-                        px = px * lr / rate if lr is not None and rate else None
+                        if missing_fx is not None and lr is None:
+                            missing_fx.add(lc)
+                        if px is not None:
+                            if missing_fx is not None and rate == 0:
+                                missing_fx.add(h.currency)
+                            px = px * lr / rate if lr is not None and rate else None
                 elif kind is AssetKind.FIXED_INCOME:
                     assert asset is not None  # only an Asset can make the kind FIXED_INCOME
                     purchase = asset.accrual_factor(h.first_date) if h.first_date else 1.0
@@ -496,6 +530,8 @@ class Tracker:
                     px = marked[1] if marked else h.avg_cost
                 else:
                     px = 1.0
+                if missing_fx is not None and rate is None:
+                    missing_fx.add(h.currency)
                 if px is None or rate is None:
                     complete = False
                     continue
@@ -503,17 +539,30 @@ class Tracker:
                 book += h.book * rate
             for (acct_id, ccy), amount in state.cash_balances().items():
                 acct = accounts.get(acct_id)
+                if not acct or not acct.track_cash:
+                    continue
                 rate = last_fx.get(ccy)
-                if acct and acct.track_cash and rate is not None:
+                if rate is not None:
                     value += amount * rate
                     book += amount * rate
+                elif missing_fx is not None:
+                    missing_fx.add(ccy)
             if complete and (value > 0 or snaps):
                 snaps.append(Snapshot(iso, value, book, contributions, base, {"backfilled": True}))
-        with self.store.transaction():
-            if self.store.restored_since(restore_id):
-                return 0  # rebuilt from a ledger a restore has since replaced
-            self.store.upsert_snapshots(snaps)
-        return len(snaps)
+            elif diagnostics is not None:
+                diagnostics.skipped_days += 1
+                if complete and not missing_fx:
+                    diagnostics.before_first_snapshot.append(iso)
+                for sym in sorted(missing_prices or ()):
+                    diagnostics.missing_prices.setdefault(sym, []).append(iso)
+                for ccy in sorted(missing_fx or ()):
+                    diagnostics.missing_fx.setdefault(f"{ccy}/{base}", []).append(iso)
+        if write:
+            with self.store.transaction():
+                if self.store.restored_since(restore_id):
+                    return []  # rebuilt from a ledger a restore has since replaced
+                self.store.upsert_snapshots(snaps)
+        return snaps
 
     # ── income, tax, room ─────────────────────────────────────────────────────
 

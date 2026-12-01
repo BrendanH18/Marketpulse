@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from marketpulse.cli import main
+from marketpulse.db import Snapshot
 from marketpulse.models import Account, AccountType, Transaction, TxnType
 
 
@@ -318,14 +319,95 @@ def test_backfill_json(cli, store, history):
     assert (again["new"], again["replaced"]) == (0, 4)
 
 
+def test_backfill_explains_skipped_days(cli, store, fake):
+    days = [(date.today() - timedelta(days=n)).isoformat() for n in range(6, -1, -1)]
+    cash = store.add_account(Account(name="Spruce Cash", track_cash=True))
+    invested = store.add_account(Account(name="Spruce Investments"))
+    add(store, cash, TxnType.DEPOSIT, days[0], amount=10)
+    add(store, cash, TxnType.WITHDRAWAL, days[0], amount=10)
+    add(store, invested, TxnType.BUY, days[1], "AAPL", 1, 100)
+    add(store, cash, TxnType.DEPOSIT, days[1], ccy="EUR", amount=10)
+    add(store, cash, TxnType.DEPOSIT, days[1], ccy="JPY", amount=1000)
+    add(store, invested, TxnType.BUY, days[5], "XEQT.TO", 1, 40)
+    fake.set_history("AAPL", {days[2]: 100}, currency="USD")
+    fake.set_history("EURCAD=X", {days[3]: 1.5}, currency="CAD")
+    fake.set_history("JPYCAD=X", {days[3]: 0.01}, currency="CAD")
+    fake.set_history("USDCAD=X", {days[3]: 1.3}, currency="CAD")
+    original = Snapshot(days[3], 123, 100, 100, "CAD", {})
+    store.upsert_snapshot(original)
+
+    preview = cli("backfill", "--dry-run", "--explain", "--json")
+    assert preview.exit_code == 0, preview.output
+    assert json.loads(preview.output) == {
+        "dry_run": True,
+        "snapshots": 2,
+        "new": 1,
+        "replaced": 1,
+        "first": days[3],
+        "last": days[4],
+        "currency": "CAD",
+        "diagnostics": {
+            "skipped_days": 5,
+            "missing_prices": {"AAPL": [days[1]], "XEQT.TO": days[5:]},
+            "missing_fx": {pair: days[1:3] for pair in ("EUR/CAD", "JPY/CAD", "USD/CAD")},
+            "before_first_snapshot": [days[0]],
+        },
+    }
+    text = cli("backfill", "--dry-run", "--explain")
+    assert text.exit_code == 0, text.output
+    assert "Skipped 5 days" in text.output
+    assert f"Missing price for AAPL ({days[1]})" in text.output
+    assert f"Missing price for XEQT.TO ({days[5]} to {days[6]})" in text.output
+    assert f"Missing FX for USD/CAD ({days[1]} to {days[2]})" in text.output
+    assert f"Before the first positive net worth ({days[0]})" in text.output
+    assert store.snapshots() == [original]
+
+    assert cli("backfill").exit_code == 0
+    assert [s.date for s in store.snapshots()] == days[3:5]
+
+
+def test_backfill_explain_requires_dry_run(cli, store, history):
+    result = cli("backfill", "--explain", "--json")
+    assert result.exit_code == 2 and "--explain requires --dry-run" in result.output
+    assert store.snapshots() == []
+
+
+def test_backfill_explains_missing_fx_for_cash_only_day(cli, store):
+    today = date.today()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    acct = store.add_account(Account(name="Spruce Cash", track_cash=True))
+    add(store, acct, TxnType.INTEREST, yesterday, ccy="USD", amount=10)
+    add(store, acct, TxnType.DEPOSIT, today.isoformat(), amount=100)
+
+    preview = cli("backfill", "--dry-run", "--explain", "--json")
+    assert preview.exit_code == 0, preview.output
+    report = json.loads(preview.output)
+    assert report["diagnostics"] == {
+        "skipped_days": 1,
+        "missing_prices": {},
+        "missing_fx": {"USD/CAD": [yesterday]},
+        "before_first_snapshot": [],
+    }
+    assert store.snapshots() == []
+    assert cli("backfill").exit_code == 0
+    assert [(s.date, s.net_worth) for s in store.snapshots()] == [(today.isoformat(), 100)]
+
+
 def test_backfill_options_on_an_empty_ledger_and_a_refusal(cli, store, fake):
     assert json.loads(cli("backfill", "--json", "--dry-run").output)["snapshots"] == 0
     assert "Would rebuild 0 daily snapshots: 0 new" in cli("backfill", "--dry-run").output
+    explained = cli("backfill", "--json", "--dry-run", "--explain")
+    assert json.loads(explained.output)["diagnostics"] == {
+        "skipped_days": 0,
+        "missing_prices": {},
+        "missing_fx": {},
+        "before_first_snapshot": [],
+    }
     old = store.add_account(Account(name="Old Cedar", type=AccountType.MARGIN))
     add(store, old, TxnType.BUY, (date.today() - timedelta(days=2)).isoformat(), "AAPL", 1, 100, "USD")
     old.archived = True
     store.update_account(old)
-    for args in (("--dry-run",), ("--json",)):
+    for args in (("--dry-run",), ("--json",), ("--dry-run", "--explain")):
         result = cli("backfill", *args)
         assert result.exit_code == 1 and "Archived account Old Cedar still holds" in result.output
     assert store.snapshots() == []

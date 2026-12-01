@@ -439,11 +439,20 @@ marketpulse allocation --clear-targets --target etf=90 --target cash=10 --quiet 
 marketpulse chart NVDA --period 1y --vs QQQ
 marketpulse compare XEQT.TO VEQT.TO VFV.TO --period 5y
 marketpulse backfill
+marketpulse backfill --dry-run --explain
 ```
 
 Portfolio views record net-worth snapshots. `backfill` reconstructs daily history
 from the ledger and historical prices; it makes network requests and may take
 time for long histories. Missing records or prices affect performance estimates.
+Use `--dry-run --explain` to see which dates would be skipped before writing any
+snapshots. It lists dates by symbol when a historical price is missing and by
+currency pair when a required exchange rate is missing. It also lists dates
+with complete data before the first positive net worth. Each skipped date counts
+once in the total, even when it appears under several reasons. Earlier prices
+and rates still carry forward, so days such as weekends may have enough data.
+Add `--json` for a `diagnostics` object with the skipped-day count and exact dates
+in ISO format.
 
 ## Keyboard reference
 

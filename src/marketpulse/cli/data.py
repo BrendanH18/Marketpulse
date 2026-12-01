@@ -12,6 +12,7 @@ from collections import Counter
 from contextlib import suppress
 from dataclasses import asdict
 from datetime import date, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
@@ -29,19 +30,24 @@ if TYPE_CHECKING:
 
     from ..csvio import ImportResult, RowIssue
     from ..db import Snapshot, Store
-    from ..services import Tracker
+    from ..services import BackfillDiagnostics, Tracker
 
 
 @main.command()
 @click.option(
     "--dry-run", is_flag=True, help="Rebuild on a temporary copy of the ledger and report; write no snapshots."
 )
+@click.option("--explain", is_flag=True, help="Explain skipped dates. Requires --dry-run.")
 @click.option(
     "--json", "as_json", is_flag=True, help="Report the snapshots written (or, with --dry-run, that would be) as JSON."
 )
 @pass_app
-def backfill(app: App, dry_run: bool, as_json: bool) -> None:
+def backfill(app: App, dry_run: bool, explain: bool, as_json: bool) -> None:
     """Rebuild daily net-worth history from your ledger and historical prices."""
+    from ..services import BackfillDiagnostics
+
+    if explain and not dry_run:
+        raise click.UsageError("--explain requires --dry-run.")
     tr = app.tracker
     if not (dry_run or as_json):
         try:
@@ -52,18 +58,19 @@ def backfill(app: App, dry_run: bool, as_json: bool) -> None:
         app.ok(f"Rebuilt {n:,} daily snapshots.")
         return
     existing = {s.date for s in tr.store.snapshots()}
+    diagnostics = BackfillDiagnostics() if explain else None
     try:
         if as_json:
-            written = _backfill_written(tr, dry_run, None)
+            written = _backfill_written(tr, dry_run, None, diagnostics)
         else:
             with app.busy("Backfilling…") as spinner:
                 written = _backfill_written(
-                    tr, dry_run, lambda msg: spinner.update(Text(f"Backfilling · {msg}", style="accent"))
+                    tr, dry_run, lambda msg: spinner.update(Text(f"Backfilling · {msg}", style="accent")), diagnostics
                 )
     except ValueError as e:
         fail(str(e))
     new = sum(1 for s in written if s.date not in existing)
-    report = {
+    report: dict[str, object] = {
         "dry_run": dry_run,
         "snapshots": len(written),
         "new": new,
@@ -73,6 +80,8 @@ def backfill(app: App, dry_run: bool, as_json: bool) -> None:
         "currency": tr.base,
     }
     if as_json:
+        if diagnostics is not None:
+            report["diagnostics"] = asdict(diagnostics)
         click.echo(json.dumps(report, ensure_ascii=False))
         return
     span = f" ({report['first']} to {report['last']})" if written else ""
@@ -80,41 +89,45 @@ def backfill(app: App, dry_run: bool, as_json: bool) -> None:
         f"Would rebuild {len(written):,} daily snapshots{span}: {new:,} new, {len(written) - new:,} replacing "
         "existing ones. Nothing was written."
     )
+    if diagnostics is not None:
+        click.echo(f"Skipped {diagnostics.skipped_days:,} {'day' if diagnostics.skipped_days == 1 else 'days'}.")
+        for symbol, days in sorted(diagnostics.missing_prices.items()):
+            click.echo(f"  Missing price for {symbol} ({_date_ranges(days)})")
+        for pair, days in sorted(diagnostics.missing_fx.items()):
+            click.echo(f"  Missing FX for {pair} ({_date_ranges(days)})")
+        if diagnostics.before_first_snapshot:
+            click.echo(f"  Before the first positive net worth ({_date_ranges(diagnostics.before_first_snapshot)})")
 
 
-def _backfill_written(tr: Tracker, dry_run: bool, progress: Callable[[str], None] | None) -> list[Snapshot]:
-    """Run the real backfill and return exactly the snapshots it writes, in date order.
+def _date_ranges(days: list[str]) -> str:
+    """Display sorted dates as consecutive ranges and individual dates."""
+    ranges = []
+    start = days[0]
+    for previous, current in pairwise(days):
+        if (date.fromisoformat(current) - date.fromisoformat(previous)).days != 1:
+            ranges.append((start, previous))
+            start = current
+    ranges.append((start, days[-1]))
+    return ", ".join(first if first == last else f"{first} to {last}" for first, last in ranges)
 
-    A dry run rebuilds against a throwaway copy of the ledger (as an import preview does) and
-    keeps its snapshots out of even that copy; prices and FX come from the same market data."""
+
+def _backfill_written(
+    tr: Tracker, dry_run: bool, progress: Callable[[str], None] | None, diagnostics: BackfillDiagnostics | None
+) -> list[Snapshot]:
+    """Run the same backfill against the live ledger or a disposable copy."""
     from tempfile import TemporaryDirectory
 
     from ..db import Store
     from ..services import Tracker
 
-    def run(target: Tracker, write: bool) -> list[Snapshot]:
-        written: list[Snapshot] = []
-        store = target.store
-        save = store.upsert_snapshots
-
-        def capture(snaps: list[Snapshot]) -> None:
-            written.extend(snaps)
-            if write:
-                save(snaps)
-
-        store.upsert_snapshots = capture  # type: ignore[method-assign]
-        try:
-            target.backfill(progress=progress)
-        finally:
-            del store.upsert_snapshots
-        return sorted(written, key=lambda s: s.date)
-
     if not dry_run:
-        return run(tr, write=True)
+        return tr.rebuild_history(progress)
     with TemporaryDirectory(prefix="marketpulse-backfill-") as tmp:
         scratch = Store(tr.store.backup(dest=Path(tmp) / "preview.db"))
         try:
-            return run(Tracker(scratch, tr.market, tr.config), write=False)
+            return Tracker(scratch, tr.market, tr.config).rebuild_history(
+                progress, write=False, diagnostics=diagnostics
+            )
         finally:
             scratch.close()
 

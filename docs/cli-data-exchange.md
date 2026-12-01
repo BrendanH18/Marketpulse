@@ -18,6 +18,11 @@ examples use fictional accounts.
 39. `backfill --dry-run` rebuilds the daily history against a temporary copy of the ledger with the same price and FX history, writes no snapshots, and reports `Would rebuild 312 daily snapshots (2025-01-02 to 2025-11-10): 4 new, 308 replacing existing ones. Nothing was written.` It refuses exactly when a real backfill would (for example while an archived account still holds something).
 40. `backfill --json` reports the snapshots written as `{"dry_run": false, "snapshots": 312, "new": 4, "replaced": 308, "first": "2025-01-02", "last": "2025-11-10", "currency": "CAD"}`; with `--dry-run`, those that would be. `new` counts days with no snapshot before; `replaced` counts days whose snapshot is rewritten.
 
+Add `--explain` to the dry run to list skipped dates. In JSON, `diagnostics`
+includes `skipped_days`, `missing_prices` (dates by symbol), `missing_fx` (dates
+by currency pair), and `before_first_snapshot` (dates with complete data and
+nonpositive net worth before the series starts).
+
 ## Rules
 
 - Export filters combine (all must match) and keep the full export's order. Without any of the new options, `export` and `export PATH` call the same code as before.
