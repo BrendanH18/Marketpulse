@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from ..ledger import transaction_currency
-from ..models import Transaction, TxnType
+from ..models import AccountType, Transaction, TxnType
 from .base import App
 
 GROUP = "ledger"
@@ -76,9 +76,11 @@ def _registered_flows(app: App) -> list[dict[str, Any]]:
             target = accounts[txn.target_account_id]
             symbol = txn.symbol.upper() if txn.symbol else None
             amount = _transfer_value(txn)
-            if not source.type.registered:
+            if not source.type.registered and target.type in (AccountType.TFSA, AccountType.FHSA):
                 flow_kind = "in-kind-contribution"
                 price_status = "recorded" if amount is not None else "missing"
+            elif not source.type.registered:
+                flow_kind = "in-kind-transfer"
             elif source.type is target.type:
                 flow_kind = "same-type-transfer"
             else:

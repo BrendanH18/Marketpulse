@@ -32,6 +32,7 @@ def app(tracker, monkeypatch, fake):
             Transaction(tfsa, TxnType.TRANSFER, "2024-01-02", "FIC.TO", 1, 7, target_account_id=archived),
             Transaction(tfsa, TxnType.TRANSFER, "2024-01-02", "FIC.TO", 1, 7, target_account_id=nonreg),
             Transaction(tfsa, TxnType.BUY, "2024-01-02", "FIC.TO", 1, 7),
+            Transaction(nonreg, TxnType.TRANSFER, "2024-01-06", "FIC.TO", 1, target_account_id=rrsp),
         ]
     )
     changes = store._conn.total_changes
@@ -72,6 +73,19 @@ def test_registered_flows_classify_active_registered_destinations(app):
             "FIC.TO",
             "CAD",
             9,
+            "cad",
+            "not-applicable",
+        ),
+        (
+            15,
+            "2024-01-06",
+            4,
+            "Fictional RRSP",
+            "RRSP",
+            "in-kind-transfer",
+            "FIC.TO",
+            "CAD",
+            None,
             "cad",
             "not-applicable",
         ),

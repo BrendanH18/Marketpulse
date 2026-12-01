@@ -15,9 +15,9 @@ marketpulse report registered-flow-audit --preset missing-fx --fields date,accou
 | `identical-property-pools` | One saved identical-property ACB pool, with its linked symbols, active and taxable account counts, date span and recorded split count. | `multi-account`, `taxable`, `with-splits` |
 | `cost-base-adjustments` | Annual return-of-capital (`ROC`) and cost-base-increase (`ACB_INCREASE`) totals for one active account, symbol and currency, with the difference between recorded increases and returns of capital in that currency and missing foreign-currency broker rates. | `taxable`, `missing-fx`, `net-increase` |
 | `split-history` | One recorded stock split in an active account, with its direction (`forward`, `reverse` or `neutral`, with `unknown` for invalid ratios), resolved ACB pool and count of distinct split dates for that pool in the same calendar year. | `forward`, `reverse`, `taxable` |
-| `registered-flow-audit` | One deposit, withdrawal or transfer into an active registered account, with flow kind (`deposit`, `withdrawal`, `in-kind-contribution`, `same-type-transfer` or `registered-transfer`), FX status and in-kind valuation status. | `missing-fx`, `in-kind`, `missing-price` |
+| `registered-flow-audit` | One deposit, withdrawal or transfer into an active registered account, with flow kind (`deposit`, `withdrawal`, `in-kind-contribution`, `in-kind-transfer`, `same-type-transfer` or `registered-transfer`), FX status and in-kind valuation status. | `missing-fx`, `in-kind`, `missing-price` |
 
-The registered-flow audit shows recorded amounts in the entry currency. For transfers, it uses the entered quantity and price. Use the contribution-room report for the calculated effect on room.
+The registered-flow audit covers active accounts on both sides of a transfer. Archiving the source hides its transfer from this audit. The `missing-price` preset flags unpriced in-kind contributions from taxable accounts to TFSAs and FHSAs, the two plans for which the room engine uses transfer prices. Amounts are in the entry currency. For transfers, it uses the entered quantity and price. Use the contribution-room report for the calculated effect on room.
 
 To review annual T3 box 42 adjustments in taxable accounts:
 

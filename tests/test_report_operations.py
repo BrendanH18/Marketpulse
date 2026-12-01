@@ -411,7 +411,7 @@ def tax_audit_store(tracker, monkeypatch):
     store = tracker.store
     taxable = store.add_account(Account("Fictional Margin", AccountType.NONREG)).saved_id
     tfsa = store.add_account(Account("Fictional TFSA", AccountType.TFSA)).saved_id
-    rrsp = store.add_account(Account("Fictional RRSP", AccountType.RRSP)).saved_id
+    fhsa = store.add_account(Account("Fictional FHSA", AccountType.FHSA)).saved_id
     store.upsert_asset(Asset("FIG", name="Fictional Fig", foreign_property=False))
     store.upsert_asset(Asset("PEAR.TO", name="Fictional Pear", foreign_property=True))
     store.add_transactions(
@@ -438,7 +438,7 @@ def tax_audit_store(tracker, monkeypatch):
             ),
             Transaction(tfsa, TxnType.WITHDRAWAL, "2024-02-10", amount=100, currency="USD"),
             Transaction(tfsa, TxnType.SPLIT, "2024-03-01", "PEAR.TO", ratio=0.5),
-            Transaction(taxable, TxnType.TRANSFER, "2024-03-10", "KIWI", 1, 0, currency="USD", target_account_id=rrsp),
+            Transaction(taxable, TxnType.TRANSFER, "2024-03-10", "KIWI", 1, 0, currency="USD", target_account_id=fhsa),
             Transaction(taxable, TxnType.ROC, "2024-06-01", "KIWI", amount=5, currency="USD"),
             Transaction(tfsa, TxnType.ACB_INCREASE, "2024-07-01", "MAPLE.TO", amount=12, currency="CAD"),
         ]
