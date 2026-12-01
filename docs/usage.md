@@ -34,7 +34,7 @@ and [one hundred more](cli-tui-more-hundred-improvements.md) add JSON Lines outp
 filters, dry runs and receipts, recording helpers, automation and T1135 reports, and
 terminal app keys for row details, find, go-to and copying.
 
-For a shared offline query and export interface across 79 datasets, see
+For a shared offline query and export interface across 84 datasets, see
 [Composable offline reports](cli-composable-reports.md) (`marketpulse report SOURCE`),
 including [1,000 more filtering and output capabilities](cli-report-improvements.md)
 and [1,000 grouped-summary capabilities](cli-report-summaries.md)
@@ -63,6 +63,9 @@ add 1,000 more for likely duplicate transactions, asset usage, income payment
 months, holding periods and changes between saved snapshots.
 [Trade and posting history](cli-trade-history-reports.md) covers broker FX rates,
 monthly fees, gaps between postings, annual activity by symbol and transfer counterparties.
+[Tax and contribution-room audit reports](cli-tax-audit-reports.md) add 1,000 more
+for T1135 foreign-property classification, identical-property ACB pools, annual
+cost-base adjustments, stock split history and registered-account contribution flows.
 
 On short terminals, transaction forms scroll to the field or validation message. Enter
 decimals with a point (for example `12.5`). Commas group thousands (`1,234.56`).
