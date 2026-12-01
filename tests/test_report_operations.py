@@ -23,7 +23,7 @@ from marketpulse.cli import (
 from marketpulse.cli.base import App
 from marketpulse.cli.report_operations import OPERATIONS
 from marketpulse.db import Snapshot
-from marketpulse.models import Account, Alert, Asset, Quote, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Alert, Asset, Quote, Transaction, TxnType
 
 COMMANDS = ("report", "summarize")
 FAMILIES = {
@@ -75,7 +75,20 @@ TRADE_HISTORY_SOURCES = {
     "symbol-activity-years": ("transactions", "symbol"),
     "transfer-counterparties": ("account_id", "account"),
 }
-PRESET_SOURCES = {**PREVIOUS_SOURCES, **AUDIT_SOURCES, **HISTORY_SOURCES, **TRADE_HISTORY_SOURCES}
+TAX_AUDIT_SOURCES = {
+    "foreign-property-assets": ("transactions", "last_date"),
+    "identical-property-pools": ("transactions", "first_date"),
+    "cost-base-adjustments": ("adjustments", "year"),
+    "split-history": ("transaction_id", "date"),
+    "registered-flow-audit": ("transaction_id", "date"),
+}
+PRESET_SOURCES = {
+    **PREVIOUS_SOURCES,
+    **AUDIT_SOURCES,
+    **HISTORY_SOURCES,
+    **TRADE_HISTORY_SOURCES,
+    **TAX_AUDIT_SOURCES,
+}
 
 
 def spelled(names):
@@ -270,8 +283,8 @@ def test_every_syntax_runs_on_each_command_that_lists_it(source, populated_store
 
 @pytest.mark.parametrize(
     "sources",
-    [PREVIOUS_SOURCES, AUDIT_SOURCES, HISTORY_SOURCES, TRADE_HISTORY_SOURCES],
-    ids=["previous", "audit", "history", "trade-history"],
+    [PREVIOUS_SOURCES, AUDIT_SOURCES, HISTORY_SOURCES, TRADE_HISTORY_SOURCES, TAX_AUDIT_SOURCES],
+    ids=["previous", "audit", "history", "trade-history", "tax-audit"],
 )
 def test_exact_number_of_capabilities_in_each_batch(sources):
     assert set(sources) <= reports.SOURCES.keys()
@@ -393,7 +406,52 @@ def trade_history_store(tracker, monkeypatch):
 
 
 @pytest.fixture
+def tax_audit_store(tracker, monkeypatch):
+    monkeypatch.setattr(App, "tracker", property(lambda self: tracker))
+    store = tracker.store
+    taxable = store.add_account(Account("Fictional Margin", AccountType.NONREG)).saved_id
+    tfsa = store.add_account(Account("Fictional TFSA", AccountType.TFSA)).saved_id
+    fhsa = store.add_account(Account("Fictional FHSA", AccountType.FHSA)).saved_id
+    store.upsert_asset(Asset("FIG", name="Fictional Fig", foreign_property=False))
+    store.upsert_asset(Asset("PEAR.TO", name="Fictional Pear", foreign_property=True))
+    store.add_transactions(
+        [
+            Transaction(tfsa, TxnType.DEPOSIT, "2024-01-01", amount=500, currency="CAD"),
+            Transaction(taxable, TxnType.BUY, "2024-01-01", "FIG", 10, 10, currency="USD", fx_rate=1.34),
+            Transaction(tfsa, TxnType.BUY, "2024-01-02", "FIG-U", 5, 10, currency="USD", fx_rate=1.34),
+            Transaction(taxable, TxnType.BUY, "2024-01-03", "PEAR.TO", 4, 20),
+            Transaction(tfsa, TxnType.BUY, "2024-01-04", "PEAR.TO", 4, 20),
+            Transaction(taxable, TxnType.BUY, "2024-01-05", "KIWI", 3, 15, currency="USD"),
+            Transaction(tfsa, TxnType.BUY, "2024-01-06", "MAPLE.TO", 8, 12),
+            Transaction(tfsa, TxnType.BUY, "2024-01-07", "MAPLE-U.TO", 2, 12, currency="USD"),
+            Transaction(taxable, TxnType.SPLIT, "2024-02-01", "FIG", ratio=2.0),
+            Transaction(
+                taxable,
+                TxnType.TRANSFER,
+                "2024-02-05",
+                "FIG",
+                2,
+                10,
+                currency="USD",
+                fx_rate=1.35,
+                target_account_id=tfsa,
+            ),
+            Transaction(tfsa, TxnType.WITHDRAWAL, "2024-02-10", amount=100, currency="USD"),
+            Transaction(tfsa, TxnType.SPLIT, "2024-03-01", "PEAR.TO", ratio=0.5),
+            Transaction(taxable, TxnType.TRANSFER, "2024-03-10", "KIWI", 1, 0, currency="USD", target_account_id=fhsa),
+            Transaction(taxable, TxnType.ROC, "2024-06-01", "KIWI", amount=5, currency="USD"),
+            Transaction(tfsa, TxnType.ACB_INCREASE, "2024-07-01", "MAPLE.TO", amount=12, currency="CAD"),
+        ]
+    )
+    store.link_identical("FIG-U", "FIG")
+    store.link_identical("MAPLE-U.TO", "MAPLE.TO")
+    return store
+
+
+@pytest.fixture
 def populated_store(source, request):
+    if source in TAX_AUDIT_SOURCES:
+        return request.getfixturevalue("tax_audit_store")
     if source in TRADE_HISTORY_SOURCES:
         return request.getfixturevalue("trade_history_store")
     if source in HISTORY_SOURCES:

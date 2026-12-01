@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Audit T1135 foreign-property classification, identical-property ACB pools, annual cost-base adjustments (`ROC` and `ACB_INCREASE`), stock split history and registered-account contribution flows with [five new offline reports](docs/cli-tax-audit-reports.md) (197 shared operations and 15 presets, for 1,000 new offline reporting capabilities).
 - Audit recorded broker FX rates, monthly trade fees, gaps between postings, annual activity by symbol and two-way transfers with [five new offline reports](docs/cli-trade-history-reports.md).
 
 - Find likely duplicate transactions, see how each saved symbol is used, check which months each holding paid income, list holding periods from opening to closing, and compare each saved snapshot with the previous one with `report` and `summarize`. The five datasets support 197 shared operations and 15 named filter presets, for [1,000 new offline reporting capabilities](docs/cli-ledger-history-reports.md).

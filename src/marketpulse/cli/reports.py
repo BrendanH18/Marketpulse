@@ -19,6 +19,7 @@ from . import (
     report_activity,
     report_automation,
     report_catalog,
+    report_cost_base_audit,
     report_derive,
     report_filters,
     report_formats,
@@ -35,8 +36,10 @@ from . import (
     report_posting_history,
     report_quote_coverage,
     report_reference,
+    report_registered_audit,
     report_snapshot_coverage,
     report_system,
+    report_tax_audit,
     report_trade_audit,
     report_transfer_counterparties,
 )
@@ -65,6 +68,9 @@ SOURCE_MODULES = (
     report_trade_audit,
     report_posting_history,
     report_transfer_counterparties,
+    report_tax_audit,
+    report_cost_base_audit,
+    report_registered_audit,
 )
 SOURCES: dict[str, tuple[str, ...]] = {
     name: schema for module in SOURCE_MODULES for name, schema in module.SOURCES.items()
@@ -82,6 +88,9 @@ SOURCE_PRESETS = {
     **report_trade_audit.PRESETS,
     **report_posting_history.PRESETS,
     **report_transfer_counterparties.PRESETS,
+    **report_tax_audit.PRESETS,
+    **report_cost_base_audit.PRESETS,
+    **report_registered_audit.PRESETS,
 }
 FORMATS = ("json", "jsonl", "csv", "tsv", "markdown", *report_formats.FORMATS)
 
