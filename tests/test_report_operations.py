@@ -23,7 +23,7 @@ from marketpulse.cli import (
 from marketpulse.cli.base import App
 from marketpulse.cli.report_operations import OPERATIONS
 from marketpulse.db import Snapshot
-from marketpulse.models import Account, AccountType, Alert, Asset, Quote, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Alert, Asset, AssetKind, Quote, Transaction, TxnType
 
 COMMANDS = ("report", "summarize")
 FAMILIES = {
@@ -82,12 +82,20 @@ TAX_AUDIT_SOURCES = {
     "split-history": ("transaction_id", "date"),
     "registered-flow-audit": ("transaction_id", "date"),
 }
+VALUATION_AUDIT_SOURCES = {
+    "manual-valuation-history": ("transaction_id", "date"),
+    "manual-valuation-coverage": ("account_id", "symbol"),
+    "holding-quote-coverage": ("account_id", "symbol"),
+    "snapshot-breakdown-coverage": ("class_count", "date"),
+    "snapshot-class-changes": ("gap_days", "asset_class"),
+}
 PRESET_SOURCES = {
     **PREVIOUS_SOURCES,
     **AUDIT_SOURCES,
     **HISTORY_SOURCES,
     **TRADE_HISTORY_SOURCES,
     **TAX_AUDIT_SOURCES,
+    **VALUATION_AUDIT_SOURCES,
 }
 
 
@@ -283,8 +291,15 @@ def test_every_syntax_runs_on_each_command_that_lists_it(source, populated_store
 
 @pytest.mark.parametrize(
     "sources",
-    [PREVIOUS_SOURCES, AUDIT_SOURCES, HISTORY_SOURCES, TRADE_HISTORY_SOURCES, TAX_AUDIT_SOURCES],
-    ids=["previous", "audit", "history", "trade-history", "tax-audit"],
+    [
+        PREVIOUS_SOURCES,
+        AUDIT_SOURCES,
+        HISTORY_SOURCES,
+        TRADE_HISTORY_SOURCES,
+        TAX_AUDIT_SOURCES,
+        VALUATION_AUDIT_SOURCES,
+    ],
+    ids=["previous", "audit", "history", "trade-history", "tax-audit", "valuation-audit"],
 )
 def test_exact_number_of_capabilities_in_each_batch(sources):
     assert set(sources) <= reports.SOURCES.keys()
@@ -449,7 +464,44 @@ def tax_audit_store(tracker, monkeypatch):
 
 
 @pytest.fixture
+def valuation_audit_store(tracker, monkeypatch):
+    monkeypatch.setattr(App, "tracker", property(lambda self: tracker))
+    store = tracker.store
+    cad = store.add_account(Account("Fictional CAD")).saved_id
+    usd = store.add_account(Account("Fictional USD", currency="USD")).saved_id
+    for symbol in ("ORCHARD", "GROVE", "MEADOW"):
+        store.upsert_asset(Asset(symbol, kind=AssetKind.MANUAL))
+    store.add_transactions(
+        [
+            Transaction(cad, TxnType.BUY, "2024-01-01", "ORCHARD", 1, 100, currency="CAD"),
+            Transaction(usd, TxnType.BUY, "2024-01-01", "ORCHARD", 1, 100, currency="USD"),
+            Transaction(cad, TxnType.BUY, "2024-01-01", "GROVE", 1, 100, currency="CAD"),
+            Transaction(cad, TxnType.BUY, "2024-01-01", "MEADOW", 1, 100, currency="CAD"),
+            Transaction(cad, TxnType.VALUATION, "2024-01-02", "ORCHARD", price=110, currency="CAD"),
+            Transaction(usd, TxnType.VALUATION, "2024-01-03", "ORCHARD", price=120, currency="USD"),
+            Transaction(cad, TxnType.BUY, "2024-01-01", "FRUIT.TO", 1, 10, currency="CAD"),
+            Transaction(usd, TxnType.BUY, "2024-01-01", "BERRY", 1, 10, currency="USD"),
+            Transaction(cad, TxnType.BUY, "2024-01-01", "MANGO", 1, 10, currency="CAD"),
+        ]
+    )
+    legacy = store.add_transaction(Transaction(cad, TxnType.VALUATION, "2024-01-04", "MEADOW", price=125))
+    store._exec("UPDATE transactions SET date = ? WHERE id = ?", ("invalid-date", legacy.saved_id))
+    store.cache_quotes([Quote("FRUIT.TO", 10, 9, fetched_at=1706745600), Quote("BERRY", 10, 9)])
+    store.upsert_snapshots(
+        [
+            Snapshot("2024-01-01", 100, 100, 100, "CAD", {"classes": {"cash": 50, "equity": 50}}),
+            Snapshot("2024-01-02", 100, 100, 100, "CAD", {"classes": {"cash": 40, "equity": 60}}),
+            Snapshot("2024-01-03", 100, 100, 100, "CAD", {"backfilled": True}),
+            Snapshot("2024-01-04", 100, 100, 100, "CAD", {"classes": {"equity": "invalid"}}),
+        ]
+    )
+    return store
+
+
+@pytest.fixture
 def populated_store(source, request):
+    if source in VALUATION_AUDIT_SOURCES:
+        return request.getfixturevalue("valuation_audit_store")
     if source in TAX_AUDIT_SOURCES:
         return request.getfixturevalue("tax_audit_store")
     if source in TRADE_HISTORY_SOURCES:

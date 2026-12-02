@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](docs/cli-valuation-audit-reports.md) and 15 named filter presets.
 - Preview skipped snapshot dates and see the missing historical prices and exchange rates with `marketpulse backfill --dry-run --explain`.
 - Audit T1135 foreign-property classification, identical-property ACB pools, annual cost-base adjustments (`ROC` and `ACB_INCREASE`), stock split history and registered-account contribution flows with [five new offline reports](docs/cli-tax-audit-reports.md) (197 shared operations and 15 presets, for 1,000 new offline reporting capabilities).
 - Audit recorded broker FX rates, monthly trade fees, gaps between postings, annual activity by symbol and two-way transfers with [five new offline reports](docs/cli-trade-history-reports.md).
