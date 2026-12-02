@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.
 - Mac Activity gives transfer account names more room at the default window size.
 - Terminal forms scroll to the full error message after a failed save, including in short windows.
 - New backups written with `backup now PATH` have owner-only file permissions.

@@ -445,6 +445,8 @@ marketpulse backfill --dry-run --explain
 Portfolio views record net-worth snapshots. `backfill` reconstructs daily history
 from the ledger and historical prices; it makes network requests and may take
 time for long histories. Missing records or prices affect performance estimates.
+Backfill skips any date when a nonzero tracked cash balance has no historical
+exchange rate.
 Use `--dry-run --explain` to see which dates would be skipped before writing any
 snapshots. It lists dates by symbol when a historical price is missing and by
 currency pair when a required exchange rate is missing. It also lists dates

@@ -542,16 +542,18 @@ class Tracker:
                 if not acct or not acct.track_cash:
                     continue
                 rate = last_fx.get(ccy)
-                if rate is not None:
-                    value += amount * rate
-                    book += amount * rate
-                elif missing_fx is not None:
-                    missing_fx.add(ccy)
+                if rate is None:
+                    complete = False
+                    if missing_fx is not None:
+                        missing_fx.add(ccy)
+                    continue
+                value += amount * rate
+                book += amount * rate
             if complete and (value > 0 or snaps):
                 snaps.append(Snapshot(iso, value, book, contributions, base, {"backfilled": True}))
             elif diagnostics is not None:
                 diagnostics.skipped_days += 1
-                if complete and not missing_fx:
+                if complete:
                     diagnostics.before_first_snapshot.append(iso)
                 for sym in sorted(missing_prices or ()):
                     diagnostics.missing_prices.setdefault(sym, []).append(iso)
