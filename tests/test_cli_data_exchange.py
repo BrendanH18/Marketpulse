@@ -372,25 +372,49 @@ def test_backfill_explain_requires_dry_run(cli, store, history):
     assert store.snapshots() == []
 
 
-def test_backfill_explains_missing_fx_for_cash_only_day(cli, store):
-    today = date.today()
-    yesterday = (today - timedelta(days=1)).isoformat()
+@pytest.mark.parametrize(("kind", "net_worth"), [(TxnType.INTEREST, 112.5), (TxnType.FEE, 87.5)])
+def test_backfill_skips_unconverted_cash(cli, store, fake, kind, net_worth):
+    end = date.today()
+    today = end.isoformat()
+    yesterday = (end - timedelta(days=1)).isoformat()
     acct = store.add_account(Account(name="Spruce Cash", track_cash=True))
-    add(store, acct, TxnType.INTEREST, yesterday, ccy="USD", amount=10)
-    add(store, acct, TxnType.DEPOSIT, today.isoformat(), amount=100)
+    add(store, acct, kind, yesterday, ccy="USD", amount=10)
+    add(store, acct, TxnType.DEPOSIT, today, amount=100)
 
     preview = cli("backfill", "--dry-run", "--explain", "--json")
     assert preview.exit_code == 0, preview.output
     report = json.loads(preview.output)
+    assert report["snapshots"] == 0
     assert report["diagnostics"] == {
-        "skipped_days": 1,
+        "skipped_days": 2,
         "missing_prices": {},
-        "missing_fx": {"USD/CAD": [yesterday]},
+        "missing_fx": {"USD/CAD": [yesterday, today]},
         "before_first_snapshot": [],
     }
     assert store.snapshots() == []
     assert cli("backfill").exit_code == 0
-    assert [(s.date, s.net_worth) for s in store.snapshots()] == [(today.isoformat(), 100)]
+    assert store.snapshots() == []
+
+    fake.set_history("USDCAD=X", {today: 1.25}, currency="CAD")
+    preview = cli("backfill", "--dry-run", "--explain", "--json")
+    assert preview.exit_code == 0, preview.output
+    report = json.loads(preview.output)
+    assert (report["snapshots"], report["first"], report["last"]) == (1, today, today)
+    assert report["diagnostics"]["missing_fx"] == {"USD/CAD": [yesterday]}
+    assert cli("backfill").exit_code == 0
+    assert [(s.date, s.net_worth) for s in store.snapshots()] == [(today, net_worth)]
+
+
+def test_backfill_allows_zero_cash_without_fx(cli, store):
+    today = date.today().isoformat()
+    acct = store.add_account(Account(name="Spruce Cash", track_cash=True))
+    add(store, acct, TxnType.INTEREST, today, ccy="USD", amount=10)
+    add(store, acct, TxnType.FEE, today, ccy="USD", amount=10)
+    add(store, acct, TxnType.DEPOSIT, today, amount=100)
+
+    result = cli("backfill")
+    assert result.exit_code == 0, result.output
+    assert [(s.date, s.net_worth) for s in store.snapshots()] == [(today, 100)]
 
 
 def test_backfill_options_on_an_empty_ledger_and_a_refusal(cli, store, fake):
