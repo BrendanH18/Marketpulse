@@ -31,12 +31,14 @@ from . import (
     report_ledger,
     report_ledger_audit,
     report_ledger_quality,
+    report_manual_valuations,
     report_output,
     report_portfolio,
     report_posting_history,
     report_quote_coverage,
     report_reference,
     report_registered_audit,
+    report_snapshot_breakdowns,
     report_snapshot_coverage,
     report_system,
     report_tax_audit,
@@ -71,6 +73,8 @@ SOURCE_MODULES = (
     report_tax_audit,
     report_cost_base_audit,
     report_registered_audit,
+    report_manual_valuations,
+    report_snapshot_breakdowns,
 )
 SOURCES: dict[str, tuple[str, ...]] = {
     name: schema for module in SOURCE_MODULES for name, schema in module.SOURCES.items()
@@ -91,6 +95,8 @@ SOURCE_PRESETS = {
     **report_tax_audit.PRESETS,
     **report_cost_base_audit.PRESETS,
     **report_registered_audit.PRESETS,
+    **report_manual_valuations.PRESETS,
+    **report_snapshot_breakdowns.PRESETS,
 }
 FORMATS = ("json", "jsonl", "csv", "tsv", "markdown", *report_formats.FORMATS)
 
