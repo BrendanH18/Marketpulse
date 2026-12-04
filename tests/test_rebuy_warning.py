@@ -18,11 +18,8 @@ def ago(days):
     return (date.today() - timedelta(days)).isoformat()
 
 
-WARNING = (
-    f"This cancels some or all of the tax loss from selling XEQT.TO on {ago(10)}, "
-    "because you bought within 30 days of selling."
-)
-PRIVATE = "This cancels some or all of a tax loss, because you bought within 30 days of selling."
+WARNING = f"This may cancel a tax loss from selling XEQT.TO on {ago(10)}, because you bought within 30 days of selling."
+PRIVATE = "This may cancel a tax loss, because you bought within 30 days of selling."
 
 
 @pytest.fixture
@@ -64,13 +61,13 @@ def test_several_sales_share_one_warning(cli, sold, store):
     store.add_transaction(Transaction(sold, TxnType.SELL, ago(5), "XEQT.TO", 10, 40, currency="CAD"))
     r = cli("buy", "XEQT.TO", "20", "40")
     assert f"selling XEQT.TO on {ago(10)} and XEQT.TO on {ago(5)}, because" in r.output
-    assert r.output.count("This cancels") == 1
+    assert r.output.count("This may cancel") == 1
 
 
 def test_no_warning_without_a_cancelled_loss(cli, sold):
     for args in (("buy", "AAPL", "1", "200"), ("buy", "XEQT.TO", "1", "40", "-d", ago(100)), ("sell", "XEQT.TO", "1")):
         r = cli(*args)
-        assert r.exit_code == 0 and "This cancels" not in r.output
+        assert r.exit_code == 0 and "This may cancel" not in r.output
 
 
 def test_a_failed_check_never_looks_like_a_failed_save(cli, sold, store, tracker, monkeypatch):

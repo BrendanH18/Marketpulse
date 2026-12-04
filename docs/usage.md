@@ -320,7 +320,7 @@ You can't claim a loss on shares you also bought in the 30 days before or after 
 sale, in any account including a TFSA or RRSP, and still hold 30 days after it. The
 **Denied** column is the part of a loss you couldn't claim today for that reason, and
 **Full loss from** is the first day you could claim all of it. If you record a purchase
-that cancels a recent loss, `buy`, `drip` and the terminal app warn you and still save it.
+that may cancel a recent loss, `buy`, `drip` and the terminal app warn you and still save it.
 
 A sale belongs to the year it settles, one business day after the trade. The tax
 report counts a sale in the year of its recorded date, so it flags sales too late in

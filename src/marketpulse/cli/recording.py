@@ -54,7 +54,7 @@ def _loss_notes(app: App, purchase: Transaction) -> list[str]:
         sales = app.tracker.losses_cancelled(purchase)
     except Exception:  # the entry is already saved, so a failed check mustn't look like a failed save
         return []
-    return [render.loss_cancelled_text(sales)] if sales else []
+    return [render.loss_cancelled_text(sales, privacy=app.privacy)] if sales else []
 
 
 # ── Opt-in recording options (#130) ───────────────────────────────────────────

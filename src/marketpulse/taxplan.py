@@ -1,18 +1,18 @@
 """Planning sales before year end: what selling today would do, and when a sale settles.
 
 Everything here is a question about the ledger, never a change to it. The figures come from
-`tax.compute`'s pools and its superficial-loss rule, so selling today and opening the tax
-report gives the same answer. Like the rest of the tax figures, they are estimates.
+`tax.compute`, given the sales in question, so selling today and opening the tax report
+gives the same answer. Like the rest of the tax figures, they are estimates.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from .analytics import TaxYear, capital_gains
-from .ledger import sort_key
 from .models import EPSILON, Account, Asset, AssetKind, Transaction, TxnType
 from .tax import (
     _PAIR,
@@ -20,7 +20,7 @@ from .tax import (
     Disposition,
     FxLookup,
     IdenticalProperty,
-    _superficial_denial,
+    TaxReport,
     compute,
     is_taxable,
     pool_symbol,
@@ -121,56 +121,63 @@ def plan(
     day = date.fromisoformat(today)
     year = day.year if day <= last_sale_day(day.year) else day.year + 1
     window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
-    past = sorted((t for t in transactions if t.date <= today), key=sort_key)
-    report = compute(past, accounts, fx_on, today=today, identical=identical, fx_currency=base)
+    past = [t for t in transactions if t.date <= today]
+    lots = [p for p in positions if p.kind is AssetKind.MARKET and is_taxable(p.account)]
+    spot = {p.currency: p.fx_rate for p in lots}
 
-    def key(symbol: str) -> str:
-        return pool_symbol(symbol, identical)
+    def fx(on: str, currency: str) -> float | None:
+        rate = fx_on(on, currency)
+        return spot.get(currency) if rate is None and on == today else rate
 
-    held: dict[str, list[PositionView]] = {}
-    for p in positions:
-        if p.kind is AssetKind.MARKET and is_taxable(p.account):
-            held.setdefault(key(p.symbol), []).append(p)
+    def report_for(txns: Sequence[Transaction]) -> TaxReport:
+        return compute(txns, accounts, fx, today=today, identical=identical, fx_currency=base)
 
-    sales = []
-    for symbol, lots in held.items():
-        pool = report.pools.get(symbol)
-        if pool is None:
+    report = report_for(past)
+    sales: dict[str, PlannedSale] = {}
+    sells: list[Transaction] = []
+    for p in lots:
+        pool = report.pools.get(pool_symbol(p.symbol, identical))
+        # The pool stops at today; positions can include entries dated later.
+        quantity = pool.held(p.account.saved_id, p.symbol) if pool else 0.0
+        if pool is None or quantity <= EPSILON:
             continue
-        quantity = sum(p.quantity for p in lots)
-        values = [p.value_base for p in lots]
-        value = None if any(v is None for v in values) else sum(v for v in values if v is not None)
-        # An archived account's units share the cost but aren't offered for sale.
-        acb = None if pool.incomplete else pool.acb * min(quantity / pool.quantity, 1.0)
-        sale = PlannedSale(
-            symbol, sorted({p.symbol for p in lots}), quantity, acb, value, stale=any(p.stale for p in lots)
-        )
-        sales.append(sale)
-        if sale.gain is None or sale.gain >= -EPSILON:
-            continue
-        assert value is not None and acb is not None
-        # One disposition for the whole holding, and the sells that empty it, so units left in
-        # other accounts are what's "still held".
-        sells = [
-            Transaction(p.account.saved_id, TxnType.SELL, today, p.symbol, p.quantity, p.price or 0.0) for p in lots
-        ]
-        first = lots[0]
-        d = Disposition(today, first.account.saved_id, first.symbol, quantity, value, acb, first.currency, None)
-        _superficial_denial(d, sorted([*past, *sells], key=sort_key), accounts, today, key)
-        sale.denied = d.denied
-        if d.denied > EPSILON:
-            bought = max(
-                t.date
-                for t in past
-                if t.type in (TxnType.BUY, TxnType.DRIP)
-                and key(t.symbol) == symbol
-                and t.date >= (day - window).isoformat()
+        sale = sales.setdefault(pool.symbol, PlannedSale(pool.symbol, [], 0.0, None if pool.incomplete else 0.0, 0.0))
+        sale.symbols = sorted({*sale.symbols, p.symbol})
+        sale.quantity += quantity
+        sale.stale |= p.stale
+        rate = fx(today, p.currency)
+        if p.price is None or rate is None:
+            sale.value = None
+        elif sale.value is not None:
+            sale.value += quantity * p.price * rate
+        if sale.acb is not None:
+            # An archived account's units share the cost but aren't offered for sale.
+            sale.acb += pool.acb * quantity / pool.quantity
+        sells.append(
+            Transaction(
+                p.account.saved_id, TxnType.SELL, today, p.symbol, quantity, p.price or 0.0, currency=p.currency
             )
-            sale.clear_date = (date.fromisoformat(bought) + window + _DAY).isoformat()
-    sales.sort(key=lambda s: (s.gain is None, s.gain or 0.0, s.symbol))
+        )
+
+    # Sell it all in the tax engine, so a denied loss is the one the tax report would show.
+    allowed: dict[str, float] = defaultdict(float)
+    for d in report_for([*past, *sells]).dispositions:
+        if d.txn_id is None:
+            allowed[d.pool] += d.allowed_gain
+    for sale in sales.values():
+        if sale.gain is None or sale.gain >= 0 or allowed[sale.symbol] - sale.gain < 0.005:
+            continue
+        sale.denied = allowed[sale.symbol] - sale.gain
+        bought = max(
+            t.date
+            for t in past
+            if t.type in (TxnType.BUY, TxnType.DRIP) and pool_symbol(t.symbol, identical) == sale.symbol
+        )
+        sale.clear_date = (date.fromisoformat(bought) + window + _DAY).isoformat()
+    ordered = sorted(sales.values(), key=lambda s: (s.gain is None, s.gain or 0.0, s.symbol))
     realized = next((y for y in capital_gains(report) if y.year == year), TaxYear(year))
     return TaxPlan(
-        today, year, last_sale_day(year).isoformat(), (day + window + _DAY).isoformat(), base, realized, sales
+        today, year, last_sale_day(year).isoformat(), (day + window + _DAY).isoformat(), base, realized, ordered
     )
 
 

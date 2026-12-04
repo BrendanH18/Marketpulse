@@ -107,21 +107,26 @@ def test_selling_every_unit_bought_recently_isnt_superficial():
     assert s.gain == pytest.approx(-400) and s.denied == 0  # nothing is left to have "bought back"
 
 
-def test_one_row_per_pool_matches_the_tax_report_after_really_selling():
-    # Both accounts share one pool: 200 units, $3,000. Sold today for $10 each, a $1,000 loss.
-    # 30 units bought in the TFSA in the window deny 30/200 of it, once.
+@pytest.mark.parametrize("replacement", [TFSA, QT])
+def test_two_accounts_are_one_row_that_matches_the_tax_report_after_really_selling(replacement):
     txns = [
         txn(TxnType.BUY, "2026-01-05", 100, 10),
         txn(TxnType.BUY, "2026-01-06", 100, 20, account=WS),
-        txn(TxnType.BUY, "2026-12-01", 30, 10, account=TFSA),
+        txn(TxnType.BUY, "2026-01-06", 50, 20, account=TFSA),
+        txn(TxnType.BUY, "2026-12-01", 30, 10, account=replacement),
     ]
-    (s,) = planned(txns, position(100, 10), position(100, 10, account=WS)).sales
-    assert s.gain == pytest.approx(-1000) and s.denied == pytest.approx(150)
-    # With one account holding the pool, recording the sale gives exactly the planned figures.
-    single = [txns[0], txns[2]]
-    (s,) = planned(single, position(100, 6)).sales
-    (d,) = compute([*single, txn(TxnType.SELL, TODAY, 100, 6)], ACCOUNTS, cad, today=TODAY).dispositions
-    assert (s.gain, s.denied) == pytest.approx((d.gain, d.denied))
+    held = 130 if replacement == QT else 100
+    (s,) = planned(txns, position(held, 10), position(100, 10, account=WS)).sales
+    sells = [txn(TxnType.SELL, TODAY, held, 10), txn(TxnType.SELL, TODAY, 100, 10, account=WS)]
+    reported = compute([*txns, *sells], ACCOUNTS, cad, today=TODAY).dispositions
+    assert s.gain == pytest.approx(-1000) and s.denied > 0
+    assert s.allowed_gain == pytest.approx(sum(d.allowed_gain for d in reported))
+
+
+def test_entries_dated_after_today_are_ignored():
+    txns = [txn(TxnType.BUY, "2026-01-05", 100, 10), txn(TxnType.BUY, "2026-12-10", 50, 10)]
+    (s,) = planned(txns, position(150, 6)).sales  # the position already counts the later purchase
+    assert (s.quantity, s.gain, s.denied) == pytest.approx((100, -400, 0))
 
 
 def test_archived_units_share_the_cost_but_arent_offered():

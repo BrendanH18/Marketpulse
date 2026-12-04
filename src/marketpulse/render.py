@@ -986,10 +986,7 @@ def theme_table(current: str) -> Table:
 
 
 def loss_cancelled_text(sales: Sequence[Disposition], *, privacy: bool = False) -> str:
-    """The warning for a purchase that denies the loss on `sales` (see `Tracker.losses_cancelled`)."""
-    what = "a tax loss"
-    if not privacy:
-        sold = dict.fromkeys(f"{d.symbol} on {d.date}" for d in sales)
-        what = "the tax loss from selling " + " and ".join(sold)
+    """The warning for a purchase that may deny the loss on `sales` (see `Tracker.losses_cancelled`)."""
+    sold = "" if privacy else " from selling " + " and ".join(dict.fromkeys(f"{d.symbol} on {d.date}" for d in sales))
     # The purchase can also come before the sale, so this doesn't say "bought back".
-    return f"This cancels some or all of {what}, because you bought within 30 days of selling."
+    return f"This may cancel a tax loss{sold}, because you bought within 30 days of selling."

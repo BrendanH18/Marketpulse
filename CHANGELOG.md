@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Accounts view.
-- `buy`, `drip` and the terminal app warn when a purchase cancels a tax loss from the last 30 days.
+- `buy`, `drip` and the terminal app warn when a purchase may cancel a tax loss from the last 30 days.
 - The tax report flags sales made too late in December to settle that year.
 - Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](docs/cli-valuation-audit-reports.md) and 15 named filter presets.
 - Preview skipped snapshot dates and see the missing historical prices and exchange rates with `marketpulse backfill --dry-run --explain`.
