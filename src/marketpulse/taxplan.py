@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from itertools import count
 
 from .analytics import TaxYear, capital_gains
-from .models import Account, Asset, AssetKind, Transaction, TxnType
+from .models import EPSILON, Account, Asset, AssetKind, Transaction, TxnType
 from .tax import (
     _PAIR,
     SUPERFICIAL_WINDOW_DAYS,
@@ -139,27 +139,29 @@ def plan(
     ids = count(max((t.id or 0 for t in transactions), default=0) + 1)
     for p in lots:
         pool = report.pools.get(pool_symbol(p.symbol, identical))
-        if pool is None:
+        # `positions` were read earlier: an entry saved since can have changed what's held.
+        quantity = pool.held(p.account.saved_id, p.symbol) if pool else 0.0
+        if pool is None or quantity <= EPSILON:
             continue
         sale = sales.setdefault(pool.symbol, PlannedSale(pool.symbol, [], 0.0, None if pool.incomplete else 0.0, 0.0))
         sale.symbols = sorted({*sale.symbols, p.symbol})
-        sale.quantity += p.quantity
+        sale.quantity += quantity
         sale.stale |= p.stale
         rate = fx(today, p.currency)
         if p.price is None or rate is None:
             sale.value = None
         elif sale.value is not None:
-            sale.value += p.quantity * p.price * rate
+            sale.value += quantity * p.price * rate
         if sale.acb is not None:
             # An archived account's units share the cost but aren't offered for sale.
-            sale.acb += pool.acb * p.quantity / pool.quantity
+            sale.acb += pool.acb * quantity / pool.quantity
         sells.append(
             Transaction(
                 p.account.saved_id,
                 TxnType.SELL,
                 today,
                 p.symbol,
-                p.quantity,
+                quantity,
                 p.price or 0.0,
                 currency=p.currency,
                 id=next(ids),

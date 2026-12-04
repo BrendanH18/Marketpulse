@@ -136,6 +136,12 @@ def test_a_sale_already_recorded_today_comes_before_the_planned_one():
     assert (s.acb, s.gain, s.denied) == pytest.approx((190, 10, 0))
 
 
+def test_a_sale_saved_after_the_positions_were_read_is_respected():
+    txns = [txn(TxnType.BUY, "2026-01-05", 100, 10), txn(TxnType.SELL, TODAY, 50, 6)]
+    (s,) = planned(txns, position(100, 6)).sales
+    assert (s.quantity, s.gain, s.denied) == pytest.approx((50, -200, 0))
+
+
 def test_archived_units_share_the_cost_but_arent_offered():
     txns = [txn(TxnType.BUY, "2026-01-05", 60, 10), txn(TxnType.BUY, "2026-01-05", 40, 10, account=OLD)]
     (s,) = planned(txns, position(60, 5)).sales

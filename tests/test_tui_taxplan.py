@@ -31,12 +31,14 @@ def tax_workspace(tracker, steps):
 
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
+        app._clear_flash = lambda: None  # its timer can fire after the screen is gone
         async with app.run_test(size=(180, 52)) as pilot:
 
             async def text():
-                for _ in range(2):  # new prices start a second load
-                    await pilot.pause()
-                    await app.workers.wait_for_complete()
+                await pilot.pause()
+                # New prices start a second load, which cancels the first one if it's still running.
+                while any(not worker.is_finished for worker in app.workers):
+                    await pilot.pause(0.02)
                 await pilot.pause()
                 return extras.pane_text(app, "#tax-view")
 
