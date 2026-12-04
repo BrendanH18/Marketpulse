@@ -572,7 +572,7 @@ class MarketPulseApp(App):
     def action_refresh(self) -> None:
         self._invalidate_income()
         self.load_data(force=True)
-        if self.workspace == "tax" and (self._tax is None or "tax" in self.load_errors):
+        if self.workspace == "tax" and (self._tax is None or self._tax[4] is None or "tax" in self.load_errors):
             self.load_tax()  # a report that's already built reloads in _apply_data, with the new prices
         if self.workspace == "chart" and self.chart_symbol:
             self.load_chart()

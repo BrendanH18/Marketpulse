@@ -192,11 +192,15 @@ def plan(
             continue
         sale.denied = denied
         bought = max(
-            t.date
-            for t in transactions
-            if t.type in (TxnType.BUY, TxnType.DRIP) and pool_symbol(t.symbol, identical) == sale.symbol
+            (
+                t.date
+                for t in transactions
+                if t.type in (TxnType.BUY, TxnType.DRIP) and pool_symbol(t.symbol, identical) == sale.symbol
+            ),
+            default=None,
         )
-        sale.clear_date = (date.fromisoformat(bought) + window + _DAY).isoformat()
+        if bought:
+            sale.clear_date = (date.fromisoformat(bought) + window + _DAY).isoformat()
     ordered = sorted(sales.values(), key=lambda s: (s.gain is None, s.gain or 0.0, s.symbol))
     realized = next((y for y in capital_gains(report) if y.year == year), TaxYear(year))
     return TaxPlan(

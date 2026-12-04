@@ -313,8 +313,11 @@ marketpulse tax plan --json
 
 For each market-priced holding in your taxable accounts, `tax plan` shows the gain
 or loss if you sold all of it today. It also shows the net gain you've already
-realized this year, and the last day to sell for this tax year. Nothing is recorded.
-The terminal app's Accounts view shows the same plan.
+realized in the plan's tax year, and the last day to sell for that year. After the
+last day to sell in December, a plan with listed securities switches to the next
+year, so the realized figure then covers that year; crypto, which has no cutoff,
+is left out of such a plan. Nothing is recorded. The terminal app's Tax workspace
+shows the same plan.
 
 You can't claim a loss on shares you also bought in the 30 days before or after the
 sale, in any account including a TFSA or RRSP, and still hold 30 days after it. The
