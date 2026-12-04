@@ -142,6 +142,27 @@ def test_a_sale_saved_after_the_positions_were_read_is_respected():
     assert (s.quantity, s.gain, s.denied) == pytest.approx((50, -200, 0))
 
 
+def test_selling_the_rest_releasing_an_earlier_denial_is_not_a_new_denial():
+    # Selling the last 100 clears the provisional denial on the 100 sold on December 2.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", 100, 10),
+        txn(TxnType.BUY, "2026-11-20", 100, 10),
+        txn(TxnType.SELL, "2026-12-02", 100, 5),
+    ]
+    (s,) = planned(txns, position(100, 5)).sales
+    assert s.denied == 0 and s.clear_date == ""
+
+
+def test_crypto_stays_in_this_year_after_the_securities_cutoff():
+    day = "2026-12-31"
+    btc = dict(symbol="BTC-CAD")
+    txns = [txn(TxnType.BUY, "2026-01-05", 1, 100, **btc), txn(TxnType.BUY, "2026-01-05", 100, 10)]
+    only = planned(txns[:1], position(1, 50, **btc), today=day)
+    assert only.year == 2026 and [s.symbol for s in only.sales] == ["BTC-CAD"]
+    both = planned(txns, position(1, 50, **btc), position(100, 5), today=day)
+    assert both.year == 2027 and [s.symbol for s in both.sales] == ["X.TO"]
+
+
 def test_archived_units_share_the_cost_but_arent_offered():
     txns = [txn(TxnType.BUY, "2026-01-05", 60, 10), txn(TxnType.BUY, "2026-01-05", 40, 10, account=OLD)]
     (s,) = planned(txns, position(60, 5)).sales

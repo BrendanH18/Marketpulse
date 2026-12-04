@@ -120,9 +120,15 @@ def plan(
 ) -> TaxPlan:
     """What selling each market-priced holding in an active taxable account today would report."""
     day = date.fromisoformat(today)
-    year = day.year if day <= last_sale_day(day.year) else day.year + 1
     window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
     lots = [p for p in positions if p.kind is AssetKind.MARKET and is_taxable(p.account)]
+    # The settlement cutoff covers listed securities only. After it, a plan with any of them is
+    # for next year and leaves out crypto, which still settles in this year; crypto alone stays in this one.
+    late = day > last_sale_day(day.year)
+    listed = [p for p in lots if not _PAIR.search(p.symbol)]
+    if late and listed:
+        lots = listed
+    year = day.year + 1 if late and (listed or not lots) else day.year
     spot = {p.currency: p.fx_rate for p in lots}
 
     def fx(on: str, currency: str) -> float | None:
@@ -171,13 +177,20 @@ def plan(
     # Sell it all in the tax engine, so a denied loss is the one the tax report would show.
     planned = {t.id for t in sells}
     allowed: dict[str, float] = defaultdict(float)
+    released: dict[str, float] = defaultdict(float)  # earlier sales' denied losses that selling releases
+    for d in report.dispositions:
+        released[d.pool] += d.denied
     for d in report_for([*transactions, *sells]).dispositions:
         if d.txn_id in planned:
             allowed[d.pool] += d.allowed_gain
+        else:
+            released[d.pool] -= d.denied
     for sale in sales.values():
-        if sale.gain is None or allowed[sale.symbol] - sale.gain < 0.005:
+        # Releasing an earlier denial also lowers the cost of these units, so it isn't a new denial.
+        denied = allowed[sale.symbol] - (sale.gain or 0.0) - max(released[sale.symbol], 0.0)
+        if sale.gain is None or denied < 0.005:
             continue
-        sale.denied = allowed[sale.symbol] - sale.gain
+        sale.denied = denied
         bought = max(
             t.date
             for t in transactions
