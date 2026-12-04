@@ -195,7 +195,8 @@ def test_rrsp_room_only_subtracts_contributions():
 def test_tfsa_limits():
     assert tfsa_limit(2015) == 10000
     assert tfsa_limit(2008) == 0
-    assert tfsa_limit(2031) == 7000
+    assert tfsa_limit(2027) == 7500
+    assert tfsa_limit(2031) == 7500  # later years reuse the last published limit
 
 
 def _adds_up(status):

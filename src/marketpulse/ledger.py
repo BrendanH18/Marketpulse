@@ -420,6 +420,7 @@ TFSA_LIMITS = {
     2024: 7000,
     2025: 7000,
     2026: 7000,
+    2027: 7500,
 }
 # FHSA (first home savings account), from 2023. Each year adds $8,000 of
 # participation room. Unused room carries forward, but only up to $8,000, so

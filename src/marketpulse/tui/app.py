@@ -533,7 +533,7 @@ class MarketPulseApp(App):
             and "portfolio" not in self.load_errors
         ):
             self.load_income()
-        if name == "tax" and self._tax is None:
+        if name == "tax":  # even when already built: the tax-loss plan uses live prices
             self.load_tax()
 
     def _render_hints(self, ws: str) -> None:
@@ -572,8 +572,8 @@ class MarketPulseApp(App):
     def action_refresh(self) -> None:
         self._invalidate_income()
         self.load_data(force=True)
-        if self.workspace == "tax":
-            self.load_tax()
+        if self.workspace == "tax" and (self._tax is None or "tax" in self.load_errors):
+            self.load_tax()  # a report that's already built reloads in _apply_data, with the new prices
         if self.workspace == "chart" and self.chart_symbol:
             self.load_chart()
 
@@ -655,6 +655,8 @@ class MarketPulseApp(App):
         self.render_market_views()
         if self.workspace == "income" and self._income_forecast is None:
             self.load_income()  # `r` clears the forecast; reload it if the user is looking at it
+        if self.workspace == "tax" and self._tax is not None:
+            self.load_tax()  # reprice the tax-loss plan; a first load is left to finish
         if self.flash:
             self.set_timer(1.6, self._clear_flash)
 
@@ -754,7 +756,11 @@ class MarketPulseApp(App):
         except Exception as e:
             self._publish_load(self._load_failed, "tax", str(e))
             return
-        self._publish_load(self._tax_loaded, (years, report, rooms, foreign))
+        try:
+            plan = self.tracker.tax_plan()
+        except Exception:  # the report doesn't need prices; show it without the plan
+            plan = None
+        self._publish_load(self._tax_loaded, (years, report, rooms, foreign, plan))
 
     def _tax_loaded(self, result) -> None:
         self.load_errors.pop("tax", None)

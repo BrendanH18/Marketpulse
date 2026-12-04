@@ -30,6 +30,7 @@ from ..tax import (
     Disposition,
     ForeignPropertyYear,
 )
+from ..taxplan import late_sales
 from .base import App, date_callback, fail, pass_app
 from .root import main
 
@@ -448,6 +449,35 @@ def tax(
         _warn_issues(app, _issue_dicts(report.issues, year), "this report")
 
 
+@tax.command("plan")
+@click.option("--json", "as_json", is_flag=True, help="Print raw, unmasked figures as JSON.")
+@pass_app
+def tax_plan(app: App, as_json: bool) -> None:
+    """What selling each taxable holding today would do to this year's gains.
+
+    \b
+    Shows losses you could take before year end, and how much of each would be denied
+    because you bought the same shares in the last 30 days. Nothing is recorded."""
+    with app.busy("Planning sales…"):
+        plan = app.tracker.tax_plan()
+    if as_json:
+        payload = {
+            "date": plan.today,
+            "year": plan.year,
+            "last_sale_day": plan.last_sale_day,
+            "buy_back_date": plan.buy_back_date,
+            "currency": plan.base,
+            "realized_net_gain": plan.realized.net_gain,
+            "realized_missing_fx": len(plan.realized.missing_fx),
+            "sales": [asdict(s) | {"gain": s.gain, "allowed_gain": s.allowed_gain} for s in plan.sales],
+        }
+        click.echo(json.dumps(payload, ensure_ascii=False))
+        return
+    app.title("Tax plan")
+    app.console.print(render.tax_plan_group(plan, privacy=app.privacy))
+    app.console.print(NOTE)
+
+
 FOREIGN_ASSESSMENTS = [T1135_NOT_REQUIRED, T1135_SIMPLIFIED, T1135_DETAILED, T1135_UNDETERMINED]
 FOREIGN_YEAR_FIELDS = [
     "year",
@@ -810,7 +840,16 @@ def _default_report(app: App, year: int | None) -> None:
         rooms = tr.room()
     app.title("Tax")
     app.console.print(
-        render.tax_group(years, report, rooms, tr.store.account_map(), tr.base, privacy=app.privacy, year=year)
+        render.tax_group(
+            years,
+            report,
+            rooms,
+            tr.store.account_map(),
+            tr.base,
+            privacy=app.privacy,
+            year=year,
+            late=late_sales((r for y in years for r in y.rows), tr.store.assets()),
+        )
     )
     app.console.print(NOTE)
 

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from time import monotonic, time
 
 from . import alerts as alerts_mod
-from . import fmt, tax
+from . import fmt, tax, taxplan
 from .analytics import (
     Performance,
     TaxYear,
@@ -609,7 +609,38 @@ class Tracker:
             return [tax.foreign_property(txns, accounts, assets, fx, year, identical=identical)]
         return tax.foreign_property_years(txns, accounts, assets, fx, identical=identical)
 
-    def _tax_fx(self, txns: list[Transaction], accounts: dict[int, Account], base: str) -> tax.FxLookup:
+    def tax_plan(self) -> taxplan.TaxPlan:
+        """What selling each taxable holding today would do to this year's gains. Records nothing."""
+        view = self.valuation(record=False)
+        txns = self.store.transactions()
+        accounts = self.store.account_map()
+        return taxplan.plan(
+            txns,
+            accounts,
+            view.positions,
+            self._tax_fx(txns, accounts, self.base),
+            base=self.base,
+            today=date.today().isoformat(),
+            identical=self.store.identical_property(),
+        )
+
+    def losses_cancelled(self, purchase: Transaction) -> list[tax.Disposition]:
+        """Recent losses the saved `purchase` makes superficial. Uses saved exchange rates only."""
+        txns = self.store.transactions()
+        accounts = self.store.account_map()
+        return taxplan.losses_cancelled(
+            txns,
+            accounts,
+            purchase,
+            self._tax_fx(txns, accounts, self.base, budget=0.0),
+            today=date.today().isoformat(),
+            identical=self.store.identical_property(),
+            fx_currency=self.base,
+        )
+
+    def _tax_fx(
+        self, txns: list[Transaction], accounts: dict[int, Account], base: str, *, budget: float | None = None
+    ) -> tax.FxLookup:
         """Trade-date FX into `base` for the tax engine.
 
         Every foreign-currency transaction that touches a taxable account needs its own day's
@@ -628,7 +659,8 @@ class Tracker:
                 or (t.target_account_id is not None and tax.is_taxable(accounts.get(t.target_account_id)))
             )
         ]
-        return self._historical_fx(((t.date, transaction_currency(t, accounts)) for t in relevant), base)
+        dated = ((t.date, transaction_currency(t, accounts)) for t in relevant)
+        return self._historical_fx(dated, base, budget=budget)
 
     def _historical_fx(
         self, dated_currencies: Iterable[tuple[str, str]], base: str, *, budget: float | None = None
