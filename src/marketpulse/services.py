@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import cache
 from time import monotonic, time
 
 from . import alerts as alerts_mod
@@ -55,6 +56,7 @@ from .tax import TaxReport
 from .themes import resolve_palette
 from .valuation import PortfolioView, build_view, market_symbols
 
+LOSS_CHECK_FX_BUDGET = 3.0  # seconds; recording a purchase shouldn't wait long for exchange rates
 FX_HISTORY_TTL = 600  # Mac refreshes use a new backend process each time.
 
 
@@ -625,16 +627,20 @@ class Tracker:
         )
 
     def losses_cancelled(self, purchase: Transaction) -> list[tax.Disposition]:
-        """Recent losses the saved `purchase` makes superficial. Uses saved exchange rates only."""
+        """Recent losses the saved `purchase` makes superficial."""
         txns = self.store.transactions()
         accounts = self.store.account_map()
+        identical = self.store.identical_property()
+        pool = tax.pool_symbol(purchase.symbol, identical)
+        same = [t for t in txns if tax.pool_symbol(t.symbol, identical) == pool]
+        rates = cache(lambda: self._tax_fx(same, accounts, self.base, budget=LOSS_CHECK_FX_BUDGET))
         return taxplan.losses_cancelled(
-            txns,
+            same,
             accounts,
             purchase,
-            self._tax_fx(txns, accounts, self.base, budget=0.0),
+            lambda day, currency: rates()(day, currency),
             today=date.today().isoformat(),
-            identical=self.store.identical_property(),
+            identical=identical,
             fx_currency=self.base,
         )
 

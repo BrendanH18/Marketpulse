@@ -202,6 +202,21 @@ def test_without_fx_rates_a_loss_is_judged_in_the_trading_currency():
     assert len(cancelled(txns, back, fx=lambda day, ccy: None)) == 1
 
 
+def test_a_cad_loss_counts_even_when_the_trade_gained_in_usd(tracker, store, fake):
+    # US$100 at 1.40 is $140; US$105 at 1.25 is $131.25: a CAD loss.
+    account = store.add_account(Account(name="Birch Margin")).saved_id
+    days = [(date.today() - timedelta(n)).isoformat() for n in (100, 10, 0)]
+    fake.set_history("USDCAD=X", dict(zip(days, (1.4, 1.25, 1.25), strict=True)), currency="CAD")
+
+    def add(kind, day, price):
+        return store.add_transaction(Transaction(account, kind, day, "AAPL", 1, price, currency="USD"))
+
+    first = add(TxnType.BUY, days[0], 100)
+    assert tracker.losses_cancelled(first) == [] and fake.calls == []  # no sale nearby, so no lookup
+    add(TxnType.SELL, days[1], 105)
+    assert [d.date for d in tracker.losses_cancelled(add(TxnType.BUY, days[2], 105))] == [days[1]]
+
+
 # ── Tracker and CLI ───────────────────────────────────────────────────────────
 
 

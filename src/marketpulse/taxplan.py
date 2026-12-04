@@ -165,7 +165,7 @@ def plan(
         if d.txn_id is None:
             allowed[d.pool] += d.allowed_gain
     for sale in sales.values():
-        if sale.gain is None or sale.gain >= 0 or allowed[sale.symbol] - sale.gain < 0.005:
+        if sale.gain is None or allowed[sale.symbol] - sale.gain < 0.005:
             continue
         sale.denied = allowed[sale.symbol] - sale.gain
         bought = max(
@@ -198,7 +198,7 @@ def losses_cancelled(
     it whose denied amount is higher with the purchase than without.
 
     When `fx_on` lacks a rate, gains are judged in the trading currency instead, so the check
-    works offline."""
+    works offline. `fx_on` is called only when there is such a sale."""
     pool = pool_symbol(purchase.symbol, identical)
     bought = date.fromisoformat(purchase.date)
     window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
