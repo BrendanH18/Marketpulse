@@ -11,9 +11,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from itertools import count
 
 from .analytics import TaxYear, capital_gains
-from .models import EPSILON, Account, Asset, AssetKind, Transaction, TxnType
+from .models import Account, Asset, AssetKind, Transaction, TxnType
 from .tax import (
     _PAIR,
     SUPERFICIAL_WINDOW_DAYS,
@@ -121,7 +122,6 @@ def plan(
     day = date.fromisoformat(today)
     year = day.year if day <= last_sale_day(day.year) else day.year + 1
     window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
-    past = [t for t in transactions if t.date <= today]
     lots = [p for p in positions if p.kind is AssetKind.MARKET and is_taxable(p.account)]
     spot = {p.currency: p.fx_rate for p in lots}
 
@@ -132,37 +132,45 @@ def plan(
     def report_for(txns: Sequence[Transaction]) -> TaxReport:
         return compute(txns, accounts, fx, today=today, identical=identical, fx_currency=base)
 
-    report = report_for(past)
+    report = report_for(transactions)
     sales: dict[str, PlannedSale] = {}
     sells: list[Transaction] = []
+    # IDs after every saved one, so these sales come last today, after any already recorded.
+    ids = count(max((t.id or 0 for t in transactions), default=0) + 1)
     for p in lots:
         pool = report.pools.get(pool_symbol(p.symbol, identical))
-        # The pool stops at today; positions can include entries dated later.
-        quantity = pool.held(p.account.saved_id, p.symbol) if pool else 0.0
-        if pool is None or quantity <= EPSILON:
+        if pool is None:
             continue
         sale = sales.setdefault(pool.symbol, PlannedSale(pool.symbol, [], 0.0, None if pool.incomplete else 0.0, 0.0))
         sale.symbols = sorted({*sale.symbols, p.symbol})
-        sale.quantity += quantity
+        sale.quantity += p.quantity
         sale.stale |= p.stale
         rate = fx(today, p.currency)
         if p.price is None or rate is None:
             sale.value = None
         elif sale.value is not None:
-            sale.value += quantity * p.price * rate
+            sale.value += p.quantity * p.price * rate
         if sale.acb is not None:
             # An archived account's units share the cost but aren't offered for sale.
-            sale.acb += pool.acb * quantity / pool.quantity
+            sale.acb += pool.acb * p.quantity / pool.quantity
         sells.append(
             Transaction(
-                p.account.saved_id, TxnType.SELL, today, p.symbol, quantity, p.price or 0.0, currency=p.currency
+                p.account.saved_id,
+                TxnType.SELL,
+                today,
+                p.symbol,
+                p.quantity,
+                p.price or 0.0,
+                currency=p.currency,
+                id=next(ids),
             )
         )
 
     # Sell it all in the tax engine, so a denied loss is the one the tax report would show.
+    planned = {t.id for t in sells}
     allowed: dict[str, float] = defaultdict(float)
-    for d in report_for([*past, *sells]).dispositions:
-        if d.txn_id is None:
+    for d in report_for([*transactions, *sells]).dispositions:
+        if d.txn_id in planned:
             allowed[d.pool] += d.allowed_gain
     for sale in sales.values():
         if sale.gain is None or allowed[sale.symbol] - sale.gain < 0.005:
@@ -170,7 +178,7 @@ def plan(
         sale.denied = allowed[sale.symbol] - sale.gain
         bought = max(
             t.date
-            for t in past
+            for t in transactions
             if t.type in (TxnType.BUY, TxnType.DRIP) and pool_symbol(t.symbol, identical) == sale.symbol
         )
         sale.clear_date = (date.fromisoformat(bought) + window + _DAY).isoformat()

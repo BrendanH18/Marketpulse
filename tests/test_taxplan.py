@@ -123,10 +123,17 @@ def test_two_accounts_are_one_row_that_matches_the_tax_report_after_really_selli
     assert s.allowed_gain == pytest.approx(sum(d.allowed_gain for d in reported))
 
 
-def test_entries_dated_after_today_are_ignored():
-    txns = [txn(TxnType.BUY, "2026-01-05", 100, 10), txn(TxnType.BUY, "2026-12-10", 50, 10)]
-    (s,) = planned(txns, position(150, 6)).sales  # the position already counts the later purchase
-    assert (s.quantity, s.gain, s.denied) == pytest.approx((100, -400, 0))
+def test_a_sale_already_recorded_today_comes_before_the_planned_one():
+    # 110 units for $1,100, with 10 bought in the window and 10 more in a TFSA. Selling 100 at $1
+    # loses $900, of which 10/100 is denied and goes into the cost of the 10 left: $100 + $90.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", 100, 10),
+        txn(TxnType.BUY, "2026-01-05", 10, 10, account=TFSA),
+        txn(TxnType.BUY, "2026-11-20", 10, 10),
+        txn(TxnType.SELL, TODAY, 100, 1),
+    ]
+    (s,) = planned(txns, position(10, 20)).sales
+    assert (s.acb, s.gain, s.denied) == pytest.approx((190, 10, 0))
 
 
 def test_archived_units_share_the_cost_but_arent_offered():
