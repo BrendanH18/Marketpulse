@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.text import Text
 from rich.theme import Theme as RichTheme
 
-from .. import fmt
+from .. import fmt, render
 from ..config import data_dir
 from ..ledger import LedgerState, replay
 from ..market import MarketError
@@ -46,6 +46,15 @@ def record(app: App, txn: Transaction) -> Transaction:
         return app.tracker.add_transaction(txn, restore_id=app.restore_id)
     except ValueError as e:
         fail(str(e))
+
+
+def _loss_notes(app: App, purchase: Transaction) -> list[str]:
+    """Warn when the saved (or tried) `purchase` cancels a tax loss."""
+    try:
+        sales = app.tracker.losses_cancelled(purchase)
+    except Exception:  # the entry is already saved, so a failed check mustn't look like a failed save
+        return []
+    return [render.loss_cancelled_text(sales, privacy=app.privacy)] if sales else []
 
 
 # ── Opt-in recording options (#130) ───────────────────────────────────────────
@@ -776,7 +785,7 @@ def _trade(
             msg += f" · now {fmt.qty(h.quantity)} @ avg {fmt.price(h.avg_cost)}"
         elif kind is TxnType.SELL:
             msg += " · position closed"
-        return msg, []
+        return msg, _loss_notes(app, txn) if kind is TxnType.BUY else []
 
     txn = Transaction(
         account_id=acct.saved_id,
@@ -947,7 +956,7 @@ def drip(app: App, symbol, quantity, price, currency, fx_rate, account, when, no
         fx_rate=fx_rate,
     )
     message = f"DRIP {fmt.qty(quantity)} {symbol.upper()} @ {fmt.price(price)} {ccy} in {acct.name}"
-    _finish(app, txn, [acct], lambda _: (message, []))
+    _finish(app, txn, [acct], lambda saved: (message, _loss_notes(app, saved)))
 
 
 @main.command()

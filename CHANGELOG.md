@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
+- `buy`, `drip` and the terminal app warn when a purchase may cancel a tax loss from the last 30 days.
+- The tax report flags sales made too late in December to settle that year.
 - Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](docs/cli-valuation-audit-reports.md) and 15 named filter presets.
 - Preview skipped snapshot dates and see the missing historical prices and exchange rates with `marketpulse backfill --dry-run --explain`.
 - Audit T1135 foreign-property classification, identical-property ACB pools, annual cost-base adjustments (`ROC` and `ACB_INCREASE`), stock split history and registered-account contribution flows with [five new offline reports](docs/cli-tax-audit-reports.md) (197 shared operations and 15 presets, for 1,000 new offline reporting capabilities).
@@ -27,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Contribution room uses the 2027 TFSA limit of $7,500.
 - Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.
 - Mac Activity gives transfer account names more room at the default window size.
 - Terminal forms scroll to the full error message after a failed save, including in short windows.

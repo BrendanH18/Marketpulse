@@ -13,6 +13,7 @@ from textual.widgets import DataTable, Input, Static
 from .. import fmt, render
 from ..analytics import income_by_month, income_by_symbol
 from ..models import AssetKind, TxnType
+from ..taxplan import late_sales
 from ..valuation import PositionView
 from . import extras, navigation
 from .constants import HOLDING_COLUMNS, NW_RANGES
@@ -662,14 +663,26 @@ def render_tax(app: MarketPulseApp) -> None:
     if app._tax is None or "tax" in app.load_errors:
         target.update(Text(app.load_errors.get("tax", "Building tax report…"), style="muted"))
         return
-    years, report, rooms, foreign = app._tax
+    years, report, rooms, foreign, plan = app._tax
     tr = app.tracker
     body = render.tax_group(
-        years, report, rooms, tr.store.account_map(), tr.base, privacy=app.privacy, year=app.tax_year
+        years,
+        report,
+        rooms,
+        tr.store.account_map(),
+        tr.base,
+        privacy=app.privacy,
+        year=app.tax_year,
+        late=late_sales((r for y in years for r in y.rows), tr.store.assets()),
     )
     line = render.foreign_property_line(foreign, app.tax_year, privacy=app.privacy)
     if line is not None:
         body = Group(line, body)
     if app.tax_year is not None:
         body = Group(Text(f"Tax year: {app.tax_year} (- / + to change year)\n", style="muted"), body)
+    if plan is None:
+        planned: RenderableType = Text("Could not build the tax-loss plan. Press r to retry.", style="warn")
+    else:
+        planned = render.tax_plan_group(plan, privacy=app.privacy)
+    body = Group(body, Text(""), planned)
     target.update(Group(body, Text("\nEstimates only — confirm against broker slips (T5008/T3/T5).", style="muted")))

@@ -36,6 +36,7 @@ from .tax import (
     ForeignPropertyYear,
     TaxReport,
 )
+from .taxplan import TaxPlan
 from .themes import OMARCHY_PALETTES, Palette, palette_from_colors, pretty_name
 from .valuation import Breakdown, PortfolioView, PositionView
 
@@ -712,9 +713,11 @@ def tax_group(
     *,
     privacy: bool = False,
     year: int | None = None,
+    late: Sequence[Disposition] = (),
 ) -> RenderableType:
     """The tax report: yearly totals, one year's dispositions, notes, and contribution room.
 
+    `late` sales (see `taxplan.late_sales`) are flagged: they may belong to the next year.
     Every money figure is already in `base` (pooled ACB, trade-date FX): see tax.py.
     """
     parts: list[RenderableType] = []
@@ -795,6 +798,15 @@ def tax_group(
             style="muted",
         )
         parts.append(w)
+    if late:
+        w = Text("\n⚠ Sold too late in December to settle that year:\n", style="warn")
+        for r in late:
+            w.append(
+                f"   {r.date} {r.symbol}: counted in {r.date[:4]}. If that's the trade date, "
+                f"it belongs on your {int(r.date[:4]) + 1} return. Check your T5008.\n",
+                style="muted",
+            )
+        parts.append(w)
     if report.issues:
         w = Text("\n⚠ Needs attention:\n", style="warn")
         for issue in report.issues:
@@ -803,6 +815,53 @@ def tax_group(
         parts.append(w)
     if rooms:
         parts += [Text(""), room_table(rooms, privacy=privacy)]
+    return Group(*parts)
+
+
+def tax_plan_group(plan: TaxPlan, *, privacy: bool = False) -> RenderableType:
+    """What selling each taxable holding today would do (`marketpulse tax plan`)."""
+
+    net = plan.realized.net_gain
+    missing = len(plan.realized.missing_fx)
+    head = Text.assemble(
+        (f"{plan.year} so far: net gain ", "muted"),
+        trend(fmt.money(net, sign=True, privacy=privacy), net),
+        (f" ({missing} left out: FX rate missing)" if missing else "", "down"),
+        ("\nLast day to sell for ", "muted"),
+        (f"{plan.year}: {plan.last_sale_day}", "bright"),
+        ("\nTo keep a loss you take today, don't buy the same shares in any account before ", "muted"),
+        (plan.buy_back_date, "bright"),
+        ("\n", ""),
+    )
+    if not plan.sales:
+        return Group(head, Text("No market-priced holdings in taxable accounts.", style="muted"))
+    t = table(
+        "Symbol",
+        ("ACB", "right"),
+        ("Gain", "right"),
+        ("Denied", "right"),
+        "Full loss from",
+        title=f"If you sold everything today ({plan.base})",
+    )
+    for s in plan.sales:
+        if s.gain is None:
+            gain = Text("no price" if s.value is None else "no cost FX", style="down")
+        else:
+            gain = trend(fmt.money(s.gain, sign=True, privacy=privacy), s.gain)
+        t.add_row(
+            Text(" + ".join(s.symbols), style="bright"),
+            Text(DASH if s.acb is None else fmt.money(s.acb, privacy=privacy), style="muted"),
+            gain,
+            Text(fmt.money(s.denied, privacy=privacy) if s.denied else DASH, style="warn" if s.denied else "muted"),
+            Text(s.clear_date or DASH, style="warn" if s.clear_date else "muted"),
+        )
+    parts: list[RenderableType] = [head, t]
+    if any(s.denied for s in plan.sales):
+        parts.append(
+            Text("Denied: the part you can't claim, because you bought the same shares in the last 30 days.", "muted")
+        )
+    if any(s.stale for s in plan.sales):
+        parts.append(Text("Some prices are cached, so these gains may be out of date.", style="warn"))
     return Group(*parts)
 
 
@@ -924,3 +983,10 @@ def theme_table(current: str) -> Table:
             swatch,
         )
     return t
+
+
+def loss_cancelled_text(sales: Sequence[Disposition], *, privacy: bool = False) -> str:
+    """The warning for a purchase that may deny the loss on `sales` (see `Tracker.losses_cancelled`)."""
+    sold = "" if privacy else " from selling " + " and ".join(dict.fromkeys(f"{d.symbol} on {d.date}" for d in sales))
+    # The purchase can also come before the sale, so this doesn't say "bought back".
+    return f"This may cancel a tax loss{sold}, because you bought within 30 days of selling."

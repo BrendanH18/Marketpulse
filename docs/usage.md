@@ -304,6 +304,32 @@ value for a backdated transfer. The report cannot see transactions by a spouse
 or controlled corporation. These outputs describe recorded activity and are
 not a complete tax filing calculation.
 
+### Plan sales before year end
+
+```bash
+marketpulse tax plan
+marketpulse tax plan --json
+```
+
+For each market-priced holding in your taxable accounts, `tax plan` shows the gain
+or loss if you sold all of it today. It also shows the net gain you've already
+realized in the plan's tax year, and the last day to sell for that year. After the
+last day to sell in December, a plan with listed securities switches to the next
+year, so the realized figure then covers that year; crypto, which has no cutoff,
+is left out of such a plan. Nothing is recorded. The terminal app's Tax workspace
+shows the same plan.
+
+You can't claim a loss on shares you also bought in the 30 days before or after the
+sale, in any account including a TFSA or RRSP, and still hold 30 days after it. The
+**Denied** column is the part of a loss you couldn't claim today for that reason, and
+**Full loss from** is the first day you could claim all of it. If you record a purchase
+that may cancel a recent loss, `buy`, `drip` and the terminal app warn you and still save it.
+
+A sale belongs to the year it settles, one business day after the trade. The tax
+report counts a sale in the year of its recorded date, so it flags sales too late in
+December to settle that year. Check those against your T5008. The last day follows
+Canadian market holidays and doesn't apply to crypto.
+
 ### Foreign property (form T1135)
 
 A Canadian resident files form T1135 for any year in which the total cost of

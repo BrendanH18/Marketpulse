@@ -77,6 +77,15 @@ def save_txn(app: MarketPulseApp, txn: Transaction, restore_id: str | None = Non
         )
         return
     app.call_from_thread(app.after_change, message)
+    if txn.type in (TxnType.BUY, TxnType.DRIP):
+        try:
+            sales = tr.losses_cancelled(txn)
+        except Exception:  # the entry is already saved, so a failed check mustn't look like a failed save
+            return
+        if sales:
+            app.call_from_thread(
+                app.notify, render.loss_cancelled_text(sales, privacy=app.privacy), severity="warning", timeout=10
+            )
 
 
 def action_edit(app: MarketPulseApp) -> None:
