@@ -493,7 +493,8 @@ def _superficial_denial(
     the fraction of that purchase already matched to an earlier loss sale of the pool; those units
     are left out of P here, and the units this sale matches are added to it (pass a copy to
     probe without recording). Without it every sale sees every purchase. Purchases are matched in
-    ledger order, and `acquired_in_window` counts only the units still unmatched. A sale whose loss
+    ledger order, and only the units still unmatched limit the denial (`acquired_in_window` still
+    reports every unit bought in the window). A sale whose loss
     is only a guess (`complete=False`) adds the purchases it matches to `guessed`: a later loss sale
     counting fewer units because of them is only a guess too, so it's marked incomplete. The taxable
     fraction returned stays pro-rated over every purchase in the window (see `_attach_denied_loss`).
@@ -559,10 +560,11 @@ def _superficial_denial(
     remaining = sum(q * post_split(holding, cutoff) for holding, q in held.items())
 
     sale_units = post_split((d.account_id, d.symbol), d.date)
-    d.acquired_in_window = acquired / sale_units
+    d.acquired_in_window = bought / sale_units
     d.held_after_window = remaining / sale_units
     d.window_open = hi > today
-    fraction = min(d.quantity, d.acquired_in_window, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
+    unmatched = acquired / sale_units
+    fraction = min(d.quantity, unmatched, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
         d.denied_reason = DENIED_SUPERFICIAL
@@ -576,7 +578,7 @@ def _superficial_denial(
                     if guessed is not None and not d.complete:
                         guessed.add(id(t))
                     need -= take
-    return taxable / bought if d.acquired_in_window > EPSILON else 0.0
+    return taxable / bought if unmatched > EPSILON else 0.0
 
 
 @dataclass

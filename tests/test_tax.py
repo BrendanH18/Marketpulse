@@ -789,8 +789,10 @@ def test_one_replacement_purchase_is_matched_to_one_sale_across_days():
         txn(TxnType.BUY, "2026-12-03", qty=30, price=10, account=TFSA),
         txn(TxnType.SELL, "2026-12-08", qty=100, price=10),
     ]
-    sales = [d for d in run(txns).dispositions if d.denied_reason or d.gain < 0]
-    assert sum(d.denied for d in sales) == pytest.approx(150)
+    first, second = run(txns).dispositions
+    # The earlier sale is matched first; the later one still reports the purchase it saw.
+    assert (first.denied, second.denied) == (pytest.approx(150), 0)
+    assert second.acquired_in_window == pytest.approx(30)
 
 
 def test_matching_purchases_keeps_the_registered_share_pro_rated():

@@ -70,6 +70,7 @@ def test_one_purchase_cancels_each_loss_only_once(cli, sold, store):
     store.add_transaction(Transaction(sold, TxnType.SELL, ago(5), "XEQT.TO", 10, 40, currency="CAD"))
     r = cli("buy", "XEQT.TO", "20", "40")
     assert WARNING in r.output
+    assert ago(5) not in r.output
 
 
 def test_no_warning_without_a_cancelled_loss(cli, sold):
