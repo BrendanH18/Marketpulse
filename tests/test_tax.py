@@ -809,3 +809,18 @@ def test_matching_purchases_keeps_the_registered_share_pro_rated():
     report = run(txns)
     assert [d.denied for d in report.dispositions] == [pytest.approx(150), pytest.approx(127.5)]
     assert report.pools["X"].acb == pytest.approx(1425 - 427.5 + 63.75)
+
+
+def test_a_guessed_loss_that_uses_up_a_replacement_makes_the_next_sale_a_guess():
+    # The first sale's USD proceeds have no rate, so its loss is a guess, yet it takes the 30 TFSA
+    # units. If it was really a gain, those units would deny $150 of the second sale's $500 loss.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.BUY, "2026-12-03", qty=30, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete and first.denied > 0
+    assert second.gain == pytest.approx(-500) and second.denied == 0
+    assert not second.complete

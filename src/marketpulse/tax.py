@@ -218,6 +218,7 @@ def compute(
     pools = report.pools
     ordered = sorted(transactions, key=sort_key)
     claimed: dict[int, float] = {}  # replacement purchases already matched to a loss sale
+    guessed: set[int] = set()  # those matched to a sale whose loss is only a guess
 
     def key(symbol: str) -> str:
         return pool_symbol(symbol, identical)
@@ -285,7 +286,7 @@ def compute(
             d.pool = p.symbol
             report.dispositions.append(d)
             if d.gain < -EPSILON:
-                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claimed)
+                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claimed, guessed)
                 if d.denied > EPSILON:
                     _attach_denied_loss(d, p, taxable_fraction)
             elif not d.complete:
@@ -460,6 +461,7 @@ def _superficial_denial(
     today: str,
     key: Callable[[str], str],
     claimed: dict[int, float] | None = None,
+    guessed: set[int] | None = None,
 ) -> float:
     """Set the denied loss and return the taxable fraction of replacement purchases.
 
@@ -491,7 +493,9 @@ def _superficial_denial(
     the fraction of that purchase already matched to an earlier loss sale of the pool; those units
     are left out of P here, and the units this sale matches are added to it (pass a copy to
     probe without recording). Without it every sale sees every purchase. Purchases are matched in
-    ledger order, and `acquired_in_window` counts only the units still unmatched. The taxable
+    ledger order, and `acquired_in_window` counts only the units still unmatched. A sale whose loss
+    is only a guess (`complete=False`) adds the purchases it matches to `guessed`: a later loss sale
+    counting fewer units because of them is only a guess too, so it's marked incomplete. The taxable
     fraction returned stays pro-rated over every purchase in the window (see `_attach_denied_loss`).
 
     Affiliated persons (a spouse, a corporation you control) are outside
@@ -543,7 +547,10 @@ def _superficial_denial(
     for t in same:
         if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
             quantity = t.quantity * post_split((t.account_id, t.symbol), t.date, before_splits=True)
-            free = quantity * (1.0 - (claimed or {}).get(id(t), 0.0))
+            used = (claimed or {}).get(id(t), 0.0)
+            free = quantity * (1.0 - used)
+            if used > 0 and guessed and id(t) in guessed:
+                d.complete = False
             purchases.append((t, quantity, free))
             acquired += free
             bought += quantity
@@ -566,6 +573,8 @@ def _superficial_denial(
                 take = min(free, need)
                 if take > 0:
                     claimed[id(t)] = claimed.get(id(t), 0.0) + take / quantity
+                    if guessed is not None and not d.complete:
+                        guessed.add(id(t))
                     need -= take
     return taxable / bought if d.acquired_in_window > EPSILON else 0.0
 
