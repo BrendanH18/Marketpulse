@@ -119,8 +119,12 @@ def test_two_accounts_are_one_row_that_matches_the_tax_report_after_really_selli
     (s,) = planned(txns, position(held, 10), position(100, 10, account=WS)).sales
     sells = [txn(TxnType.SELL, TODAY, held, 10), txn(TxnType.SELL, TODAY, 100, 10, account=WS)]
     reported = compute([*txns, *sells], ACCOUNTS, cad, today=TODAY).dispositions
-    assert s.gain == pytest.approx(-1000) and s.denied > 0
+    assert s.gain == pytest.approx(-1000)
     assert s.allowed_gain == pytest.approx(sum(d.allowed_gain for d in reported))
+    # The 30 units make 30 of the units sold superficial, once (#262). Bought in the TFSA,
+    # 30/200 of the $1,000 loss is lost. Bought taxable, it goes into the cost of units sold the same day, so
+    # selling everything claims it back and nothing is denied overall.
+    assert s.denied == (pytest.approx(1000 * 30 / 200) if replacement == TFSA else 0)
 
 
 def test_a_sale_already_recorded_today_comes_before_the_planned_one():

@@ -233,7 +233,9 @@ The tax report implements:
   or the [rate the broker charged](#the-fx-rate-your-broker-charged) when one is recorded
   and the base currency is CAD.
 - Proportional superficial-loss estimates using recorded purchases and holdings
-  around the sale date, including registered accounts. The report expresses
+  around the sale date, including registered accounts. Each purchased share
+  can replace a share from only one loss sale: when several loss sales fall
+  within 30 days of a purchase, the earlier sales are matched first. The report expresses
   share counts in sale-date units when the window spans a stock split. Record
   the split with its ratio in each account that held the shares at the time.
   Each account's shares follow its own split row, so a split your brokers post

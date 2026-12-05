@@ -217,6 +217,7 @@ def compute(
     report = TaxReport()
     pools = report.pools
     ordered = sorted(transactions, key=sort_key)
+    claimed: dict[int, float] = {}  # replacement purchases already matched to a loss sale
 
     def key(symbol: str) -> str:
         return pool_symbol(symbol, identical)
@@ -284,11 +285,11 @@ def compute(
             d.pool = p.symbol
             report.dispositions.append(d)
             if d.gain < -EPSILON:
-                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key)
+                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claimed)
                 if d.denied > EPSILON:
                     _attach_denied_loss(d, p, taxable_fraction)
             elif not d.complete:
-                _carry_guessed_gain(d, p, ordered, accounts, today, key)
+                _carry_guessed_gain(d, p, ordered, accounts, today, key, claimed)
 
         elif t is TxnType.SPLIT and taxable:
             # A split changes the unit count, never the cost: ACB per unit falls.
@@ -458,6 +459,7 @@ def _superficial_denial(
     accounts: dict[int, Account],
     today: str,
     key: Callable[[str], str],
+    claimed: dict[int, float] | None = None,
 ) -> float:
     """Set the denied loss and return the taxable fraction of replacement purchases.
 
@@ -484,6 +486,13 @@ def _superficial_denial(
     in two accounts, or on two linked lines, counts once. A holding with no row
     for a split held none when it happened: its purchases on or after the first
     recorded date of that split are taken as already in post-split units.
+
+    Each purchased unit can replace a unit of only one loss sale. `claimed` maps `id(purchase row)` to
+    the fraction of that purchase already matched to an earlier loss sale of the pool; those units
+    are left out of P here, and the units this sale matches are added to it (pass a copy to
+    probe without recording). Without it every sale sees every purchase. Purchases are matched in
+    ledger order, and `acquired_in_window` counts only the units still unmatched. The taxable
+    fraction returned stays pro-rated over every purchase in the window (see `_attach_denied_loss`).
 
     Affiliated persons (a spouse, a corporation you control) are outside
     MarketPulse's view, so a clean result here isn't proof: the report says so.
@@ -529,11 +538,15 @@ def _superficial_denial(
                 factor *= e.ratio
         return factor
 
-    acquired = taxable = 0.0
+    acquired = bought = taxable = 0.0  # unmatched units, all units, and all taxable units in the window
+    purchases: list[tuple[Transaction, float, float]] = []  # row, its post-split units, units still unmatched
     for t in same:
         if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
             quantity = t.quantity * post_split((t.account_id, t.symbol), t.date, before_splits=True)
-            acquired += quantity
+            free = quantity * (1.0 - (claimed or {}).get(id(t), 0.0))
+            purchases.append((t, quantity, free))
+            acquired += free
+            bought += quantity
             if is_taxable(accounts.get(t.account_id)):
                 taxable += quantity
     remaining = sum(q * post_split(holding, cutoff) for holding, q in held.items())
@@ -546,7 +559,15 @@ def _superficial_denial(
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
         d.denied_reason = DENIED_SUPERFICIAL
-    return taxable / acquired if d.acquired_in_window > EPSILON else 0.0
+        if claimed is not None:
+            # Record the replaced units against the earliest unmatched purchases.
+            need = fraction * d.quantity * sale_units
+            for t, quantity, free in purchases:
+                take = min(free, need)
+                if take > 0:
+                    claimed[id(t)] = claimed.get(id(t), 0.0) + take / quantity
+                    need -= take
+    return taxable / bought if d.acquired_in_window > EPSILON else 0.0
 
 
 @dataclass
@@ -698,6 +719,7 @@ def _carry_guessed_gain(
     accounts: dict[int, Account],
     today: str,
     key: Callable[[str], str],
+    claimed: dict[int, float],
 ) -> None:
     """Flag the replacement shares' cost when a sale's gain is only a guess.
 
@@ -708,7 +730,7 @@ def _carry_guessed_gain(
     keeps its own `complete=False` and nothing else changes.
     """
     probe = replace(d)  # check the window without changing the row as reported
-    taxable_fraction = _superficial_denial(probe, ordered, accounts, today, key)
+    taxable_fraction = _superficial_denial(probe, ordered, accounts, today, key, dict(claimed))
     if taxable_fraction <= EPSILON or min(probe.acquired_in_window, probe.held_after_window) <= EPSILON:
         return
     if p.quantity > EPSILON:
