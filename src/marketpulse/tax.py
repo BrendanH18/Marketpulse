@@ -217,8 +217,7 @@ def compute(
     report = TaxReport()
     pools = report.pools
     ordered = sorted(transactions, key=sort_key)
-    claimed: dict[int, float] = {}  # replacement purchases already matched to a loss sale
-    guessed: set[int] = set()  # those matched to a sale whose loss is only a guess
+    claims = _Claims()  # replacement purchases already matched to a loss sale
 
     def key(symbol: str) -> str:
         return pool_symbol(symbol, identical)
@@ -286,11 +285,11 @@ def compute(
             d.pool = p.symbol
             report.dispositions.append(d)
             if d.gain < -EPSILON:
-                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claimed, guessed)
+                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claims)
                 if d.denied > EPSILON:
                     _attach_denied_loss(d, p, taxable_fraction)
             elif not d.complete:
-                _carry_guessed_gain(d, p, ordered, accounts, today, key, claimed)
+                _carry_guessed_gain(d, p, ordered, accounts, today, key, claims)
 
         elif t is TxnType.SPLIT and taxable:
             # A split changes the unit count, never the cost: ACB per unit falls.
@@ -460,8 +459,8 @@ def _superficial_denial(
     accounts: dict[int, Account],
     today: str,
     key: Callable[[str], str],
-    claimed: dict[int, float] | None = None,
-    guessed: set[int] | None = None,
+    claims: _Claims | None = None,
+    probe: bool = False,
 ) -> float:
     """Set the denied loss and return the taxable fraction of replacement purchases.
 
@@ -489,15 +488,14 @@ def _superficial_denial(
     for a split held none when it happened: its purchases on or after the first
     recorded date of that split are taken as already in post-split units.
 
-    Each purchased unit can replace a unit of only one loss sale. `claimed` maps `id(purchase row)` to
-    the fraction of that purchase already matched to an earlier loss sale of the pool; those units
-    are left out of P here, and the units this sale matches are added to it (pass a copy to
-    probe without recording). Without it every sale sees every purchase. Purchases are matched in
-    ledger order, and only the units still unmatched limit the denial (`acquired_in_window` still
-    reports every unit bought in the window). A sale whose loss
-    is only a guess (`complete=False`) adds the purchases it matches to `guessed`: a later loss sale
-    counting fewer units because of them is only a guess too, so it's marked incomplete. The taxable
-    fraction returned stays pro-rated over every purchase in the window (see `_attach_denied_loss`).
+    Each purchased unit can replace a unit of only one loss sale. `claims` records how much of each
+    purchase earlier loss sales of the pool matched; those units are left out of P here, and the
+    units this sale matches are added (a `probe` records them as only possible). Without it every
+    sale sees every purchase. Purchases are matched in ledger order, and only the units still
+    unmatched limit the denial (`acquired_in_window` still reports every unit bought in the
+    window). If the denial would differ had the guessed sales matched otherwise, it's a guess too
+    and the sale is marked incomplete. The taxable fraction returned stays pro-rated over every
+    purchase in the window (see `_attach_denied_loss`).
 
     Affiliated persons (a spouse, a corporation you control) are outside
     MarketPulse's view, so a clean result here isn't proof: the report says so.
@@ -544,14 +542,16 @@ def _superficial_denial(
         return factor
 
     acquired = bought = taxable = 0.0  # unmatched units, all units, and all taxable units in the window
+    more = less = 0.0  # unmatched units if the guessed sales matched none, or all they might
     purchases: list[tuple[Transaction, float, float]] = []  # row, its post-split units, units still unmatched
     for t in same:
         if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
             quantity = t.quantity * post_split((t.account_id, t.symbol), t.date, before_splits=True)
-            used = (claimed or {}).get(id(t), 0.0)
+            used = claims.taken.get(id(t), 0.0) if claims else 0.0
             free = quantity * (1.0 - used)
-            if used > 0 and guessed and id(t) in guessed:
-                d.complete = False
+            if claims:
+                more += quantity * min(1.0, 1.0 - used + claims.released.get(id(t), 0.0))
+                less += quantity * max(0.0, 1.0 - used - claims.possible.get(id(t), 0.0))
             purchases.append((t, quantity, free))
             acquired += free
             bought += quantity
@@ -564,21 +564,42 @@ def _superficial_denial(
     d.held_after_window = remaining / sale_units
     d.window_open = hi > today
     unmatched = acquired / sale_units
-    fraction = min(d.quantity, unmatched, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
+
+    def denied_part(units: float) -> float:
+        return min(d.quantity, units / sale_units, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
+
+    fraction = denied_part(acquired)
+    if claims and not probe and max(abs(denied_part(more) - fraction), abs(denied_part(less) - fraction)) > EPSILON:
+        d.complete = False
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
         d.denied_reason = DENIED_SUPERFICIAL
-        if claimed is not None:
+        if claims is not None:
             # Record the replaced units against the earliest unmatched purchases.
             need = fraction * d.quantity * sale_units
             for t, quantity, free in purchases:
                 take = min(free, need)
                 if take > 0:
-                    claimed[id(t)] = claimed.get(id(t), 0.0) + take / quantity
-                    if guessed is not None and not d.complete:
-                        guessed.add(id(t))
+                    claims.add(id(t), take / quantity, probe, d.complete)
                     need -= take
     return taxable / bought if unmatched > EPSILON else 0.0
+
+
+@dataclass
+class _Claims:
+    """How much of each purchase row (by `id()`) loss sales have matched as replacement units."""
+
+    taken: dict[int, float] = field(default_factory=dict)  # fraction matched to an earlier loss sale
+    released: dict[int, float] = field(default_factory=dict)  # part of `taken` by a sale whose loss is a guess
+    possible: dict[int, float] = field(default_factory=dict)  # fraction a sale whose gain is a guess might match
+
+    def add(self, purchase: int, part: float, possible: bool, certain: bool) -> None:
+        if possible:
+            self.possible[purchase] = self.possible.get(purchase, 0.0) + part
+            return
+        self.taken[purchase] = self.taken.get(purchase, 0.0) + part
+        if not certain:
+            self.released[purchase] = self.released.get(purchase, 0.0) + part
 
 
 @dataclass
@@ -730,7 +751,7 @@ def _carry_guessed_gain(
     accounts: dict[int, Account],
     today: str,
     key: Callable[[str], str],
-    claimed: dict[int, float],
+    claims: _Claims,
 ) -> None:
     """Flag the replacement shares' cost when a sale's gain is only a guess.
 
@@ -738,10 +759,11 @@ def _carry_guessed_gain(
     rates even though the estimate shows none. If replacement units bought in a taxable account
     in the window would make that loss superficial, the denied part would go into their cost, so
     their cost, and the gain on selling them, are guesses too. A sale with no such replacement
-    keeps its own `complete=False` and nothing else changes.
+    keeps its own `complete=False`. Either way, the units it may have matched are recorded as
+    possible claims, which make a later loss that depends on them a guess too.
     """
     probe = replace(d)  # check the window without changing the row as reported
-    taxable_fraction = _superficial_denial(probe, ordered, accounts, today, key, dict(claimed))
+    taxable_fraction = _superficial_denial(probe, ordered, accounts, today, key, claims, probe=True)
     if taxable_fraction <= EPSILON or min(probe.acquired_in_window, probe.held_after_window) <= EPSILON:
         return
     if p.quantity > EPSILON:

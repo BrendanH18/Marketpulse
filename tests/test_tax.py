@@ -826,3 +826,34 @@ def test_a_guessed_loss_that_uses_up_a_replacement_makes_the_next_sale_a_guess()
     assert not first.complete and first.denied > 0
     assert second.gain == pytest.approx(-500) and second.denied == 0
     assert not second.complete
+
+
+def test_a_guessed_loss_that_cant_change_a_later_denial_leaves_it_complete():
+    # Both windows end with 10 TFSA units held. Whatever the first sale really lost, the second
+    # still has 190 unmatched units bought in its window, so 10/100 of its $500 loss is denied.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.BUY, "2026-12-03", qty=200, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-04", qty=190, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete
+    assert second.complete and second.denied == pytest.approx(50)
+
+
+def test_a_guessed_gain_that_may_have_used_up_a_replacement_makes_the_next_loss_a_guess():
+    # The first sale's USD cost has no rate, so its gain is a guess: at a rate of 2 it lost $500 and
+    # would take the 30 TFSA units bought the next day, leaving none to deny the second sale's loss.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=10, ccy="USD"),
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-03-01", qty=100, price=15),
+        txn(TxnType.BUY, "2026-03-02", qty=30, price=10, account=TFSA),
+        txn(TxnType.TRANSFER, "2026-03-03", qty=100, price=10, account=TFSA, target_account_id=QT),
+        txn(TxnType.SELL, "2026-03-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete
+    assert second.denied == pytest.approx(150) and not second.complete
