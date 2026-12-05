@@ -285,9 +285,12 @@ def compute(
             d.pool = p.symbol
             report.dispositions.append(d)
             if d.gain < -EPSILON:
-                taxable_fraction = _superficial_denial(d, ordered, accounts, today, key, claims)
+                taxable_fraction, uncertain = _superficial_denial(d, ordered, accounts, today, key, claims)
                 if d.denied > EPSILON:
                     _attach_denied_loss(d, p, taxable_fraction)
+                elif uncertain and taxable_fraction > EPSILON:
+                    # A guessed sale's matches may have kept a denial out of the replacement cost.
+                    _flag_replacement_cost(p)
             elif not d.complete:
                 _carry_guessed_gain(d, p, ordered, accounts, today, key, claims)
 
@@ -461,8 +464,9 @@ def _superficial_denial(
     key: Callable[[str], str],
     claims: _Claims | None = None,
     probe: bool = False,
-) -> float:
-    """Set the denied loss and return the taxable fraction of replacement purchases.
+) -> tuple[float, bool]:
+    """Set the denied loss and return the taxable fraction of replacement purchases, and whether
+    guessed sales' matches could change the denial.
 
     CRA's rule (Income Tax Act s.54, as applied in Folio S3-F4-C1 and the
     usual worked examples): a loss is superficial if you, or someone
@@ -569,7 +573,9 @@ def _superficial_denial(
         return min(d.quantity, units / sale_units, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
 
     fraction = denied_part(acquired)
-    if claims and not probe and max(abs(denied_part(more) - fraction), abs(denied_part(less) - fraction)) > EPSILON:
+    uncertain = claims is not None and not probe
+    uncertain &= max(abs(denied_part(more) - fraction), abs(denied_part(less) - fraction)) > EPSILON
+    if uncertain:
         d.complete = False
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
@@ -582,7 +588,7 @@ def _superficial_denial(
                 if take > 0:
                     claims.add(id(t), take / quantity, probe, d.complete)
                     need -= take
-    return taxable / bought if unmatched > EPSILON else 0.0
+    return (taxable / bought if unmatched > EPSILON or uncertain else 0.0), uncertain
 
 
 @dataclass
@@ -763,9 +769,14 @@ def _carry_guessed_gain(
     possible claims, which make a later loss that depends on them a guess too.
     """
     probe = replace(d)  # check the window without changing the row as reported
-    taxable_fraction = _superficial_denial(probe, ordered, accounts, today, key, claims, probe=True)
+    taxable_fraction, _ = _superficial_denial(probe, ordered, accounts, today, key, claims, probe=True)
     if taxable_fraction <= EPSILON or min(probe.acquired_in_window, probe.held_after_window) <= EPSILON:
         return
+    _flag_replacement_cost(p)
+
+
+def _flag_replacement_cost(p: AcbPool) -> None:
+    """Mark the cost of replacement units a guess: the pool's if it holds any, else the next purchase's."""
     if p.quantity > EPSILON:
         p.incomplete = True
     else:

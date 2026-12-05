@@ -857,3 +857,19 @@ def test_a_guessed_gain_that_may_have_used_up_a_replacement_makes_the_next_loss_
     first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
     assert not first.complete
     assert second.denied == pytest.approx(150) and not second.complete
+
+
+def test_a_guessed_match_that_leaves_no_denial_still_makes_the_replacement_cost_a_guess():
+    # The first sale's USD proceeds have no rate, so its loss is a guess, and it takes the 30 units
+    # bought later. The second sale then denies nothing, but had the first been a gain, $150 of its
+    # loss would have gone into the 30 units' cost: that cost is a guess.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+        txn(TxnType.BUY, "2026-12-10", qty=30, price=10),
+    ]
+    report = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0)
+    first, second = report.dispositions
+    assert not first.complete and second.denied == 0 and not second.complete
+    assert report.pools["X"].incomplete
