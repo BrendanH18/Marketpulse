@@ -759,3 +759,117 @@ def test_contribution_in_kind_beyond_the_holding_is_a_deemed_sale_of_the_holding
     (d,) = run(txns).dispositions
     # 10 × $80 − $500 = +$300; the 5 extra units were never in the pool.
     assert (d.kind, d.quantity, d.gain) == ("deemed", 10, pytest.approx(300))
+
+
+# ── One replacement purchase makes only one loss superficial ──────────────────
+
+
+def test_one_replacement_purchase_is_matched_to_one_sale_across_accounts():
+    # Pooled ACB $15/unit. 200 units sold at $10 lose $1,000. Only 30 units were bought in the
+    # window, so 30/200 of the loss is denied: $150. Before the fix each of the two sales
+    # (100 units, $500 loss) denied 30/100 x $500 = $150 and the total was $300.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=10, account=QT),
+        txn(TxnType.BUY, "2026-01-06", qty=100, price=20, account=WS),
+        txn(TxnType.BUY, "2026-12-01", qty=30, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-03", qty=100, price=10, account=QT),
+        txn(TxnType.SELL, "2026-12-03", qty=100, price=10, account=WS),
+    ]
+    sales = [d for d in run(txns).dispositions if d.date == "2026-12-03"]
+    assert sum(d.denied for d in sales) == pytest.approx(150)
+    assert sum(d.gain for d in sales) == pytest.approx(-1000)
+
+
+def test_one_replacement_purchase_is_matched_to_one_sale_across_days():
+    # Two sales of 100 units a week apart, both losing $500, and one 30-unit purchase between
+    # them. The purchase denies 30/100 x $500 = $150 once.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=15),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=10),
+        txn(TxnType.BUY, "2026-12-03", qty=30, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=10),
+    ]
+    first, second = run(txns).dispositions
+    # The earlier sale is matched first; the later one still reports the purchase it saw.
+    assert (first.denied, second.denied) == (pytest.approx(150), 0)
+    assert second.acquired_in_window == pytest.approx(30)
+
+
+def test_matching_purchases_keeps_the_registered_share_pro_rated():
+    # 30 TFSA units, then 30 taxable units, between two fully replaced 30-unit sales. Half the
+    # window's purchases are in the TFSA, so half of each denial moves into the taxable cost base.
+    # Sale 1: cost 30 x $15 = $450, loses $150, all denied, $75 carried: 70 units cost $1,125.
+    # Buying 30 at $10 makes 100 units cost $1,425. Sale 2: cost $427.50, loses $127.50, all
+    # denied, $63.75 carried. Matching the purchases in order must not carry all of it.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=15),
+        txn(TxnType.SELL, "2026-12-01", qty=30, price=10),
+        txn(TxnType.BUY, "2026-12-02", qty=30, price=10, account=TFSA),
+        txn(TxnType.BUY, "2026-12-03", qty=30, price=10),
+        txn(TxnType.SELL, "2026-12-04", qty=30, price=10),
+    ]
+    report = run(txns)
+    assert [d.denied for d in report.dispositions] == [pytest.approx(150), pytest.approx(127.5)]
+    assert report.pools["X"].acb == pytest.approx(1425 - 427.5 + 63.75)
+
+
+def test_a_guessed_loss_that_uses_up_a_replacement_makes_the_next_sale_a_guess():
+    # The first sale's USD proceeds have no rate, so its loss is a guess, yet it takes the 30 TFSA
+    # units. If it was really a gain, those units would deny $150 of the second sale's $500 loss.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.BUY, "2026-12-03", qty=30, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete and first.denied > 0
+    assert second.gain == pytest.approx(-500) and second.denied == 0
+    assert not second.complete
+
+
+def test_a_guessed_loss_that_cant_change_a_later_denial_leaves_it_complete():
+    # Both windows end with 10 TFSA units held. Whatever the first sale really lost, the second
+    # still has 190 unmatched units bought in its window, so 10/100 of its $500 loss is denied.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.BUY, "2026-12-03", qty=200, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-04", qty=190, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete
+    assert second.complete and second.denied == pytest.approx(50)
+
+
+def test_a_guessed_gain_that_may_have_used_up_a_replacement_makes_the_next_loss_a_guess():
+    # The first sale's USD cost has no rate, so its gain is a guess: at a rate of 2 it lost $500 and
+    # would take the 30 TFSA units bought the next day, leaving none to deny the second sale's loss.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=10, ccy="USD"),
+        txn(TxnType.BUY, "2026-01-05", qty=100, price=10, account=TFSA),
+        txn(TxnType.SELL, "2026-03-01", qty=100, price=15),
+        txn(TxnType.BUY, "2026-03-02", qty=30, price=10, account=TFSA),
+        txn(TxnType.TRANSFER, "2026-03-03", qty=100, price=10, account=TFSA, target_account_id=QT),
+        txn(TxnType.SELL, "2026-03-08", qty=100, price=5),
+    ]
+    first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
+    assert not first.complete
+    assert second.denied == pytest.approx(150) and not second.complete
+
+
+def test_a_guessed_match_that_leaves_no_denial_still_makes_the_replacement_cost_a_guess():
+    # The first sale's USD proceeds have no rate, so its loss is a guess, and it takes the 30 units
+    # bought later. The second sale then denies nothing, but had the first been a gain, $150 of its
+    # loss would have gone into the 30 units' cost: that cost is a guess.
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", qty=200, price=10),
+        txn(TxnType.SELL, "2026-12-01", qty=100, price=5, ccy="USD"),
+        txn(TxnType.SELL, "2026-12-08", qty=100, price=5),
+        txn(TxnType.BUY, "2026-12-10", qty=30, price=10),
+    ]
+    report = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0)
+    first, second = report.dispositions
+    assert not first.complete and second.denied == 0 and not second.complete
+    assert report.pools["X"].incomplete

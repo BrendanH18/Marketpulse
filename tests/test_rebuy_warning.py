@@ -59,9 +59,18 @@ def test_cli_json_carries_the_warning(cli, sold):
 
 def test_several_sales_share_one_warning(cli, sold, store):
     store.add_transaction(Transaction(sold, TxnType.SELL, ago(5), "XEQT.TO", 10, 40, currency="CAD"))
-    r = cli("buy", "XEQT.TO", "20", "40")
+    # 60 units replace the 50 sold ten days ago and the 10 sold five days ago.
+    r = cli("buy", "XEQT.TO", "60", "40")
     assert f"selling XEQT.TO on {ago(10)} and XEQT.TO on {ago(5)}, because" in r.output
     assert r.output.count("This may cancel") == 1
+
+
+def test_one_purchase_cancels_each_loss_only_once(cli, sold, store):
+    # 20 units replace 20 of the 50 sold first, so the later sale's loss stands (#262).
+    store.add_transaction(Transaction(sold, TxnType.SELL, ago(5), "XEQT.TO", 10, 40, currency="CAD"))
+    r = cli("buy", "XEQT.TO", "20", "40")
+    assert WARNING in r.output
+    assert ago(5) not in r.output
 
 
 def test_no_warning_without_a_cancelled_loss(cli, sold):

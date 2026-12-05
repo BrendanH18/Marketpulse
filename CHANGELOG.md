@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.
 - Contribution room uses the 2027 TFSA limit of $7,500.
 - Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.
 - Mac Activity gives transfer account names more room at the default window size.
