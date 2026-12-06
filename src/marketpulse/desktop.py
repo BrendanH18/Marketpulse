@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
+from typing import Any
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
@@ -423,7 +424,7 @@ def _tax_plan(tracker: Tracker, started: float) -> dict | None:
     the report, so a failure there must not cost the user their capital gains."""
     if monotonic() - started > PLAN_START_LIMIT_SECONDS:
         return None  # the network is struggling: return the report before the app gives up on it
-    transport = getattr(tracker.market, "transport", None)
+    transport: Any = tracker.market.transport  # CurlTransport retries; a test double may not
     attempts = getattr(transport, "attempts", None)
     if attempts is not None:
         transport.attempts = 1
