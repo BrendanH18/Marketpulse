@@ -325,7 +325,7 @@ def test_plan_offline_marks_cached_prices_stale(tracker, holdings, fake):
 
 
 def test_a_failed_plan_leaves_the_rest_of_the_report(tracker, ledger, holdings, monkeypatch):
-    def fail():
+    def fail(**kwargs):
         raise RuntimeError("quotes unavailable")
 
     monkeypatch.setattr(tracker, "tax_plan", fail)
@@ -347,3 +347,28 @@ def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatc
     from marketpulse.desktop import PLAN_FX_BUDGET_SECONDS
 
     assert budgets[-1] == PLAN_FX_BUDGET_SECONDS  # the plan is built last
+
+
+def test_a_slow_report_skips_the_plan(tracker, ledger, holdings, monkeypatch):
+    import marketpulse.desktop as desktop
+
+    clock = iter([0.0, desktop.PLAN_START_LIMIT_SECONDS + 1])
+    monkeypatch.setattr(desktop, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(tracker, "tax_plan", lambda **kwargs: pytest.fail("the plan should be skipped"))
+    payload = tax_report(tracker)
+    assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
+
+
+def test_the_plan_tries_each_request_once(tracker, holdings, monkeypatch):
+    transport = tracker.market.transport
+    transport.attempts = 3
+    seen = []
+    real = tracker.tax_plan
+
+    def spy(**kwargs):
+        seen.append(transport.attempts)
+        return real(**kwargs)
+
+    monkeypatch.setattr(tracker, "tax_plan", spy)
+    assert tax_report(tracker)["plan"] is not None
+    assert seen == [1] and transport.attempts == 3

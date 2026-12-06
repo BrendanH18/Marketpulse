@@ -12,6 +12,7 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
@@ -33,6 +34,9 @@ ROOM_FX_BUDGET_SECONDS = 5.0
 # The tax report has already fetched (and cached) the same rates, so the plan needs this only
 # when those lookups failed; it then shows costs it couldn't convert as unknown.
 PLAN_FX_BUDGET_SECONDS = 5.0
+# The plan is optional, so it only gets what the rest of the report leaves of that watchdog:
+# it's skipped once the report has taken this long, and each of its requests is tried once.
+PLAN_START_LIMIT_SECONDS = 60.0
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
@@ -414,13 +418,22 @@ def tax_plan_row(plan: TaxPlan) -> dict:
     }
 
 
-def _tax_plan(tracker: Tracker) -> dict | None:
+def _tax_plan(tracker: Tracker, started: float) -> dict | None:
     """The plan, or None when it can't be built. It needs today's quotes, unlike the rest of
     the report, so a failure there must not cost the user their capital gains."""
+    if monotonic() - started > PLAN_START_LIMIT_SECONDS:
+        return None  # the network is struggling: return the report before the app gives up on it
+    transport = getattr(tracker.market, "transport", None)
+    attempts = getattr(transport, "attempts", None)
+    if attempts is not None:
+        transport.attempts = 1
     try:
         return tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS))
     except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
         return None
+    finally:
+        if attempts is not None:
+            transport.attempts = attempts
 
 
 def tax_report(tracker: Tracker) -> dict:
@@ -430,6 +443,7 @@ def tax_report(tracker: Tracker) -> dict:
     known) and is left out of every total, as in `marketpulse tax`. Every account counts,
     archived ones included, because CRA does; archived accounts are named only as archived.
     """
+    started = monotonic()
     years, report = tracker.tax_years()
     accounts = tracker.store.account_map()
     payload: dict = {
@@ -475,7 +489,7 @@ def tax_report(tracker: Tracker) -> dict:
         "foreign_property": [foreign_property_row(y) for y in tracker.foreign_property()],
     }
     # Selling before year end: built last, from today's quotes (a cached quote is marked stale).
-    plan = _tax_plan(tracker)
+    plan = _tax_plan(tracker, started)
     payload["plan"] = plan
     # True when `plan` failed, so the app can say so; an older engine sends neither field.
     payload["plan_unavailable"] = plan is None
