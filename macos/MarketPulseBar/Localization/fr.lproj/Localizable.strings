@@ -371,6 +371,42 @@
 "%@, %@, %@" = "%@, %@, %@";
 "Couldn't read the restore preview." = "Impossible de lire l’aperçu de la restauration.";
 
+/* ==== AutomationViews.swift, AutomationModels.swift (run history, backup check) ==== */
+"Recent runs" = "Exécutions récentes";
+"NEWEST FIRST" = "LES PLUS RÉCENTES D’ABORD";
+"Backup check" = "Vérification des sauvegardes";
+"READ-ONLY" = "LECTURE SEULE";
+"Run history appears here after the next refresh." = "L’historique des exécutions apparaîtra ici après la prochaine actualisation.";
+"No automation runs yet. Each refresh, and each marketpulse automation run, is listed here." = "Aucune exécution pour l’instant. Chaque actualisation, et chaque marketpulse automation run, est listée ici.";
+"%lld succeeded, %lld failed" = "%lld réussies, %lld en échec";
+"1 run kept" = "1 exécution conservée";
+"%lld runs kept" = "%lld exécutions conservées";
+"Last failure %@" = "Dernier échec : %@";
+"App refresh" = "Actualisation de l’app";
+"Automation runner" = "Exécution automatisée";
+"Succeeded" = "Réussie";
+"Failed" = "Échec";
+"Backup taken" = "Sauvegarde faite";
+"1 alert sent" = "1 alerte envoyée";
+"%lld alerts sent" = "%lld alertes envoyées";
+"1 quote unavailable" = "1 cours non disponible";
+"%lld quotes unavailable" = "%lld cours non disponibles";
+"Prices refreshed" = "Cours actualisés";
+"Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed." = "Vérifie que chaque sauvegarde du dossier pourrait être restaurée, comme le fait une restauration, sur une copie temporaire. Votre portefeuille et les sauvegardes ne sont pas modifiés.";
+"The demo has no backups to verify." = "La démo n’a pas de sauvegardes à vérifier.";
+"Verify backups" = "Vérifier les sauvegardes";
+"Verifying backups…" = "Vérification des sauvegardes…";
+"Checked %@" = "Vérifiées : %@";
+"Can be restored" = "Restaurable";
+"Can't be restored" = "Non restaurable";
+"There are no backups to verify yet." = "Il n’y a pas encore de sauvegardes à vérifier.";
+"The backup can be restored." = "La sauvegarde peut être restaurée.";
+"The backup can't be restored." = "La sauvegarde ne peut pas être restaurée.";
+"All %lld backups can be restored." = "Les %lld sauvegardes peuvent être restaurées.";
+"%lld of %lld backups can't be restored." = "%lld sauvegardes sur %lld ne peuvent pas être restaurées.";
+"Unsupported backup check version. Reinstall the app." = "Version de vérification des sauvegardes non prise en charge. Réinstallez l’app.";
+"Couldn't read the backup check. Update MarketPulse and reinstall the app." = "Impossible de lire la vérification des sauvegardes. Mettez MarketPulse à jour et réinstallez l’app.";
+
 
 /* ==== DesktopForms.swift, SettingsWindow.swift ==== */
 /* Shared form words */

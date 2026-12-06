@@ -14,6 +14,7 @@ import click
 from rich.text import Text
 
 from .. import render
+from ..automation import history_summary
 from ..brokers import PROFILE_NAMES
 from ..db import AutomationRun
 from ..requests import receipt
@@ -92,6 +93,22 @@ def desktop_restore_preview(path: Path) -> None:
     except RestoreError as e:
         fail(str(e))
     click.echo(json.dumps({"version": 1, **asdict(preview)}))
+
+
+@desktop.command("verify-backups")
+def desktop_verify_backups() -> None:
+    """JSON: check every managed backup as `backup verify --all` does, without opening the tracker.
+
+    Exits 0 even when a backup fails the check; each result says whether it can be restored.
+    """
+    from ..config import data_dir
+    from ..desktop import verify_backups
+
+    try:
+        payload = verify_backups(data_dir(create=False) / "marketpulse.db")
+    except OSError as e:
+        fail(str(e))
+    click.echo(json.dumps(payload, ensure_ascii=False, allow_nan=False))
 
 
 @desktop.command("tax")
@@ -209,7 +226,7 @@ def automation_run(
     app: App, once: bool, cycles: int | None, interval: int, as_json: bool, quiet: bool, strict: bool
 ) -> None:
     """Run maintenance until Ctrl+C, or once for an external scheduler."""
-    from ..automation import run_cycle
+    from ..automation import TRIGGER_RUNNER, run_cycle
 
     if once and cycles is not None:
         raise click.UsageError("Choose either --once or --cycles.")
@@ -220,7 +237,7 @@ def automation_run(
     try:
         while True:
             try:
-                report = run_cycle(app.tracker, fresh=True, notify=not quiet).report
+                report = run_cycle(app.tracker, fresh=True, notify=not quiet, trigger=TRIGGER_RUNNER).report
             except Exception as e:
                 # A provider/disk failure should be visible and retried on the next tick.
                 report = {"errors": [str(e)], "failed": True}
@@ -257,21 +274,6 @@ def _history_item(run: AutomationRun) -> dict:
 
 
 HISTORY_CSV_FIELDS = ["id", "ran_at", "failed", "errors", "quote_error_count", "stale_count", "fired"]
-
-
-def _history_summary(items: list[dict]) -> dict:
-    """Totals over the selected runs (newest first)."""
-    failures = [i for i in items if i["failed"]]
-    return {
-        "runs": len(items),
-        "failed": len(failures),
-        "succeeded": len(items) - len(failures),
-        "quote_errors": sum(i["quote_error_count"] for i in items),
-        "alerts_fired": sum(len(i["fired"]) for i in items),
-        "first_run": items[-1]["ran_at"] if items else None,
-        "last_run": items[0]["ran_at"] if items else None,
-        "last_failure": failures[0]["ran_at"] if failures else None,
-    }
 
 
 def _show_history_summary(app: App, summary: dict) -> None:
@@ -378,7 +380,7 @@ def _print_history(
         click.echo(len(items))
         return
     if summary:
-        totals = _history_summary(items)
+        totals = history_summary(items)
         if as_json:
             click.echo(json.dumps(totals, ensure_ascii=False, allow_nan=False))
         else:

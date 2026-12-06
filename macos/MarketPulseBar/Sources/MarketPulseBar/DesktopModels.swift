@@ -410,6 +410,8 @@ struct DesktopPayload: Decodable {
   let room: [ContributionRoom]
   let alerts: [DesktopAlert]
   let automation: AutomationReport
+  /// Recent automation runs and their totals (AutomationModels.swift). Absent from older engines.
+  let automationHistory: AutomationHistory?
   /// Where quotes come from: the primary provider, then the fallback when one is configured.
   /// Absent from older engines and may be absent from the demo.
   let providers: [QuoteProvider]?

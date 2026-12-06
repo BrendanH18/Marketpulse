@@ -9,7 +9,6 @@ import math
 import re
 import sys
 from collections import Counter
-from contextlib import suppress
 from dataclasses import asdict
 from datetime import date, datetime
 from itertools import pairwise
@@ -1027,7 +1026,7 @@ def backup_verify(
     Does not check financial correctness or restore the backup.
     """
     from ..config import data_dir
-    from ..db import BACKUP_DIRNAME, backup_verification_error, list_backups
+    from ..db import BACKUP_DIRNAME, backup_verification_error, list_backups, managed_backup_error
 
     if sum((as_json, as_csv, quiet)) > 1:
         raise click.UsageError("Choose one of --json, --csv or --quiet.")
@@ -1059,15 +1058,7 @@ def backup_verify(
         error: str | None
         if ledger is not None:
             path = source.absolute()
-            try:
-                target = source.resolve(strict=True)
-            except (OSError, RuntimeError) as problem:
-                error = str(problem)
-            else:
-                is_live = False
-                with suppress(OSError):
-                    is_live = target.samefile(ledger)
-                error = "Backup points to the live ledger." if is_live else backup_verification_error(target)
+            error = managed_backup_error(source, ledger)
         else:
             error = backup_verification_error(source)
             path = source.resolve()

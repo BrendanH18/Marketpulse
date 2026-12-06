@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- See the latest automation runs in the Mac app's **Automation › Recent runs**: when each ran, whether an app refresh or `marketpulse automation run` started it, whether it succeeded, whether it took a backup, the alerts it sent and any errors, with totals over the kept runs. **Verify backups** checks that every backup could be restored, without changing the ledger or the backups, and shows the result for each. Both read in English and French. The snapshot gains an optional `automation_history` field, automation reports gain `trigger` and `backup_taken`, and `marketpulse desktop verify-backups` prints the check as JSON.
 - See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
 - See the year-end tax-loss plan in the Mac app's Tax workspace: under **Before year end**, what selling each taxable holding today would do, largest loss first, with any denied loss and the day you could claim all of it, the last day to sell and the first day to buy back, in English and French. `desktop tax` adds an optional `plan`; if it can't be built, the rest of the report still loads.
 - `buy`, `drip` and the terminal app warn when a purchase may cancel a tax loss from the last 30 days.
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The Mac app says "1 unit" rather than "1 units" ("1 unité" in French) for a single share in Tax and for an unpriced transfer in Activity.
+- `marketpulse backup verify` and `doctor --verify-backup` no longer leave empty `-wal` and `-shm` files beside the backups they check: the check now reads a temporary copy of each file.
 - Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.
 - Contribution room uses the 2027 TFSA limit of $7,500.
 - Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.

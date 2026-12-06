@@ -10,17 +10,17 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
-from .automation import run_cycle
+from .automation import TRIGGER_APP, history_summary, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
-from .db import Snapshot, Store
+from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
 from .ledger import LedgerIssue, replay
 from .market import MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
@@ -51,7 +51,7 @@ def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
     # Read before anything the app shows: a restore during the snapshot then makes its activity
     # revisions stale, so nothing shown from the replaced ledger can be edited or deleted.
     generation = tracker.store.restore_id
-    cycle = run_cycle(tracker, fresh=fresh)
+    cycle = run_cycle(tracker, fresh=fresh, trigger=TRIGGER_APP)
     view = cycle.view
     # Reuse only within this snapshot, after the cycle's quote fetch; later refreshes read anew.
     txns = tracker.store.transactions()
@@ -123,6 +123,8 @@ def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
         "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS)],
         "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],
         "automation": cycle.report,
+        # The newest recorded cycles (this one included) and totals over every kept run.
+        "automation_history": automation_history(tracker.store),
         # Yahoo, then the fallback provider when one is set up, with each one's latest attempt.
         "providers": [asdict(st) for st in tracker.market.provider_status()],
         # Which engine answered: the app shows it, and release builds check it matches the tag.
@@ -279,6 +281,66 @@ def settings_info(tracker: Tracker) -> dict:
         "quote_providers_available": [
             {"name": info.name, "label": info.label, "signup_url": info.signup_url} for info in PROVIDERS.values()
         ],
+    }
+
+
+# How many recorded automation runs the snapshot lists; the summary covers all that are kept.
+AUTOMATION_HISTORY_ROWS = 20
+
+
+def automation_run_row(run: AutomationRun) -> dict:
+    """One recorded cycle as the app lists it. `trigger` and `backup_taken` are None for runs
+    recorded before they were reported."""
+    report = run.report
+    return {
+        "id": run.id,
+        "ran_at": run.ran_at,
+        "failed": run.failed,
+        "trigger": report.get("trigger"),
+        "backup_taken": report.get("backup_taken"),
+        "fired": list(report.get("fired") or []),
+        "errors": list(report.get("errors") or []),
+        "quote_error_count": len(report.get("quote_errors") or []),
+        "stale_count": report.get("stale_count"),
+    }
+
+
+def automation_history(store: Store) -> dict:
+    """Recent automation cycles, newest first, with `automation history --summary`'s totals."""
+    rows = [automation_run_row(run) for run in store.automation_runs()]
+    return {"runs": rows[:AUTOMATION_HISTORY_ROWS], "summary": history_summary(rows)}
+
+
+def verify_backups(ledger: Path) -> dict:
+    """`backup verify --all` for the app: every backup in `ledger`'s backups folder, newest
+    first, checked with the restore preflight on a temporary copy. Opens neither the ledger
+    nor a backup for writing, so nothing is changed. `ok` is False when any backup fails."""
+    directory = ledger.parent / BACKUP_DIRNAME
+    rows = []
+    for path in list_backups(directory):
+        try:
+            size: int | None = path.stat().st_size
+        except OSError:
+            size = None
+        taken = Store.backup_time(path)
+        error = managed_backup_error(path, ledger)
+        rows.append(
+            {
+                "name": path.name,
+                "path": str(path.absolute()),
+                "reason": Store.backup_reason(path),
+                "taken_at": taken.isoformat() if taken else None,
+                "size": size,
+                "ok": error is None,
+                "error": error,
+            }
+        )
+    return {
+        "version": 1,
+        "checked_at": datetime.now().isoformat(timespec="seconds"),
+        "backup_dir": str(directory),
+        "ok": all(row["ok"] for row in rows),
+        "backups": rows,
     }
 
 
@@ -686,6 +748,9 @@ def demo_snapshot() -> dict:
         payload = snapshot(tracker)
         payload["demo"] = True
         payload["automation"]["backup"] = None
+        payload["automation"]["backup_taken"] = None
+        for run in payload["automation_history"]["runs"]:
+            run["backup_taken"] = None
         # The demo's folder is temporary; the app must never show it as the user's.
         payload["storage"] = {"data_dir": None, "empty": False, "backup_dir": None, "backups": []}
         payload["settings"]["config_path"] = None
