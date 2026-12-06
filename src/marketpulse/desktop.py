@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import platform
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -13,7 +14,6 @@ from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from typing import Any
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
@@ -36,8 +36,8 @@ ROOM_FX_BUDGET_SECONDS = 5.0
 # when those lookups failed; it then shows costs it couldn't convert as unknown.
 PLAN_FX_BUDGET_SECONDS = 5.0
 # The plan is optional, so it only gets what the rest of the report leaves of that watchdog:
-# it's skipped once the report has taken this long, and each of its requests is tried once.
-PLAN_START_LIMIT_SECONDS = 60.0
+# the report is returned without it once this many seconds have passed since the report began.
+PLAN_DEADLINE_SECONDS = 100.0
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
@@ -420,21 +420,26 @@ def tax_plan_row(plan: TaxPlan) -> dict:
 
 
 def _tax_plan(tracker: Tracker, started: float) -> dict | None:
-    """The plan, or None when it can't be built. It needs today's quotes, unlike the rest of
-    the report, so a failure there must not cost the user their capital gains."""
-    if monotonic() - started > PLAN_START_LIMIT_SECONDS:
-        return None  # the network is struggling: return the report before the app gives up on it
-    transport: Any = tracker.market.transport  # CurlTransport retries; a test double may not
-    attempts = getattr(transport, "attempts", None)
-    if attempts is not None:
-        transport.attempts = 1
-    try:
-        return tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS))
-    except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
+    """The plan, or None when it can't be built in time. It needs today's quotes, unlike the
+    rest of the report, so a failure or a slow provider must not cost the user their capital gains.
+
+    It runs on a daemon thread so the deadline holds whatever its requests do; a plan still
+    running then is abandoned and ends with the process. The store is safe to share across threads."""
+    remaining = PLAN_DEADLINE_SECONDS - (monotonic() - started)
+    if remaining <= 0:
         return None
-    finally:
-        if attempts is not None:
-            transport.attempts = attempts
+    result: list[dict] = []
+
+    def build() -> None:
+        try:
+            result.append(tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS)))
+        except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
+            pass
+
+    worker = threading.Thread(target=build, name="tax-plan", daemon=True)
+    worker.start()
+    worker.join(remaining)
+    return result[0] if result else None
 
 
 def tax_report(tracker: Tracker) -> dict:

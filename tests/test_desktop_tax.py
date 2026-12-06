@@ -352,23 +352,29 @@ def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatc
 def test_a_slow_report_skips_the_plan(tracker, ledger, holdings, monkeypatch):
     import marketpulse.desktop as desktop
 
-    clock = iter([0.0, desktop.PLAN_START_LIMIT_SECONDS + 1])
+    clock = iter([0.0, desktop.PLAN_DEADLINE_SECONDS + 1])
     monkeypatch.setattr(desktop, "monotonic", lambda: next(clock))
     monkeypatch.setattr(tracker, "tax_plan", lambda **kwargs: pytest.fail("the plan should be skipped"))
     payload = tax_report(tracker)
     assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
 
 
-def test_the_plan_tries_each_request_once(tracker, holdings, monkeypatch):
-    transport = tracker.market.transport
-    transport.attempts = 3
-    seen = []
-    real = tracker.tax_plan
+def test_a_plan_still_running_at_the_deadline_is_left_out(tracker, ledger, holdings, monkeypatch):
+    import threading
 
-    def spy(**kwargs):
-        seen.append(transport.attempts)
-        return real(**kwargs)
+    import marketpulse.desktop as desktop
 
-    monkeypatch.setattr(tracker, "tax_plan", spy)
-    assert tax_report(tracker)["plan"] is not None
-    assert seen == [1] and transport.attempts == 3
+    release = threading.Event()
+
+    def stuck(**kwargs):
+        release.wait(5)  # a provider that never answers
+        raise RuntimeError("fictional timeout")
+
+    monkeypatch.setattr(desktop, "PLAN_DEADLINE_SECONDS", 0.2)
+    monkeypatch.setattr(desktop, "monotonic", lambda: 0.0)  # the report itself took no time
+    monkeypatch.setattr(tracker, "tax_plan", stuck)
+    try:
+        payload = tax_report(tracker)
+    finally:
+        release.set()
+    assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
