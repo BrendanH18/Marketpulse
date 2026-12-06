@@ -28,16 +28,18 @@ def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, tri
 
     `trigger` (TRIGGER_APP or TRIGGER_RUNNER) is copied into the report, so the history shows
     what started each run."""
+    done: dict = {}  # steps finished before any failure, for its report
     with ExitStack() as locks:
         try:
             locks.enter_context(tracker.store.automation_lock())
-            return _run_cycle(tracker, fresh=fresh, notify=notify, trigger=trigger)
+            return _run_cycle(tracker, fresh=fresh, notify=notify, trigger=trigger, done=done)
         except Exception as e:
             report = {
                 "last_run": datetime.now().isoformat(timespec="seconds"),
                 "errors": [str(e)],
                 "failed": True,
                 "trigger": trigger,
+                "backup_taken": done.get("backup_taken"),
             }
             try:
                 tracker.store.record_automation_run(report)
@@ -46,7 +48,7 @@ def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, tri
             raise
 
 
-def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | None) -> Cycle:
+def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | None, done: dict) -> Cycle:
     """Refresh valuation, record eligible snapshots, check alerts, and back up.
 
     Backup failures are visible but do not stop market refreshes. Stale or
@@ -59,6 +61,7 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
     taken = None
     try:
         taken = tracker.store.auto_backup()
+        done["backup_taken"] = taken.name if taken else None
     except (OSError, sqlite3.Error) as e:
         errors.append(f"Backup failed: {e}")
     view = tracker.valuation(use_cache=not fresh)

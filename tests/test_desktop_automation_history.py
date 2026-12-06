@@ -119,6 +119,20 @@ def test_a_cycle_that_raises_keeps_its_trigger(tracker, monkeypatch):
     assert run["failed"] and run["trigger"] == "app" and run["errors"] == ["fictional provider meltdown"]
 
 
+def test_a_cycle_that_raises_after_its_backup_still_names_it(tracker, monkeypatch):
+    holding(tracker.store)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("fictional valuation failure")
+
+    monkeypatch.setattr(tracker, "valuation", boom)
+    with pytest.raises(RuntimeError):
+        run_cycle(tracker, trigger="runner")
+    (run,) = automation_history(tracker.store)["runs"]
+    assert run["failed"] and run["trigger"] == "runner"
+    assert run["backup_taken"] and run["backup_taken"].endswith("-daily.db")
+
+
 def test_runner_cycles_say_so(tracker, monkeypatch):
     monkeypatch.setattr("marketpulse.services.Tracker.open", classmethod(lambda cls, config=None: tracker))
     holding(tracker.store)
