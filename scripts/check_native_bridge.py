@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import asdict
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -139,6 +140,29 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
     export = Path(tmp) / "tax-export.json"
     export.write_text(json.dumps(write_tax_csv(offline, Path(tmp) / "gains.csv", 2025), allow_nan=False))
     ledger.close()
+    # Before year end: a loss a TFSA purchase five days ago partly denies, and a holding with no price.
+    planned = Store(Path(tmp) / "plan.db")
+    plan_margin = planned.add_account(Account(name="Fictional Margin"))
+    plan_tfsa = planned.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
+    for account, days, symbol, qty, price in [
+        (plan_margin, 200, "XEQT.TO", 100, 40),  # the demo quote is 34.82
+        (plan_tfsa, 5, "XEQT.TO", 25, 35),
+        (plan_margin, 120, "NOPRICE", 3, 10),
+    ]:
+        planned.add_transaction(
+            Transaction(
+                account_id=account.saved_id,
+                type=TxnType.BUY,
+                date=(date.today() - timedelta(days=days)).isoformat(),
+                symbol=symbol,
+                quantity=qty,
+                price=price,
+                currency="CAD",
+            )
+        )
+    plan_tax = Path(tmp) / "plan-tax.json"
+    plan_tax.write_text(json.dumps(tax_report(Tracker(planned, DemoMarket(store=planned), Config())), allow_nan=False))
+    planned.close()
     # Compare a backup with no transactions against the ledger after a deposit.
     restore_dir = Path(tmp) / "restore-data"
     restore_dir.mkdir()
@@ -299,6 +323,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             str(backup_labels),
             str(alerts),
             str(restore_preview),
+            str(plan_tax),
             # Foundation reads these: the expectations are English, whatever this Mac's region.
             "-AppleLanguages",
             "(en)",

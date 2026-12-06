@@ -191,11 +191,21 @@ v99.0.0.
   recorded cost in CAD. The year picker includes years with foreign property even
   when there were no taxable sales. A missing exchange rate can make the cost
   incomplete, and privacy mode masks both the amount and the filing status.
+  **Before year end** shows the same plan as [`marketpulse tax plan`](usage.md#plan-sales-before-year-end):
+  what selling every unit of each market-priced holding in your taxable accounts today
+  would do, largest loss first, with the cost base, the gain or loss, the part of a loss
+  a purchase in the last 30 days would deny, and the first day you could claim all of
+  it. It also shows the last day to sell for the year, the first day you could buy back
+  without losing the loss, and the net gain realized so far. A holding with no price
+  says so instead of a gain, a cached price is marked, and privacy mode masks amounts
+  and unit counts. The plan uses the prices from when the report loaded; if they can't
+  be fetched or read from the cache, the rest of the report still shows. Nothing is
+  recorded.
   Contribution room
   shows how what's left was worked out. **Export CSV…** saves the year's sales for
   your accountant (`marketpulse tax --year YYYY --csv FILE`). The report loads when
   you open the workspace and again after the portfolio changes; **Recalculate**
-  fetches exchange rates again. Sales in archived accounts still count, as they do
+  fetches exchange rates and the plan's prices again. Sales in archived accounts still count, as they do
   for CRA, but the account is shown only as "Archived account". The figures are
   estimates, not tax advice: check them against your T5008, T3, and T5 slips.
 - **Automation:** what runs while the app is open, a link to Settings, backup action, errors,
@@ -396,7 +406,11 @@ All demo values and history are fictional.
 
 For integration checks, `marketpulse desktop snapshot --demo` emits the same
 versioned JSON used by the app, and `marketpulse desktop tax --demo` the Tax
-workspace's report. This bridge includes raw financial amounts even
+workspace's report. Its optional `plan` holds the figures `marketpulse tax plan` shows
+(`today`, `year`, `last_sale_day`, `buy_back_date`, `base`, `realized_net_gain`,
+`realized_missing_fx`, and `sales` with `symbol`, `symbols`, `quantity`, `acb`, `value`,
+`gain`, `allowed_gain`, `denied`, `clear_date` and `stale`); it is `null`, with
+`plan_unavailable` true, when the plan couldn't be built. This bridge includes raw financial amounts even
 when privacy mode is enabled, just like the existing `status --json` API.
 
 Messages the engine words in English also carry a stable code and the values that fill them

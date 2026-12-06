@@ -268,6 +268,21 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     year picker if they fall in different years), the first marked superficial, and
     **Denied losses** explains it ("bought 15 within 30 days … held 65"); **Export CSV…**
     is disabled.
+    - **Before year end:** Below the year's gains, **Before year end** shows the last
+      day to sell for this year, the date to wait for before buying back, and the net
+      gain so far, matching `marketpulse tax plan` against the same scratch data and
+      config. AAPL in Spending is listed with its cost base and gain or loss. In the scratch
+      ledger, record a deposit of CAD 1,000 and a buy of 10 XEQT.TO at CAD 60 in
+      Spending, both dated 60 days ago (XEQT.TO trades well below 60), then a buy of 2
+      XEQT.TO in Everyday TFSA dated today. After Tax reloads, XEQT.TO is listed
+      with a loss, a **Denied** amount and a **Full loss from** date, rows run from the
+      largest loss down, and the note explaining "Denied" appears; the figures match
+      `marketpulse tax plan`.
+      Record a buy of 1 `ZZZQA.TO` (no quote) at CAD 10 in Spending: its row is last and
+      reads "No price". With privacy on, the cost base, gain, denied amount, unit
+      counts and net gain show ••••; the dates still show. In the demo, the section
+      lists NVDA at a gain. Repeat in French: the section, its column headings and
+      notes, and VoiceOver's reading of a row are in French.
     - **In-kind contribution:** In the scratch ledger, record a purchase of 10
       XEQT.TO at CAD 40 in Spending. Transfer 3 shares to the TFSA with a
       CAD 42 market price. Confirm both Accounts and Tax show $126 less room,

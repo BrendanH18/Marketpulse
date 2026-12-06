@@ -1429,6 +1429,16 @@ private struct TaxWorkspace: View {
         )
       }.frame(minHeight: 220)
     }
+    if let plan = tax.plan {
+      planSurface(plan)
+    } else if tax.planUnavailable == true {
+      Surface(String(localized: "Before year end")) {
+        Label(
+          "Couldn't work out what selling today would do. It needs today's prices; Recalculate to try again.",
+          systemImage: "exclamationmark.triangle"
+        ).font(.system(size: 12)).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+      }
+    }
     if !tax.issues.isEmpty {
       Surface(String(localized: "Needs attention"), trailing: String(localized: "MAY CHANGE THESE FIGURES")) {
         ForEach(tax.issues) { issue in
@@ -1508,17 +1518,8 @@ private struct TaxWorkspace: View {
         color: year.denied > 0 ? Studio.warn : Studio.text)
     }.accessibilityElement(children: .contain)
     if year.missingFx > 0 {
-      Label(
-        year.missingFx == 1
-          ? String(
-            localized:
-              "1 sale is missing an exchange rate, so it's left out of these totals. Recalculate when you're online.")
-          : String(
-            localized:
-              "\(year.missingFx) sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online."
-          ),
-        systemImage: "exclamationmark.triangle"
-      ).font(.system(size: 11)).foregroundStyle(Studio.warn).frame(maxWidth: .infinity, alignment: .leading)
+      missingFxLabel(year.missingFx).font(.system(size: 11)).foregroundStyle(Studio.warn)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     Surface(
       String(localized: "Realized gains by security"),
@@ -1560,6 +1561,21 @@ private struct TaxWorkspace: View {
         }
       }
     }
+  }
+
+  /// Sales left out of a total because an exchange rate is missing: the year's, or the plan's gain so far.
+  private func missingFxLabel(_ count: Int) -> some View {
+    Label(
+      count == 1
+        ? String(
+          localized:
+            "1 sale is missing an exchange rate, so it's left out of these totals. Recalculate when you're online.")
+        : String(
+          localized:
+            "\(count) sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online."
+        ),
+      systemImage: "exclamationmark.triangle"
+    )
   }
 
   private var securityHeader: some View {
@@ -1685,6 +1701,100 @@ private struct TaxWorkspace: View {
     }
     if r.windowOpen { sentences.append(String(localized: "The 30 days aren't over yet, so this can still change.")) }
     return sentences.joined(separator: " ")
+  }
+
+  /// What selling each taxable holding today would do, worded as `marketpulse tax plan` words it.
+  private func planSurface(_ plan: TaxPlan) -> some View {
+    let base = plan.base
+    let year = String(plan.year)  // a year, never "2,026"
+    let net = Format.money(plan.realizedNetGain, base, privacy: privacy, sign: true)
+    let lastSaleDay = shownDay(plan.lastSaleDay)
+    let buyBack = shownDay(plan.buyBackDate)
+    let trailing = String(localized: "IF YOU SOLD EVERYTHING TODAY · \(base)")
+    return Surface(String(localized: "Before year end"), trailing: trailing) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Last day to sell for \(year): \(lastSaleDay)").font(.system(size: 13, weight: .medium))
+        Text("To keep a loss you take today, don't buy the same shares in any account before \(buyBack).")
+          .font(.system(size: 12)).foregroundStyle(Studio.muted)
+        Text("\(year) so far: net gain \(net)").font(.system(size: 12)).foregroundStyle(Studio.muted)
+        if plan.realizedMissingFx > 0 {
+          missingFxLabel(plan.realizedMissingFx).font(.system(size: 11)).foregroundStyle(Studio.warn)
+        }
+      }.fixedSize(horizontal: false, vertical: true)
+      if plan.sales.isEmpty {
+        Text("No market-priced holdings in taxable accounts.").font(.system(size: 12)).foregroundStyle(Studio.muted)
+      } else {
+        VStack(spacing: 0) {
+          planHeader
+          ForEach(plan.sales) { sale in
+            planRow(sale, base)
+            Divider().overlay(Studio.line)
+          }
+        }
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        if plan.sales.contains(where: { $0.denied > 0 }) {
+          Text("Denied: the part you can't claim, because you bought the same shares in the last 30 days.")
+            .foregroundStyle(Studio.muted)
+        }
+        if plan.sales.contains(where: \.stale) {
+          Label("Some prices are cached, so these gains may be out of date.", systemImage: "clock")
+            .foregroundStyle(Studio.warn)
+        }
+        Text("Worked out from prices when this report loaded; Recalculate for fresh ones. Nothing is sold or recorded.")
+          .foregroundStyle(Studio.muted)
+      }.font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var planHeader: some View {
+    HStack {
+      Text("SECURITY").frame(maxWidth: .infinity, alignment: .leading)
+      Text("COST BASE").frame(width: 115, alignment: .trailing)
+      Text("GAIN / LOSS").frame(width: 115, alignment: .trailing)
+      Text("DENIED").frame(width: 95, alignment: .trailing)
+      Text("FULL LOSS FROM").frame(width: 115, alignment: .trailing)
+    }.font(.system(size: 9, weight: .medium)).tracking(1.1).foregroundStyle(Studio.muted)
+      .padding(.bottom, 6)
+  }
+
+  private func planRow(_ s: PlannedSale, _ base: String) -> some View {
+    let quantity = privacy ? Format.mask : units(s.quantity)
+    return HStack(alignment: .firstTextBaseline) {
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 6) {
+          Text(s.label).font(.system(size: 13, weight: .medium))
+          if s.stale {
+            Image(systemName: "clock").foregroundStyle(Studio.warn)
+              .help("Priced from a cached quote, so this may be out of date")
+              .accessibilityHidden(true)
+          }
+        }
+        Text("\(quantity) units").font(.system(size: 10)).foregroundStyle(Studio.muted)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
+        .frame(width: 115, alignment: .trailing)
+      Text(plannedGain(s, base)).foregroundStyle(s.gain == nil ? Studio.warn : Studio.trend(s.gain))
+        .frame(width: 115, alignment: .trailing)
+      Text(s.denied > 0 ? Format.money(s.denied, base, privacy: privacy) : "—")
+        .foregroundStyle(s.denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
+      Text(s.clearDate.map(shownDay) ?? "—")
+        .foregroundStyle(s.clearDate == nil ? Studio.muted : Studio.warn).frame(width: 115, alignment: .trailing)
+    }.font(.system(size: 12)).monospacedDigit().padding(.vertical, 6)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        [
+          s.label, String(localized: "\(quantity) units"), s.stale ? String(localized: "cached price") : nil,
+          spokenCost(s.acb, base), s.gain == nil ? plannedGain(s, base) : spokenGain(s.gain, base),
+          s.denied > 0 ? spokenDenied(s.denied, base) : nil,
+          s.clearDate.map { String(localized: "full loss from \(shownDay($0))") },
+        ].compactMap { $0 }.joined(separator: ", "))
+  }
+
+  /// The gain or loss selling today would bring, or why it isn't known.
+  private func plannedGain(_ s: PlannedSale, _ base: String) -> String {
+    if s.gain != nil { return Format.money(s.gain, base, privacy: privacy, sign: true) }
+    return s.value == nil ? String(localized: "No price") : String(localized: "No exchange rate for the cost")
   }
 
   @ViewBuilder private func roomSurface(_ tax: TaxPayload) -> some View {

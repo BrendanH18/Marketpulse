@@ -901,8 +901,59 @@ struct TaxPayload: Decodable {
   let notes: [String]
   /// Specified foreign property cost for form T1135, newest year first. Absent from older engines.
   let foreignProperty: [ForeignPropertyYear]?
+  /// What selling each taxable holding today would do, from today's quotes. nil from older
+  /// engines, and when the engine couldn't build it (`planUnavailable`).
+  let plan: TaxPlan?
+  /// The engine tried to build `plan` and couldn't (offline with no cached price, say). Absent
+  /// from older engines.
+  let planUnavailable: Bool?
   /// `notes` in the user's language.
   var localizedNotes: [String] { notes.map(Loc.backend) }
+}
+
+/// The year-end tax-loss plan (`marketpulse tax plan`): what selling every unit of each
+/// market-priced holding in taxable accounts today would report, in `base`. Records nothing.
+struct TaxPlan: Decodable {
+  /// The day it was worked out, "YYYY-MM-DD".
+  let today: String
+  /// The tax year a sale today settles in: next year once `lastSaleDay` has passed.
+  let year: Int
+  /// The last trade date that settles in `year`.
+  let lastSaleDay: String
+  /// The first day to buy back what's sold today without making its loss superficial.
+  let buyBackDate: String
+  let base: String
+  /// `year`'s net capital gain so far. Sales missing an FX rate are left out; `realizedMissingFx` counts them.
+  let realizedNetGain: Double
+  let realizedMissingFx: Int
+  /// Largest loss first, unknown gains last.
+  let sales: [PlannedSale]
+}
+
+/// Selling every unit of one holding (one ACB pool) in taxable accounts today.
+struct PlannedSale: Decodable, Identifiable {
+  var id: String { symbol }
+  /// The ACB pool's symbol; `symbols` are the listings sold, more than one when they're linked.
+  let symbol: String
+  let symbols: [String]
+  let quantity: Double
+  /// nil when an exchange rate in the cost is missing.
+  let acb: Double?
+  /// nil without a price or today's exchange rate.
+  let value: Double?
+  /// `value` − `acb`; nil when either is unknown. Unknown, never zero.
+  let gain: Double?
+  /// The gain as it would be reported: a denied loss is added back.
+  let allowedGain: Double?
+  /// The part of the loss a sale today couldn't claim, because of a purchase in the last 30 days.
+  let denied: Double
+  /// With a denied loss: the first day a sale could claim all of it.
+  let clearDate: String?
+  /// Priced from a cached quote, so the figures may be out of date.
+  let stale: Bool
+
+  /// "XEQT.TO", or "VEQT.TO + VEQT.NE" for linked listings.
+  var label: String { symbols.isEmpty ? symbol : symbols.joined(separator: " + ") }
 }
 
 /// One year of specified foreign property (`marketpulse tax foreign-property`): cost amounts (ACB)

@@ -25,6 +25,7 @@ from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, T
 from .providers import PROVIDERS
 from .services import Tracker
 from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, is_foreign_property
+from .taxplan import TaxPlan
 from .valuation import PortfolioView
 
 # Keep optional room lookups short relative to the Mac's 120-second bridge watchdog.
@@ -376,6 +377,46 @@ def foreign_property_row(y: ForeignPropertyYear) -> dict:
     }
 
 
+def tax_plan_row(plan: TaxPlan) -> dict:
+    """The year-end tax-loss plan (`marketpulse tax plan`) for the Tax workspace, in the base
+    currency: what selling each taxable holding today would do. Unknown amounts are None."""
+    return {
+        "today": plan.today,
+        "year": plan.year,
+        "last_sale_day": plan.last_sale_day,
+        "buy_back_date": plan.buy_back_date,
+        "base": plan.base,
+        # `year`'s dispositions so far; ones missing an FX rate are left out and counted.
+        "realized_net_gain": plan.realized.net_gain,
+        "realized_missing_fx": len(plan.realized.missing_fx),
+        # Largest loss first, unknown gains last.
+        "sales": [
+            {
+                "symbol": s.symbol,
+                "symbols": s.symbols,
+                "quantity": s.quantity,
+                "acb": s.acb,
+                "value": s.value,
+                "gain": s.gain,
+                "allowed_gain": s.allowed_gain,
+                "denied": s.denied,
+                "clear_date": s.clear_date or None,
+                "stale": s.stale,
+            }
+            for s in plan.sales
+        ],
+    }
+
+
+def _tax_plan(tracker: Tracker) -> dict | None:
+    """The plan, or None when it can't be built. It needs today's quotes, unlike the rest of
+    the report, so a failure there must not cost the user their capital gains."""
+    try:
+        return tax_plan_row(tracker.tax_plan())
+    except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
+        return None
+
+
 def tax_report(tracker: Tracker) -> dict:
     """Capital gains for every year, as `marketpulse tax` computes them, for the app's Tax workspace.
 
@@ -385,7 +426,7 @@ def tax_report(tracker: Tracker) -> dict:
     """
     years, report = tracker.tax_years()
     accounts = tracker.store.account_map()
-    return {
+    payload: dict = {
         "version": 2,
         "demo": False,
         "base_currency": tracker.base,
@@ -427,6 +468,12 @@ def tax_report(tracker: Tracker) -> dict:
         # Specified foreign property cost (form T1135), newest year first, always in CAD.
         "foreign_property": [foreign_property_row(y) for y in tracker.foreign_property()],
     }
+    # Selling before year end: built last, from today's quotes (a cached quote is marked stale).
+    plan = _tax_plan(tracker)
+    payload["plan"] = plan
+    # True when `plan` failed, so the app can say so; an older engine sends neither field.
+    payload["plan_unavailable"] = plan is None
+    return payload
 
 
 def archived_warning(name: str) -> str:

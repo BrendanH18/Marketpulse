@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
+- See the year-end tax-loss plan in the Mac app's Tax workspace: under **Before year end**, what selling each taxable holding today would do, largest loss first, with any denied loss and the day you could claim all of it, the last day to sell and the first day to buy back, in English and French. `desktop tax` adds an optional `plan`; if it can't be built, the rest of the report still loads.
 - `buy`, `drip` and the terminal app warn when a purchase may cancel a tax loss from the last 30 days.
 - The tax report flags sales made too late in December to settle that year.
 - Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](docs/cli-valuation-audit-reports.md) and 15 named filter presets.
