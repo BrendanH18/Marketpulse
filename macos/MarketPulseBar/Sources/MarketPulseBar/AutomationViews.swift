@@ -175,6 +175,8 @@ struct BackupVerificationPanel: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(item.backup.when).font(.system(size: 13, weight: .medium))
         Text(item.backup.reasonLabel).font(.system(size: 11)).foregroundStyle(Studio.muted)
+        // Copies taken in the same minute share a time and reason; the file name tells them apart.
+        Text(item.name).font(.system(size: 11)).foregroundStyle(Studio.muted).textSelection(.enabled)
         if let error = item.error {
           Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

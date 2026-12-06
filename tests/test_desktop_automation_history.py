@@ -228,3 +228,18 @@ def test_verify_backups_all_valid(store, tmp_path):
     assert payload["ok"] is True
     assert [row["ok"] for row in payload["backups"]] == [True, True]
     assert [row["taken_at"][:10] for row in payload["backups"]] == ["2026-01-02", "2026-01-01"]
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs folder permissions to apply")
+def test_verify_backups_fails_when_the_folder_cannot_be_read(store, tmp_path):
+    ledger = tmp_path / "data" / "marketpulse.db"
+    directory = ledger.parent / "backups"
+    store.backup(dest=directory / "marketpulse-20260101-120000-manual.db")
+    directory.chmod(0o300)  # listable as a path, not readable
+    try:
+        result = CliRunner().invoke(main, ["desktop", "verify-backups"])
+        with pytest.raises(PermissionError):
+            verify_backups(ledger)
+    finally:
+        directory.chmod(0o700)
+    assert result.exit_code == 1 and "Permission denied" in result.output  # not "ok" with an empty list

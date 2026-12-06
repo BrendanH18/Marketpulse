@@ -383,7 +383,7 @@ the Mac app's refreshes, `runner` for `automation run`) and which daily backup i
 
 In the app, **Automation › Recent runs** lists the newest 20 runs. Each shows when it
 ran, what started it (**App refresh** or **Automation runner**), whether it succeeded or
-failed and why, whether it took a backup, how many alerts it sent and how many quotes
+failed and why, whether it took a backup, how many alerts it triggered and how many quotes
 were unavailable. Above the list are the totals over every kept run and when the last
 failure was. The list comes from the snapshot's `automation_history` field and updates
 with each refresh.

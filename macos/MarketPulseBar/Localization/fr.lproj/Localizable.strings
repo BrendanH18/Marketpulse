@@ -387,8 +387,8 @@
 "Succeeded" = "Réussie";
 "Failed" = "Échec";
 "Backup taken" = "Sauvegarde faite";
-"1 alert sent" = "1 alerte envoyée";
-"%lld alerts sent" = "%lld alertes envoyées";
+"1 alert triggered" = "1 alerte déclenchée";
+"%lld alerts triggered" = "%lld alertes déclenchées";
 "1 quote unavailable" = "1 cours non disponible";
 "%lld quotes unavailable" = "%lld cours non disponibles";
 "Prices refreshed" = "Cours actualisés";

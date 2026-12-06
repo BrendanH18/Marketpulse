@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import platform
 import threading
 from collections.abc import Iterator
@@ -316,6 +317,8 @@ def verify_backups(ledger: Path) -> dict:
     first, checked with the restore preflight on a temporary copy. Opens neither the ledger
     nor a backup for writing, so nothing is changed. `ok` is False when any backup fails."""
     directory = ledger.parent / BACKUP_DIRNAME
+    if directory.is_dir():
+        os.scandir(directory).close()  # an unreadable folder raises, rather than listing nothing
     rows = []
     for path in list_backups(directory):
         try:

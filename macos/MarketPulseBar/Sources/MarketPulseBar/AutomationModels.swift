@@ -39,15 +39,15 @@ struct AutomationRunRow: Decodable, Identifiable {
 
   var outcomeLabel: String { failed ? String(localized: "Failed") : String(localized: "Succeeded") }
 
-  /// "App refresh · Backup taken · 2 alerts sent": what the run did besides refreshing.
+  /// "App refresh · Backup taken · 2 alerts triggered": what the run did besides refreshing.
   var detail: String {
     var parts: [String] = []
     if let triggerLabel { parts.append(triggerLabel) }
     if backupTaken != nil { parts.append(String(localized: "Backup taken")) }
     switch fired.count {
     case 0: break
-    case 1: parts.append(String(localized: "1 alert sent"))
-    default: parts.append(String(localized: "\(fired.count) alerts sent"))
+    case 1: parts.append(String(localized: "1 alert triggered"))
+    default: parts.append(String(localized: "\(fired.count) alerts triggered"))
     }
     switch quoteErrorCount {
     case 0: break

@@ -272,6 +272,7 @@ def backup_verification_error(source: Path) -> str | None:
     as it was. A -wal file the source already has is copied with it, so it's read the same.
     """
     try:
+        source = source.resolve()  # a link's -wal file is beside its target
         with TemporaryDirectory(prefix="marketpulse-verify-") as scratch:
             original = Path(scratch) / "original"
             original.mkdir()
@@ -281,7 +282,7 @@ def backup_verification_error(source: Path) -> str | None:
             if wal.is_file():
                 shutil.copyfile(wal, copy.with_name(copy.name + "-wal"))
             _stage_restore(copy, Path(scratch) / "checked.db")
-    except (RestoreError, OSError, sqlite3.Error) as problem:
+    except (RestoreError, OSError, RuntimeError, sqlite3.Error) as problem:
         return str(problem)
     return None
 
