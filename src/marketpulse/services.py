@@ -611,8 +611,11 @@ class Tracker:
             return [tax.foreign_property(txns, accounts, assets, fx, year, identical=identical)]
         return tax.foreign_property_years(txns, accounts, assets, fx, identical=identical)
 
-    def tax_plan(self) -> taxplan.TaxPlan:
-        """What selling each taxable holding today would do to this year's gains. Records nothing."""
+    def tax_plan(self, *, fx_budget: float | None = None) -> taxplan.TaxPlan:
+        """What selling each taxable holding today would do to this year's gains. Records nothing.
+
+        `fx_budget` caps the seconds spent fetching historical rates; a cost whose rate it
+        didn't reach is unknown."""
         view = self.valuation(record=False)
         txns = self.store.transactions()
         accounts = self.store.account_map()
@@ -620,7 +623,7 @@ class Tracker:
             txns,
             accounts,
             view.positions,
-            self._tax_fx(txns, accounts, self.base),
+            self._tax_fx(txns, accounts, self.base, budget=fx_budget),
             base=self.base,
             today=date.today().isoformat(),
             identical=self.store.identical_property(),

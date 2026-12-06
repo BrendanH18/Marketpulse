@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from marketpulse.cli import main
 from marketpulse.desktop import tax_report
-from marketpulse.models import Account, AccountType, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Asset, AssetKind, Transaction, TxnType
 
 
 def trade(store, acct, kind, day, symbol, qty, price, ccy="CAD"):
@@ -197,7 +197,11 @@ def test_ledger_revision_follows_everything_the_tax_report_reads(tracker, ledger
     edited = ledger_revision(tracker)
     assert edited != first
     tracker.config.capital_gains_inclusion = 2 / 3
-    assert ledger_revision(tracker) != edited
+    inclusion = ledger_revision(tracker)
+    assert inclusion != edited
+    # A holding valued by hand leaves the year-end plan, which lists market-priced ones only.
+    store.upsert_asset(Asset(symbol="FICT.TO", kind=AssetKind.MANUAL, currency="CAD"))
+    assert ledger_revision(tracker) != inclusion
 
 
 def test_ledger_revision_changes_with_the_day(tracker, ledger, monkeypatch):
@@ -328,3 +332,18 @@ def test_a_failed_plan_leaves_the_rest_of_the_report(tracker, ledger, holdings, 
     payload = tax_report(tracker)
     assert payload["plan"] is None and payload["plan_unavailable"] is True
     assert [y["year"] for y in payload["years"]] == [2025, 2024] and payload["room"] and payload["notes"]
+
+
+def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatch):
+    budgets = []
+    real = tracker._tax_fx
+
+    def spy(*args, budget=None, **kwargs):
+        budgets.append(budget)
+        return real(*args, budget=budget, **kwargs)
+
+    monkeypatch.setattr(tracker, "_tax_fx", spy)
+    assert tax_report(tracker)["plan"] is not None
+    from marketpulse.desktop import PLAN_FX_BUDGET_SECONDS
+
+    assert budgets[-1] == PLAN_FX_BUDGET_SECONDS  # the plan is built last

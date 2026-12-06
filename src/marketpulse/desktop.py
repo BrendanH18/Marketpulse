@@ -30,6 +30,9 @@ from .valuation import PortfolioView
 
 # Keep optional room lookups short relative to the Mac's 120-second bridge watchdog.
 ROOM_FX_BUDGET_SECONDS = 5.0
+# The tax report has already fetched (and cached) the same rates, so the plan needs this only
+# when those lookups failed; it then shows costs it couldn't convert as unknown.
+PLAN_FX_BUDGET_SECONDS = 5.0
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
@@ -182,6 +185,9 @@ def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: l
     )
     if overrides:
         parts.append(json.dumps(overrides))
+    # The year-end plan lists market-priced holdings only, so a symbol's kind decides whether it's there.
+    if priced_otherwise := sorted(a.symbol for a in store.assets().values() if a.kind is not AssetKind.MARKET):
+        parts.append(json.dumps(priced_otherwise))
     # Linked symbols share an ACB pool, so linking or unlinking changes the tax figures.
     if links := store.identical_property():
         parts.append(json.dumps(sorted(links.items())))
@@ -412,7 +418,7 @@ def _tax_plan(tracker: Tracker) -> dict | None:
     """The plan, or None when it can't be built. It needs today's quotes, unlike the rest of
     the report, so a failure there must not cost the user their capital gains."""
     try:
-        return tax_plan_row(tracker.tax_plan())
+        return tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS))
     except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
         return None
 
