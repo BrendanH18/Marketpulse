@@ -85,8 +85,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    **Recent runs** lists the refreshes newest first, each "App refresh" and "Succeeded",
    with totals above ("N runs kept · N succeeded, 0 failed"); the run that took the
    daily backup also says "Backup taken". Run `marketpulse automation run --once --quiet`
-   with the QA app's environment and refresh: the run below the newest "App refresh" says
-   "Automation runner".
+   with the QA app's environment and refresh: a new "Automation runner" entry appears in
+   Recent runs.
    **Verify backups** shows a spinner and "Verifying backups…" while the window stays
    usable, then an overall result ("All N backups can be restored.", or "The backup can be
    restored." for one) and a row per backup with its date, reason, file name and "Can be restored".

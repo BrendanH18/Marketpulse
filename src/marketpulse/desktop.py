@@ -317,8 +317,10 @@ def verify_backups(ledger: Path) -> dict:
     first, checked with the restore preflight on a temporary copy. Opens neither the ledger
     nor a backup for writing, so nothing is changed. `ok` is False when any backup fails."""
     directory = ledger.parent / BACKUP_DIRNAME
-    if directory.is_dir():
-        os.scandir(directory).close()  # an unreadable folder raises, rather than listing nothing
+    try:
+        os.scandir(directory).close()  # a folder that can't be read raises, rather than listing nothing
+    except FileNotFoundError:
+        pass  # no backups yet
     rows = []
     for path in list_backups(directory):
         try:
