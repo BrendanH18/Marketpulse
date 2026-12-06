@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
+import sys
 import time
 from pathlib import Path
 
@@ -97,13 +99,18 @@ def desktop_restore_preview(path: Path) -> None:
 @click.pass_obj
 def desktop_tax(app: App, demo: bool) -> None:
     """JSON capital gains for every year, superficial losses, and contribution room."""
-    from ..desktop import demo_tax, tax_report
+    from ..desktop import demo_tax, plan_still_running, tax_report
 
     try:
         payload = demo_tax() if demo else tax_report(app.tracker)
         click.echo(json.dumps(payload, allow_nan=False))
     except (ValueError, OSError) as e:
         fail(str(e))
+    if plan_still_running():
+        # The app waits for the process to end, and exit would wait for the abandoned plan's quote
+        # lookups. The report is out and the plan only reads, so end now.
+        sys.stdout.flush()
+        os._exit(0)
 
 
 @desktop.command("tax-csv")

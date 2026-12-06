@@ -378,3 +378,29 @@ def test_a_plan_still_running_at_the_deadline_is_left_out(tracker, ledger, holdi
     finally:
         release.set()
     assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
+
+
+def test_desktop_tax_exits_without_waiting_for_an_abandoned_plan(tmp_path):
+    """Exit waits for a thread pool's workers, daemon thread or not: the app would wait too."""
+    import subprocess
+    import sys
+    import time
+
+    script = tmp_path / "slow_plan.py"
+    script.write_text(
+        "import sys, time\n"
+        "from concurrent.futures import ThreadPoolExecutor\n"
+        "import marketpulse.desktop as desktop\n"
+        "from marketpulse.services import Tracker\n"
+        "desktop.PLAN_DEADLINE_SECONDS = 0.5\n"
+        "Tracker.tax_plan = lambda self, **kw: ThreadPoolExecutor(1).submit(time.sleep, 30).result()\n"
+        "from marketpulse.cli import main\n"
+        "sys.argv = ['marketpulse', 'desktop', 'tax']\n"
+        "main()\n"
+    )
+    started = time.monotonic()
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert time.monotonic() - started < 20
+    payload = json.loads(result.stdout)
+    assert payload["plan"] is None and payload["plan_unavailable"] is True

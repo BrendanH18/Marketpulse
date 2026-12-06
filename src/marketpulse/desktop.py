@@ -38,6 +38,13 @@ PLAN_FX_BUDGET_SECONDS = 5.0
 # The plan is optional, so it only gets what the rest of the report leaves of that watchdog:
 # the report is returned without it once this many seconds have passed since the report began.
 PLAN_DEADLINE_SECONDS = 100.0
+PLAN_THREAD = "tax-plan"
+
+
+def plan_still_running() -> bool:
+    """A plan `tax_report` stopped waiting for is still running. Python waits at exit for the
+    quote lookups it started, so the caller must end the process itself once its output is out."""
+    return any(t.name == PLAN_THREAD and t.is_alive() for t in threading.enumerate())
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
@@ -436,7 +443,7 @@ def _tax_plan(tracker: Tracker, started: float) -> dict | None:
         except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
             pass
 
-    worker = threading.Thread(target=build, name="tax-plan", daemon=True)
+    worker = threading.Thread(target=build, name=PLAN_THREAD, daemon=True)
     worker.start()
     worker.join(remaining)
     return result[0] if result else None
