@@ -689,14 +689,18 @@ private func monthLabel(_ raw: String) -> String {
 private func accountName(_ id: Int, _ payload: DesktopPayload) -> String {
   payload.accounts.first { $0.id == id }?.name ?? String(localized: "Account #\(id)")
 }
+/// "1 unit" or "20 units", with `shown` the formatted count; a masked count reads as plural.
+private func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
+  if privacy { return String(localized: "\(Format.mask) units") }
+  return value == 1 ? String(localized: "1 unit") : String(localized: "\(shown) units")
+}
 /// Signed from the account's point of view: + money in, − money out. Splits show their ratio,
 /// and share-only entries (DRIP, transfers) carry no sign.
 private func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   if t.type == "SPLIT" { return t.ratio > 0 ? "×\(t.ratio.formatted())" : "—" }
   // Without a market price a transfer has no value to show, only what moved.
   if t.type == "TRANSFER" && t.price == 0 {
-    let quantity = privacy ? Format.mask : t.quantity.formatted(.number.precision(.fractionLength(0...4)))
-    return String(localized: "\(quantity) units")
+    return unitCount(t.quantity, t.quantity.formatted(.number.precision(.fractionLength(0...4))), privacy: privacy)
   }
   return Format.money(t.signedValue, t.currency, privacy: privacy, sign: t.direction != 0)
 }
@@ -1664,8 +1668,7 @@ private struct TaxWorkspace: View {
   private func detail(_ r: TaxDisposition) -> String {
     var parts: [String] = [r.kindLabel]
     if r.quantity > 0 {
-      let quantity = privacy ? Format.mask : units(r.quantity)
-      parts.append(String(localized: "\(quantity) units"))
+      parts.append(unitCount(r.quantity, units(r.quantity), privacy: privacy))
     }
     if r.currency != model.tax?.baseCurrency {
       parts.append(
@@ -1759,7 +1762,7 @@ private struct TaxWorkspace: View {
   }
 
   private func planRow(_ s: PlannedSale, _ base: String) -> some View {
-    let quantity = privacy ? Format.mask : units(s.quantity)
+    let quantity = unitCount(s.quantity, units(s.quantity), privacy: privacy)
     return HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 6) {
@@ -1770,7 +1773,7 @@ private struct TaxWorkspace: View {
               .accessibilityHidden(true)
           }
         }
-        Text("\(quantity) units").font(.system(size: 10)).foregroundStyle(Studio.muted)
+        Text(quantity).font(.system(size: 10)).foregroundStyle(Studio.muted)
       }.frame(maxWidth: .infinity, alignment: .leading)
       Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
         .frame(width: 115, alignment: .trailing)
@@ -1784,7 +1787,7 @@ private struct TaxWorkspace: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         [
-          s.label, String(localized: "\(quantity) units"), s.stale ? String(localized: "cached price") : nil,
+          s.label, quantity, s.stale ? String(localized: "cached price") : nil,
           spokenCost(s.acb, base), s.gain == nil ? plannedGain(s, base) : spokenGain(s.gain, base),
           s.denied > 0 ? spokenDenied(s.denied, base) : nil,
           s.clearDate.map { String(localized: "full loss from \(shownDay($0))") },

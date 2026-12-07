@@ -106,6 +106,7 @@
 "Record a transaction" = "Inscrire une opération";
 "Account #%lld" = "Compte n° %lld";
 "%@ units" = "%@ unités";
+"1 unit" = "1 unité";
 "Account" = "Compte";
 "All accounts" = "Tous les comptes";
 "Cached price from %@" = "Prix en cache (%@)";
