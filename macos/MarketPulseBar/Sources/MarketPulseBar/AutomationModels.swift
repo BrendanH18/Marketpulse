@@ -54,7 +54,9 @@ struct AutomationRunRow: Decodable, Identifiable {
     case 1: parts.append(String(localized: "1 quote unavailable"))
     default: parts.append(String(localized: "\(quoteErrorCount) quotes unavailable"))
     }
-    return parts.isEmpty ? String(localized: "Prices refreshed") : parts.joined(separator: " · ")
+    if !parts.isEmpty { return parts.joined(separator: " · ") }
+    // An older run records none of these; a failed one may have stopped before refreshing.
+    return failed ? String(localized: "No details") : String(localized: "Prices refreshed")
   }
 }
 

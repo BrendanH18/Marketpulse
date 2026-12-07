@@ -75,12 +75,13 @@ struct NativeBridgeCheck {
     let runs = try decoder.decode(
       [AutomationRunRow].self,
       from: Data(
-        #"[{"id":2,"ran_at":"2026-03-01T04:00:00","failed":true,"trigger":"runner","backup_taken":"marketpulse-20260301-040000-daily.db","fired":["AAPL ≥ 150.00","MSFT ≥ 390.00"],"errors":["Backup failed: fictional disk full"],"quote_error_count":1,"stale_count":0},{"id":1,"ran_at":"2026-03-01T03:00:00","failed":false,"fired":[],"errors":[],"quote_error_count":0}]"#
+        #"[{"id":2,"ran_at":"2026-03-01T04:00:00","failed":true,"trigger":"runner","backup_taken":"marketpulse-20260301-040000-daily.db","fired":["AAPL ≥ 150.00","MSFT ≥ 390.00"],"errors":["Backup failed: fictional disk full"],"quote_error_count":1,"stale_count":0},{"id":1,"ran_at":"2026-03-01T03:00:00","failed":false,"fired":[],"errors":[],"quote_error_count":0},{"id":0,"ran_at":"2026-03-01T02:00:00","failed":true,"fired":[],"errors":["Fictional error"],"quote_error_count":0}]"#
           .utf8))
     precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 quote unavailable")
     precondition(runs[0].outcomeLabel == "Failed" && runs[0].errors == ["Backup failed: fictional disk full"])
     precondition(runs[1].trigger == nil && runs[1].triggerLabel == nil && runs[1].staleCount == nil)
     precondition(runs[1].detail == "Prices refreshed" && runs[1].outcomeLabel == "Succeeded")
+    precondition(runs[2].detail == "No details" && runs[2].outcomeLabel == "Failed")  // no claim it refreshed
     let summary = try decoder.decode(
       AutomationSummary.self,
       from: Data(

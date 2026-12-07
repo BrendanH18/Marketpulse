@@ -392,6 +392,7 @@
 "1 quote unavailable" = "1 cours non disponible";
 "%lld quotes unavailable" = "%lld cours non disponibles";
 "Prices refreshed" = "Cours actualisés";
+"No details" = "Aucun détail";
 "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed." = "Vérifie que chaque sauvegarde du dossier pourrait être restaurée, comme le fait une restauration, sur une copie temporaire. Votre portefeuille et les sauvegardes ne sont pas modifiés.";
 "The demo has no backups to verify." = "La démo n’a pas de sauvegardes à vérifier.";
 "Verify backups" = "Vérifier les sauvegardes";
