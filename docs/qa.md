@@ -83,8 +83,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    shows the app version, "MarketPulse <version> · Python <version>" for the backend,
    and Runs: "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override".
    **Recent runs** lists the refreshes newest first, each "App refresh" and "Succeeded",
-   with totals above ("N runs kept · N succeeded, 0 failed"); the run that took the
-   daily backup also says "Backup taken". Run `marketpulse automation run --once --quiet`
+   with totals above ("N runs kept · N succeeded, 0 failed"). (None says "Backup taken":
+   opening the ledger takes the daily backup before a run can, so a run takes it only when
+   that startup backup was skipped; the bridge check covers the label.) Run `marketpulse automation run --once --quiet`
    with the QA app's environment and refresh: a new "Automation runner" entry appears in
    Recent runs.
    **Verify backups** shows a spinner and "Verifying backups…" while the window stays

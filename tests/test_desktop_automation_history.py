@@ -6,6 +6,8 @@ and error here is fictional.
 
 import json
 import os
+import shutil
+import sqlite3
 from datetime import datetime, timedelta
 from hashlib import sha256
 
@@ -257,3 +259,42 @@ def test_verify_backups_fails_when_the_folder_cannot_be_read(store, tmp_path):
     finally:
         directory.chmod(0o700)
     assert result.exit_code == 1 and "Permission denied" in result.output  # not "ok" with an empty list
+
+
+def test_verify_backups_fails_when_the_backups_folder_is_a_dangling_link(tmp_path):
+    ledger = tmp_path / "data" / "marketpulse.db"
+    ledger.parent.mkdir()
+    (ledger.parent / "backups").symlink_to(tmp_path / "fictional-unmounted-disk")
+    result = CliRunner().invoke(main, ["desktop", "verify-backups"])
+    with pytest.raises(FileNotFoundError):
+        verify_backups(ledger)
+    assert result.exit_code == 1  # not "ok" with an empty list
+
+
+def test_a_backup_copied_mid_write_is_checked_with_its_journal(store, tmp_path):
+    """A hot rollback journal goes into the verification copy: without it the half-written
+    file passed, though restoring it fails the same way the check now does."""
+    work = store.backup(dest=tmp_path / "work" / "marketpulse-20260101-120000-manual.db")
+    directory = tmp_path / "data" / "backups"
+    directory.mkdir(parents=True)
+    backup = directory / work.name
+    conn = sqlite3.connect(work, isolation_level=None)
+    try:
+        conn.execute("PRAGMA journal_mode=DELETE")
+        conn.execute("PRAGMA cache_size=1")  # spill the open transaction's pages into the file
+        conn.execute("BEGIN")
+        conn.execute("CREATE TABLE fictional_filler(x)")
+        conn.executemany("INSERT INTO fictional_filler VALUES (?)", [("x" * 500,)] * 2000)
+        for suffix in ("", "-journal"):
+            shutil.copyfile(f"{work}{suffix}", f"{backup}{suffix}")
+        conn.execute("ROLLBACK")
+    finally:
+        conn.close()
+    before = files_under(directory)
+
+    payload = verify_backups(tmp_path / "data" / "marketpulse.db")
+
+    (row,) = payload["backups"]
+    assert payload["ok"] is False and row["ok"] is False
+    assert "readonly" in row["error"]  # the restore preflight can't roll the journal back either
+    assert files_under(directory) == before

@@ -320,7 +320,8 @@ def verify_backups(ledger: Path) -> dict:
     try:
         os.scandir(directory).close()  # a folder that can't be read raises, rather than listing nothing
     except FileNotFoundError:
-        pass  # no backups yet
+        if directory.is_symlink():
+            raise  # a link to a folder that isn't there (an unmounted disk) isn't "no backups"
     rows = []
     for path in list_backups(directory):
         try:

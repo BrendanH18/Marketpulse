@@ -269,7 +269,8 @@ def backup_verification_error(source: Path) -> str | None:
 
     The preflight reads a copy of the file too: SQLite leaves -wal and -shm files beside a
     WAL-mode database it opened, even read-only, and checking a backup must leave its folder
-    as it was. A -wal file the source already has is copied with it, so it's read the same.
+    as it was. A -wal or rollback -journal file the source already has is copied with it, so
+    it's read the same: without its hot journal, a half-written file could pass as whole.
     """
     try:
         source = source.resolve()  # a link's -wal file is beside its target
@@ -278,9 +279,10 @@ def backup_verification_error(source: Path) -> str | None:
             original.mkdir()
             copy = original / source.name  # keeps the name the preflight's messages use
             shutil.copyfile(source, copy)
-            wal = source.with_name(source.name + "-wal")
-            if wal.is_file():
-                shutil.copyfile(wal, copy.with_name(copy.name + "-wal"))
+            for suffix in ("-wal", "-journal"):
+                companion = source.with_name(source.name + suffix)
+                if companion.is_file():
+                    shutil.copyfile(companion, copy.with_name(copy.name + suffix))
             _stage_restore(copy, Path(scratch) / "checked.db")
     except (RestoreError, OSError, RuntimeError, sqlite3.Error) as problem:
         return str(problem)
