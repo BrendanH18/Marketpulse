@@ -8,7 +8,7 @@ from click.testing import CliRunner
 
 from marketpulse.cli import main
 from marketpulse.desktop import tax_report
-from marketpulse.models import Account, AccountType, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Asset, AssetKind, Transaction, TxnType
 
 
 def trade(store, acct, kind, day, symbol, qty, price, ccy="CAD"):
@@ -177,6 +177,10 @@ def test_demo_tax_never_opens_the_real_ledger(monkeypatch, tmp_path, today):
     assert [r["superficial"] for r in rows] == [True, False]
     assert all(r["complete"] and r["currency"] == "USD" and r["account"] == "Personal investing" for r in rows)
     assert sum(y["net_gain"] for y in payload["years"]) > 0
+    # The 45 NVDA still held: what selling them today would do.
+    plan = payload["plan"]
+    assert not payload["plan_unavailable"] and [s["symbol"] for s in plan["sales"]] == ["NVDA"]
+    assert plan["sales"][0]["quantity"] == 45 and plan["sales"][0]["gain"] > 0 and plan["base"] == "CAD"
 
 
 def test_ledger_revision_follows_everything_the_tax_report_reads(tracker, ledger):
@@ -193,7 +197,11 @@ def test_ledger_revision_follows_everything_the_tax_report_reads(tracker, ledger
     edited = ledger_revision(tracker)
     assert edited != first
     tracker.config.capital_gains_inclusion = 2 / 3
-    assert ledger_revision(tracker) != edited
+    inclusion = ledger_revision(tracker)
+    assert inclusion != edited
+    # A holding valued by hand leaves the year-end plan, which lists market-priced ones only.
+    store.upsert_asset(Asset(symbol="FICT.TO", kind=AssetKind.MANUAL, currency="CAD"))
+    assert ledger_revision(tracker) != inclusion
 
 
 def test_ledger_revision_changes_with_the_day(tracker, ledger, monkeypatch):
@@ -260,3 +268,139 @@ def test_tax_csv_quantities_are_never_rounded_or_in_exponent_form(tracker, store
         export_capital_gains(years, store.account_map(), "CAD", f)
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
     assert [r["Quantity"] for r in rows] == ["1234567", "0.000125", "0.00000000125"]
+
+
+# ── Before year end: the tax-loss plan ────────────────────────────────────────
+
+
+@pytest.fixture
+def holdings(store, fake):
+    """Held today in a taxable account: XEQT.TO at a $1,000 loss, a quarter of it denied by 25
+    bought in a TFSA five days ago; VFV.TO at a $500 gain; and ZZZ.TO, which has no quote."""
+    from datetime import date, timedelta
+
+    margin = store.add_account(Account(name="Birch Margin"))
+    tfsa = store.add_account(Account(name="Maple TFSA", type=AccountType.TFSA))
+    ago = lambda days: (date.today() - timedelta(days)).isoformat()  # noqa: E731
+    trade(store, margin, TxnType.BUY, ago(200), "XEQT.TO", 100, 50)  # worth 40 now
+    trade(store, tfsa, TxnType.BUY, ago(5), "XEQT.TO", 25, 50)
+    trade(store, margin, TxnType.BUY, ago(150), "VFV.TO", 10, 100)
+    trade(store, margin, TxnType.BUY, ago(120), "ZZZ.TO", 3, 10)
+    fake.set_quote("VFV.TO", 150.0, 149.0, "CAD", "Vanguard S&P 500 Index ETF", "ETF")
+    return margin
+
+
+def test_plan_lists_each_sale_largest_loss_first(tracker, holdings):
+    from datetime import date, timedelta
+
+    payload = tax_report(tracker)
+    json.dumps(payload, allow_nan=False)
+    plan = payload["plan"]
+    assert payload["plan_unavailable"] is False
+    want = tracker.tax_plan()  # the same figures as `marketpulse tax plan`
+    assert (plan["today"], plan["year"], plan["base"]) == (want.today, want.year, "CAD")
+    assert (plan["last_sale_day"], plan["buy_back_date"]) == (want.last_sale_day, want.buy_back_date)
+    assert plan["realized_net_gain"] == 0 and plan["realized_missing_fx"] == 0
+    loss, gain, unpriced = plan["sales"]
+    # A loss, part of it denied by the TFSA purchase, claimable in full from the clear date.
+    assert (loss["symbol"], loss["symbols"], loss["quantity"]) == ("XEQT.TO", ["XEQT.TO"], 100)
+    assert (loss["acb"], loss["value"], loss["gain"]) == pytest.approx((5000, 4000, -1000))
+    assert (loss["denied"], loss["allowed_gain"]) == pytest.approx((250, -750))
+    assert loss["clear_date"] == (date.today() + timedelta(26)).isoformat() and not loss["stale"]
+    assert (gain["symbol"], gain["gain"], gain["denied"], gain["clear_date"]) == ("VFV.TO", pytest.approx(500), 0, None)
+    # No price: the value and gain are unknown, not zero, and the row sorts last.
+    assert unpriced["symbol"] == "ZZZ.TO" and unpriced["acb"] == pytest.approx(30)
+    assert [unpriced[k] for k in ("value", "gain", "allowed_gain")] == [None] * 3
+    # Planning records nothing.
+    assert len(tracker.store.transactions()) == 4 and tracker.store.snapshots() == []
+
+
+def test_plan_offline_marks_cached_prices_stale(tracker, holdings, fake):
+    tax_report(tracker)  # caches today's quotes
+    tracker.market.clear_cache()  # as in a new `desktop tax` process
+    fake.offline = True
+    plan = tax_report(tracker)["plan"]
+    assert [s["symbol"] for s in plan["sales"]] == ["XEQT.TO", "VFV.TO", "ZZZ.TO"]
+    assert plan["sales"][0]["stale"] and plan["sales"][0]["gain"] == pytest.approx(-1000)
+
+
+def test_a_failed_plan_leaves_the_rest_of_the_report(tracker, ledger, holdings, monkeypatch):
+    def fail(**kwargs):
+        raise RuntimeError("quotes unavailable")
+
+    monkeypatch.setattr(tracker, "tax_plan", fail)
+    payload = tax_report(tracker)
+    assert payload["plan"] is None and payload["plan_unavailable"] is True
+    assert [y["year"] for y in payload["years"]] == [2025, 2024] and payload["room"] and payload["notes"]
+
+
+def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatch):
+    budgets = []
+    real = tracker._tax_fx
+
+    def spy(*args, budget=None, **kwargs):
+        budgets.append(budget)
+        return real(*args, budget=budget, **kwargs)
+
+    monkeypatch.setattr(tracker, "_tax_fx", spy)
+    assert tax_report(tracker)["plan"] is not None
+    from marketpulse.desktop import PLAN_FX_BUDGET_SECONDS
+
+    assert budgets[-1] == PLAN_FX_BUDGET_SECONDS  # the plan is built last
+
+
+def test_a_slow_report_skips_the_plan(tracker, ledger, holdings, monkeypatch):
+    import marketpulse.desktop as desktop
+
+    clock = iter([0.0, desktop.PLAN_DEADLINE_SECONDS + 1])
+    monkeypatch.setattr(desktop, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(tracker, "tax_plan", lambda **kwargs: pytest.fail("the plan should be skipped"))
+    payload = tax_report(tracker)
+    assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
+
+
+def test_a_plan_still_running_at_the_deadline_is_left_out(tracker, ledger, holdings, monkeypatch):
+    import threading
+
+    import marketpulse.desktop as desktop
+
+    release = threading.Event()
+
+    def stuck(**kwargs):
+        release.wait(5)  # a provider that never answers
+        raise RuntimeError("fictional timeout")
+
+    monkeypatch.setattr(desktop, "PLAN_DEADLINE_SECONDS", 0.2)
+    monkeypatch.setattr(desktop, "monotonic", lambda: 0.0)  # the report itself took no time
+    monkeypatch.setattr(tracker, "tax_plan", stuck)
+    try:
+        payload = tax_report(tracker)
+    finally:
+        release.set()
+    assert payload["plan"] is None and payload["plan_unavailable"] is True and payload["years"]
+
+
+def test_desktop_tax_exits_without_waiting_for_an_abandoned_plan(tmp_path):
+    """Exit waits for a thread pool's workers, daemon thread or not: the app would wait too."""
+    import subprocess
+    import sys
+    import time
+
+    script = tmp_path / "slow_plan.py"
+    script.write_text(
+        "import sys, time\n"
+        "from concurrent.futures import ThreadPoolExecutor\n"
+        "import marketpulse.desktop as desktop\n"
+        "from marketpulse.services import Tracker\n"
+        "desktop.PLAN_DEADLINE_SECONDS = 0.5\n"
+        "Tracker.tax_plan = lambda self, **kw: ThreadPoolExecutor(1).submit(time.sleep, 30).result()\n"
+        "from marketpulse.cli import main\n"
+        "sys.argv = ['marketpulse', 'desktop', 'tax']\n"
+        "main()\n"
+    )
+    started = time.monotonic()
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert time.monotonic() - started < 20
+    payload = json.loads(result.stdout)
+    assert payload["plan"] is None and payload["plan_unavailable"] is True

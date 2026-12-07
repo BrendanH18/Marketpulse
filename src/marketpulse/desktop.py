@@ -6,12 +6,14 @@ import hashlib
 import json
 import math
 import platform
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
@@ -25,10 +27,24 @@ from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, T
 from .providers import PROVIDERS
 from .services import Tracker
 from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, is_foreign_property
+from .taxplan import TaxPlan
 from .valuation import PortfolioView
 
 # Keep optional room lookups short relative to the Mac's 120-second bridge watchdog.
 ROOM_FX_BUDGET_SECONDS = 5.0
+# The tax report has already fetched (and cached) the same rates, so the plan needs this only
+# when those lookups failed; it then shows costs it couldn't convert as unknown.
+PLAN_FX_BUDGET_SECONDS = 5.0
+# The plan is optional, so it only gets what the rest of the report leaves of that watchdog:
+# the report is returned without it once this many seconds have passed since the report began.
+PLAN_DEADLINE_SECONDS = 100.0
+PLAN_THREAD = "tax-plan"
+
+
+def plan_still_running() -> bool:
+    """A plan `tax_report` stopped waiting for is still running. Python waits at exit for the
+    quote lookups it started, so the caller must end the process itself once its output is out."""
+    return any(t.name == PLAN_THREAD and t.is_alive() for t in threading.enumerate())
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
@@ -181,6 +197,9 @@ def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: l
     )
     if overrides:
         parts.append(json.dumps(overrides))
+    # The year-end plan lists market-priced holdings only, so a symbol's kind decides whether it's there.
+    if priced_otherwise := sorted(a.symbol for a in store.assets().values() if a.kind is not AssetKind.MARKET):
+        parts.append(json.dumps(priced_otherwise))
     # Linked symbols share an ACB pool, so linking or unlinking changes the tax figures.
     if links := store.identical_property():
         parts.append(json.dumps(sorted(links.items())))
@@ -376,6 +395,60 @@ def foreign_property_row(y: ForeignPropertyYear) -> dict:
     }
 
 
+def tax_plan_row(plan: TaxPlan) -> dict:
+    """The year-end tax-loss plan (`marketpulse tax plan`) for the Tax workspace, in the base
+    currency: what selling each taxable holding today would do. Unknown amounts are None."""
+    return {
+        "today": plan.today,
+        "year": plan.year,
+        "last_sale_day": plan.last_sale_day,
+        "buy_back_date": plan.buy_back_date,
+        "base": plan.base,
+        # `year`'s dispositions so far; ones missing an FX rate are left out and counted.
+        "realized_net_gain": plan.realized.net_gain,
+        "realized_missing_fx": len(plan.realized.missing_fx),
+        # Largest loss first, unknown gains last.
+        "sales": [
+            {
+                "symbol": s.symbol,
+                "symbols": s.symbols,
+                "quantity": s.quantity,
+                "acb": s.acb,
+                "value": s.value,
+                "gain": s.gain,
+                "allowed_gain": s.allowed_gain,
+                "denied": s.denied,
+                "clear_date": s.clear_date or None,
+                "stale": s.stale,
+            }
+            for s in plan.sales
+        ],
+    }
+
+
+def _tax_plan(tracker: Tracker, started: float) -> dict | None:
+    """The plan, or None when it can't be built in time. It needs today's quotes, unlike the
+    rest of the report, so a failure or a slow provider must not cost the user their capital gains.
+
+    It runs on a daemon thread so the deadline holds whatever its requests do; a plan still
+    running then is abandoned and ends with the process. The store is safe to share across threads."""
+    remaining = PLAN_DEADLINE_SECONDS - (monotonic() - started)
+    if remaining <= 0:
+        return None
+    result: list[dict] = []
+
+    def build() -> None:
+        try:
+            result.append(tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS)))
+        except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
+            pass
+
+    worker = threading.Thread(target=build, name=PLAN_THREAD, daemon=True)
+    worker.start()
+    worker.join(remaining)
+    return result[0] if result else None
+
+
 def tax_report(tracker: Tracker) -> dict:
     """Capital gains for every year, as `marketpulse tax` computes them, for the app's Tax workspace.
 
@@ -383,9 +456,10 @@ def tax_report(tracker: Tracker) -> dict:
     known) and is left out of every total, as in `marketpulse tax`. Every account counts,
     archived ones included, because CRA does; archived accounts are named only as archived.
     """
+    started = monotonic()
     years, report = tracker.tax_years()
     accounts = tracker.store.account_map()
-    return {
+    payload: dict = {
         "version": 2,
         "demo": False,
         "base_currency": tracker.base,
@@ -427,6 +501,12 @@ def tax_report(tracker: Tracker) -> dict:
         # Specified foreign property cost (form T1135), newest year first, always in CAD.
         "foreign_property": [foreign_property_row(y) for y in tracker.foreign_property()],
     }
+    # Selling before year end: built last, from today's quotes (a cached quote is marked stale).
+    plan = _tax_plan(tracker, started)
+    payload["plan"] = plan
+    # True when `plan` failed, so the app can say so; an older engine sends neither field.
+    payload["plan_unavailable"] = plan is None
+    return payload
 
 
 def archived_warning(name: str) -> str:

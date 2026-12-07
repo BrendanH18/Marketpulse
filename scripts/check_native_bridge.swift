@@ -150,6 +150,31 @@ struct NativeBridgeCheck {
     precondition(ledgerForeign.map(\.year) == [2025] && ledgerForeign[0].incomplete)
     let sap = ledgerForeign[0].holdings
     precondition(sap.map(\.symbol) == ["SAP.DE"] && sap[0].dispositions == 1 && sap[0].incomplete)
+    // Before year end (`marketpulse tax plan`): selling the demo's 45 NVDA today would bring a gain.
+    let demoPlan = demoTax.plan!
+    precondition(demoTax.planUnavailable == false && demoPlan.base == "CAD" && demoPlan.year >= year)
+    precondition(demoPlan.sales.map(\.label) == ["NVDA"] && demoPlan.sales[0].quantity == 45)
+    precondition(demoPlan.sales[0].gain! > 0 && demoPlan.sales[0].denied == 0 && demoPlan.sales[0].clearDate == nil)
+    precondition(ledgerTax.plan?.sales.isEmpty == true)  // nothing held in a taxable account
+    // A fictional loss, part of it denied by a TFSA purchase five days ago, then a holding with no price.
+    let planTax = try decoder.decode(
+      TaxPayload.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[20])))
+    let plan = planTax.plan!
+    precondition(plan.sales.map(\.symbol) == ["XEQT.TO", "NOPRICE"] && plan.realizedNetGain == 0)
+    precondition(plan.lastSaleDay >= plan.today && plan.buyBackDate > plan.today)
+    let loss = plan.sales[0]
+    precondition(loss.acb == 4000 && loss.value == 3482 && abs(loss.gain! + 518) < 0.005 && !loss.stale)
+    precondition(abs(loss.denied - 129.5) < 0.005 && abs(loss.allowedGain! + 388.5) < 0.005)
+    precondition(loss.clearDate! > plan.today && loss.label == "XEQT.TO")
+    let noPrice = plan.sales[1]
+    precondition(noPrice.acb == 30 && noPrice.value == nil && noPrice.gain == nil && noPrice.allowedGain == nil)
+    // An older engine sends no plan, and a plan that failed is null: the rest of the report still decodes.
+    let noPlan = #"{"version":2,"demo":false,"base_currency":"CAD","inclusion_rate":0.5,"years":[],"issues":[]"#
+    let olderTax = try decoder.decode(TaxPayload.self, from: Data((noPlan + #","room":[],"notes":[]}"#).utf8))
+    precondition(olderTax.plan == nil && olderTax.planUnavailable == nil)
+    let failedPlan = try decoder.decode(
+      TaxPayload.self, from: Data((noPlan + #","room":[],"notes":[],"plan":null,"plan_unavailable":true}"#).utf8))
+    precondition(failedPlan.plan == nil && failedPlan.planUnavailable == true)
     // Export CSV reports what the export itself found.
     let export = try decoder.decode(
       TaxExportResult.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[8])))
@@ -471,7 +496,7 @@ struct NativeBridgeCheck {
     precondition(BackupInfo.reasonLabels["pre-v"] == "Before an upgrade")
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code"
     )
   }
 }
