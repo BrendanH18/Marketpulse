@@ -110,6 +110,8 @@ struct BackupVerification: Decodable {
       return String(localized: "The backup can't be restored.")
     }
     if failures == 0 { return String(localized: "All \(count) backups can be restored.") }
+    // A separate key for one failure, so French can say "1 sauvegarde … ne peut pas".
+    if failures == 1 { return String(localized: "1 of \(count) backups can't be restored.") }
     return String(localized: "\(failures) of \(count) backups can't be restored.")
   }
 }
