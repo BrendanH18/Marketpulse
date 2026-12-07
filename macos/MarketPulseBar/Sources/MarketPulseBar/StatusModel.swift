@@ -110,6 +110,8 @@ final class StatusModel: ObservableObject {
   /// The `taxKey` the shown (or loading) report was built from.
   private var taxLoadedKey: Int?
   private var taxGeneration = 0
+  /// Verify Backups in the Automation workspace (AutomationViews.swift).
+  private(set) lazy var backupVerifier = BackupVerifier()
   private var portfolioController: PortfolioWindowController?
   private var settingsController: SettingsWindowController?
   var menuBarOnly: Bool { Bundle.main.object(forInfoDictionaryKey: "LSUIElement") as? Bool ?? false }
@@ -450,6 +452,7 @@ final class StatusModel: ObservableObject {
     message = nil
     lastUpdated = nil
     clearTax()
+    backupVerifier.reset()
     schedule()
     // Invalidate in-flight reloads now, not when the queued one starts, so none of them can
     // still act on the ledger being left.

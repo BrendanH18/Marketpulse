@@ -209,7 +209,9 @@ v99.0.0.
   for CRA, but the account is shown only as "Archived account". The figures are
   estimates, not tax advice: check them against your T5008, T3, and T5 slips.
 - **Automation:** what runs while the app is open, a link to Settings, backup action, errors,
-  snapshot/backup status, and the app and backend versions. **Backups** lists the
+  snapshot/backup status, and the app and backend versions. **Recent runs** lists the
+  latest automation runs and whether each succeeded, and **Backup check › Verify backups**
+  checks that every backup could be restored ([details](#automation)). **Backups** lists the
   backups on this Mac with **Restore…** and **Show in Finder**. The restore preview
   validates the backup and compares account counts, transaction counts, and latest
   transaction dates. If the backup changes before you restore it, choose **Preview again**
@@ -372,10 +374,31 @@ marketpulse automation history --limit 5 --json
 ```
 
 `--json` prints a list, newest first, with `id`, `ran_at`, `failed`, `errors`,
-`quote_error_count`, `stale_count`, `fired` and the full `report` that
-`automation run --json` printed. A run failed when it recorded `errors`; quote
+`quote_error_count`, `stale_count`, `fired` and the full `report` the cycle recorded:
+what `automation run --json` printed, except for a cycle that raised, where the command
+prints only `errors` and `failed`. A run failed when it recorded `errors`; quote
 errors alone don't count. `marketpulse doctor` warns when any run in the last
-24 hours failed.
+24 hours failed. Each report also says what started the cycle (`trigger`: `app` for
+the Mac app's refreshes, `runner` for `automation run`) and which daily backup it took
+(`backup_taken`, or null); runs recorded by earlier versions don't have these.
+
+In the app, **Automation › Recent runs** lists the newest 20 runs. Each shows when it
+ran, what started it (**App refresh** or **Automation runner**), whether it succeeded or
+failed and why, whether it took a backup, how many alerts it triggered and how many quotes
+were unavailable. Above the list are the totals over every kept run and when the last
+failure was. The list comes from the snapshot's `automation_history` field and updates
+with each refresh.
+
+**Automation › Backup check › Verify backups** checks every backup in the backups
+folder, newest first, the way `marketpulse backup verify --all` does: it runs the
+restore preflight (integrity, MarketPulse tables, a schema this version can read) on a
+temporary copy of each file. It shows a result for each backup (**Can be restored**, or
+**Can't be restored** with the reason) and an overall result. The check runs in the
+background, so the window stays usable, and it never changes the ledger or the backups.
+The app runs `marketpulse desktop verify-backups`, which prints
+`{version, checked_at, backup_dir, ok, backups: [{name, path, reason, taken_at, size, ok, error}]}`
+and exits 0 whatever the results; `backup verify --all` exits 1 when a backup fails. The
+demo has no backups to verify.
 
 ## Read-only demo
 

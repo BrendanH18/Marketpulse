@@ -273,6 +273,22 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             check=True,
         ).stdout
     )
+    # Verify Backups (#266): a backup that can be restored, and a newer file that can't.
+    verify_dir = Path(tmp) / "verify-data"
+    verify_dir.mkdir()
+    verify_ledger = Store(verify_dir / "marketpulse.db")
+    verify_ledger.backup(reason="daily")
+    verify_ledger.close()
+    (verify_dir / "backups" / "marketpulse-29990101-120000-manual.db").write_bytes(b"fictional invalid backup")
+    verification = Path(tmp) / "verify-backups.json"
+    verification.write_bytes(
+        subprocess.run(
+            cli + ["desktop", "verify-backups"],
+            env={**env, "MARKETPULSE_DATA": str(verify_dir)},
+            capture_output=True,
+            check=True,
+        ).stdout
+    )
     backup_labels = Path(tmp) / "backup-labels.json"
     backup_labels.write_text(json.dumps(BACKUP_REASON_LABELS))
     alerts = Path(tmp) / "alerts.json"
@@ -294,6 +310,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             "swiftc",
             str(sources / "Models.swift"),
             str(sources / "DesktopModels.swift"),
+            str(sources / "AutomationModels.swift"),
             str(sources / "Localization.swift"),
             str(root / "scripts/check_native_bridge.swift"),
             "-o",
@@ -324,6 +341,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             str(alerts),
             str(restore_preview),
             str(plan_tax),
+            str(verification),
             # Foundation reads these: the expectations are English, whatever this Mac's region.
             "-AppleLanguages",
             "(en)",

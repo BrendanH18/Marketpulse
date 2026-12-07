@@ -10,7 +10,7 @@ import sqlite3
 import stat
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from hashlib import file_digest, sha256
@@ -265,13 +265,41 @@ def list_backups(directory: Path) -> list[Path]:
 
 
 def backup_verification_error(source: Path) -> str | None:
-    """Run the restore preflight on a temporary copy and report any failure."""
+    """Run the restore preflight on a temporary copy and report any failure.
+
+    The preflight reads a copy of the file too: SQLite leaves -wal and -shm files beside a
+    WAL-mode database it opened, even read-only, and checking a backup must leave its folder
+    as it was. A -wal or rollback -journal file the source already has is copied with it, so
+    it's read the same: without its hot journal, a half-written file could pass as whole.
+    """
     try:
+        source = source.resolve()  # a link's -wal file is beside its target
         with TemporaryDirectory(prefix="marketpulse-verify-") as scratch:
-            _stage_restore(source, Path(scratch) / "checked.db")
-    except (RestoreError, OSError, sqlite3.Error) as problem:
+            original = Path(scratch) / "original"
+            original.mkdir()
+            copy = original / source.name  # keeps the name the preflight's messages use
+            shutil.copyfile(source, copy)
+            for suffix in ("-wal", "-journal"):
+                companion = source.with_name(source.name + suffix)
+                if companion.is_file():
+                    shutil.copyfile(companion, copy.with_name(copy.name + suffix))
+            _stage_restore(copy, Path(scratch) / "checked.db")
+    except (RestoreError, OSError, RuntimeError, sqlite3.Error) as problem:
         return str(problem)
     return None
+
+
+def managed_backup_error(source: Path, ledger: Path) -> str | None:
+    """`backup_verification_error` for a file in `ledger`'s backups folder, which may be a link:
+    its target is checked, and one pointing at the live ledger is refused. Read-only."""
+    try:
+        target = source.resolve(strict=True)
+    except (OSError, RuntimeError) as problem:
+        return str(problem)
+    is_live = False
+    with suppress(OSError):
+        is_live = target.samefile(ledger)
+    return "Backup points to the live ledger." if is_live else backup_verification_error(target)
 
 
 @dataclass(frozen=True)

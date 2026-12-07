@@ -1883,8 +1883,14 @@ private struct AutomationWorkspace: View {
             }.disabled(!model.canEdit)
           }
         }
+        Surface(String(localized: "Recent runs"), trailing: String(localized: "NEWEST FIRST")) {
+          AutomationHistoryList(model: model)
+        }
         QuoteProvidersPanel(model: model)
         BackupsPanel(model: model, previewRestore: previewRestore)
+        Surface(String(localized: "Backup check"), trailing: String(localized: "READ-ONLY")) {
+          BackupVerificationPanel(model: model, verifier: model.backupVerifier)
+        }
         Surface(String(localized: "Preferences")) {
           automationRow(
             "gearshape", String(localized: "Refresh interval, launch at login, and more"),

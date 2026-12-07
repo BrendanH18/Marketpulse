@@ -11,6 +11,11 @@ from datetime import datetime
 from .services import Tracker
 from .valuation import PortfolioView
 
+# What started a cycle, as its report's `trigger` says: a refresh in the Mac app, or
+# `marketpulse automation run` (a launchd or cron job, or a terminal).
+TRIGGER_APP = "app"
+TRIGGER_RUNNER = "runner"
+
 
 @dataclass
 class Cycle:
@@ -18,14 +23,24 @@ class Cycle:
     report: dict
 
 
-def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True) -> Cycle:
-    """Wait for any active cycle on this ledger and record failures before releasing it."""
+def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, trigger: str | None = None) -> Cycle:
+    """Wait for any active cycle on this ledger and record failures before releasing it.
+
+    `trigger` (TRIGGER_APP or TRIGGER_RUNNER) is copied into the report, so the history shows
+    what started each run."""
+    done: dict = {}  # steps finished before any failure, for its report
     with ExitStack() as locks:
         try:
             locks.enter_context(tracker.store.automation_lock())
-            return _run_cycle(tracker, fresh=fresh, notify=notify)
+            return _run_cycle(tracker, fresh=fresh, notify=notify, trigger=trigger, done=done)
         except Exception as e:
-            report = {"last_run": datetime.now().isoformat(timespec="seconds"), "errors": [str(e)], "failed": True}
+            report = {
+                "last_run": datetime.now().isoformat(timespec="seconds"),
+                "errors": [str(e)],
+                "failed": True,
+                "trigger": trigger,
+                "backup_taken": done.get("backup_taken"),
+            }
             try:
                 tracker.store.record_automation_run(report)
             except Exception:
@@ -33,7 +48,7 @@ def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True) -> 
             raise
 
 
-def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool) -> Cycle:
+def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | None, done: dict) -> Cycle:
     """Refresh valuation, record eligible snapshots, check alerts, and back up.
 
     Backup failures are visible but do not stop market refreshes. Stale or
@@ -43,8 +58,10 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool) -> Cycle:
     No trades, deposits, or other ledger entries are created by this cycle.
     """
     errors: list[str] = []
+    taken = None
     try:
-        tracker.store.auto_backup()
+        taken = tracker.store.auto_backup()
+        done["backup_taken"] = taken.name if taken else None
     except (OSError, sqlite3.Error) as e:
         errors.append(f"Backup failed: {e}")
     view = tracker.valuation(use_cache=not fresh)
@@ -71,6 +88,9 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool) -> Cycle:
         "stale_since": datetime.fromtimestamp(oldest).isoformat(timespec="seconds") if oldest else None,
         "snapshot_date": latest.date if latest and latest.currency == view.base else None,
         "backup": backups[0].name if backups else None,
+        # The daily backup this cycle took, if it took one (`backup` is the newest of any kind).
+        "backup_taken": taken.name if taken else None,
+        "trigger": trigger,
         "fired": [a.describe() for a in fired],
         "errors": errors,
         "quote_errors": quote_errors,
@@ -80,3 +100,19 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool) -> Cycle:
         tracker.store.set_meta("automation_last_run", json.dumps(report, allow_nan=False))
         tracker.store.record_automation_run(report)
     return Cycle(view, report)
+
+
+def history_summary(items: list[dict]) -> dict:
+    """Totals over automation runs (newest first), each a dict with `ran_at`, `failed`,
+    `quote_error_count` and `fired`: `automation history --summary` and the desktop bridge."""
+    failures = [i for i in items if i["failed"]]
+    return {
+        "runs": len(items),
+        "failed": len(failures),
+        "succeeded": len(items) - len(failures),
+        "quote_errors": sum(i["quote_error_count"] for i in items),
+        "alerts_fired": sum(len(i["fired"]) for i in items),
+        "first_run": items[-1]["ran_at"] if items else None,
+        "last_run": items[0]["ran_at"] if items else None,
+        "last_failure": failures[0]["ran_at"] if failures else None,
+    }

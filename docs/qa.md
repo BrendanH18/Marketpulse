@@ -82,6 +82,15 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 8. **Automation.** "Back up now" shows "Safety backup created". **About MarketPulse**
    shows the app version, "MarketPulse <version> · Python <version>" for the backend,
    and Runs: "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override".
+   **Recent runs** lists the refreshes newest first, each "App refresh" and "Succeeded",
+   with totals above ("N runs kept · N succeeded, 0 failed"). (None says "Backup taken":
+   opening the ledger takes the daily backup before a run can, so a run takes it only when
+   that startup backup was skipped; the bridge check covers the label.) Run `marketpulse automation run --once --quiet`
+   with the QA app's environment and refresh: a new "Automation runner" entry appears in
+   Recent runs.
+   **Verify backups** shows a spinner and "Verifying backups…" while the window stays
+   usable, then an overall result ("All N backups can be restored.", or "The backup can be
+   restored." for one) and a row per backup with its date, reason, file name and "Can be restored".
 9. **Record a transaction (⌘N).** The account picker has no Old RRSP. Record a BUY
    of AAPL in Everyday TFSA with the currency left blank ("Automatic"); Activity
    shows it in US dollars, negative.
@@ -174,8 +183,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     first in the list. Restore that one and check the edited deposit is back. In the scratch
     `data/backups` folder only, create `marketpulse-20000101-000000-manual.db` containing
     plain text, refresh, and select **Restore…** on that backup. The preview shows the
-    validation error, Restore is unavailable, and **Cancel** closes the preview. In
-    the demo, **Backups** says the demo has none.
+    validation error, Restore is unavailable, and **Cancel** closes the preview. Choose
+    **Backup check › Verify backups**: the overall result says "1 of N backups can't be
+    restored.", that file's row says "Can't be restored" with the reason, the others say
+    "Can be restored", and the folder holds the same files as before (no `-wal` or `-shm`
+    files beside the backups). In the demo, **Backups** says the demo has none, and
+    **Verify backups** is unavailable with "The demo has no backups to verify."
 
 19. **Settings and appearance.** **MarketPulse › Settings…** (⌘,) opens a window with
     General, Appearance, Portfolio, and Data tabs; the popover's gear and **Automation ›

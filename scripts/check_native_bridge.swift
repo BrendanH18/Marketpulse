@@ -66,6 +66,28 @@ struct NativeBridgeCheck {
         #"{"last_run":"","stale":true,"snapshot_date":null,"backup":null,"fired":[],"errors":[],"quote_errors":[],"stale_count":2,"stale_since":"2026-11-05T09:30:00"}"#
           .utf8))
     precondition(automation.staleCount == 2 && automation.staleSinceDate != nil)
+    // Automation history (#266): the demo's own refresh, then runs an engine recorded with and
+    // without a trigger and a backup (runs recorded before #266 have neither).
+    guard let history = payload.automationHistory else { preconditionFailure("The demo has no automation history") }
+    precondition(!history.runs.isEmpty && history.runs.count == history.summary.runs && history.summary.failed == 0)
+    precondition(history.runs.allSatisfy { $0.trigger == "app" && $0.backupTaken == nil && !$0.failed })
+    precondition(history.runs[0].triggerLabel == "App refresh" && history.runs[0].date != nil)
+    let runs = try decoder.decode(
+      [AutomationRunRow].self,
+      from: Data(
+        #"[{"id":2,"ran_at":"2026-03-01T04:00:00","failed":true,"trigger":"runner","backup_taken":"marketpulse-20260301-040000-daily.db","fired":["AAPL ≥ 150.00","MSFT ≥ 390.00"],"errors":["Backup failed: fictional disk full"],"quote_error_count":1,"stale_count":0},{"id":1,"ran_at":"2026-03-01T03:00:00","failed":false,"fired":[],"errors":[],"quote_error_count":0},{"id":0,"ran_at":"2026-03-01T02:00:00","failed":true,"fired":[],"errors":["Fictional error"],"quote_error_count":0}]"#
+          .utf8))
+    precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 quote unavailable")
+    precondition(runs[0].outcomeLabel == "Failed" && runs[0].errors == ["Backup failed: fictional disk full"])
+    precondition(runs[1].trigger == nil && runs[1].triggerLabel == nil && runs[1].staleCount == nil)
+    precondition(runs[1].detail == "Prices refreshed" && runs[1].outcomeLabel == "Succeeded")
+    precondition(runs[2].detail == "No details" && runs[2].outcomeLabel == "Failed")  // no claim it refreshed
+    let summary = try decoder.decode(
+      AutomationSummary.self,
+      from: Data(
+        #"{"runs":2,"failed":1,"succeeded":1,"quote_errors":1,"alerts_fired":2,"first_run":"2026-03-01T03:00:00","last_run":"2026-03-01T04:00:00","last_failure":"2026-03-01T04:00:00"}"#
+          .utf8))
+    precondition(summary.lastFailureDate != nil && summary.alertsFired == 2)
     let position = try decoder.decode(
       DesktopPosition.self,
       from: Data(
@@ -494,9 +516,23 @@ struct NativeBridgeCheck {
     precondition(TransactionEntry.title("BUY") == "Buy" && TransactionEntry.title("ROC") == "Return of capital")
     precondition(DesktopAccount.typeLabel("NONREG") == "Non-registered" && DesktopAccount.typeLabel("TFSA") == "TFSA")
     precondition(BackupInfo.reasonLabels["pre-v"] == "Before an upgrade")
+    // Verify Backups (#266): the real `desktop verify-backups` on a good backup and a bad one.
+    let verification = try decoder.decode(
+      BackupVerification.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[21])))
+    precondition(verification.version == 1 && !verification.ok && verification.backups.count == 2)
+    precondition(verification.failures == 1 && verification.summary == "1 of 2 backups can't be restored.")
+    precondition(!verification.backups[0].ok && verification.backups[0].error?.isEmpty == false)
+    precondition(verification.backups[1].ok && verification.backups[1].error == nil)
+    precondition(verification.backups[1].backup.reasonLabel == "Daily backup")
+    precondition(BridgeDate.parse(verification.checkedAt) != nil)
+    let noBackups = try decoder.decode(
+      BackupVerification.self,
+      from: Data(
+        #"{"version":1,"checked_at":"2026-03-01T04:00:00","backup_dir":"/tmp/backups","ok":true,"backups":[]}"#.utf8))
+    precondition(noBackups.ok && noBackups.summary == "There are no backups to verify yet.")
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification"
     )
   }
 }

@@ -128,9 +128,10 @@ def test_an_app_refresh_that_raises_is_recorded(tracker, monkeypatch):
     assert run.failed and run.report["errors"] == ["fictional provider meltdown"]
 
 
-def test_desktop_bridge_automation_block_is_unchanged(tracker):
+def test_desktop_bridge_automation_block_only_gains_fields(tracker):
     holding(tracker.store)
     payload = snapshot(tracker, fresh=True)
+    # #266 added `trigger` and `backup_taken`; every earlier field is still there.
     assert set(payload["automation"]) == {
         "last_run",
         "stale",
@@ -138,10 +139,15 @@ def test_desktop_bridge_automation_block_is_unchanged(tracker):
         "stale_since",
         "snapshot_date",
         "backup",
+        "backup_taken",
+        "trigger",
         "fired",
         "errors",
         "quote_errors",
     }
+    assert payload["automation"]["trigger"] == "app"
+    assert payload["automation"]["backup_taken"] == payload["automation"]["backup"]  # the first daily backup
+    # The history is a separate field (`automation_history`), not part of the report.
     assert "automation_runs" not in payload and "history" not in payload["automation"]
     # The app's refreshes are recorded like any other cycle.
     assert [run.report for run in tracker.store.automation_runs()] == [payload["automation"]]
