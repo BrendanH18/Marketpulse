@@ -374,8 +374,9 @@ marketpulse automation history --limit 5 --json
 ```
 
 `--json` prints a list, newest first, with `id`, `ran_at`, `failed`, `errors`,
-`quote_error_count`, `stale_count`, `fired` and the full `report` that
-`automation run --json` printed. A run failed when it recorded `errors`; quote
+`quote_error_count`, `stale_count`, `fired` and the full `report` the cycle recorded:
+what `automation run --json` printed, except for a cycle that raised, where the command
+prints only `errors` and `failed`. A run failed when it recorded `errors`; quote
 errors alone don't count. `marketpulse doctor` warns when any run in the last
 24 hours failed. Each report also says what started the cycle (`trigger`: `app` for
 the Mac app's refreshes, `runner` for `automation run`) and which daily backup it took
