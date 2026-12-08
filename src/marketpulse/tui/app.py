@@ -978,9 +978,6 @@ class MarketPulseApp(App):
     def action_help(self) -> None:
         actions.action_help(self)
 
-    def notify_desktop(self, title: str, message: str) -> None:
-        actions.notify_desktop(self, title, message)
-
     # ── actions: keyboard navigation and productivity ─────────────────────────
 
     def action_previous_workspace(self) -> None:

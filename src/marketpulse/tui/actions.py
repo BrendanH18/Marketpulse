@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from textual.widgets import DataTable, Input
 
-from ..alerts import notify as desktop_notify
 from ..themes import pretty_name, theme_names
 from .constants import ALLOC_MODES, NW_RANGES, SORT_MODES
 from .screens import AlertForm, HelpScreen, PromptScreen, SearchScreen
@@ -188,7 +187,3 @@ def action_next_theme(app: MarketPulseApp) -> None:
 
 def action_help(app: MarketPulseApp) -> None:
     app.push_screen(HelpScreen())
-
-
-def notify_desktop(app: MarketPulseApp, title: str, message: str) -> None:
-    desktop_notify(title, message)
