@@ -171,3 +171,19 @@ def test_open_private_text_exclusive_and_ignores_umask(ledger, tmp_path, umask_0
         os.umask(previous)
     assert stat.S_IMODE(private.stat().st_mode) == 0o600
     assert private.read_text(encoding="utf-8") == "fictional"
+
+
+def test_open_private_text_leaves_file_unchanged_when_chmod_fails(tmp_path, monkeypatch, umask_022):
+    path = tmp_path / "not-owned.txt"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(0o644)
+
+    def fail_fchmod(fd, mode):
+        raise PermissionError("not the owner")
+
+    monkeypatch.setattr("marketpulse.files.os.fchmod", fail_fchmod)
+    with pytest.raises(PermissionError, match="not the owner"):
+        open_private_text(path)
+
+    assert path.read_text(encoding="utf-8") == "old"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
