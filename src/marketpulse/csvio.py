@@ -15,13 +15,13 @@ import io
 import json
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from . import brokers
 from .analytics import disposition_note
@@ -66,6 +66,47 @@ _TYPE_KEYWORDS = [
     (("buy", "bought", "purchase"), TxnType.BUY),
     (("sell", "sold", "sale"), TxnType.SELL),
 ]
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
+
+
+def csv_cell(value: object) -> object:
+    """Prefix formula-like text in every cell; the plain-number exemption preserves numeric values."""
+    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES) and not _PLAIN_NUMBER.fullmatch(value):
+        return "'" + value
+    return value
+
+
+def csv_text(value: str) -> str:
+    """Undo `csv_cell` on import, so an exported ledger re-imports to the original text."""
+    return value[1:] if value.startswith("'") and csv_cell(value[1:]) == value else value
+
+
+class _CsvWriter:
+    def __init__(self, stream: TextIO, **kw: Any) -> None:
+        self._writer = csv.writer(stream, **kw)
+
+    def writerow(self, row: Iterable[object]) -> Any:
+        return self._writer.writerow(csv_cell(cell) for cell in row)
+
+    def writerows(self, rows: Iterable[Iterable[object]]) -> Any:
+        return self._writer.writerows((csv_cell(cell) for cell in row) for row in rows)
+
+
+def csv_writer(stream: TextIO, **kw: Any) -> _CsvWriter:
+    """Apply safety to every cell without classifying columns; the plain-number exemption preserves amounts."""
+    return _CsvWriter(stream, **kw)
+
+
+class CsvDictWriter(csv.DictWriter):
+    """Apply `csv_cell` to every dictionary value before writing."""
+
+    def writerow(self, rowdict: Mapping[Any, Any]) -> Any:
+        return super().writerow({key: csv_cell(value) for key, value in rowdict.items()})
+
+    def writerows(self, rowdicts: Iterable[Mapping[Any, Any]]) -> Any:
+        return super().writerows({key: csv_cell(value) for key, value in row.items()} for row in rowdicts)
 
 
 @dataclass
@@ -147,7 +188,7 @@ def parse_type(raw: str) -> TxnType | None:
 
 def export_transactions(store: Store, out: TextIO) -> int:
     accounts = store.account_map()
-    writer = csv.writer(out)
+    writer = csv_writer(out)
     writer.writerow(EXPORT_COLUMNS)
     n = 0
     for t in store.transactions():
@@ -233,7 +274,7 @@ def export_capital_gains(
     """Write every disposition (one year's, or all) as CSV for an accountant. Amounts are in
     `base`, as `marketpulse tax` reports them. A row missing an FX rate keeps its date, units
     and note but no amounts, because they aren't known."""
-    writer = csv.writer(out)
+    writer = csv_writer(out)
     writer.writerow(capital_gains_header(base))
     n = 0
     for y in sorted(years, key=lambda y: y.year):
@@ -524,7 +565,8 @@ def _import(
 
     for line_no, row in enumerate(reader, start=2):
         try:
-            txn, acct = build(fields_of(row))
+            normalized = {key: csv_text(value) if isinstance(value, str) else value for key, value in row.items()}
+            txn, acct = build(fields_of(normalized))
         except RowError as e:
             result.skipped.append((line_no, e.reason))
             result.issues.append(RowIssue(line_no, e.field, e.value, e.reason, e.code, e.details))

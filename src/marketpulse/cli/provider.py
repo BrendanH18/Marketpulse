@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import sys
@@ -73,7 +72,9 @@ def provider_status(
             click.echo(len(sup_rows))
         elif as_csv:
             stream = io.StringIO(newline="")
-            writer = csv.DictWriter(stream, fieldnames=["name", "label", "configured", "has_key"], lineterminator="\n")
+            from ..csvio import CsvDictWriter
+
+            writer = CsvDictWriter(stream, fieldnames=["name", "label", "configured", "has_key"], lineterminator="\n")
             writer.writeheader()
             writer.writerows(sup_rows)
             click.echo(stream.getvalue(), nl=False)
@@ -112,7 +113,9 @@ def provider_status(
         from ..market import ProviderStatus
 
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=list(ProviderStatus.__dataclass_fields__))
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=list(ProviderStatus.__dataclass_fields__))
         writer.writeheader()
         writer.writerows(asdict(r) for r in rows)
         click.echo(stream.getvalue(), nl=False)

@@ -7,7 +7,6 @@ converts at trade-date FX and applies the superficial-loss rules.
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -360,7 +359,9 @@ def _excluded_account_ids(app: App, references: tuple[str, ...]) -> set[int]:
 
 def _echo_csv(fieldnames: list[str], rows: list[dict]) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fieldnames)
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fieldnames)
     writer.writeheader()
     writer.writerows(rows)
     click.echo(stream.getvalue(), nl=False)

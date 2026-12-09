@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -354,7 +353,9 @@ def activity(
         return
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(
             stream, fieldnames=[f.name for f in fields(Transaction)] + ["account", "target_account", "revision"]
         )
         writer.writeheader()
@@ -432,7 +433,9 @@ def _activity_summary(
         rows.sort(key=lambda row: (-int(str(row["count"])), str(row["group"])))
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["group", "count"] + (["account"] if group == "account" else []))
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=["group", "count"] + (["account"] if group == "account" else []))
         writer.writeheader()
         writer.writerows(rows)
         click.echo(stream.getvalue(), nl=False)
@@ -465,7 +468,9 @@ def _activity_totals(app: App, txns: list[Transaction], as_json: bool, as_csv: b
         return
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=TOTALS_FIELDS)
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=TOTALS_FIELDS)
         writer.writeheader()
         writer.writerows(rows)
         click.echo(stream.getvalue(), nl=False)

@@ -10,7 +10,6 @@ differently.
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import re
@@ -543,7 +542,9 @@ def copy_chart_csv(app: MarketPulseApp) -> None:
         return
     intraday = app.chart_period in ("1d", "5d")
     stream = io.StringIO(newline="")
-    writer = csv.writer(stream)
+    from ..csvio import csv_writer
+
+    writer = csv_writer(stream)
     writer.writerow(["time" if intraday else "date", "open", "high", "low", "close", "volume"])
     for bar in bars:
         stamp = bar.local().isoformat(timespec="minutes") if intraday else bar.date

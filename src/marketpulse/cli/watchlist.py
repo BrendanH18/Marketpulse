@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -157,7 +156,9 @@ def watch_list(
                 click.echo(json.dumps({"position": saved.index(symbol) + 1, "symbol": symbol}, ensure_ascii=False))
         elif as_csv:
             stream = io.StringIO(newline="")
-            writer = csv.DictWriter(stream, fieldnames=["position", "symbol"])
+            from ..csvio import CsvDictWriter
+
+            writer = CsvDictWriter(stream, fieldnames=["position", "symbol"])
             writer.writeheader()
             writer.writerows({"position": saved.index(symbol) + 1, "symbol": symbol} for symbol in symbols)
             click.echo(stream.getvalue(), nl=False)
@@ -493,7 +494,9 @@ def alerts_list(
             click.echo(json.dumps(rows, ensure_ascii=False))
         elif as_csv:
             stream = io.StringIO(newline="")
-            writer = csv.DictWriter(stream, fieldnames=["group", "count"])
+            from ..csvio import CsvDictWriter
+
+            writer = CsvDictWriter(stream, fieldnames=["group", "count"])
             writer.writeheader()
             writer.writerows(rows)
             click.echo(stream.getvalue(), nl=False)
@@ -531,7 +534,9 @@ def alerts_list(
         return
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=[f.name for f in fields(Alert)] + ["state"])
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=[f.name for f in fields(Alert)] + ["state"])
         writer.writeheader()
         writer.writerows(_alert_json(a) for a in items)
         click.echo(stream.getvalue(), nl=False)

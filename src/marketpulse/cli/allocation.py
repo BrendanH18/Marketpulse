@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -49,7 +48,9 @@ def _class_label(key: str) -> str:
 
 def _emit_csv(fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
     click.echo(stream.getvalue(), nl=False)

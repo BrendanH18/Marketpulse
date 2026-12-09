@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -56,7 +55,9 @@ def _check_outputs(
 
 def _emit_csv(fieldnames: list[str], rows: list[dict[str, Any]]) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fieldnames)
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fieldnames)
     writer.writeheader()
     writer.writerows(rows)
     click.echo(stream.getvalue(), nl=False)

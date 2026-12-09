@@ -8,7 +8,6 @@ what the views already show; no figure is computed differently.
 
 from __future__ import annotations
 
-import csv
 import io
 import re
 import time
@@ -395,7 +394,9 @@ def copy_table_csv(app: MarketPulseApp) -> None:
         return
     headers, rows = data
     stream = io.StringIO(newline="")
-    writer = csv.writer(stream)
+    from ..csvio import csv_writer
+
+    writer = csv_writer(stream)
     writer.writerow(headers)
     writer.writerows(rows)
     app.copy_to_clipboard(stream.getvalue())

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import platform
@@ -202,7 +201,9 @@ def doctor(
             click.echo(json.dumps(asdict(c), ensure_ascii=False))
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.writer(stream)
+        from ..csvio import csv_writer
+
+        writer = csv_writer(stream)
         if summary:
             writer.writerow(["status", "count"])
             writer.writerows((s, sum(c.status == s for c in checks)) for s in STATUSES)

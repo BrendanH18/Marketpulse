@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 from typing import Any
@@ -216,7 +215,9 @@ def commands(
             click.echo(json.dumps(row, ensure_ascii=False))
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(
             stream, fieldnames=["command", "group", "depth", "help"] + (["parameters"] if details else [])
         )
         writer.writeheader()

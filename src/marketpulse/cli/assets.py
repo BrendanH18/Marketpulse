@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -24,7 +23,9 @@ ASSET_FIELDS = tuple(field.name for field in fields(Asset))
 
 def _asset_csv(rows: list[dict], field_names: tuple[str, ...]) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=field_names)
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=field_names)
     writer.writeheader()
     writer.writerows(rows)
     click.echo(stream.getvalue(), nl=False)

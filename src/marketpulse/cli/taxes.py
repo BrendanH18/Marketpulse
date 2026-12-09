@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -117,9 +116,9 @@ def _summary_json(y: TaxYear) -> dict[str, Any]:
 
 
 def _write_csv(stream: TextIO, rows: list[_Row], accounts: dict[int, Account], base: str, **kw) -> None:
-    from ..csvio import capital_gains_header, capital_gains_row
+    from ..csvio import capital_gains_header, capital_gains_row, csv_writer
 
-    writer = csv.writer(stream, **kw)
+    writer = csv_writer(stream, **kw)
     writer.writerow(capital_gains_header(base))
     for row in rows:
         writer.writerow(capital_gains_row(row.year, row.d, accounts))
@@ -669,7 +668,9 @@ def _foreign_output(
 
 def _write_foreign_csv(app: App, csv_path: Path, fields: list[str], rows: list[dict[str, Any]]) -> None:
     def write(stream: TextIO, **kw: Any) -> None:
-        writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore", **kw)
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=fields, extrasaction="ignore", **kw)
         writer.writeheader()
         for row in rows:
             writer.writerow(
