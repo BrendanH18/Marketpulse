@@ -17,6 +17,7 @@ from rich.text import Text
 
 from .. import fmt, render
 from ..analytics import TaxYear, disposition_note
+from ..files import open_private_text
 from ..ledger import LedgerIssue, RoomFlow
 from ..models import EPSILON, Account
 from ..tax import (
@@ -438,7 +439,7 @@ def tax(
     elif csv_file:
         assert csv_path is not None
         try:
-            with csv_path.open("w", newline="", encoding="utf-8") as f:
+            with open_private_text(csv_path) as f:
                 _write_csv(f, rows, accounts, tr.base)
         except OSError as e:
             fail(f"Couldn't write {csv_path}: {e.strerror or e}")
@@ -681,7 +682,7 @@ def _write_foreign_csv(app: App, csv_path: Path, fields: list[str], rows: list[d
         click.echo(stream.getvalue(), nl=False)
         return
     try:
-        with csv_path.open("w", newline="", encoding="utf-8") as f:
+        with open_private_text(csv_path) as f:
             write(f)
     except OSError as e:
         fail(f"Couldn't write {csv_path}: {e.strerror or e}")

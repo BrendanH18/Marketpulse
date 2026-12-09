@@ -22,6 +22,7 @@ from .automation import TRIGGER_APP, history_summary, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
 from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
+from .files import open_private_text
 from .ledger import LedgerIssue, replay
 from .market import MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
@@ -222,7 +223,7 @@ def write_tax_csv(tracker: Tracker, path: Path, year: int | None = None) -> dict
     if year is not None and not any(y.year == year for y in years):
         raise ValueError(f"No capital gains or losses in {year}.")
     try:
-        with path.open("w", newline="", encoding="utf-8") as f:
+        with open_private_text(path) as f:
             n = export_capital_gains(years, tracker.store.account_map(), tracker.base, f, year=year)
     except OSError as e:
         raise ValueError(f"Couldn't write {path}: {e.strerror or e}") from e
