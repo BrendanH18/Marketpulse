@@ -71,16 +71,21 @@ _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 _PLAIN_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
 
 
+def _formula_like(value: str) -> bool:
+    core = value.lstrip("'")
+    return core.startswith(_FORMULA_PREFIXES) and not _PLAIN_NUMBER.fullmatch(core)
+
+
 def csv_cell(value: object) -> object:
-    """Prefix formula-like text in every cell; the plain-number exemption preserves numeric values."""
-    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES) and not _PLAIN_NUMBER.fullmatch(value):
+    """Add a protective apostrophe when text after leading apostrophes is formula-like."""
+    if isinstance(value, str) and _formula_like(value):
         return "'" + value
     return value
 
 
 def csv_text(value: str) -> str:
-    """Undo `csv_cell` on import, so an exported ledger re-imports to the original text."""
-    return value[1:] if value.startswith("'") and csv_cell(value[1:]) == value else value
+    """Remove exactly one protective apostrophe when text after leading apostrophes is formula-like."""
+    return value[1:] if value.startswith("'") and _formula_like(value) else value
 
 
 class _CsvWriter:

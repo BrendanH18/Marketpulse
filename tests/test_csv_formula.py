@@ -29,8 +29,11 @@ _IMPORT = (
         ("+A1", "'+A1"),
         ("-1+1", "'-1+1"),
         ("@SUM(A1)", "'@SUM(A1)"),
+        ("'=X", "''=X"),
+        ("''@A", "'''@A"),
         ("\tx", "'\tx"),
         ("\rx", "'\rx"),
+        ("'-5", "'-5"),
         ("-12.50", "-12.50"),
         ("+3", "+3"),
         ("-1,234.56", "-1,234.56"),
@@ -51,7 +54,10 @@ def test_csv_cell_leaves_non_text_values_unchanged(value):
 
 
 def test_csv_text_keeps_unrelated_leading_apostrophes():
+    assert csv_cell("'hello") == "'hello"
     assert csv_text("'hello") == "'hello"
+    assert csv_cell("'-5") == "'-5"
+    assert csv_text("'-5") == "'-5"
 
 
 def test_writer_factories_apply_cell_safety_to_every_cell():
@@ -163,6 +169,40 @@ def test_transaction_and_capital_gains_exports_are_safe_and_reimportable(store, 
     gains_rows = list(csv.reader(io.StringIO(gains.getvalue())))
     _assert_cells_safe(gains_rows)
     assert any(float(cell.replace(",", "")) < 0 for row in gains_rows for cell in row if _PLAIN_NUMBER.fullmatch(cell))
+
+
+def test_apostrophe_prefixed_account_names_roundtrip_distinctly(store, tmp_path):
+    from marketpulse.csvio import import_transactions
+    from marketpulse.models import Account, Transaction, TxnType
+
+    accounts = [store.add_account(Account(name=name)) for name in ("=X", "'=X")]
+    for account, date in zip(accounts, ("2024-01-02", "2024-01-03"), strict=True):
+        store.add_transaction(
+            Transaction(
+                account_id=account.saved_id,
+                type=TxnType.BUY,
+                date=date,
+                symbol="XEQT.TO",
+                quantity=1,
+                price=10,
+                currency="CAD",
+            )
+        )
+
+    exported = io.StringIO(newline="")
+    assert export_transactions(store, exported) == 2
+    exported_rows = list(csv.DictReader(io.StringIO(exported.getvalue())))
+    assert [row["account"] for row in exported_rows] == ["'=X", "''=X"]
+
+    fresh = Store(tmp_path / "apostrophe-roundtrip.db")
+    try:
+        result = import_transactions(fresh, io.StringIO(exported.getvalue()), create_accounts=True)
+        names = [account.name for account in fresh.accounts()]
+        assert result.added == 2
+        assert len(names) == 2
+        assert set(names) == {"=X", "'=X"}
+    finally:
+        fresh.close()
 
 
 def test_cli_csv_outputs_are_formula_neutral(formula_ledger, store):
