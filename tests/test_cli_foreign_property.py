@@ -6,6 +6,7 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 from rich.console import Console
 from rich.theme import Theme as RichTheme
 from textual.widgets import Static
@@ -13,19 +14,11 @@ from textual.widgets import Static
 from marketpulse import render
 from marketpulse.cli import main
 from marketpulse.desktop import ledger_revision, tax_report
-from marketpulse.models import Account, AccountType, Asset, AssetClass, AssetKind, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Asset, AssetClass, AssetKind, TxnType
 from marketpulse.tax import ForeignPropertyYear
 from marketpulse.themes import resolve_palette, rich_styles
 from marketpulse.tui.app import MarketPulseApp
 from marketpulse.tui.navigation import step_year
-
-
-def trade(store, acct, kind, day, symbol, qty, price, ccy="CAD"):
-    store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id, type=kind, date=day, symbol=symbol, quantity=qty, price=price, currency=ccy
-        )
-    )
 
 
 @pytest.fixture
@@ -42,11 +35,11 @@ def ledger(store, fake):
     plus a Canadian-listed ETF and a TFSA holding that never count. 2025: a EUR listing with no rate."""
     taxable = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
     tfsa = store.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
-    trade(store, taxable, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, "USD")
-    trade(store, taxable, TxnType.SELL, "2024-09-03", "FICTUS", 500, 110, "USD")
-    trade(store, taxable, TxnType.BUY, "2024-03-04", "XFIC.TO", 2000, 100)
-    trade(store, tfsa, TxnType.BUY, "2024-03-04", "FICTTF", 5000, 100, "USD")
-    trade(store, taxable, TxnType.BUY, "2025-02-03", "FICT.DE", 10, 100, "EUR")
+    add_txn(store, taxable, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.SELL, "2024-09-03", "FICTUS", 500, 110, ccy="USD")
+    add_txn(store, taxable, TxnType.BUY, "2024-03-04", "XFIC.TO", 2000, 100)
+    add_txn(store, tfsa, TxnType.BUY, "2024-03-04", "FICTTF", 5000, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.BUY, "2025-02-03", "FICT.DE", 10, 100, ccy="EUR")
     fake.set_history("USDCAD=X", {"2024-02-20": 1.3, "2024-09-01": 1.4}, currency="CAD")
     return taxable
 
@@ -101,7 +94,7 @@ def test_human_report_with_and_without_a_year(cli, ledger):
 
 def test_human_report_without_foreign_property(cli, store):
     acct = store.add_account(Account(name="Fictional Taxable"))
-    trade(store, acct, TxnType.BUY, "2024-03-04", "XFIC.TO", 10, 100)
+    add_txn(store, acct, TxnType.BUY, "2024-03-04", "XFIC.TO", 10, 100)
     assert "No foreign property in non-registered accounts." in cli("tax", "foreign-property").output
     out = cli("tax", "foreign-property", "-y", "2024").output
     assert "No foreign property in non-registered accounts in 2024." in out
@@ -167,7 +160,7 @@ def test_asset_foreign_dry_run_and_blank_symbol(cli, store):
 def test_report_is_in_cad_whatever_the_base_currency(tracker, store, fake):
     tracker.config.base_currency = "USD"
     acct = store.add_account(Account(name="Fictional USD", currency="USD"))
-    trade(store, acct, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, "USD")
+    add_txn(store, acct, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, ccy="USD")
     fake.set_history("USDCAD=X", {"2024-02-20": 1.3}, currency="CAD")
     (y,) = tracker.foreign_property(2024)
     assert y.currency == "CAD" and y.max_cost == pytest.approx(130_000) and y.status == "simplified"

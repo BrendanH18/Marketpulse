@@ -5,18 +5,11 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
 from marketpulse.desktop import tax_report
 from marketpulse.models import Account, AccountType, Asset, AssetKind, Transaction, TxnType
-
-
-def trade(store, acct, kind, day, symbol, qty, price, ccy="CAD"):
-    store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id, type=kind, date=day, symbol=symbol, quantity=qty, price=price, currency=ccy
-        )
-    )
 
 
 @pytest.fixture
@@ -31,17 +24,17 @@ def ledger(store, fake):
     trade-date FX, a EUR sale with no FX rate, and a sale in an account archived since."""
     taxable = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
     store.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
-    trade(store, taxable, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
-    trade(store, taxable, TxnType.SELL, "2024-03-01", "XEQT.TO", 10, 25)  # −$50…
-    trade(store, taxable, TxnType.BUY, "2024-03-15", "XEQT.TO", 10, 26)  # …bought back within 30 days
-    trade(store, taxable, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35)  # ACB 260 + the denied 50
-    trade(store, taxable, TxnType.BUY, "2025-01-02", "AAPL", 1, 100, "USD")  # US$100 × 1.30
-    trade(store, taxable, TxnType.SELL, "2025-03-03", "AAPL", 1, 150, "USD")  # US$150 × 1.40
-    trade(store, taxable, TxnType.BUY, "2025-01-10", "SAP.DE", 2, 100, "EUR")  # no EURCAD history
-    trade(store, taxable, TxnType.SELL, "2025-04-01", "SAP.DE", 2, 120, "EUR")
+    add_txn(store, taxable, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
+    add_txn(store, taxable, TxnType.SELL, "2024-03-01", "XEQT.TO", 10, 25)  # −$50…
+    add_txn(store, taxable, TxnType.BUY, "2024-03-15", "XEQT.TO", 10, 26)  # …bought back within 30 days
+    add_txn(store, taxable, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35)  # ACB 260 + the denied 50
+    add_txn(store, taxable, TxnType.BUY, "2025-01-02", "AAPL", 1, 100, ccy="USD")  # US$100 × 1.30
+    add_txn(store, taxable, TxnType.SELL, "2025-03-03", "AAPL", 1, 150, ccy="USD")  # US$150 × 1.40
+    add_txn(store, taxable, TxnType.BUY, "2025-01-10", "SAP.DE", 2, 100, ccy="EUR")  # no EURCAD history
+    add_txn(store, taxable, TxnType.SELL, "2025-04-01", "SAP.DE", 2, 120, ccy="EUR")
     old = store.add_account(Account(name="Old Margin", type=AccountType.MARGIN))
-    trade(store, old, TxnType.BUY, "2025-01-06", "ZAG.TO", 100, 15)
-    trade(store, old, TxnType.SELL, "2025-05-01", "ZAG.TO", 100, 16)
+    add_txn(store, old, TxnType.BUY, "2025-01-06", "ZAG.TO", 100, 15)
+    add_txn(store, old, TxnType.SELL, "2025-05-01", "ZAG.TO", 100, 16)
     old.archived = True
     store.update_account(old)
     store.set_room("TFSA", 2025, 7000)
@@ -230,8 +223,8 @@ def test_ledger_revision_changes_with_the_day(tracker, ledger, monkeypatch):
 def test_tax_csv_warns_about_sales_it_cannot_include(cli, store, tmp_path):
     taxable = store.add_account(Account(name="Fictional Taxable"))
     tfsa = store.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
-    trade(store, taxable, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
-    trade(store, taxable, TxnType.SELL, "2024-02-01", "XEQT.TO", 5, 31)
+    add_txn(store, taxable, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
+    add_txn(store, taxable, TxnType.SELL, "2024-02-01", "XEQT.TO", 5, 31)
     # Moved into the TFSA with no price: a deemed sale whose proceeds aren't known.
     store.add_transaction(
         Transaction(
@@ -260,8 +253,8 @@ def test_tax_csv_quantities_are_never_rounded_or_in_exponent_form(tracker, store
 
     taxable = store.add_account(Account(name="Fictional Taxable"))
     for symbol, qty in (("BIG.TO", 1234567), ("SMALL.TO", 0.000125), ("TINY.TO", 1.25e-09)):
-        trade(store, taxable, TxnType.BUY, "2024-01-02", symbol, qty, 1)
-        trade(store, taxable, TxnType.SELL, "2024-02-01", symbol, qty, 2)
+        add_txn(store, taxable, TxnType.BUY, "2024-01-02", symbol, qty, 1)
+        add_txn(store, taxable, TxnType.SELL, "2024-02-01", symbol, qty, 2)
     years, _ = tracker.tax_years()
     path = tmp_path / "gains.csv"
     with path.open("w", newline="", encoding="utf-8") as f:
@@ -282,10 +275,10 @@ def holdings(store, fake):
     margin = store.add_account(Account(name="Birch Margin"))
     tfsa = store.add_account(Account(name="Maple TFSA", type=AccountType.TFSA))
     ago = lambda days: (date.today() - timedelta(days)).isoformat()  # noqa: E731
-    trade(store, margin, TxnType.BUY, ago(200), "XEQT.TO", 100, 50)  # worth 40 now
-    trade(store, tfsa, TxnType.BUY, ago(5), "XEQT.TO", 25, 50)
-    trade(store, margin, TxnType.BUY, ago(150), "VFV.TO", 10, 100)
-    trade(store, margin, TxnType.BUY, ago(120), "ZZZ.TO", 3, 10)
+    add_txn(store, margin, TxnType.BUY, ago(200), "XEQT.TO", 100, 50)  # worth 40 now
+    add_txn(store, tfsa, TxnType.BUY, ago(5), "XEQT.TO", 25, 50)
+    add_txn(store, margin, TxnType.BUY, ago(150), "VFV.TO", 10, 100)
+    add_txn(store, margin, TxnType.BUY, ago(120), "ZZZ.TO", 3, 10)
     fake.set_quote("VFV.TO", 150.0, 149.0, "CAD", "Vanguard S&P 500 Index ETF", "ETF")
     return margin
 

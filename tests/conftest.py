@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 from urllib.parse import unquote
 
 import pytest
@@ -11,6 +12,7 @@ from marketpulse import themes
 from marketpulse.config import Config
 from marketpulse.db import Store
 from marketpulse.market import CHART_URL, SEARCH_URL, SPARK_URL, MarketData, MarketError
+from marketpulse.models import Account, Transaction, TxnType
 from marketpulse.services import Tracker
 
 CHART_PREFIX = CHART_URL.split("{")[0]
@@ -18,6 +20,35 @@ CHART_PREFIX = CHART_URL.split("{")[0]
 
 def noon(day: str) -> int:
     return int(datetime.combine(date.fromisoformat(day), datetime.min.time()).replace(hour=12).timestamp())
+
+
+def add_txn(
+    store: Store,
+    acct: Account,
+    kind: TxnType | str,
+    day: str,
+    symbol: str = "",
+    qty: float = 0.0,
+    price: float = 0.0,
+    *,
+    amount: float = 0.0,
+    ccy: str = "CAD",
+    **extra: Any,
+) -> Transaction:
+    """Save a transaction for `acct`, built by keyword so no test depends on Transaction's field order."""
+    return store.add_transaction(
+        Transaction(
+            account_id=acct.saved_id,
+            type=kind,
+            date=day,
+            symbol=symbol,
+            quantity=qty,
+            price=price,
+            amount=amount,
+            currency=ccy,
+            **extra,
+        )
+    )
 
 
 class FakeTransport:

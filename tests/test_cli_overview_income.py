@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 from rich.console import Console
 from rich.theme import Theme as RichTheme
 
@@ -47,9 +48,7 @@ def cli(store, tracker, fake, monkeypatch):
         (income, TxnType.DIVIDEND, JAN, "AAPL", 0, 0, 10, "USD"),
         (old, TxnType.DIVIDEND, JAN, "XEQT.TO", 0, 0, 1000, "CAD"),
     ]:
-        store.add_transaction(
-            Transaction(account.saved_id, kind, day, symbol, quantity, price, amount, currency=currency)
-        )
+        add_txn(store, account, kind, day, symbol, quantity, price, amount=amount, ccy=currency)
 
     def invoke(*args):
         return CliRunner().invoke(main, list(args), catch_exceptions=False)

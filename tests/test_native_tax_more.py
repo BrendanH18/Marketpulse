@@ -11,9 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
-from marketpulse.models import Account, AccountType, Transaction, TxnType
+from marketpulse.models import Account, AccountType, TxnType
 
 
 @pytest.fixture
@@ -169,14 +170,6 @@ def test_run_strict_fails_on_quote_errors(cli, cycles):
 # ── tax foreign-property ─────────────────────────────────────────────────────
 
 
-def trade(store, acct, kind, day, symbol, qty, price, ccy="CAD"):
-    store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id, type=kind, date=day, symbol=symbol, quantity=qty, price=price, currency=ccy
-        )
-    )
-
-
 @pytest.fixture
 def ledger(store, fake):
     """2023: CAD 52,000 of a US listing (not required). 2024: up to CAD 130,000 (simplified),
@@ -184,13 +177,13 @@ def ledger(store, fake):
     holdings never count."""
     taxable = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
     tfsa = store.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
-    trade(store, taxable, TxnType.BUY, "2023-06-01", "FICTUS", 400, 100, "USD")
-    trade(store, taxable, TxnType.SELL, "2023-12-01", "FICTUS", 400, 100, "USD")
-    trade(store, taxable, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, "USD")
-    trade(store, taxable, TxnType.SELL, "2024-09-03", "FICTUS", 500, 110, "USD")
-    trade(store, taxable, TxnType.BUY, "2024-03-04", "XFIC.TO", 2000, 100)
-    trade(store, tfsa, TxnType.BUY, "2024-03-04", "FICTTF", 5000, 100, "USD")
-    trade(store, taxable, TxnType.BUY, "2025-02-03", "FICT.DE", 10, 100, "EUR")
+    add_txn(store, taxable, TxnType.BUY, "2023-06-01", "FICTUS", 400, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.SELL, "2023-12-01", "FICTUS", 400, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.BUY, "2024-03-04", "FICTUS", 1000, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.SELL, "2024-09-03", "FICTUS", 500, 110, ccy="USD")
+    add_txn(store, taxable, TxnType.BUY, "2024-03-04", "XFIC.TO", 2000, 100)
+    add_txn(store, tfsa, TxnType.BUY, "2024-03-04", "FICTTF", 5000, 100, ccy="USD")
+    add_txn(store, taxable, TxnType.BUY, "2025-02-03", "FICT.DE", 10, 100, ccy="EUR")
     fake.set_history("USDCAD=X", {"2023-05-20": 1.3, "2024-02-20": 1.3, "2024-09-01": 1.4}, currency="CAD")
     return taxable
 

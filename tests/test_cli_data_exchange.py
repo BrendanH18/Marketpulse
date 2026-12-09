@@ -8,25 +8,11 @@ from datetime import date, timedelta
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
 from marketpulse.db import Snapshot
-from marketpulse.models import Account, AccountType, Transaction, TxnType
-
-
-def add(store, acct, kind, day, symbol="", qty=0.0, price=0.0, ccy="CAD", **extra):
-    return store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id,
-            type=kind,
-            date=day,
-            symbol=symbol,
-            quantity=qty,
-            price=price,
-            currency=ccy,
-            **extra,
-        )
-    )
+from marketpulse.models import Account, AccountType, TxnType
 
 
 def unix(text: str) -> str:
@@ -47,15 +33,15 @@ def ledger(store):
     maple = store.add_account(Account(name="Maple Cash", type=AccountType.NONREG, track_cash=True))
     birch = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA))
     cedar = store.add_account(Account(name="Old Cedar", type=AccountType.MARGIN))
-    add(store, cedar, TxnType.BUY, "2024-12-02", "ZAG.TO", 10, 15)
-    add(store, cedar, TxnType.SELL, "2024-12-20", "ZAG.TO", 10, 15.5)
-    add(store, maple, TxnType.DEPOSIT, "2025-01-02", amount=5000)
-    add(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 50, 30, fees=4.95, note="first lot, rounded")
-    add(store, birch, TxnType.BUY, "2025-01-06", "VFV.TO", 10, 100)
-    add(store, maple, TxnType.DIVIDEND, "2025-03-31", "XEQT.TO", amount=25)
-    add(store, birch, TxnType.BUY, "2025-05-01", "AAPL", 2, 150, "USD", note="top-up")
-    add(store, maple, TxnType.TRANSFER, "2025-06-02", "XEQT.TO", 10, 31, target_account_id=birch.saved_id)
-    add(store, maple, TxnType.SPLIT, "2025-07-02", "XEQT.TO", ratio=2)
+    add_txn(store, cedar, TxnType.BUY, "2024-12-02", "ZAG.TO", 10, 15)
+    add_txn(store, cedar, TxnType.SELL, "2024-12-20", "ZAG.TO", 10, 15.5)
+    add_txn(store, maple, TxnType.DEPOSIT, "2025-01-02", amount=5000)
+    add_txn(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 50, 30, fees=4.95, note="first lot, rounded")
+    add_txn(store, birch, TxnType.BUY, "2025-01-06", "VFV.TO", 10, 100)
+    add_txn(store, maple, TxnType.DIVIDEND, "2025-03-31", "XEQT.TO", amount=25)
+    add_txn(store, birch, TxnType.BUY, "2025-05-01", "AAPL", 2, 150, ccy="USD", note="top-up")
+    add_txn(store, maple, TxnType.TRANSFER, "2025-06-02", "XEQT.TO", 10, 31, target_account_id=birch.saved_id)
+    add_txn(store, maple, TxnType.SPLIT, "2025-07-02", "XEQT.TO", ratio=2)
     cedar.archived = True
     store.update_account(cedar)
     return store
@@ -278,7 +264,7 @@ def test_import_exit_code_on_skipped_rows(cli, ledger, incoming, tmp_path):
 def history(store, fake):
     days = [(date.today() - timedelta(days=n)).isoformat() for n in (3, 2, 1, 0)]
     acct = store.add_account(Account(name="Spruce Margin", type=AccountType.MARGIN))
-    add(store, acct, TxnType.BUY, days[0], "AAPL", 10, 100, "USD")
+    add_txn(store, acct, TxnType.BUY, days[0], "AAPL", 10, 100, ccy="USD")
     fake.set_history("AAPL", dict(zip(days, [100, 110, 120, 130], strict=True)))
     fake.set_history("USDCAD=X", dict.fromkeys(days, 1.3), currency="CAD")
     return days
@@ -323,12 +309,12 @@ def test_backfill_explains_skipped_days(cli, store, fake):
     days = [(date.today() - timedelta(days=n)).isoformat() for n in range(6, -1, -1)]
     cash = store.add_account(Account(name="Spruce Cash", track_cash=True))
     invested = store.add_account(Account(name="Spruce Investments"))
-    add(store, cash, TxnType.DEPOSIT, days[0], amount=10)
-    add(store, cash, TxnType.WITHDRAWAL, days[0], amount=10)
-    add(store, invested, TxnType.BUY, days[1], "AAPL", 1, 100)
-    add(store, cash, TxnType.DEPOSIT, days[1], ccy="EUR", amount=10)
-    add(store, cash, TxnType.DEPOSIT, days[1], ccy="JPY", amount=1000)
-    add(store, invested, TxnType.BUY, days[5], "XEQT.TO", 1, 40)
+    add_txn(store, cash, TxnType.DEPOSIT, days[0], amount=10)
+    add_txn(store, cash, TxnType.WITHDRAWAL, days[0], amount=10)
+    add_txn(store, invested, TxnType.BUY, days[1], "AAPL", 1, 100)
+    add_txn(store, cash, TxnType.DEPOSIT, days[1], ccy="EUR", amount=10)
+    add_txn(store, cash, TxnType.DEPOSIT, days[1], ccy="JPY", amount=1000)
+    add_txn(store, invested, TxnType.BUY, days[5], "XEQT.TO", 1, 40)
     fake.set_history("AAPL", {days[2]: 100}, currency="USD")
     fake.set_history("EURCAD=X", {days[3]: 1.5}, currency="CAD")
     fake.set_history("JPYCAD=X", {days[3]: 0.01}, currency="CAD")
@@ -378,8 +364,8 @@ def test_backfill_skips_unconverted_cash(cli, store, fake, kind, net_worth):
     today = end.isoformat()
     yesterday = (end - timedelta(days=1)).isoformat()
     acct = store.add_account(Account(name="Spruce Cash", track_cash=True))
-    add(store, acct, kind, yesterday, ccy="USD", amount=10)
-    add(store, acct, TxnType.DEPOSIT, today, amount=100)
+    add_txn(store, acct, kind, yesterday, ccy="USD", amount=10)
+    add_txn(store, acct, TxnType.DEPOSIT, today, amount=100)
 
     preview = cli("backfill", "--dry-run", "--explain", "--json")
     assert preview.exit_code == 0, preview.output
@@ -408,9 +394,9 @@ def test_backfill_skips_unconverted_cash(cli, store, fake, kind, net_worth):
 def test_backfill_allows_zero_cash_without_fx(cli, store):
     today = date.today().isoformat()
     acct = store.add_account(Account(name="Spruce Cash", track_cash=True))
-    add(store, acct, TxnType.INTEREST, today, ccy="USD", amount=10)
-    add(store, acct, TxnType.FEE, today, ccy="USD", amount=10)
-    add(store, acct, TxnType.DEPOSIT, today, amount=100)
+    add_txn(store, acct, TxnType.INTEREST, today, ccy="USD", amount=10)
+    add_txn(store, acct, TxnType.FEE, today, ccy="USD", amount=10)
+    add_txn(store, acct, TxnType.DEPOSIT, today, amount=100)
 
     result = cli("backfill")
     assert result.exit_code == 0, result.output
@@ -428,7 +414,7 @@ def test_backfill_options_on_an_empty_ledger_and_a_refusal(cli, store, fake):
         "before_first_snapshot": [],
     }
     old = store.add_account(Account(name="Old Cedar", type=AccountType.MARGIN))
-    add(store, old, TxnType.BUY, (date.today() - timedelta(days=2)).isoformat(), "AAPL", 1, 100, "USD")
+    add_txn(store, old, TxnType.BUY, (date.today() - timedelta(days=2)).isoformat(), "AAPL", 1, 100, ccy="USD")
     old.archived = True
     store.update_account(old)
     for args in (("--dry-run",), ("--json",), ("--dry-run", "--explain")):

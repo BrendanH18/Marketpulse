@@ -8,24 +8,10 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
 from marketpulse.models import Account, AccountType, Transaction, TxnType
-
-
-def add(store, acct, kind, day, symbol, qty=0.0, price=0.0, ccy="CAD", **extra):
-    store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id,
-            type=kind,
-            date=day,
-            symbol=symbol,
-            quantity=qty,
-            price=price,
-            currency=ccy,
-            **extra,
-        )
-    )
 
 
 @pytest.fixture
@@ -45,25 +31,25 @@ def ledger(store, fake):
     maple = store.add_account(Account(name="Maple Taxable", type=AccountType.NONREG))
     birch = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN))
     tfsa = store.add_account(Account(name="Maple TFSA", type=AccountType.TFSA))
-    add(store, maple, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
-    add(store, maple, TxnType.SELL, "2024-03-01", "XEQT.TO", 10, 25)  # −$50…
-    add(store, maple, TxnType.BUY, "2024-03-15", "XEQT.TO", 10, 26)  # …bought back within 30 days
-    add(store, maple, TxnType.BUY, "2024-02-01", "VFV.TO", 10, 100)
-    add(store, birch, TxnType.BUY, "2024-02-02", "VFV.TO", 10, 120)
-    add(store, birch, TxnType.SELL, "2024-09-03", "VFV.TO", 5, 130)  # pooled ACB 110/unit, not Birch's 120
-    add(store, maple, TxnType.ROC, "2024-12-02", "VFV.TO", amount=2000)  # pool ACB 1,650: 350 above it
-    add(store, maple, TxnType.BUY, "2024-04-01", "HXT.TO", 10, 50)
-    add(store, maple, TxnType.TRANSFER, "2024-05-01", "HXT.TO", 10, 40, target_account_id=tfsa.saved_id)
-    add(store, maple, TxnType.BUY, "2024-06-03", "ZCN.TO", 5, 20)
-    add(store, maple, TxnType.TRANSFER, "2024-07-02", "ZCN.TO", 5, 0, target_account_id=tfsa.saved_id)
-    add(store, maple, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35)  # ACB 260 + the denied 50
-    add(store, birch, TxnType.BUY, "2025-01-02", "AAPL", 1, 100, "USD")  # US$100 × 1.30
-    add(store, birch, TxnType.SELL, "2025-03-03", "AAPL", 1, 150, "USD")  # US$150 × 1.40
-    add(store, maple, TxnType.BUY, "2025-01-10", "SAP.DE", 2, 100, "EUR")  # no EURCAD history
-    add(store, maple, TxnType.SELL, "2025-04-01", "SAP.DE", 2, 120, "EUR")
+    add_txn(store, maple, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30)
+    add_txn(store, maple, TxnType.SELL, "2024-03-01", "XEQT.TO", 10, 25)  # −$50…
+    add_txn(store, maple, TxnType.BUY, "2024-03-15", "XEQT.TO", 10, 26)  # …bought back within 30 days
+    add_txn(store, maple, TxnType.BUY, "2024-02-01", "VFV.TO", 10, 100)
+    add_txn(store, birch, TxnType.BUY, "2024-02-02", "VFV.TO", 10, 120)
+    add_txn(store, birch, TxnType.SELL, "2024-09-03", "VFV.TO", 5, 130)  # pooled ACB 110/unit, not Birch's 120
+    add_txn(store, maple, TxnType.ROC, "2024-12-02", "VFV.TO", amount=2000)  # pool ACB 1,650: 350 above it
+    add_txn(store, maple, TxnType.BUY, "2024-04-01", "HXT.TO", 10, 50)
+    add_txn(store, maple, TxnType.TRANSFER, "2024-05-01", "HXT.TO", 10, 40, target_account_id=tfsa.saved_id)
+    add_txn(store, maple, TxnType.BUY, "2024-06-03", "ZCN.TO", 5, 20)
+    add_txn(store, maple, TxnType.TRANSFER, "2024-07-02", "ZCN.TO", 5, 0, target_account_id=tfsa.saved_id)
+    add_txn(store, maple, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35)  # ACB 260 + the denied 50
+    add_txn(store, birch, TxnType.BUY, "2025-01-02", "AAPL", 1, 100, ccy="USD")  # US$100 × 1.30
+    add_txn(store, birch, TxnType.SELL, "2025-03-03", "AAPL", 1, 150, ccy="USD")  # US$150 × 1.40
+    add_txn(store, maple, TxnType.BUY, "2025-01-10", "SAP.DE", 2, 100, ccy="EUR")  # no EURCAD history
+    add_txn(store, maple, TxnType.SELL, "2025-04-01", "SAP.DE", 2, 120, ccy="EUR")
     old = store.add_account(Account(name="Old Cedar", type=AccountType.MARGIN))
-    add(store, old, TxnType.BUY, "2025-01-06", "ZAG.TO", 100, 15)
-    add(store, old, TxnType.SELL, "2025-05-01", "ZAG.TO", 100, 16)
+    add_txn(store, old, TxnType.BUY, "2025-01-06", "ZAG.TO", 100, 15)
+    add_txn(store, old, TxnType.SELL, "2025-05-01", "ZAG.TO", 100, 16)
     old.archived = True
     store.update_account(old)
     fake.set_history("USDCAD=X", {"2024-12-20": 1.3, "2025-01-02": 1.3, "2025-03-01": 1.4}, currency="CAD")
@@ -361,8 +347,8 @@ def test_room_counts_in_kind_transfers_at_recorded_market_value(cli, store, fake
 
 def test_room_commands_show_missing_historical_fx_without_partial_amounts(cli, tracker, store, fake):
     old = store.add_account(Account(name="Old RRSP", type=AccountType.RRSP, archived=True))
-    add(store, old, TxnType.DEPOSIT, "2025-01-03", "", ccy="USD", amount=100)
-    add(store, old, TxnType.DEPOSIT, "2025-01-03", "", ccy="CAD", amount=200)
+    add_txn(store, old, TxnType.DEPOSIT, "2025-01-03", "", ccy="USD", amount=100)
+    add_txn(store, old, TxnType.DEPOSIT, "2025-01-03", "", ccy="CAD", amount=200)
     # A later rate cannot stand in for a missing rate on an earlier day.
     fake.set_history("USDCAD=X", {"2025-01-06": 1.40}, currency="CAD")
     store.set_room("RRSP", 2025, 7000)
@@ -385,11 +371,11 @@ def test_room_details_match_tfsa_and_fhsa_estimates(cli, store, fake):
     fhsa = store.add_account(Account(name="Birch FHSA", type=AccountType.FHSA))
     store.set_room("TFSA", year - 1, 7000)
     store.set_room("FHSA", year, 16000)
-    add(store, tfsa, TxnType.DEPOSIT, f"{year - 1}-01-02", "", ccy="USD", amount=100)
-    add(store, tfsa, TxnType.WITHDRAWAL, f"{year - 1}-03-02", "", ccy="USD", amount=80)
-    add(store, tfsa, TxnType.WITHDRAWAL, f"{year}-01-02", "", ccy="EUR", amount=50)
-    add(store, fhsa, TxnType.DEPOSIT, f"{year - 1}-02-02", "", amount=35000)
-    add(store, fhsa, TxnType.DEPOSIT, f"{year}-01-02", "", amount=1000)
+    add_txn(store, tfsa, TxnType.DEPOSIT, f"{year - 1}-01-02", "", ccy="USD", amount=100)
+    add_txn(store, tfsa, TxnType.WITHDRAWAL, f"{year - 1}-03-02", "", ccy="USD", amount=80)
+    add_txn(store, tfsa, TxnType.WITHDRAWAL, f"{year}-01-02", "", ccy="EUR", amount=50)
+    add_txn(store, fhsa, TxnType.DEPOSIT, f"{year - 1}-02-02", "", amount=35000)
+    add_txn(store, fhsa, TxnType.DEPOSIT, f"{year}-01-02", "", amount=1000)
     fake.set_history("USDCAD=X", {f"{year - 1}-01-02": 1.25, f"{year - 1}-03-02": 1.5}, currency="CAD")
 
     summaries = rows(cli, "--room")
@@ -428,8 +414,8 @@ def test_room_details_match_tfsa_and_fhsa_estimates(cli, store, fake):
 
 def test_room_details_anonymize_archived_accounts_and_mask_terminal_amounts(cli, tracker, store):
     tfsa = store.add_account(Account(name="Old Cedar TFSA", type=AccountType.TFSA, archived=True))
-    add(store, tfsa, TxnType.DEPOSIT, "2025-01-03", "", ccy="USD", amount=123.45)
-    add(store, tfsa, TxnType.DEPOSIT, "2025-01-04", "", amount=234.56)
+    add_txn(store, tfsa, TxnType.DEPOSIT, "2025-01-03", "", ccy="USD", amount=123.45)
+    add_txn(store, tfsa, TxnType.DEPOSIT, "2025-01-04", "", amount=234.56)
     store.set_room("TFSA", 2025, 7000)
     tracker.config.privacy = True
 
@@ -464,8 +450,8 @@ def test_room_details_preserve_amounts_and_literal_currency(cli, store, monkeypa
     day = f"{year}-03-12"
     tfsa = store.add_account(Account(name="Maple Retirement Savings Account Holdings", type=AccountType.TFSA))
     store.set_room("TFSA", year, 70000)
-    add(store, tfsa, TxnType.WITHDRAWAL, day, "", amount=52345.67)
-    add(store, tfsa, TxnType.DEPOSIT, day, "", ccy="[/]", amount=123.45)
+    add_txn(store, tfsa, TxnType.WITHDRAWAL, day, "", amount=52345.67)
+    add_txn(store, tfsa, TxnType.DEPOSIT, day, "", ccy="[/]", amount=123.45)
     monkeypatch.setenv("COLUMNS", str(width))
 
     details = cli("tax", "--room", "--details").output.split("TFSA cash flows", 1)[1]
@@ -477,7 +463,7 @@ def test_room_details_explain_fhsa_deposit_with_next_year_baseline(cli, store):
     year = date.today().year
     fhsa = store.add_account(Account(name="Birch FHSA", type=AccountType.FHSA))
     store.set_room("FHSA", year + 1, 16000)
-    add(store, fhsa, TxnType.DEPOSIT, f"{year}-01-02", "", amount=1000)
+    add_txn(store, fhsa, TxnType.DEPOSIT, f"{year}-01-02", "", amount=1000)
 
     (room,) = rows(cli, "--room", "--details")
     assert room["remaining"] == 15000 and room["forfeited"] == 0

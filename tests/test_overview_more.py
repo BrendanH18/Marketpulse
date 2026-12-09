@@ -8,6 +8,7 @@ from datetime import date
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
 from marketpulse.db import Snapshot
@@ -39,9 +40,7 @@ def cli(store, tracker, fake, monkeypatch):
         (growth, TxnType.VALUATION, "2025-06-01", "FICT-ART", 0, 600, 0, "CAD"),
         (income, TxnType.BUY, "2024-01-05", "AAPL", 10, 150, 0, "USD"),
     ]:
-        store.add_transaction(
-            Transaction(account.saved_id, kind, day, symbol, quantity, price, amount, currency=currency)
-        )
+        add_txn(store, account, kind, day, symbol, quantity, price, amount=amount, ccy=currency)
 
     def invoke(*args):
         return CliRunner().invoke(main, list(args), catch_exceptions=False)
