@@ -319,6 +319,13 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       the missing rate. If the recorded cost is below the filing threshold, the
       status is "Filing requirement undetermined". Repeat in French and check the
       translated labels and warning.
+    - **Foreign-property setting:** In **Holdings**, right-click AAPL and choose
+      **Foreign property (T1135)…**: **Decide by listing** is selected and **Save** is
+      disabled. Choose **Doesn't count** and save: the sheet closes, the app says "AAPL
+      doesn't count as foreign property", reopening the sheet shows **Doesn't count**, and
+      Tax's T1135 estimate for this year matches `marketpulse tax foreign-property` with
+      the QA app's data and config. Set it back to **Decide by listing**: the estimate
+      returns to what it was. In the demo, the action is disabled.
 
 24. **Transfers, DRIPs, splits, and return of capital.** Press ⌘N and choose **Transfer in
     kind**. The account picker becomes **From account**, with a **To account** picker that

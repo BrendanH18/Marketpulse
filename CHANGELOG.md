@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Choose whether a holding counts toward the T1135 estimate in the Mac app: in **Holdings**, **Foreign property (T1135)…** sets it to decide by listing, count or not count, like `marketpulse asset foreign`, in English and French. For a listing linked with `tax link`, the setting is saved on its pool symbol, which is the one Tax reads; the desktop snapshot gains an optional `identical_property` list for this.
 - See the latest automation runs in the Mac app's **Automation › Recent runs**: when each ran, whether an app refresh or `marketpulse automation run` started it, whether it succeeded, whether it took a backup, the alerts it sent and any errors, with totals over the kept runs. **Verify backups** checks that every backup could be restored, without changing the ledger or the backups, and shows the result for each. Both read in English and French. The snapshot gains an optional `automation_history` field, automation reports gain `trigger` and `backup_taken`, and `marketpulse desktop verify-backups` prints the check as JSON.
 - See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
 - See the year-end tax-loss plan in the Mac app's Tax workspace: under **Before year end**, what selling each taxable holding today would do, largest loss first, with any denied loss and the day you could claim all of it, the last day to sell and the first day to buy back, in English and French. `desktop tax` adds an optional `plan`; if it can't be built, the rest of the report still loads.
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `marketpulse asset foreign` on a listing linked with `tax link` now changes its pool's setting, which is the one the T1135 estimate uses, instead of saving a setting that had no effect. Its JSON receipt gains `pool`.
 - The Mac app says "1 unit" rather than "1 units" ("1 unité" in French) for a single share in Tax and for an unpriced transfer in Activity.
 - `marketpulse backup verify` and `doctor --verify-backup` no longer leave empty `-wal` and `-shm` files beside the backups they check: the check now reads a temporary copy of each file.
 - Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.

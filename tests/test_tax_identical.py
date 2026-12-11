@@ -333,3 +333,16 @@ def test_cli_links_symbols_and_the_tax_report_pools_them(cli, tracker, store):
     r = cli("tax", "unlink", "FICT.NE")
     assert r.exit_code == 1 and "isn't linked" in r.output
     assert "No linked symbols" in cli("tax", "links").output
+
+
+def test_snapshot_lists_links_so_the_app_saves_t1135_settings_on_the_pool(tracker, store):
+    from marketpulse.desktop import snapshot
+
+    acct = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
+    for sym in (CAD_LINE, USD_LINE):
+        store.add_transaction(
+            Transaction(account_id=acct.saved_id, type=TxnType.BUY, date="2024-01-02", symbol=sym, quantity=1, price=10)
+        )
+    assert snapshot(tracker)["identical_property"] == []
+    store.link_identical(USD_LINE, CAD_LINE)
+    assert snapshot(tracker)["identical_property"] == [{"symbol": USD_LINE, "pool": CAD_LINE}]

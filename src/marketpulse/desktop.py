@@ -120,6 +120,9 @@ def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
         if targets
         else [],
         "assets": [asset_row(a, valued) for a in tracker.store.assets().values()],
+        # Listings linked into one ACB pool (`marketpulse tax link`), as `tax links --json` lists
+        # them. Tax reads a linked listing's settings, such as its T1135 one, from its pool.
+        "identical_property": [{"symbol": s, "pool": p} for s, p in sorted(tracker.store.identical_property().items())],
         "income_months": [{"date": d, "value": v} for d, v in income_by_month(state, view.fx.convert)],
         "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS)],
         "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],

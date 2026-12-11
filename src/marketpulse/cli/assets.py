@@ -649,18 +649,21 @@ def asset_foreign(app: App, symbol: str, setting: str, dry_run: bool, as_json: b
     """Count a symbol as foreign property for form T1135 (yes), never (no), or by listing (auto).
 
     \b
-    By default symbols listed outside Canada count and .TO/.V/.NE/.CN listings don't."""
+    By default symbols listed outside Canada count and .TO/.V/.NE/.CN listings don't.
+    A symbol linked with `tax link` shares its pool's setting, so it's saved on the pool."""
     from ..tax import is_foreign_property
 
     sym = symbol.strip().upper()
     if not sym:
         raise click.BadParameter("cannot be blank.", param_hint="SYMBOL")
     # A market symbol needs no asset row: the setting creates a minimal one. Read and write
-    # together, so an edit to the same asset in between isn't overwritten.
+    # together, so an edit to the same asset, or a link changed, in between isn't overwritten.
     with app.store.atomic():
-        existing = app.store.assets().get(sym) or Asset(symbol=sym)
+        # T1135 judges a linked listing by its pool's setting, so that's the one to change.
+        pool = app.store.identical_property().get(sym, sym)
+        existing = app.store.assets().get(pool) or Asset(symbol=pool)
         existing.foreign_property = FOREIGN_SETTINGS[setting.lower()]
-        counts = is_foreign_property(sym, existing)
+        counts = is_foreign_property(pool, existing)
         if not dry_run:
             app.store.set_foreign_property(existing)
     if as_json:
@@ -668,6 +671,7 @@ def asset_foreign(app: App, symbol: str, setting: str, dry_run: bool, as_json: b
             json.dumps(
                 {
                     "symbol": sym,
+                    "pool": pool,
                     "foreign_property": existing.foreign_property,
                     "counts": counts,
                     "saved": not dry_run,
@@ -677,7 +681,9 @@ def asset_foreign(app: App, symbol: str, setting: str, dry_run: bool, as_json: b
         )
         return
     how = "by listing" if existing.foreign_property is None else "by your setting"
-    verdict = f"{sym} {'counts' if counts else 'does not count'} as foreign property ({how})"
+    verdict = f"{pool} {'counts' if counts else 'does not count'} as foreign property ({how})"
+    if pool != sym:
+        verdict = f"{sym} shares {pool}'s cost base: {verdict}"
     app.ok(f"Would set: {verdict} (not saved)." if dry_run else f"{verdict}.")
 
 

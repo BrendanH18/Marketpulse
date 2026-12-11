@@ -151,7 +151,12 @@ v99.0.0.
   **property or other asset** you value yourself, with its asset class. The symbol is a
   short code of your own and can't be one already in your portfolio. Select a row and open its actions menu, or right-click it,
   to **Record a valuation…** of an asset you value yourself (its value is the latest
-  one), or to **Change asset class…** of any symbol, which moves it in Allocation.
+  one), to **Change asset class…** of any symbol, which moves it in Allocation, or to set
+  whether it counts toward the T1135 estimate in Tax with **Foreign property (T1135)…**
+  ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default: market-priced
+  symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't), **Counts as foreign property**, or **Doesn't count**. A
+  listing linked to another with `marketpulse tax link` shares its pool's setting, so the
+  sheet saves it on the pool symbol and says so.
 - **Allocation:** each asset class against the targets you set with **Set targets…**
   (`marketpulse allocation --target`): its share now, its target, the drift in
   percentage points, and the amount to add or reduce to reach the target at today's

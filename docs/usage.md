@@ -370,6 +370,9 @@ marketpulse asset foreign FICT.TO yes  # a foreign company listed in Toronto
 marketpulse asset foreign FICT auto    # back to deciding by listing
 ```
 
+A symbol linked into another's pool with `tax link` shares the pool's setting, so
+`asset foreign` saves it on the pool symbol and says so.
+
 This is an estimate, not tax advice. It doesn't see foreign property held
 outside MarketPulse, such as foreign bank accounts, or adjustments you haven't
 recorded. Check CRA's T1135 guide or a tax professional before you file.
