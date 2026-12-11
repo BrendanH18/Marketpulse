@@ -29,7 +29,8 @@ managed data directory depend on the destination's access controls.
 
 For offline backup filtering, inspection and read-only verification, see
 [Backup CLI tools](cli-backup-tools.md). Activity CSV exports and JSON inspection
-also contain unmasked data; see [Reporting tools](cli-reporting-tools.md).
+also contain unmasked data; exported files are created owner read/write only
+(0600). See [Reporting tools](cli-reporting-tools.md).
 
 There is no application telemetry or brokerage authentication. Yahoo Finance
 receives symbol and market-data requests, including normal request metadata.

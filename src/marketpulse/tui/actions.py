@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from textual.widgets import DataTable, Input
 
 from ..alerts import notify as desktop_notify
+from ..files import open_private_text
 from ..themes import pretty_name, theme_names
 from .constants import ALLOC_MODES, NW_RANGES, SORT_MODES
 from .screens import AlertForm, HelpScreen, PromptScreen, SearchScreen
@@ -148,7 +149,7 @@ def action_export_csv(app: MarketPulseApp) -> None:
 
         target = Path(path).expanduser()
         try:
-            with target.open("w", newline="", encoding="utf-8") as f:
+            with open_private_text(target) as f:
                 n = export_transactions(app.tracker.store, f)
         except OSError as e:
             app.notify(str(e), severity="error")

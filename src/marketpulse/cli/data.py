@@ -20,6 +20,7 @@ from rich.text import Text
 
 from .. import render
 from ..brokers import PROFILE_NAMES
+from ..files import open_private_text
 from ..models import Account, Transaction, TxnType
 from .base import App, date_callback, fail, pass_app
 from .root import main
@@ -507,9 +508,11 @@ def export_cmd(
 
 def _open_export(path: Path, no_overwrite: bool) -> TextIO:
     try:
-        return path.open("x" if no_overwrite else "w", newline="", encoding="utf-8")
+        return open_private_text(path, exclusive=no_overwrite)
     except FileExistsError:
         fail(f"Output file already exists: {path} (--no-overwrite).")
+    except OSError as e:
+        fail(f"Couldn't write {path}: {e.strerror or e}")
 
 
 def _export_columns(columns: str | None) -> list[str]:
