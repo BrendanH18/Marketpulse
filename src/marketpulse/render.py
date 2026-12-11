@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import calendar
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from rich import box
 from rich.console import Group, JustifyMethod, RenderableType
@@ -668,15 +668,97 @@ def income_group(
     return Group(*parts)
 
 
+INCOMPLETE_TAX_NOTE = Text(
+    "Totals exclude incomplete rows. Check FX rates and transfer prices on these and earlier transactions.",
+    style="warn",
+)
+
+
+def _tax_gain(gain: float | None, privacy: bool) -> Text:
+    if gain is None:
+        return dash()
+    # Colour would give away the sign of a masked gain.
+    return Text(fmt.MASK) if privacy else trend(fmt.money(gain, sign=True), gain)
+
+
 def _disposition_note(r: Disposition) -> Text:
     """Short tag explaining anything unusual about a disposition row."""
     if not r.complete:
-        style = "down"
-    elif r.denied_reason == DENIED_REGISTERED or r.superficial:
-        style = "warn"
-    else:
-        style = "muted"
+        # A known sale rate can still leave the pooled cost or a prior loss uncertain.
+        return Text("FX missing" if r.fx is None else "Incomplete", style="down")
+    style = "warn" if r.denied_reason == DENIED_REGISTERED or r.superficial else "muted"
     return Text(disposition_note(r), style=style)
+
+
+def tax_totals(years: Sequence[TaxYear], *, title: str, privacy: bool, show_rows: bool = False) -> RenderableType:
+    """Annual totals in the Tax workspace, the full CLI report and its filtered summary."""
+    headers: list[Column] = ["Year"]
+    if show_rows:
+        headers.append(("Rows", "right"))
+    headers.extend(
+        [("Proceeds", "right"), ("ACB", "right"), ("Denied", "right"), ("Net gain", "right"), ("Taxable", "right")]
+    )
+    incomplete = any(y.missing_fx for y in years)
+    if incomplete:
+        headers.append(("Excluded", "right"))
+    t = table(*headers, title=title)
+    t.collapse_padding = show_rows  # fit the extra count in the 80-column summary
+    for y in years:
+        row = [Text(str(y.year), style="bright")]
+        if show_rows:
+            row.append(Text(str(len(y.rows)), style="muted"))
+        excluded = len(y.missing_fx)
+        if excluded == len(y.rows):
+            # An empty sum would look like a confirmed zero gain.
+            row.extend(dash() for _ in range(5))
+        else:
+            row.extend(
+                [
+                    Text(fmt.money(y.proceeds, privacy=privacy)),
+                    Text(fmt.money(y.cost, privacy=privacy), style="muted"),
+                    Text(fmt.money(y.denied, privacy=privacy), style="warn") if y.denied else dash(),
+                    _tax_gain(y.net_gain, privacy),
+                    Text(
+                        f"{fmt.money(y.taxable, privacy=privacy)}  ({y.inclusion_rate:.0%})",
+                        style="warn" if not privacy and y.taxable else "muted",
+                    ),
+                ]
+            )
+        if incomplete:
+            row.append(Text(str(excluded), style="down") if excluded else dash())
+        t.add_row(*row)
+    return Group(t, INCOMPLETE_TAX_NOTE) if incomplete else t
+
+
+def tax_dispositions(rows: Iterable[Disposition], accounts: dict[int, Account], *, title: str, privacy: bool) -> Table:
+    t = table(
+        "Date",
+        "Account",
+        "Symbol",
+        ("Qty", "right"),
+        ("Proceeds", "right"),
+        ("ACB", "right"),
+        ("Gain", "right"),
+        "Ccy",
+        ("FX", "right"),
+        "",
+        title=title,
+    )
+    for r in rows:
+        acct = accounts.get(r.account_id)
+        t.add_row(
+            Text(r.date, style="muted"),
+            Text(acct.name) if acct and not acct.archived else Text("(archived)", style="muted"),
+            Text(r.symbol, style="bright"),
+            Text(fmt.qty(r.quantity, privacy=privacy)),
+            Text(fmt.money(r.proceeds, privacy=privacy)) if r.complete else dash(),
+            Text(fmt.money(r.acb, privacy=privacy), style="muted") if r.complete else dash(),
+            _tax_gain(r.allowed_gain if r.complete else None, privacy),
+            Text(r.currency, style="muted"),
+            Text(f"{r.fx:.4f}" if r.fx else "missing", style="muted" if r.fx else "down"),
+            _disposition_note(r),
+        )
+    return t
 
 
 def foreign_property_line(
@@ -722,64 +804,18 @@ def tax_group(
     """
     parts: list[RenderableType] = []
     if years:
-        t = table(
-            "Year",
-            ("Proceeds", "right"),
-            ("ACB", "right"),
-            ("Denied", "right"),
-            ("Net gain", "right"),
-            ("Taxable", "right"),
-            title=f"Capital gains — taxable accounts, pooled ACB ({base})",
-        )
-        for y in years:
-            t.add_row(
-                Text(str(y.year), style="bright"),
-                Text(fmt.money(y.proceeds, privacy=privacy)),
-                Text(fmt.money(y.cost, privacy=privacy), style="muted"),
-                # Losses that don't count this year (superficial / moved into a TFSA or RRSP).
-                Text(fmt.money(y.denied, privacy=privacy) if y.denied else "—", style="warn" if y.denied else "muted"),
-                trend(fmt.money(y.net_gain, sign=True, privacy=privacy), y.net_gain),
-                Text(
-                    f"{fmt.money(y.taxable, privacy=privacy)}  ({y.inclusion_rate:.0%})",
-                    style="warn" if y.taxable else "muted",
-                ),
-            )
-        parts.append(t)
+        parts.append(tax_totals(years, title=f"Capital gains — taxable accounts, pooled ACB ({base})", privacy=privacy))
         focus = next((y for y in years if y.year == year), None) if year else years[0]
         if focus:
-            d = table(
-                "Date",
-                "Account",
-                "Symbol",
-                ("Qty", "right"),
-                ("Proceeds", "right"),
-                ("ACB", "right"),
-                ("Gain", "right"),
-                "Ccy",
-                ("FX", "right"),
-                "",
-                title=f"{focus.year} dispositions ({base})",
+            parts.append(Text(""))
+            parts.append(
+                tax_dispositions(focus.rows, accounts, title=f"{focus.year} dispositions ({base})", privacy=privacy)
             )
-            for r in focus.rows:
-                acct = accounts.get(r.account_id)
-                d.add_row(
-                    Text(r.date, style="muted"),
-                    Text(acct.name if acct else "?"),
-                    Text(r.symbol, style="bright"),
-                    Text(fmt.qty(r.quantity, privacy=privacy)),
-                    Text(fmt.money(r.proceeds, privacy=privacy)),
-                    Text(fmt.money(r.acb, privacy=privacy), style="muted"),
-                    trend(fmt.money(r.allowed_gain, sign=True, privacy=privacy), r.allowed_gain),
-                    Text(r.currency, style="muted"),
-                    Text(f"{r.fx:.4f}" if r.fx else "missing", style="muted" if r.fx else "down"),
-                    _disposition_note(r),
-                )
-            parts += [Text(""), d]
     else:
         parts.append(Text("No realized gains in taxable accounts.", style="muted"))
 
     # Explain every denied loss: how much, why, and the numbers behind it.
-    superficial = [r for y in years for r in y.rows if r.superficial]
+    superficial = [r for y in years for r in y.counted if r.superficial]
     if superficial:
         w = Text("\n⚠ Superficial losses (bought back within 30 days and still held):\n", style="warn")
         for r in superficial:
@@ -802,7 +838,7 @@ def tax_group(
         w = Text("\n⚠ Sold too late in December to settle that year:\n", style="warn")
         for r in late:
             w.append(
-                f"   {r.date} {r.symbol}: counted in {r.date[:4]}. If that's the trade date, "
+                f"   {r.date} {r.symbol}: shown in {r.date[:4]}. If that's the trade date, "
                 f"it belongs on your {int(r.date[:4]) + 1} return. Check your T5008.\n",
                 style="muted",
             )
@@ -821,12 +857,12 @@ def tax_group(
 def tax_plan_group(plan: TaxPlan, *, privacy: bool = False) -> RenderableType:
     """What selling each taxable holding today would do (`marketpulse tax plan`)."""
 
-    net = plan.realized.net_gain
     missing = len(plan.realized.missing_fx)
+    net = None if missing and not plan.realized.counted else plan.realized.net_gain
     head = Text.assemble(
         (f"{plan.year} so far: net gain ", "muted"),
-        trend(fmt.money(net, sign=True, privacy=privacy), net),
-        (f" ({missing} left out: FX rate missing)" if missing else "", "down"),
+        _tax_gain(net, privacy) if net is not None else Text("unavailable", "down"),
+        (f" ({missing} excluded). Check FX rates and transfer prices." if missing else "", "down"),
         ("\nLast day to sell for ", "muted"),
         (f"{plan.year}: {plan.last_sale_day}", "bright"),
         ("\nTo keep a loss you take today, don't buy the same shares in any account before ", "muted"),
@@ -845,9 +881,9 @@ def tax_plan_group(plan: TaxPlan, *, privacy: bool = False) -> RenderableType:
     )
     for s in plan.sales:
         if s.gain is None:
-            gain = Text("no price" if s.value is None else "no cost FX", style="down")
+            gain = Text("no price" if s.value is None else "unknown cost", style="down")
         else:
-            gain = trend(fmt.money(s.gain, sign=True, privacy=privacy), s.gain)
+            gain = _tax_gain(s.gain, privacy)
         t.add_row(
             Text(" + ".join(s.symbols), style="bright"),
             Text(DASH if s.acb is None else fmt.money(s.acb, privacy=privacy), style="muted"),

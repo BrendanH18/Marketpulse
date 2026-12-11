@@ -287,12 +287,19 @@ marketpulse tax --year 2025 --csv capital-gains-2025.csv
 ```
 
 Account holdings still show their own cost basis, which can differ from the
-pooled basis used by the tax report. Rows missing historical FX or required
-transfer prices are flagged and excluded from report totals.
-A sale missing an FX rate may be a loss even when the estimate shows a gain, so
-if you buy the security back in a taxable account within 30 days and still hold
-it after that, the cost of those shares and the gain when you sell them are
-flagged as well.
+pooled basis used by the tax report.
+
+If the CLI or terminal app shows an **Excluded** count, that year's totals
+cover only complete rows. Dashes replace the proceeds, ACB and gain for an
+incomplete row. If every row for a year is incomplete, the totals also show
+dashes and the year-end plan marks the realized gain unavailable.
+
+Run `marketpulse tax --incomplete --year 2025` to find the affected rows.
+Check the historical exchange rates and transfer prices for each holding.
+Even when the sale has a rate, an earlier purchase or transfer can leave its
+cost unknown. A missing rate can also make a loss uncertain. If you bought
+the shares back, that uncertainty can carry over to the cost of those shares
+and a later sale. The CSV leaves unknown amounts blank.
 
 For an in-kind transfer, provide the market price explicitly:
 

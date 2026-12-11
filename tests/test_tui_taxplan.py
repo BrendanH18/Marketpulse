@@ -5,9 +5,10 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
+from conftest import add_txn
 
 from marketpulse import fmt
-from marketpulse.models import Account, Transaction, TxnType
+from marketpulse.models import Account, AccountType, Transaction, TxnType
 from marketpulse.tui import extras
 from marketpulse.tui.app import MarketPulseApp
 
@@ -59,6 +60,25 @@ def test_plan_and_late_sales_follow_the_capital_gains_report(tracker, margin):
         assert "If you sold everything today" in shown and fmt.MASK in shown and "1,000" not in shown
 
     tax_workspace(tracker, steps)
+
+
+def test_unpriced_transfer_leaves_sale_and_year_to_date_gain_unknown(tracker, store):
+    tfsa = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA))
+    taxable = store.add_account(Account(name="Birch Margin"))
+    add_txn(store, tfsa, TxnType.BUY, "2025-01-02", "FICT.TO", 4, 10)
+    add_txn(store, tfsa, TxnType.TRANSFER, "2025-02-03", "FICT.TO", 4, target_account_id=taxable.saved_id)
+    add_txn(store, taxable, TxnType.SELL, "2025-03-03", "FICT.TO", 4, 13)
+
+    async def steps(app, pilot, text):
+        shown = await text()
+        assert "2025-03-03" in shown and "FICT.TO" in shown and "52.00" not in shown
+        assert "transfer" in shown.lower() and "price" in shown.lower()
+        assert "FX missing" not in shown and "FX rate missing" not in shown
+        assert "net gain unavailable" in shown
+
+    with patch("marketpulse.services.date", wraps=date) as clock:
+        clock.today.return_value = date(2025, 4, 1)
+        tax_workspace(tracker, steps)
 
 
 def test_plan_follows_prices_and_ledger_changes(tracker, fake, margin):

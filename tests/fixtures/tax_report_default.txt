@@ -1,11 +1,12 @@
 ▍Tax
 Capital gains — taxable accounts, pooled ACB (CAD)
 
- Year   Proceeds        ACB   Denied   Net gain         Taxable
- ──────────────────────────────────────────────────────────────
- 2025   2,160.00   1,940.00        —    +220.00   110.00  (50%)
- 2024   1,650.00   1,350.00   150.00    +450.00   225.00  (50%)
+ Year   Proceeds        ACB   Denied   Net gain         Taxable   Excluded
+ ─────────────────────────────────────────────────────────────────────────
+ 2025   2,160.00   1,940.00        —    +220.00   110.00  (50%)          1
+ 2024   1,650.00   1,350.00   150.00    +450.00   225.00  (50%)          —
 
+Totals exclude incomplete rows. Check FX rates and transfer prices on these and earlier transactions.
 
 2025 dispositions (CAD)
 
@@ -13,8 +14,8 @@ Capital gains — taxable accounts, pooled ACB (CAD)
  ───────────────────────────────────────────────────────────────────────────────────────────────────────
  2025-02-03   Maple Taxable   XEQT.TO    10     350.00     310.00    +40.00   CAD    1.0000
  2025-03-03   Birch Margin    AAPL        1     210.00     130.00    +80.00   USD    1.4000
- 2025-04-01   Maple Taxable   SAP.DE      2       0.00       0.00      0.00   EUR   missing   FX missing
- 2025-05-01   Old Cedar       ZAG.TO    100   1,600.00   1,500.00   +100.00   CAD    1.0000
+ 2025-04-01   Maple Taxable   SAP.DE      2          —          —         —   EUR   missing   FX missing
+ 2025-05-01   (archived)      ZAG.TO    100   1,600.00   1,500.00   +100.00   CAD    1.0000
 
 
 ⚠ Superficial losses (bought back within 30 days and still held):

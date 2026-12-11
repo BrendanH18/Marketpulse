@@ -73,14 +73,32 @@ def stripped(text: str) -> list[str]:
     return [line.rstrip() for line in text.splitlines()]
 
 
-# ── Defaults are unchanged ────────────────────────────────────────────────────
+# ── Default reports and exports ───────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(("args", "golden"), [((), "tax_report_default.txt"), (("-y", "2024"), "tax_report_2024.txt")])
-def test_plain_tax_report_is_exactly_as_before(cli, ledger, args, golden):
+def test_plain_tax_report(cli, ledger, args, golden):
     result = cli("tax", *args)
     assert result.exit_code == 0
     assert stripped(result.output) == stripped((FIXTURES / golden).read_text(encoding="utf-8"))
+
+
+def test_unknown_sale_proceeds_do_not_create_a_denied_loss_or_zero_totals(cli, store, tracker):
+    account = store.add_account(Account(name="Pine"))
+    add_txn(store, account, TxnType.BUY, "2025-01-09", "FICT.TO", 4, 55)
+    add_txn(store, account, TxnType.SELL, "2025-03-10", "FICT.TO", 4, 110, ccy="EUR")
+    add_txn(store, account, TxnType.BUY, "2025-03-15", "FICT.TO", 4, 60)
+
+    # Without EUR/CAD, treating the sale as zero proceeds would deny a $220 loss.
+    report = cli("tax").output
+    assert "FX missing" in report and "loss denied" not in report and "220.00" not in report
+    assert cli("tax", "--superficial", "--count").output.strip() == "0"
+    for output in (report, cli("tax", "--summary", "--incomplete").output):
+        assert "Excluded" in output and "0.00" not in output
+        assert "FX rates" in output and "transfer prices" in output
+    tracker.config.privacy = True
+    selected = cli("tax", "--incomplete").output
+    assert "FICT.TO" in selected and "••••" in selected and "FX rates" in selected
 
 
 def test_csv_file_export_is_unchanged(cli, ledger, tmp_path):
