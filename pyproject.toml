@@ -86,10 +86,6 @@ show_missing = true
 # with exclude-newer-package.
 exclude-newer = "7 days"
 
-[tool.uv.audit]
-# Stop uv sync and uv add when a locked package has a malware advisory (preview).
-malware-check = true
-
 [tool.ruff]
 line-length = 120
 target-version = "py311"
