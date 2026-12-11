@@ -187,3 +187,15 @@ def test_open_private_text_leaves_file_unchanged_when_chmod_fails(tmp_path, monk
 
     assert path.read_text(encoding="utf-8") == "old"
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
+
+
+def test_open_private_text_refuses_a_named_pipe_with_a_reader(tmp_path, umask_022):
+    pipe = tmp_path / "export.csv"
+    os.mkfifo(pipe, 0o666)
+    reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        with pytest.raises(OSError, match="Not a regular file"):
+            open_private_text(pipe)
+        assert os.read(reader, 1) == b""
+    finally:
+        os.close(reader)
