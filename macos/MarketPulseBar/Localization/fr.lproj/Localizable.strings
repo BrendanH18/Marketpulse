@@ -555,13 +555,14 @@
 
 /* Foreign property (T1135) sheet */
 "Foreign property (T1135)…" = "Biens étrangers (T1135)…";
-"Whether %@ counts toward the T1135 estimate in Tax. By default a symbol counts when it's listed outside Canada; change that for a Canadian company listed in New York or a foreign company listed in Toronto." = "Si %@ compte dans l’estimation T1135 sous Impôt. Par défaut, un symbole compte s’il est inscrit hors du Canada; changez-le pour une société canadienne inscrite à New York ou une société étrangère inscrite à Toronto.";
+"Whether %@ counts toward the T1135 estimate in Tax. By default a market-priced symbol counts when it's listed outside Canada, while GICs, assets you value yourself, crypto and cash don't. Change that for a Canadian company listed in New York or a foreign company listed in Toronto." = "Si %@ compte dans l’estimation T1135 sous Impôt. Par défaut, un symbole coté compte s’il est inscrit hors du Canada, mais pas les CPG, les actifs que vous évaluez vous-même, la cryptomonnaie ni l’encaisse. Changez-le pour une société canadienne inscrite à New York ou une société étrangère inscrite à Toronto.";
 "Foreign property" = "Biens étrangers";
 "Decide by listing" = "Selon la bourse d’inscription";
 "Counts as foreign property" = "Compte comme bien étranger";
 "Doesn't count" = "Ne compte pas";
 "%@ counts as foreign property" = "%@ compte comme bien étranger";
 "%@ doesn't count as foreign property" = "%@ ne compte pas comme bien étranger";
+"%@ shares %@'s cost base, so this setting is saved on %@ and applies to both." = "%@ partage le prix de base rajusté de %@ : ce réglage est donc enregistré sur %@ et s’applique aux deux.";
 "Whether %@ counts is decided by its listing" = "Le statut de %@ dépend de sa bourse d’inscription";
 
 /* Allocation targets sheet */

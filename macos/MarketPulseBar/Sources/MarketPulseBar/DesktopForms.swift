@@ -705,9 +705,11 @@ struct ForeignPropertySheet: View {
   @ObservedObject var model: StatusModel
   let symbol: String
   @Environment(\.dismiss) private var dismiss
+  /// Where the setting is saved: a linked listing's pool, since Tax judges the pool by it.
+  private var pool: String { IdenticalLink.pool(of: symbol, in: model.desktop?.identicalProperty) }
   /// The saved setting as the CLI spells it: "yes", "no", or "auto" when none is saved.
   private var current: String {
-    switch model.desktop?.assets?.first(where: { $0.symbol == symbol })?.foreignProperty {
+    switch model.desktop?.assets?.first(where: { $0.symbol == pool })?.foreignProperty {
     case true?: return "yes"
     case false?: return "no"
     case nil: return "auto"
@@ -715,9 +717,9 @@ struct ForeignPropertySheet: View {
   }
   private func success(_ setting: String) -> String {
     switch setting {
-    case "yes": return String(localized: "\(symbol) counts as foreign property")
-    case "no": return String(localized: "\(symbol) doesn't count as foreign property")
-    default: return String(localized: "Whether \(symbol) counts is decided by its listing")
+    case "yes": return String(localized: "\(pool) counts as foreign property")
+    case "no": return String(localized: "\(pool) doesn't count as foreign property")
+    default: return String(localized: "Whether \(pool) counts is decided by its listing")
     }
   }
   var body: some View {
@@ -725,7 +727,7 @@ struct ForeignPropertySheet: View {
       title: String(localized: "Foreign property (T1135)"),
       subtitle: String(
         localized:
-          "Whether \(symbol) counts toward the T1135 estimate in Tax. By default a symbol counts when it's listed outside Canada; change that for a Canadian company listed in New York or a foreign company listed in Toronto."
+          "Whether \(symbol) counts toward the T1135 estimate in Tax. By default a market-priced symbol counts when it's listed outside Canada, while GICs, assets you value yourself, crypto and cash don't. Change that for a Canadian company listed in New York or a foreign company listed in Toronto."
       ),
       model: model
     ) {
@@ -735,6 +737,10 @@ struct ForeignPropertySheet: View {
           Text("Counts as foreign property").tag("yes")
           Text("Doesn't count").tag("no")
         }.pickerStyle(.radioGroup)
+        if pool != symbol {
+          Text("\(symbol) shares \(pool)'s cost base, so this setting is saved on \(pool) and applies to both.")
+            .font(.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+        }
       }.formStyle(.grouped).disabled(model.saving)
         .onAppear {
           guard !draft.loaded else { return }
@@ -748,7 +754,7 @@ struct ForeignPropertySheet: View {
         Button("Save") {
           let setting = draft.setting
           Task {
-            if await model.perform(["asset", "foreign", "--", symbol, setting], success: success(setting)) {
+            if await model.perform(["asset", "foreign", "--", pool, setting], success: success(setting)) {
               dismiss()
             }
           }

@@ -392,6 +392,13 @@ struct NativeBridgeCheck {
     precondition(!dividend.editArguments(id: 8, revision: [], locale: us).contains("--fx-rate"))
     precondition(TransactionEntry.label("ROC") == "ROC" && TransactionEntry.label("TRANSFER") == "Transfer")
 
+    // Linked listings: the demo has none, and a linked listing's tax settings are its pool's.
+    precondition(payload.identicalProperty == [])
+    let links = try decoder.decode([IdenticalLink].self, from: Data(#"[{"symbol":"FICT-U.TO","pool":"FICT.TO"}]"#.utf8))
+    precondition(IdenticalLink.pool(of: "FICT-U.TO", in: links) == "FICT.TO")
+    precondition(IdenticalLink.pool(of: "FICT.TO", in: links) == "FICT.TO")
+    precondition(IdenticalLink.pool(of: "X", in: nil) == "X")
+
     // Assets and allocation: the demo's GIC and targets, and the forms' commands.
     let gic = payload.assets?.first { $0.symbol == "GIC-DEMO" }
     precondition(payload.assets?.count == 1 && gic?.fixedIncome == true && gic?.assetClass == "fixed_income")

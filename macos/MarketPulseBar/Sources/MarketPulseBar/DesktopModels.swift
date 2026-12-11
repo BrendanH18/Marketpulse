@@ -387,6 +387,17 @@ struct TargetsEntry {
 }
 
 /// Versioned `marketpulse desktop snapshot`; separate from the stable status API.
+/// A listing that shares another's ACB pool (`marketpulse tax link`). Tax reads its settings,
+/// such as whether it's T1135 foreign property, from the pool symbol.
+struct IdenticalLink: Decodable, Equatable {
+  let symbol: String
+  let pool: String
+  /// The symbol whose tax settings apply to `symbol`: its pool when it's linked, else itself.
+  static func pool(of symbol: String, in links: [IdenticalLink]?) -> String {
+    links?.first { $0.symbol == symbol }?.pool ?? symbol
+  }
+}
+
 struct DesktopPayload: Decodable {
   let version: Int
   let demo: Bool
@@ -406,6 +417,8 @@ struct DesktopPayload: Decodable {
   /// Saved asset details: GICs and bonds, assets valued by hand, and class overrides.
   /// Absent from older engines.
   let assets: [DesktopAsset]?
+  /// Listings linked into one ACB pool (`marketpulse tax link`). Absent from older engines.
+  let identicalProperty: [IdenticalLink]?
   let incomeMonths: [HistoryPoint]
   let room: [ContributionRoom]
   let alerts: [DesktopAlert]
