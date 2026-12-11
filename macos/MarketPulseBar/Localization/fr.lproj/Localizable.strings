@@ -563,7 +563,7 @@
 "%@ counts as foreign property" = "%@ compte comme bien étranger";
 "%@ doesn't count as foreign property" = "%@ ne compte pas comme bien étranger";
 "%@ shares %@'s cost base, so this setting is saved on %@ and applies to both." = "%@ partage le prix de base rajusté de %@ : ce réglage est donc enregistré sur %@ et s’applique aux deux.";
-"Whether %@ counts is decided by its listing" = "Le statut de %@ dépend de sa bourse d’inscription";
+"%@ follows the default rule again" = "%@ suit de nouveau la règle par défaut";
 
 /* Allocation targets sheet */
 "Now %@" = "Actuel : %@";

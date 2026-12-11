@@ -126,7 +126,13 @@ def test_plain_tax_options_before_the_subcommand_are_refused(cli, ledger):
 
 def test_asset_foreign_setting_both_ways(cli, ledger, store):
     r = cli("asset", "foreign", "fictus", "no", "--json")
-    assert json.loads(r.output) == {"symbol": "FICTUS", "foreign_property": False, "counts": False, "saved": True}
+    assert json.loads(r.output) == {
+        "symbol": "FICTUS",
+        "pool": "FICTUS",
+        "foreign_property": False,
+        "counts": False,
+        "saved": True,
+    }
     # A market symbol had no asset row: the setting made a minimal one.
     assert store.assets()["FICTUS"] == Asset("FICTUS", AssetKind.MARKET, foreign_property=False)
     r = cli("asset", "foreign", "XFIC.TO", "YES")
@@ -152,7 +158,7 @@ def test_asset_foreign_dry_run_and_blank_symbol(cli, store):
     r = cli("asset", "foreign", "FICT.L", "no", "--dry-run")
     assert "Would set: FICT.L does not count as foreign property (by your setting) (not saved)." in r.output
     receipt = json.loads(cli("asset", "foreign", "FICT.L", "auto", "--dry-run", "--json").output)
-    assert receipt == {"symbol": "FICT.L", "foreign_property": None, "counts": True, "saved": False}
+    assert receipt == {"symbol": "FICT.L", "pool": "FICT.L", "foreign_property": None, "counts": True, "saved": False}
     assert store.assets() == {}
     r = CliRunner().invoke(main, ["asset", "foreign", " ", "yes"])
     assert r.exit_code == 2 and "cannot be blank" in r.output
@@ -233,3 +239,25 @@ def test_tui_tax_workspace_shows_the_line(tracker, ledger):
 
     shown = asyncio.run(scenario())
     assert "Foreign property (T1135), 2024: highest cost $130,000.00" in shown
+
+
+def test_asset_foreign_on_a_linked_listing_sets_its_pool(cli, store):
+    # T1135 judges FICTCO.TO, linked into the New York line's pool, by FICTCO's setting.
+    acct = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
+    trade(store, acct, TxnType.BUY, "2024-01-02", "FICTCO", 500, 100, ccy="USD")
+    trade(store, acct, TxnType.BUY, "2024-01-03", "FICTCO.TO", 300, 135)
+    store.link_identical("FICTCO.TO", "FICTCO")
+    holdings = lambda: json.loads(cli("tax", "foreign-property", "-y", "2024", "--json").output)["years"][0]["holdings"]  # noqa: E731
+    assert [h["symbol"] for h in holdings()] == ["FICTCO"]
+    r = cli("asset", "foreign", "fictco.to", "no", "--json")
+    assert json.loads(r.output) == {
+        "symbol": "FICTCO.TO",
+        "pool": "FICTCO",
+        "foreign_property": False,
+        "counts": False,
+        "saved": True,
+    }
+    assert store.assets()["FICTCO"].foreign_property is False and "FICTCO.TO" not in store.assets()
+    assert holdings() == []
+    r = cli("asset", "foreign", "FICTCO.TO", "auto")
+    assert "FICTCO.TO shares FICTCO's cost base: FICTCO counts as foreign property (by listing)." in r.output

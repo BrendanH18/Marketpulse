@@ -717,9 +717,9 @@ struct ForeignPropertySheet: View {
   }
   private func success(_ setting: String) -> String {
     switch setting {
-    case "yes": return String(localized: "\(pool) counts as foreign property")
-    case "no": return String(localized: "\(pool) doesn't count as foreign property")
-    default: return String(localized: "Whether \(pool) counts is decided by its listing")
+    case "yes": return String(localized: "\(symbol) counts as foreign property")
+    case "no": return String(localized: "\(symbol) doesn't count as foreign property")
+    default: return String(localized: "\(symbol) follows the default rule again")
     }
   }
   var body: some View {
@@ -754,7 +754,8 @@ struct ForeignPropertySheet: View {
         Button("Save") {
           let setting = draft.setting
           Task {
-            if await model.perform(["asset", "foreign", "--", pool, setting], success: success(setting)) {
+            // The engine saves a linked listing's setting on its pool, as linked when it saves.
+            if await model.perform(["asset", "foreign", "--", symbol, setting], success: success(setting)) {
               dismiss()
             }
           }
