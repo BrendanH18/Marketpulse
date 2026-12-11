@@ -237,8 +237,8 @@ def test_tui_tax_workspace_shows_the_line(tracker, ledger):
 def test_asset_foreign_on_a_linked_listing_sets_its_pool(cli, store):
     # T1135 judges FICTCO.TO, linked into the New York line's pool, by FICTCO's setting.
     acct = store.add_account(Account(name="Fictional Taxable", type=AccountType.NONREG))
-    trade(store, acct, TxnType.BUY, "2024-01-02", "FICTCO", 500, 100, ccy="USD")
-    trade(store, acct, TxnType.BUY, "2024-01-03", "FICTCO.TO", 300, 135)
+    add_txn(store, acct, TxnType.BUY, "2024-01-02", "FICTCO", 500, 100, ccy="USD")
+    add_txn(store, acct, TxnType.BUY, "2024-01-03", "FICTCO.TO", 300, 135)
     store.link_identical("FICTCO.TO", "FICTCO")
     holdings = lambda: json.loads(cli("tax", "foreign-property", "-y", "2024", "--json").output)["years"][0]["holdings"]  # noqa: E731
     assert [h["symbol"] for h in holdings()] == ["FICTCO"]
