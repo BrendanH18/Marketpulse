@@ -661,6 +661,11 @@ def _report_duplicate(app: App, same: Transaction, accounts: list[Account], desc
 # ── Commands ──────────────────────────────────────────────────────────────────
 
 
+def _percent_fee(units: float, price: float, fee_pct: float) -> float:
+    """The --fee-pct fee on UNITS at PRICE, rounded to the cent."""
+    return round(units * price * fee_pct / 100, 2)
+
+
 def _max_units(app: App, acct: Account, ccy: str, day: str, price: float, fees: float, fee_pct: float | None) -> float:
     """Buy QUANTITY `max`: the most whole units the account's cash covers, fees included."""
     if not acct.track_cash:
@@ -670,7 +675,7 @@ def _max_units(app: App, acct: Account, ccy: str, day: str, price: float, fees: 
     cash = _state_on(app, day).cash.get((acct.saved_id, ccy), 0.0)
 
     def cost(units: int) -> float:
-        paid = round(units * price * fee_pct / 100, 2) if fee_pct is not None else fees
+        paid = _percent_fee(units, price, fee_pct) if fee_pct is not None else fees
         return units * price + paid
 
     def fits(units: int) -> bool:
@@ -751,7 +756,7 @@ def _trade(
     assert isinstance(quantity, float)
     fee_detail = ""
     if ex.fee_pct is not None:
-        fees = round(quantity * price * ex.fee_pct / 100, 2)
+        fees = _percent_fee(quantity, price, ex.fee_pct)
         fee_detail = f" (fees {fmt.money(fees)} {ccy})"
     if ex.net is not None:
         gross = quantity * price
