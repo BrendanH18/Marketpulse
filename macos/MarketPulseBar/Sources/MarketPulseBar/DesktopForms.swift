@@ -699,6 +699,66 @@ struct AssetClassSheet: View {
   }
 }
 
+/// Whether a symbol counts toward the T1135 estimate in Tax (`marketpulse asset foreign`).
+struct ForeignPropertySheet: View {
+  @StateObject private var draft = ForeignPropertySheetDraft()
+  @ObservedObject var model: StatusModel
+  let symbol: String
+  @Environment(\.dismiss) private var dismiss
+  /// The saved setting as the CLI spells it: "yes", "no", or "auto" when none is saved.
+  private var current: String {
+    switch model.desktop?.assets?.first(where: { $0.symbol == symbol })?.foreignProperty {
+    case true?: return "yes"
+    case false?: return "no"
+    case nil: return "auto"
+    }
+  }
+  private func success(_ setting: String) -> String {
+    switch setting {
+    case "yes": return String(localized: "\(symbol) counts as foreign property")
+    case "no": return String(localized: "\(symbol) doesn't count as foreign property")
+    default: return String(localized: "Whether \(symbol) counts is decided by its listing")
+    }
+  }
+  var body: some View {
+    SheetLayout(
+      title: String(localized: "Foreign property (T1135)"),
+      subtitle: String(
+        localized:
+          "Whether \(symbol) counts toward the T1135 estimate in Tax. By default a symbol counts when it's listed outside Canada; change that for a Canadian company listed in New York or a foreign company listed in Toronto."
+      ),
+      model: model
+    ) {
+      Form {
+        Picker("Foreign property", selection: $draft.setting) {
+          Text("Decide by listing").tag("auto")
+          Text("Counts as foreign property").tag("yes")
+          Text("Doesn't count").tag("no")
+        }.pickerStyle(.radioGroup)
+      }.formStyle(.grouped).disabled(model.saving)
+        .onAppear {
+          guard !draft.loaded else { return }
+          draft.loaded = true
+          draft.setting = current
+        }
+      HStack {
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
+        Spacer()
+        if model.saving { ProgressView().controlSize(.small) }
+        Button("Save") {
+          let setting = draft.setting
+          Task {
+            if await model.perform(["asset", "foreign", "--", symbol, setting], success: success(setting)) {
+              dismiss()
+            }
+          }
+        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+          .disabled(!model.canEdit || draft.setting == current)
+      }
+    }
+  }
+}
+
 /// Target percentages per asset class (`marketpulse allocation --target`). Saving replaces them all.
 struct TargetsSheet: View {
   @StateObject private var draft = TargetsSheetDraft()
@@ -1209,6 +1269,11 @@ private final class AssetSheetDraft: ObservableObject {
 private final class AssetClassSheetDraft: ObservableObject {
   var loaded = false
   @Published var key = "other"
+}
+
+private final class ForeignPropertySheetDraft: ObservableObject {
+  var loaded = false
+  @Published var setting = "auto"
 }
 
 private final class TargetsSheetDraft: ObservableObject {

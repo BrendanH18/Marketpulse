@@ -57,7 +57,7 @@ enum Workspace: String, CaseIterable, Identifiable {
 
 enum DesktopSheet: String, Identifiable {
   case transaction, editTransaction, account, editAccount, room, alert, welcome
-  case fixedAsset, manualAsset, valuation, assetClass, targets, restoreBackup
+  case fixedAsset, manualAsset, valuation, assetClass, foreignProperty, targets, restoreBackup
   var id: String { rawValue }
 }
 
@@ -193,6 +193,7 @@ struct PortfolioWindow: View {
       case .manualAsset: AssetSheet(model: model, kind: "MANUAL")
       case .valuation: AssetSheet(model: model, kind: "VALUE", symbol: draft.assetSymbol)
       case .assetClass: AssetClassSheet(model: model, symbol: draft.assetSymbol)
+      case .foreignProperty: ForeignPropertySheet(model: model, symbol: draft.assetSymbol)
       case .targets: TargetsSheet(model: model)
       case .restoreBackup:
         if let selection = draft.pendingRestore {
@@ -783,6 +784,8 @@ private struct HoldingsWorkspace: View {
       Button("Record a valuation…") { showSheet(.valuation, p.symbol) }.disabled(!canEdit)
     }
     Button("Change asset class…") { showSheet(.assetClass, p.symbol) }
+      .disabled(!canEdit || payload.assets == nil)
+    Button("Foreign property (T1135)…") { showSheet(.foreignProperty, p.symbol) }
       .disabled(!canEdit || payload.assets == nil)
   }
 
@@ -2169,7 +2172,7 @@ private final class PortfolioWindowDraft: ObservableObject {
   @Published var editingAccount: DesktopAccount?
   /// The type the `.room` sheet opens on.
   @Published var roomType = "TFSA"
-  /// The symbol the `.valuation` and `.assetClass` sheets change.
+  /// The symbol the `.valuation`, `.assetClass` and `.foreignProperty` sheets change.
   @Published var assetSymbol = ""
   @Published var section: Workspace? = .overview
   @Published var holdingsSearch = ""
