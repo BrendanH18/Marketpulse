@@ -15,7 +15,7 @@ from click.core import ParameterSource
 from rich.text import Text
 
 from .. import fmt, render
-from ..analytics import TaxYear, disposition_note
+from ..analytics import TaxYear
 from ..files import open_private_text
 from ..ledger import LedgerIssue, RoomFlow
 from ..models import EPSILON, Account
@@ -225,7 +225,9 @@ def _check_options(
 @click.option("--min-gain", type=float, callback=_finite_amount, help="Only dispositions with allowed gain >= AMOUNT.")
 @click.option("--max-gain", type=float, callback=_finite_amount, help="Only dispositions with allowed gain <= AMOUNT.")
 @click.option(
-    "--incomplete", is_flag=True, help="Only dispositions that depend on a missing FX rate (left out of totals)."
+    "--incomplete",
+    is_flag=True,
+    help="Only dispositions excluded from totals due to missing FX rates or transfer prices.",
 )
 @click.option("--sort", "sort_by", type=click.Choice(SORTS, case_sensitive=False), help="Order dispositions.")
 @click.option("--descending", is_flag=True, help="Reverse the order (date order without --sort).")
@@ -402,7 +404,7 @@ def tax(
             and (not gains_only or (d.complete and d.gain > EPSILON))
             and (not losses_only or (d.complete and d.gain < -EPSILON))
             and (not denied or (d.complete and d.denied > EPSILON))
-            and (not superficial or d.superficial)
+            and (not superficial or (d.complete and d.superficial))
             and (min_gain is None or (d.complete and d.allowed_gain >= min_gain - EPSILON))
             and (max_gain is None or (d.complete and d.allowed_gain <= max_gain + EPSILON))
             and (not incomplete or not d.complete)
@@ -970,35 +972,11 @@ def _show_summary(app: App, years: list[TaxYear], as_json: bool, filtered: bool,
         message = "No dispositions match these filters." if filtered else "No realized gains in taxable accounts."
         app.console.print(Text(message, style="muted"))
         return
-    privacy = app.privacy
     app.title("Tax")
-    t = render.table(
-        "Year",
-        ("Rows", "right"),
-        ("Proceeds", "right"),
-        ("ACB", "right"),
-        ("Denied", "right"),
-        ("Net gain", "right"),
-        ("Taxable", "right"),
-        ("Missing FX", "right"),
-        title=f"Capital gains summary{' — selected dispositions' if filtered else ''} ({base})",
-    )
-    for y in years:
-        t.add_row(
-            Text(str(y.year), style="bright"),
-            Text(str(len(y.rows)), style="muted"),
-            _money(y.proceeds, privacy),
-            Text(fmt.money(y.cost, privacy=privacy), style="muted"),
-            Text(fmt.money(y.denied, privacy=privacy) if y.denied else "—", style="warn" if y.denied else "muted"),
-            _money(y.net_gain, privacy, sign=True),
-            Text(f"{fmt.money(y.taxable, privacy=privacy)}  ({y.inclusion_rate:.0%})"),
-            Text(str(len(y.missing_fx)) if y.missing_fx else "—", style="down" if y.missing_fx else "muted"),
-        )
-    app.console.print(t)
+    title = f"Capital gains summary{' — selected dispositions' if filtered else ''} ({base})"
+    app.console.print(render.tax_totals(years, title=title, privacy=app.privacy, show_rows=True))
     if filtered:
-        app.console.print(
-            Text("Totals cover only the selected dispositions; rows missing an FX rate are left out.", style="muted")
-        )
+        app.console.print(Text("Totals cover only the selected dispositions.", style="muted"))
     app.console.print(NOTE)
 
 
@@ -1023,38 +1001,11 @@ def _show_rows(
             message = "No realized gains in taxable accounts."
         app.console.print(Text(message, style="muted"))
         return
-    privacy = app.privacy
-    t = render.table(
-        "Date",
-        "Account",
-        "Symbol",
-        ("Qty", "right"),
-        ("Proceeds", "right"),
-        ("ACB", "right"),
-        ("Gain", "right"),
-        "Ccy",
-        ("FX", "right"),
-        "",
-        title=f"Dispositions ({base})",
+    app.console.print(
+        render.tax_dispositions((r.d for r in rows), accounts, title=f"Dispositions ({base})", privacy=app.privacy)
     )
-    for row in rows:
-        d = row.d
-        acct = accounts.get(d.account_id)
-        name = "(archived)" if acct is None or acct.archived else acct.name
-        known = d.complete
-        t.add_row(
-            Text(d.date, style="muted"),
-            Text(name, style="muted" if name == "(archived)" else ""),
-            Text(d.symbol, style="bright"),
-            Text(fmt.qty(d.quantity)),
-            Text(fmt.money(d.proceeds, privacy=privacy)) if known else Text("—", style="muted"),
-            Text(fmt.money(d.acb, privacy=privacy), style="muted") if known else Text("—", style="muted"),
-            _money(d.allowed_gain, privacy, sign=True) if known else Text("—", style="muted"),
-            Text(d.currency, style="muted"),
-            Text(f"{d.fx:.4f}" if d.fx else "missing", style="muted" if d.fx else "down"),
-            Text(disposition_note(d), style="muted" if known else "down"),
-        )
-    app.console.print(t)
+    if any(not r.d.complete for r in rows):
+        app.console.print(render.INCOMPLETE_TAX_NOTE)
     if paged:
         app.console.print(Text(f"Showing {start + 1}–{start + len(rows)} of {total} dispositions.", style="muted"))
     app.console.print(NOTE)

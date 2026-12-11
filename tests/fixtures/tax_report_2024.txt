@@ -1,11 +1,12 @@
 ▍Tax
 Capital gains — taxable accounts, pooled ACB (CAD)
 
- Year   Proceeds        ACB   Denied   Net gain         Taxable
- ──────────────────────────────────────────────────────────────
- 2025   2,160.00   1,940.00        —    +220.00   110.00  (50%)
- 2024   1,650.00   1,350.00   150.00    +450.00   225.00  (50%)
+ Year   Proceeds        ACB   Denied   Net gain         Taxable   Excluded
+ ─────────────────────────────────────────────────────────────────────────
+ 2025   2,160.00   1,940.00        —    +220.00   110.00  (50%)          1
+ 2024   1,650.00   1,350.00   150.00    +450.00   225.00  (50%)          —
 
+Totals exclude incomplete rows. Check FX rates and transfer prices on these and earlier transactions.
 
 2024 dispositions (CAD)
 

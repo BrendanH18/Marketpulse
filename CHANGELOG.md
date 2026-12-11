@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The CLI and terminal app now show how many sales and other dispositions each
+  year excludes from capital gains. Missing exchange rates or transfer prices
+  leave dashes in place of uncertain amounts, including yearly totals when no
+  rows are complete. `tax --superficial` skips unconfirmed losses. The terminal
+  reports also hide archived account names and mask quantities in privacy mode.
+
 ## [3.2.0] - 2026-12-11
 
 MarketPulse 3.2.0 helps your tax and contribution-room figures reconcile with
