@@ -6,9 +6,10 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
-from marketpulse.models import Account, AccountType, Transaction, TxnType
+from marketpulse.models import Account, AccountType, TxnType
 
 
 @pytest.fixture
@@ -19,22 +20,19 @@ def cli(store, tracker, fake, monkeypatch):
     harbor = store.add_account(Account(name="Harbor Fictional", type=AccountType.MARGIN, currency="USD"))
     hidden = store.add_account(Account(name="Hidden archive", type=AccountType.TFSA, archived=True))
 
-    def add(acct, kind, day, symbol="", quantity=0.0, price=0.0, amount=0.0, currency="CAD"):
-        store.add_transaction(Transaction(acct.saved_id, kind, day, symbol, quantity, price, amount, currency=currency))
-
-    add(maple, TxnType.BUY, "2023-03-01", "MAPL", 10, 10)
-    add(maple, TxnType.SELL, "2023-06-01", "MAPL", 4, 15)  # proceeds 60, ACB 40, gain +20
-    add(maple, TxnType.DIVIDEND, "2023-09-15", "MAPL", amount=12.5)
-    add(maple, TxnType.INTEREST, "2024-01-31", amount=3)
-    add(maple, TxnType.SELL, "2024-02-01", "MAPL", 2, 5)  # proceeds 10, ACB 20, loss -10
-    add(harbor, TxnType.BUY, "2023-04-01", "GULL", 5, 100, currency="USD")
-    add(harbor, TxnType.SELL, "2024-03-01", "GULL", 2, 120, currency="USD")  # 240 - 200 = +40 USD
-    add(harbor, TxnType.DRIP, "2024-03-15", "GULL", 0.5, 110, currency="USD")  # 55 USD of income
-    add(harbor, TxnType.DIVIDEND, "2024-06-30", "GULL", amount=7, currency="USD")
-    add(hidden, TxnType.BUY, "2023-01-02", "SECRETX", 1, 10)
-    add(hidden, TxnType.SELL, "2024-01-02", "SECRETX", 1, 987654)
-    add(hidden, TxnType.DIVIDEND, "2024-01-03", "SECRETX", amount=31337)
-    add(hidden, TxnType.INTEREST, "2024-01-04", amount=4242)
+    add_txn(store, maple, TxnType.BUY, "2023-03-01", "MAPL", 10, 10)
+    add_txn(store, maple, TxnType.SELL, "2023-06-01", "MAPL", 4, 15)  # proceeds 60, ACB 40, gain +20
+    add_txn(store, maple, TxnType.DIVIDEND, "2023-09-15", "MAPL", amount=12.5)
+    add_txn(store, maple, TxnType.INTEREST, "2024-01-31", amount=3)
+    add_txn(store, maple, TxnType.SELL, "2024-02-01", "MAPL", 2, 5)  # proceeds 10, ACB 20, loss -10
+    add_txn(store, harbor, TxnType.BUY, "2023-04-01", "GULL", 5, 100, ccy="USD")
+    add_txn(store, harbor, TxnType.SELL, "2024-03-01", "GULL", 2, 120, ccy="USD")  # 240 - 200 = +40 USD
+    add_txn(store, harbor, TxnType.DRIP, "2024-03-15", "GULL", 0.5, 110, ccy="USD")  # 55 USD of income
+    add_txn(store, harbor, TxnType.DIVIDEND, "2024-06-30", "GULL", amount=7, ccy="USD")
+    add_txn(store, hidden, TxnType.BUY, "2023-01-02", "SECRETX", 1, 10)
+    add_txn(store, hidden, TxnType.SELL, "2024-01-02", "SECRETX", 1, 987654)
+    add_txn(store, hidden, TxnType.DIVIDEND, "2024-01-03", "SECRETX", amount=31337)
+    add_txn(store, hidden, TxnType.INTEREST, "2024-01-04", amount=4242)
 
     fake.offline = True
     calls = len(fake.calls)

@@ -4,24 +4,10 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
-from marketpulse.models import Account, AccountType, Transaction, TxnType
-
-
-def add(store, acct, kind, day, symbol="", qty=0.0, price=0.0, **extra):
-    return store.add_transaction(
-        Transaction(
-            account_id=acct.saved_id,
-            type=kind,
-            date=day,
-            symbol=symbol,
-            quantity=qty,
-            price=price,
-            currency="CAD",
-            **extra,
-        )
-    )
+from marketpulse.models import Account, AccountType, TxnType
 
 
 @pytest.fixture
@@ -40,15 +26,15 @@ def ledger(store):
     maple = store.add_account(Account(name="Maple Cash", type=AccountType.NONREG, track_cash=True))
     birch = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA))
     cedar = store.add_account(Account(name="Old Cedar", type=AccountType.MARGIN))
-    add(store, cedar, TxnType.BUY, "2024-12-02", "ZAG.TO", 10, 15)  # 1
-    add(store, maple, TxnType.DEPOSIT, "2025-01-02", amount=5000)  # 2
-    add(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 50, 30, fees=5, note="first lot")  # 3
-    add(store, birch, TxnType.BUY, "2025-01-06", "VFV.TO", 10, 100)  # 4
-    add(store, birch, TxnType.SELL, "2025-02-03", "VFV.TO", 20, 105)  # 5: oversold
-    add(store, maple, TxnType.DIVIDEND, "2025-03-31", "XEQT.TO", amount=25)  # 6
-    add(store, maple, TxnType.SELL, "2025-04-01", "XEQT.TO", 20, 32)  # 7
-    add(store, maple, TxnType.SPLIT, "2025-06-02", "ZCN.TO", ratio=2)  # 8: nothing held
-    add(store, birch, TxnType.BUY, "2025-05-01", "VFV.TO", 5, 110, note="top-up")  # 9
+    add_txn(store, cedar, TxnType.BUY, "2024-12-02", "ZAG.TO", 10, 15)  # 1
+    add_txn(store, maple, TxnType.DEPOSIT, "2025-01-02", amount=5000)  # 2
+    add_txn(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 50, 30, fees=5, note="first lot")  # 3
+    add_txn(store, birch, TxnType.BUY, "2025-01-06", "VFV.TO", 10, 100)  # 4
+    add_txn(store, birch, TxnType.SELL, "2025-02-03", "VFV.TO", 20, 105)  # 5: oversold
+    add_txn(store, maple, TxnType.DIVIDEND, "2025-03-31", "XEQT.TO", amount=25)  # 6
+    add_txn(store, maple, TxnType.SELL, "2025-04-01", "XEQT.TO", 20, 32)  # 7
+    add_txn(store, maple, TxnType.SPLIT, "2025-06-02", "ZCN.TO", ratio=2)  # 8: nothing held
+    add_txn(store, birch, TxnType.BUY, "2025-05-01", "VFV.TO", 5, 110, note="top-up")  # 9
     cedar.archived = True
     store.update_account(cedar)
     return store
@@ -151,7 +137,7 @@ def test_undo_dry_run_deletes_nothing(cli, ledger):
 
 def test_undo_dry_run_reports_the_refusal(cli, ledger):
     birch = ledger.get_account("Birch TFSA")
-    add(ledger, birch, TxnType.BUY, "2025-01-05", "VFV.TO", 10, 95)  # 10: the oversold sale now adds up
+    add_txn(ledger, birch, TxnType.BUY, "2025-01-05", "VFV.TO", 10, 95)  # 10: the oversold sale now adds up
     result = cli("undo", "--dry-run")
     assert result.exit_code == 1
     assert "Not deleted: transaction #5 on 2025-02-03 would no longer add up" in result.output
@@ -194,7 +180,7 @@ def test_undo_json_dry_run_and_refusal(cli, ledger):
     payload = json.loads(cli("undo", "--json", "--dry-run").output)
     assert (payload["dry_run"], payload["ok"], payload["deleted"]) == (True, True, False)
     birch = ledger.get_account("Birch TFSA")
-    add(ledger, birch, TxnType.BUY, "2025-01-05", "VFV.TO", 10, 95)
+    add_txn(ledger, birch, TxnType.BUY, "2025-01-05", "VFV.TO", 10, 95)
     for args in (("--dry-run",), ("-y",)):
         result = cli("undo", "--json", *args)
         payload = json.loads(result.output)
@@ -334,9 +320,9 @@ def test_txn_delete_several_ids_matches_its_dry_run(cli, store):
     """Deleting the oversold sale first would make deleting the buy look like it breaks the
     split, so each delete checked on its own refused after one had gone (found in review)."""
     maple = store.add_account(Account(name="Maple", type=AccountType.NONREG))
-    add(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 1, 30)  # 1
-    add(store, maple, TxnType.SELL, "2025-01-06", "XEQT.TO", 20, 30)  # 2: oversold
-    add(store, maple, TxnType.SPLIT, "2025-01-10", "XEQT.TO", ratio=2)  # 3: nothing held
+    add_txn(store, maple, TxnType.BUY, "2025-01-03", "XEQT.TO", 1, 30)  # 1
+    add_txn(store, maple, TxnType.SELL, "2025-01-06", "XEQT.TO", 20, 30)  # 2: oversold
+    add_txn(store, maple, TxnType.SPLIT, "2025-01-10", "XEQT.TO", ratio=2)  # 3: nothing held
     preview = cli("txn", "delete", "--dry-run", "--", "1", "2")
     assert preview.exit_code == 0 and "would delete #1, #2" in preview.output
     result = cli("txn", "delete", "-y", "--", "1", "2")

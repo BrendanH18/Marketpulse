@@ -6,9 +6,10 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
-from marketpulse.models import Account, AccountType, Transaction, TxnType
+from marketpulse.models import Account, AccountType, TxnType
 
 
 @pytest.fixture
@@ -27,26 +28,21 @@ def cli(store, tracker, fake, monkeypatch):
     )
     hidden = store.add_account(Account(name="Hidden Fiction", archived=True))
 
-    def add(acct, kind, day, symbol="", qty=0, price=0, amount=0, currency="CAD"):
-        return store.add_transaction(
-            Transaction(acct.saved_id, kind, day, symbol, qty, price, amount, currency=currency)
-        )
-
-    add(maple, TxnType.BUY, "2024-01-01", "MAPL", 10, 10)
-    add(maple, TxnType.SELL, "2024-02-01", "MAPL", 2, 20)  # 2: +20, cost 20
-    add(maple, TxnType.SELL, "2024-04-01", "MAPL", 2, 5)  # 3: -10, cost 20
-    add(maple, TxnType.SELL, "2024-04-02", "MAPL", 1, 10)  # 4: zero, cost 10
-    add(maple, TxnType.SELL, "2024-04-03", "MAPL", 1, 10.004)  # 5: zero rounded to cent
-    add(gull, TxnType.BUY, "2024-01-02", "GULL", 10, 100, currency="USD")
-    add(gull, TxnType.SELL, "2024-06-03", "GULL", 2, 130, currency="USD")  # 7: +60, cost 200
-    add(maple, TxnType.DIVIDEND, "2024-02-02", "MAPL", amount=12)
-    add(maple, TxnType.INTEREST, "2024-04-01", amount=3)
-    add(maple, TxnType.DIVIDEND, "2024-04-02", "MAPL", amount=8)
-    add(gull, TxnType.DIVIDEND, "2024-01-16", "GULL", amount=20, currency="USD")
-    add(gull, TxnType.DRIP, "2024-04-03", "GULL", 1, 100, currency="USD")
-    add(hidden, TxnType.BUY, "2024-01-01", "HIDDEN", 10, 10)
-    add(hidden, TxnType.SELL, "2024-02-01", "HIDDEN", 1, 100)
-    add(hidden, TxnType.DIVIDEND, "2024-02-02", "HIDDEN", amount=900)
+    add_txn(store, maple, TxnType.BUY, "2024-01-01", "MAPL", 10, 10)
+    add_txn(store, maple, TxnType.SELL, "2024-02-01", "MAPL", 2, 20)  # 2: +20, cost 20
+    add_txn(store, maple, TxnType.SELL, "2024-04-01", "MAPL", 2, 5)  # 3: -10, cost 20
+    add_txn(store, maple, TxnType.SELL, "2024-04-02", "MAPL", 1, 10)  # 4: zero, cost 10
+    add_txn(store, maple, TxnType.SELL, "2024-04-03", "MAPL", 1, 10.004)  # 5: zero rounded to cent
+    add_txn(store, gull, TxnType.BUY, "2024-01-02", "GULL", 10, 100, ccy="USD")
+    add_txn(store, gull, TxnType.SELL, "2024-06-03", "GULL", 2, 130, ccy="USD")  # 7: +60, cost 200
+    add_txn(store, maple, TxnType.DIVIDEND, "2024-02-02", "MAPL", amount=12)
+    add_txn(store, maple, TxnType.INTEREST, "2024-04-01", amount=3)
+    add_txn(store, maple, TxnType.DIVIDEND, "2024-04-02", "MAPL", amount=8)
+    add_txn(store, gull, TxnType.DIVIDEND, "2024-01-16", "GULL", amount=20, ccy="USD")
+    add_txn(store, gull, TxnType.DRIP, "2024-04-03", "GULL", 1, 100, ccy="USD")
+    add_txn(store, hidden, TxnType.BUY, "2024-01-01", "HIDDEN", 10, 10)
+    add_txn(store, hidden, TxnType.SELL, "2024-02-01", "HIDDEN", 1, 100)
+    add_txn(store, hidden, TxnType.DIVIDEND, "2024-02-02", "HIDDEN", amount=900)
     fake.offline = True
     runner = CliRunner()
 

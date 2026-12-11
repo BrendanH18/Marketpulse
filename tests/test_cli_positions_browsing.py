@@ -6,9 +6,10 @@ import json
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
-from marketpulse.models import Account, Transaction, TxnType
+from marketpulse.models import Account, TxnType
 
 
 @pytest.fixture
@@ -28,9 +29,7 @@ def browse(store, tracker, fake, monkeypatch):
         (beta, TxnType.WITHDRAWAL, "2024-01-01", "", 0, 0, 0.3, "CAD"),
         (hidden, TxnType.BUY, "2024-01-02", "SECRET", 100, 100, 0, "CAD"),
     ]:
-        store.add_transaction(
-            Transaction(account.saved_id, kind, day, symbol, quantity, price, amount, currency=currency)
-        )
+        add_txn(store, account, kind, day, symbol, quantity, price, amount=amount, ccy=currency)
     fake.offline = True
 
     def invoke(*args):

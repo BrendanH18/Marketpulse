@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
+from conftest import add_txn
 
 from marketpulse.db import Snapshot
 from marketpulse.ledger import replay
@@ -257,11 +258,7 @@ def test_tax_years_and_room(tracker, store, fake):
 
 
 def _buy(store, acct, day, qty, price, ccy="USD"):
-    store.add_transaction(
-        Transaction(
-            account_id=acct.id, type=TxnType.BUY, date=day, symbol="AAPL", quantity=qty, price=price, currency=ccy
-        )
-    )
+    add_txn(store, acct, TxnType.BUY, day, "AAPL", qty, price, ccy=ccy)
 
 
 def test_backfill_converts_flows_at_their_own_fx(tracker, store, fake):

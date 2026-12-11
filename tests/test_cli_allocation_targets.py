@@ -7,10 +7,11 @@ import json
 import click
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse import render
 from marketpulse.cli import App, fail, main, pass_app
-from marketpulse.models import Account, AccountType, AssetClass, Transaction, TxnType
+from marketpulse.models import Account, AccountType, AssetClass, TxnType
 
 
 @click.command()
@@ -82,7 +83,7 @@ def cli(store, tracker, fake, monkeypatch):
         (hidden, TxnType.BUY, "2024-01-05", "FICT.TO", 500, 10, 0, "CAD"),
     ]
     for acct, kind, day, symbol, quantity, price, amount, ccy in rows:
-        store.add_transaction(Transaction(acct.saved_id, kind, day, symbol, quantity, price, amount, 0, currency=ccy))
+        add_txn(store, acct, kind, day, symbol, quantity, price, amount=amount, ccy=ccy)
     runner = CliRunner()
 
     def invoke(*args):
