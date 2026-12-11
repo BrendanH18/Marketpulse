@@ -80,6 +80,16 @@ show_missing = true
 "marketpulse/brokers.py" = 96
 "marketpulse/models.py" = 94
 
+[tool.uv]
+# Wait a week before taking a new release, so a broken or compromised version
+# is likely pulled first. To take an urgent fix sooner, exempt that one package
+# with exclude-newer-package.
+exclude-newer = "7 days"
+
+[tool.uv.audit]
+# Stop uv sync and uv add when a locked package has a malware advisory (preview).
+malware-check = true
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"
