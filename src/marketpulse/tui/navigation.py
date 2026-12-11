@@ -382,7 +382,9 @@ def copy_table(app: MarketPulseApp) -> None:
     if data is None:
         return
     headers, rows = data
-    lines = ["\t".join(headers), *("\t".join(r) for r in rows)]
+    from ..csvio import csv_cell
+
+    lines = ["\t".join(str(csv_cell(c)) for c in row) for row in (headers, *rows)]
     app.copy_to_clipboard("\n".join(lines))
     app.notify(f"Copied {len(rows)} row{'' if len(rows) == 1 else 's'} with headers", timeout=2)
 

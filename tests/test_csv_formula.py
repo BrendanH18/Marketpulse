@@ -11,8 +11,8 @@ from marketpulse.cli import main
 from marketpulse.csvio import CsvDictWriter, csv_cell, csv_text, csv_writer, export_capital_gains, export_transactions
 from marketpulse.db import Store
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+_PLAIN_NUMBER = re.compile(r"[+-]?[$€£¥₣₹]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
 
 _IMPORT = (
     "date,account,type,symbol,quantity,price,amount,fees,currency,note,target_account\n"
@@ -33,12 +33,16 @@ _IMPORT = (
         ("''@A", "'''@A"),
         ("\tx", "'\tx"),
         ("\rx", "'\rx"),
+        ("\n=1+1", "'\n=1+1"),
         ("'-5", "'-5"),
         ("-12.50", "-12.50"),
         ("+3", "+3"),
         ("-1,234.56", "-1,234.56"),
         ("-4.5%", "-4.5%"),
         ("-1.2e-05", "-1.2e-05"),
+        ("-$1,234.56", "-$1,234.56"),
+        ("+€50.00", "+€50.00"),
+        ("-$A$1", "'-$A$1"),
         ("Apple", "Apple"),
         ("", ""),
     ],
@@ -85,6 +89,9 @@ def test_tui_csv_copies_use_cell_safety(monkeypatch):
     monkeypatch.setattr(navigation, "_table_matrix", lambda _: (["account"], [["=formula"]]))
     navigation.copy_table_csv(app)
     assert _rows(copied.pop()) == [["account"], ["'=formula"]]
+    monkeypatch.setattr(navigation, "_table_matrix", lambda _: (["account", "value"], [["=formula", "-$1,234.56"]]))
+    navigation.copy_table(app)
+    assert copied.pop() == "account\tvalue\n'=formula\t-$1,234.56"
 
     bar = SimpleNamespace(date="2024-01-02", open="=formula", high=1, low=1, close=1, volume=1)
     bar.local = lambda: None
@@ -261,7 +268,9 @@ def test_backup_verification_csv_uses_safe_writer(formula_ledger, store):
     backup = store.backups()[0]
     result = runner.invoke(main, ["backup", "verify", "--csv", str(backup)], catch_exceptions=False)
     assert result.exit_code == 0, result.output
-    _assert_cells_safe(_rows(result.stdout))
+    rows = _rows(result.stdout)
+    assert len(rows) > 1
+    _assert_cells_safe(rows)
 
 
 def test_tax_and_desktop_tax_csv_files_are_safe(formula_ledger, tmp_path):
@@ -280,4 +289,6 @@ def test_tax_and_desktop_tax_csv_files_are_safe(formula_ledger, tmp_path):
         catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
-    _assert_cells_safe(_rows(desktop_path.read_text()))
+    desktop_rows = _rows(desktop_path.read_text())
+    assert len(desktop_rows) > 1
+    _assert_cells_safe(desktop_rows)

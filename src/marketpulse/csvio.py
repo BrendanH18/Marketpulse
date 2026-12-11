@@ -67,8 +67,9 @@ _TYPE_KEYWORDS = [
     (("sell", "sold", "sale"), TxnType.SELL),
 ]
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
-_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+# A number, optionally signed, with an optional currency symbol after the sign (as `fmt.money` writes it).
+_PLAIN_NUMBER = re.compile(r"[+-]?[$€£¥₣₹]?(?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?")
 
 
 def _formula_like(value: str) -> bool:

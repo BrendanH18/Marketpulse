@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `marketpulse asset foreign` on a listing linked with `tax link` now changes its pool's setting, which is the one the T1135 estimate uses, instead of saving a setting that had no effect. Its JSON receipt gains `pool`.
 - CSV exports from `export`, `tax --csv`, `tax foreign-property --csv`, `desktop tax-csv` and the terminal app are now created owner read/write only (0600); overwritten files are tightened to 0600, and exports refuse to write through a symlink or into a named pipe or other non-regular file.
-- CSV exports prefix text cells starting with `=`, `+`, `-`, `@`, tab or CR with `'` so spreadsheets don't run them as formulas; importing a MarketPulse export strips that prefix, so the ledger round-trips.
+- CSV and TSV exports and the terminal app's table copies prefix text cells starting with `=`, `+`, `-`, `@`, tab, CR or LF with `'` so spreadsheets don't run them as formulas; importing a MarketPulse export strips that prefix, so the ledger round-trips.
 - The Mac app says "1 unit" rather than "1 units" ("1 unité" in French) for a single share in Tax and for an unpriced transfer in Activity.
 - `marketpulse backup verify` and `doctor --verify-backup` no longer leave empty `-wal` and `-shm` files beside the backups they check: the check now reads a temporary copy of each file.
 - Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.
