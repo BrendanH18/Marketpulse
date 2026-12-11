@@ -188,9 +188,9 @@ def test_coded_errors_keep_their_english_text():
     with pytest.raises(CodedError) as e:
         parse_date("03-04-2024")
     assert (str(e.value), e.value.code) == ("Ambiguous date '03-04-2024' — use YYYY-MM-DD.", "ambiguous_date")
-    with pytest.raises(ValueError, match=r"^DIVIDEND needs a symbol\.$") as e:
+    with pytest.raises(CodedError, match=r"^DIVIDEND needs a symbol\.$") as e:
         txn(1, TxnType.DIVIDEND, "2024-01-01", amount=5).validate()
-    assert (e.value.code, e.value.details) == ("needs_symbol", {"type": "DIVIDEND"})  # type: ignore[attr-defined]
+    assert (e.value.code, e.value.details) == ("needs_symbol", {"type": "DIVIDEND"})
 
 
 def test_backend_strings_list_the_engines_fixed_display_text():
