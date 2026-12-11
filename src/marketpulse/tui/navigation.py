@@ -8,7 +8,6 @@ what the views already show; no figure is computed differently.
 
 from __future__ import annotations
 
-import csv
 import io
 import re
 import time
@@ -383,7 +382,9 @@ def copy_table(app: MarketPulseApp) -> None:
     if data is None:
         return
     headers, rows = data
-    lines = ["\t".join(headers), *("\t".join(r) for r in rows)]
+    from ..csvio import csv_cell
+
+    lines = ["\t".join(str(csv_cell(c)) for c in row) for row in (headers, *rows)]
     app.copy_to_clipboard("\n".join(lines))
     app.notify(f"Copied {len(rows)} row{'' if len(rows) == 1 else 's'} with headers", timeout=2)
 
@@ -395,7 +396,9 @@ def copy_table_csv(app: MarketPulseApp) -> None:
         return
     headers, rows = data
     stream = io.StringIO(newline="")
-    writer = csv.writer(stream)
+    from ..csvio import csv_writer
+
+    writer = csv_writer(stream)
     writer.writerow(headers)
     writer.writerows(rows)
     app.copy_to_clipboard(stream.getvalue())

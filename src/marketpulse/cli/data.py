@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -534,9 +533,9 @@ def _write_export(
 ) -> int:
     """Write rows formatted exactly as `csvio.export_transactions` writes them (CSV), or with
     raw values (JSON Lines: numbers as numbers, no transfer target as null)."""
-    from ..csvio import _plain
+    from ..csvio import _plain, csv_writer
 
-    writer = csv.writer(out)
+    writer = csv_writer(out)
     if not jsonl:
         writer.writerow(columns)
     for t in txns:
@@ -680,7 +679,9 @@ def _backup_reasons(option: str, values: tuple[str, ...]) -> set[str]:
 
 def _backup_csv(records: list[dict], fieldnames: list[str]) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
     writer.writeheader()
     writer.writerows({k: "" if v is None else v for k, v in record.items()} for record in records)
     click.echo(stream.getvalue(), nl=False)
@@ -1071,7 +1072,9 @@ def backup_verify(
         pass
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["ok", "path", "error"], lineterminator="\n")
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=["ok", "path", "error"], lineterminator="\n")
         writer.writeheader()
         for row in results:
             writer.writerow({"ok": row["ok"], "path": row["path"], "error": row["error"] or ""})

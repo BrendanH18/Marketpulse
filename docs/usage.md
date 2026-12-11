@@ -437,6 +437,14 @@ a transaction already in the ledger are counted as duplicates, with the first
 few shown, so importing the same export twice adds nothing. Always preview and
 review the summary first.
 
+CSV and TSV exports, and the terminal app's table copies, prefix text cells
+beginning with `=`, `+`, `-`, `@`, tab, carriage return or line feed with an
+apostrophe so spreadsheet applications don't interpret them as formulas. Numeric
+values and text that is only a plain number, such as `-12.50`, `+3%` or
+`-$1,234.56`, are unchanged.
+Importing a MarketPulse CSV export removes the protective apostrophe, preserving
+the original ledger values on round-trip.
+
 An account column takes precedence over the fallback account. Named accounts
 can be created during a real import unless `--no-create-accounts` is supplied.
 A preview simulates the same account creation on a temporary copy. Files without

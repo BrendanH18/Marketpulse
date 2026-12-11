@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -305,7 +304,9 @@ def accounts_list(
         return
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=[field.name for field in fields(Account)])
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=[field.name for field in fields(Account)])
         writer.writeheader()
         writer.writerows(asdict(a) for a in items)
         click.echo(stream.getvalue(), nl=False)
@@ -391,7 +392,9 @@ def _account_summary(app: App, items: list[Account], group: str, sort: str, as_j
         click.echo(json.dumps(rows, ensure_ascii=False))
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["group", "count"])
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=["group", "count"])
         writer.writeheader()
         writer.writerows(rows)
         click.echo(stream.getvalue(), nl=False)

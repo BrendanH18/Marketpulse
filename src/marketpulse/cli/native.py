@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import os
@@ -395,7 +394,9 @@ def _print_history(
         return
     if as_csv:
         stream = io.StringIO()
-        writer = csv.writer(stream, lineterminator="\n")
+        from ..csvio import csv_writer
+
+        writer = csv_writer(stream, lineterminator="\n")
         writer.writerow(HISTORY_CSV_FIELDS)
         for item in items:
             writer.writerow(

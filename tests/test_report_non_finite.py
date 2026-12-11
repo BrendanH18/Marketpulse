@@ -58,8 +58,8 @@ def refused(*arguments):
 @pytest.mark.parametrize(
     ("output_format", "expected"),
     [
-        ("csv", "value\r\nNaN\r\nInfinity\r\n-Infinity\r\n1.5\r\n-2\r\n"),
-        ("tsv", "value\r\nNaN\r\nInfinity\r\n-Infinity\r\n1.5\r\n-2\r\n"),
+        ("csv", "value\r\nNaN\r\nInfinity\r\n'-Infinity\r\n1.5\r\n-2\r\n"),
+        ("tsv", "value\r\nNaN\r\nInfinity\r\n'-Infinity\r\n1.5\r\n-2\r\n"),
         ("markdown", "| value |\n| --- |\n| NaN |\n| Infinity |\n| -Infinity |\n| 1.5 |\n| -2 |\n"),
         ("lines", "NaN\nInfinity\n-Infinity\n1.5\n-2\n"),
         ("records", "value: NaN\n\nvalue: Infinity\n\nvalue: -Infinity\n\nvalue: 1.5\n\nvalue: -2\n"),
@@ -142,10 +142,10 @@ def test_report_sorts_finite_numbers_first_and_non_finite_ones_as_text(rows):
 def test_summarize_groups_sorts_and_measures_around_non_finite_numbers(rows):
     grouped = ("summarize", "config", "--metric", "rows=count", "--group-by", "value")
     assert printed(*grouped, "--sort", "value", "--format", "csv") == (
-        "value,rows\r\n-2,1\r\n1.5,1\r\n-Infinity,1\r\nInfinity,1\r\nNaN,1\r\n"
+        "value,rows\r\n-2,1\r\n1.5,1\r\n'-Infinity,1\r\nInfinity,1\r\nNaN,1\r\n"
     )
     assert printed(*grouped, "--sort", "value", "--descending", "--format", "csv") == (
-        "value,rows\r\n1.5,1\r\n-2,1\r\nNaN,1\r\nInfinity,1\r\n-Infinity,1\r\n"
+        "value,rows\r\n1.5,1\r\n-2,1\r\nNaN,1\r\nInfinity,1\r\n'-Infinity,1\r\n"
     )
     assert refused(*grouped) == REFUSED
     # Numeric metrics read finite numbers only: 1.5 and -2.

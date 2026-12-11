@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import calendar
 import contextlib
-import csv
 import io
 import json
 import math
@@ -858,7 +857,9 @@ def holdings(
     if as_csv or as_json or markdown or symbols_only:
         if as_csv:
             stream = io.StringIO(newline="")
-            writer = csv.DictWriter(stream, fieldnames=columns, lineterminator="\n", extrasaction="ignore")
+            from ..csvio import CsvDictWriter
+
+            writer = CsvDictWriter(stream, fieldnames=columns, lineterminator="\n", extrasaction="ignore")
             writer.writeheader()
             writer.writerows(_holding_row(p, view.base) for p in rows)
             click.echo(stream.getvalue(), nl=False)
@@ -1350,7 +1351,9 @@ def _income_groups(
 
 def _echo_rows(fields: list[str], rows: list[dict[str, Any]], base: str) -> None:
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n", extrasaction="ignore")
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fields, lineterminator="\n", extrasaction="ignore")
     writer.writeheader()
     writer.writerows({**row, "base_currency": base} for row in rows)
     click.echo(stream.getvalue(), nl=False)

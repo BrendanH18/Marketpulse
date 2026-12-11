@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -165,7 +164,9 @@ def _snapshot_summary(
         click.echo(json.dumps(records, ensure_ascii=False))
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["group", "count"])
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=["group", "count"])
         writer.writeheader()
         writer.writerows(records)
         click.echo(stream.getvalue(), nl=False)
@@ -497,7 +498,9 @@ def snapshots(
         return
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=chosen_fields)
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=chosen_fields)
         writer.writeheader()
         for record in records:
             writer.writerow({k: "" if v is None else v for k, v in record.items()})

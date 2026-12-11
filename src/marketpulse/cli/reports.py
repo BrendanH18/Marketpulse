@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -159,7 +158,9 @@ def _serialize(rows: list[dict[str, Any]], fields: list[str], output_format: str
         return "".join(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n" for row in rows)
     if output_format in ("csv", "tsv"):
         stream = io.StringIO(newline="")
-        writer = csv.writer(stream, delimiter="\t" if output_format == "tsv" else ",", lineterminator="\r\n")
+        from ..csvio import csv_writer
+
+        writer = csv_writer(stream, delimiter="\t" if output_format == "tsv" else ",", lineterminator="\r\n")
         writer.writerow(fields)
         writer.writerows([_text(row[field]) for field in fields] for row in rows)
         return stream.getvalue()

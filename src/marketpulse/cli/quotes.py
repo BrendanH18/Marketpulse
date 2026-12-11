@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -381,7 +380,9 @@ def _cached_quotes(
             click.echo(_jsonl(rows), nl=bool(rows))
         else:
             stream = io.StringIO()
-            writer = csv.DictWriter(stream, fieldnames=QUOTE_FIELDS, lineterminator="\n")
+            from ..csvio import CsvDictWriter
+
+            writer = CsvDictWriter(stream, fieldnames=QUOTE_FIELDS, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
             click.echo(stream.getvalue(), nl=False)
@@ -509,7 +510,9 @@ SEARCH_LIMIT = 12  # results requested from the search endpoint, as always
 
 def _csv_text(fields: list[str], rows: list[dict]) -> str:
     stream = io.StringIO()
-    writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
+    from ..csvio import CsvDictWriter
+
+    writer = CsvDictWriter(stream, fieldnames=fields, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
     return stream.getvalue()

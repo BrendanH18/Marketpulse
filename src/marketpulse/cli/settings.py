@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import json
 import math
@@ -108,7 +107,9 @@ def theme_list(
         click.echo(json.dumps(payload, ensure_ascii=False))
     elif as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(stream, fieldnames=["name", "label", "mode"])
+        from ..csvio import CsvDictWriter
+
+        writer = CsvDictWriter(stream, fieldnames=["name", "label", "mode"])
         writer.writeheader()
         writer.writerows(rows)
         click.echo(stream.getvalue(), nl=False)
@@ -281,7 +282,9 @@ def _plain(value: object) -> str:
 def _print_settings(app: App, values: dict, as_json: bool, as_csv: bool = False) -> None:
     if as_csv:
         stream = io.StringIO(newline="")
-        writer = csv.writer(stream, lineterminator="\n")
+        from ..csvio import csv_writer
+
+        writer = csv_writer(stream, lineterminator="\n")
         writer.writerow(["key", "value"])
         writer.writerows([key, _plain(value)] for key, value in values.items())
         click.echo(stream.getvalue(), nl=False)
@@ -352,7 +355,9 @@ def config_diff(app: App, keys: tuple[str, ...], as_json: bool, as_csv: bool, de
         detail_rows = [{"key": key, "default": defaults[key], "value": value} for key, value in changed.items()]
         if as_csv:
             stream = io.StringIO(newline="")
-            writer = csv.writer(stream, lineterminator="\n")
+            from ..csvio import csv_writer
+
+            writer = csv_writer(stream, lineterminator="\n")
             writer.writerow(["key", "default", "value"])
             writer.writerows([r["key"], _plain(r["default"]), _plain(r["value"])] for r in detail_rows)
             click.echo(stream.getvalue(), nl=False)
