@@ -11,6 +11,9 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+# The schema a 3.1.0 ledger reaches on its first 3.2.0 open; the backup taken first is named pre-v<schema>.
+UPGRADED_SCHEMA = 6
+
 
 def run(cli: Path, data: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
@@ -26,6 +29,12 @@ def run(cli: Path, data: Path, *args: str, check: bool = True) -> subprocess.Com
 def expect(actual: object, expected: object, label: str) -> None:
     if actual != expected:
         raise SystemExit(f"{label}: expected {expected!r}, got {actual!r}")
+
+
+def expect_preserved(actual: list[dict], expected: list[dict], label: str) -> None:
+    """Check that every field 3.1.0 reported is unchanged; the candidate may add fields."""
+    expect(len(actual), len(expected), f"{label} row count")
+    expect([{key: row.get(key) for key in base} for row, base in zip(actual, expected, strict=True)], expected, label)
 
 
 def schema_version(database: Path) -> int:
@@ -71,21 +80,30 @@ def rehearse(previous: Path, candidate: Path, scratch: Path) -> None:
     )
 
     upgraded = reports(candidate, live)
-    expect(schema_version(database), 3, "Upgraded schema")
+    expect(schema_version(database), UPGRADED_SCHEMA, "Upgraded schema")
     for label, expected in baseline.items():
-        expect(upgraded[label], expected, f"Upgraded {label}")
-    backups = list((live / "backups").glob("marketpulse-*-pre-v3.db"))
+        expect_preserved(upgraded[label], expected, f"Upgraded {label}")
+    # Columns the candidate's export adds, such as fx_rate_to_cad, stay blank for migrated rows.
+    original_columns = baseline["transactions"][0].keys()
+    added = {(key, row[key]) for row in upgraded["transactions"] for key in row.keys() - original_columns}
+    expect({item for item in added if item[1]}, set(), "New export columns on migrated rows")
+    backups = list((live / "backups").glob(f"marketpulse-*-pre-v{UPGRADED_SCHEMA}.db"))
     expect(len(backups), 1, "Pre-upgrade backup count")
     backup = backups[0]
     expect(schema_version(backup), 1, "Pre-upgrade backup schema")
-    print("PASS: candidate upgraded to schema 3, preserved all four reports and saved a schema 1 pre-v3 backup")
+    print(
+        f"PASS: candidate upgraded to schema {UPGRADED_SCHEMA}, preserved all four reports and saved a schema 1 "
+        f"pre-v{UPGRADED_SCHEMA} backup"
+    )
 
     refused = run(previous, live, "positions", "--json", check=False)
-    schema_error = "uses schema version 3, but this MarketPulse only understands up to 1"
+    schema_error = f"uses schema version {UPGRADED_SCHEMA}, but this MarketPulse only understands up to 1"
     if refused.returncode == 0 or schema_error not in refused.stderr:
-        raise SystemExit(f"Expected v3.1.0 to refuse schema 3 (exit {refused.returncode}):\n{refused.stderr}")
-    expect(schema_version(database), 3, "Live schema after refusal")
-    print("PASS: v3.1.0 refused to open the schema 3 ledger")
+        raise SystemExit(
+            f"Expected v3.1.0 to refuse schema {UPGRADED_SCHEMA} (exit {refused.returncode}):\n{refused.stderr}"
+        )
+    expect(schema_version(database), UPGRADED_SCHEMA, "Live schema after refusal")
+    print(f"PASS: v3.1.0 refused to open the schema {UPGRADED_SCHEMA} ledger")
 
     run(previous, recovered, "backup", "restore", str(backup), "--yes")
     expect(schema_version(recovered / "marketpulse.db"), 1, "Recovered schema")

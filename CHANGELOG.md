@@ -7,58 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-11
+
+MarketPulse 3.2.0 helps your tax and contribution-room figures reconcile with
+your broker's slips. Record the exchange rate your broker charged, non-cash
+increases to a holding's cost base, and identical property listed under two
+symbols. Plan tax-loss sales before year end. Foreign-currency and in-kind
+contributions now count correctly toward TFSA and FHSA room, and 2027 TFSA room
+uses the $7,500 limit. This release also previews backup restores before
+replacing your ledger, checks managed backups in bulk, keeps a history of
+automation runs, adds a T1135 foreign-property estimate, and keeps local files
+and CSV exports private.
+
 ### Added
 
 - Choose whether a holding counts toward the T1135 estimate in the Mac app: in **Holdings**, **Foreign property (T1135)…** sets it to decide by listing, count or not count, like `marketpulse asset foreign`, in English and French. For a listing linked with `tax link`, the setting is saved on its pool symbol, which is the one Tax reads; the desktop snapshot gains an optional `identical_property` list for this.
 - See the latest automation runs in the Mac app's **Automation › Recent runs**: when each ran, whether an app refresh or `marketpulse automation run` started it, whether it succeeded, whether it took a backup, the alerts it sent and any errors, with totals over the kept runs. **Verify backups** checks that every backup could be restored, without changing the ledger or the backups, and shows the result for each. Both read in English and French. The snapshot gains an optional `automation_history` field, automation reports gain `trigger` and `backup_taken`, and `marketpulse desktop verify-backups` prints the check as JSON.
-- See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
+- See which holdings you could sell at a loss before year end, how much of each loss you couldn't claim, and the last day to sell, with [`marketpulse tax plan`](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/usage.md#plan-sales-before-year-end) or the terminal app's Tax workspace.
 - See the year-end tax-loss plan in the Mac app's Tax workspace: under **Before year end**, what selling each taxable holding today would do, largest loss first, with any denied loss and the day you could claim all of it, the last day to sell and the first day to buy back, in English and French. `desktop tax` adds an optional `plan`; if it can't be built, the rest of the report still loads.
 - `buy`, `drip` and the terminal app warn when a purchase may cancel a tax loss from the last 30 days.
 - The tax report flags sales made too late in December to settle that year.
-- Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](docs/cli-valuation-audit-reports.md) and 15 named filter presets.
+- Review saved manual valuations, open holdings' cached quote coverage, and the availability and history of saved asset-class breakdowns with [five offline reports](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/cli-valuation-audit-reports.md) and 15 named filter presets.
 - Preview skipped snapshot dates and see the missing historical prices and exchange rates with `marketpulse backfill --dry-run --explain`.
-- Audit T1135 foreign-property classification, identical-property ACB pools, annual cost-base adjustments (`ROC` and `ACB_INCREASE`), stock split history and registered-account contribution flows with [five new offline reports](docs/cli-tax-audit-reports.md) (197 shared operations and 15 presets, for 1,000 new offline reporting capabilities).
-- Audit recorded broker FX rates, monthly trade fees, gaps between postings, annual activity by symbol and two-way transfers with [five new offline reports](docs/cli-trade-history-reports.md).
-
-- Find likely duplicate transactions, see how each saved symbol is used, check which months each holding paid income, list holding periods from opening to closing, and compare each saved snapshot with the previous one with `report` and `summarize`. The five datasets support 197 shared operations and 15 named filter presets, for [1,000 new offline reporting capabilities](docs/cli-ledger-history-reports.md).
+- Audit T1135 foreign-property classification, identical-property ACB pools, annual cost-base adjustments (`ROC` and `ACB_INCREASE`), stock split history and registered-account contribution flows with [five new offline reports](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/cli-tax-audit-reports.md) (197 shared operations and 15 presets, for 1,000 new offline reporting capabilities).
+- Audit recorded broker FX rates, monthly trade fees, gaps between postings, annual activity by symbol and two-way transfers with [five new offline reports](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/cli-trade-history-reports.md).
+- Find likely duplicate transactions, see how each saved symbol is used, check which months each holding paid income, list holding periods from opening to closing, and compare each saved snapshot with the previous one with `report` and `summarize`. The five datasets support 197 shared operations and 15 named filter presets, for [1,000 new offline reporting capabilities](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/cli-ledger-history-reports.md).
 - Count in-kind share contributions to TFSAs and FHSAs at their recorded market value in room estimates. The estimate identifies transfers that still need a price.
 - See which cash flows affect contribution room, including their original currencies, CAD amounts and any missing rates, with `marketpulse tax --room --details`.
 - See the estimated T1135 filing status and peak recorded cost in CAD in the Mac Tax workspace, including years with foreign property and no taxable sales.
-- Audit saved transaction currencies, transfer routes, quote coverage for watched symbols and alerts, and monthly snapshot gaps with `report` and `summarize`. The five datasets support 197 shared operations and 15 named filter presets, for [1,000 new offline reporting capabilities](docs/cli-offline-audit-reports.md).
+- Audit saved transaction currencies, transfer routes, quote coverage for watched symbols and alerts, and monthly snapshot gaps with `report` and `summarize`. The five datasets support 197 shared operations and 15 named filter presets, for [1,000 new offline reporting capabilities](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/cli-offline-audit-reports.md).
 - Record non-cash increases to a holding's adjusted cost base with `marketpulse acb-increase` or **Increase cost base** in the terminal app. The adjustment affects later gains without adding cash or shares. Existing ledgers get an automatic pre-upgrade backup before moving to schema version 4.
 - Verify release downloads against the MarketPulse release workflow and expected tag using GitHub CLI artifact attestations.
-- Pool identical property listed under two symbols, such as a fund's CAD and USD lines, into one adjusted cost base with `marketpulse tax link SYMBOL POOL` (`tax links` and `tax unlink` manage the links). Sales use the combined cost, a purchase of either line can make a loss on the other superficial, and the T1135 estimate shows the pool once. Existing ledgers get an automatic pre-upgrade backup before moving to schema version 5.
+- Pool identical property listed under two symbols, such as a fund's CAD and USD lines, into one adjusted cost base with `marketpulse tax link SYMBOL POOL` (`tax links` and `tax unlink` manage the links). Sales use the combined cost, a purchase of either line can make a loss on the other superficial, and the T1135 estimate shows the pool once. `asset foreign` on a linked listing sets its pool's T1135 setting, and its JSON receipt gains `pool`. Existing ledgers get an automatic pre-upgrade backup before moving to schema version 5.
 - Record the CAD exchange rate your broker charged on a foreign-currency trade, deposit, withdrawal, DRIP, return of capital, cost-base increase or transfer with `--fx-rate` (and `txn edit --fx-rate`), the **FX rate** field in the terminal app's transaction form, or an optional `fx_rate_to_cad` CSV column on import and export. The T1135 cost and contribution room then convert that entry at the recorded rate instead of the looked-up one, as do capital gains and in-kind transfers when the base currency is CAD, so they reconcile with broker slips, and it no longer counts as missing a rate. Desktop activity rows carry `fx_rate`. Existing ledgers get an automatic pre-upgrade backup before moving to schema version 6.
 - See the FX rate your broker charged in the Mac app's Activity, and record, change or remove it with the transaction form's **FX rate to CAD** field on a foreign-currency buy, sell, DRIP, deposit, withdrawal, transfer or return of capital. The form explains, in English or French, a rate that isn't positive, one with no currency to convert, and an edit that moves a recorded rate to another currency; skipped CSV rows with an unusable `fx_rate_to_cad` now read in French too.
-
-### Fixed
-
-- `marketpulse asset foreign` on a listing linked with `tax link` now changes its pool's setting, which is the one the T1135 estimate uses, instead of saving a setting that had no effect. Its JSON receipt gains `pool`.
-- CSV exports from `export`, `tax --csv`, `tax foreign-property --csv`, `desktop tax-csv` and the terminal app are now created owner read/write only (0600); overwritten files are tightened to 0600, and exports refuse to write through a symlink or into a named pipe or other non-regular file.
-- CSV and TSV exports and the terminal app's table copies prefix text cells starting with `=`, `+`, `-`, `@`, tab, CR or LF with `'` so spreadsheets don't run them as formulas; importing a MarketPulse export strips that prefix, so the ledger round-trips.
-- The Mac app says "1 unit" rather than "1 units" ("1 unité" in French) for a single share in Tax and for an unpriced transfer in Activity.
-- `marketpulse backup verify` and `doctor --verify-backup` no longer leave empty `-wal` and `-shm` files beside the backups they check: the check now reads a temporary copy of each file.
-- Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.
-- Contribution room uses the 2027 TFSA limit of $7,500.
-- Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.
-- Mac Activity gives transfer account names more room at the default window size.
-- Terminal forms scroll to the full error message after a failed save, including in short windows.
-- New backups written with `backup now PATH` have owner-only file permissions.
-- Mac refreshes and scheduled automation runs wait for any active cycle on the same ledger, preventing overlapping runs from taking duplicate daily backups.
-- Superficial-loss estimates use sale-date share counts across stock splits, including when allocating denied losses to taxable cost basis.
-- A sale missing an FX rate whose estimate shows no loss now flags the shares bought back within 30 days, and the gain when they're sold, as incomplete: at the real rates it could be a superficial loss that changes their cost.
-- Superficial-loss estimates convert each account's shares by its own split rows, so a split recorded on different days in two accounts or on two linked lines counts once, and a split row in an account that held none of the shares no longer changes the result. The tax report no longer flags linked lines whose split dates differ.
-- A sale or transfer into a registered account made between the days two accounts, or two linked lines, record one split now takes its pooled cost in post-split units, so the cost isn't averaged over a mix of pre- and post-split shares.
-- Contribution-room estimates convert recorded foreign-currency cash flows to CAD at historical rates, including earlier FHSA contributions toward the lifetime cap. Room is unavailable when a required rate is missing. Offline contribution-room reports flag rows that require FX, and the desktop snapshot and tax bridges are now version 2.
-
-## [3.2.0]
-
-MarketPulse previews backup restores before replacing your ledger, checks
-managed backups in bulk, and keeps a history of automation runs. It also adds
-a T1135 foreign-property estimate and improves privacy and search on the Mac.
-
-### Added
-
 - Five offline datasets cover automation history, monthly activity, account
   symbols, broker transaction codes and transaction CSV columns. All 197 shared
   report operations and 15 named filter presets provide
@@ -110,6 +92,22 @@ a T1135 foreign-property estimate and improves privacy and search on the Mac.
 
 ### Fixed
 
+- CSV exports from `export`, `tax --csv`, `tax foreign-property --csv`, `desktop tax-csv` and the terminal app are now created owner read/write only (0600); overwritten files are tightened to 0600, and exports refuse to write through a symlink or into a named pipe or other non-regular file.
+- CSV and TSV exports and the terminal app's table copies prefix text cells starting with `=`, `+`, `-`, `@`, tab, CR or LF with `'` so spreadsheets don't run them as formulas; importing a MarketPulse export strips that prefix, so the ledger round-trips.
+- The Mac app says "1 unit" rather than "1 units" ("1 unité" in French) for a single share in Tax and for an unpriced transfer in Activity.
+- `marketpulse backup verify` and `doctor --verify-backup` no longer leave empty `-wal` and `-shm` files beside the backups they check: the check now reads a temporary copy of each file.
+- Each share bought within 30 days of a loss sale now counts as a replacement for only one sale. When several loss sales share a purchase, from different accounts or on different days, the earlier sales are matched first instead of each sale counting the whole purchase, so less of the loss is denied.
+- Contribution room uses the 2027 TFSA limit of $7,500.
+- Snapshot backfill skips dates when a tracked cash balance is missing an exchange rate and lists those dates in `--dry-run --explain`.
+- Mac Activity gives transfer account names more room at the default window size.
+- Terminal forms scroll to the full error message after a failed save, including in short windows.
+- New backups written with `backup now PATH` have owner-only file permissions.
+- Mac refreshes and scheduled automation runs wait for any active cycle on the same ledger, preventing overlapping runs from taking duplicate daily backups.
+- Superficial-loss estimates use sale-date share counts across stock splits, including when allocating denied losses to taxable cost basis.
+- A sale missing an FX rate whose estimate shows no loss now flags the shares bought back within 30 days, and the gain when they're sold, as incomplete: at the real rates it could be a superficial loss that changes their cost.
+- Superficial-loss estimates convert each account's shares by its own split rows, so a split recorded on different days in two accounts or on two linked lines counts once, and a split row in an account that held none of the shares no longer changes the result. The tax report no longer flags linked lines whose split dates differ.
+- A sale or transfer into a registered account made between the days two accounts, or two linked lines, record one split now takes its pooled cost in post-split units, so the cost isn't averaged over a mix of pre- and post-split shares.
+- Contribution-room estimates convert recorded foreign-currency cash flows to CAD at historical rates, including earlier FHSA contributions toward the lifetime cap. Room is unavailable when a required rate is missing. Offline contribution-room reports flag rows that require FX, and the desktop snapshot and tax bridges are now version 2.
 - Local ledgers and managed backups now have owner-only permissions, including existing files on startup.
 
 - Backup restore asks for a fresh confirmation if the current portfolio changes while
@@ -131,10 +129,18 @@ a T1135 foreign-property estimate and improves privacy and search on the Mac.
 
 - Before upgrading, use **Automation › Back up now** in the Mac app or run
   `marketpulse backup now` in the CLI.
-- The first 3.2.0 launch migrates a 3.1.0 ledger from schema 1 to schema 3 and
-  creates an automatic `pre-v3` backup. To return to 3.1.0, verify and restore
-  a pre-upgrade backup. Keep a copy of the upgraded ledger to preserve any
-  changes made after the upgrade. [Rollback guide](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/data.md#roll-back-from-320-to-310)
+- The first 3.2.0 launch migrates a 3.1.0 ledger from schema 1 to schema 6 and
+  creates an automatic `pre-v6` backup. 3.1.0 can't open the migrated ledger. To
+  return to 3.1.0, verify and restore the pre-upgrade backup. Keep a copy of the
+  upgraded ledger to preserve any changes made after the upgrade.
+  [Rollback guide](https://github.com/BrendanH18/Marketpulse/blob/v3.2.0/docs/data.md#roll-back-from-320-to-310)
+- Capital gains, superficial losses and contribution room can differ from
+  3.1.0's for the same ledger: each fix above that changes a figure is listed
+  under **Fixed**. Contribution room is unavailable until every foreign-currency
+  contribution has an exchange rate.
+- The `desktop snapshot` and `desktop tax` JSON bridges are now version 2. The Mac
+  app and its bundled engine update together; scripts that read these bridges
+  should check `version`. `status --json` is unchanged.
 
 ## [3.1.0] - 2026-11-18
 
