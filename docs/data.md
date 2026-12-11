@@ -197,9 +197,9 @@ left untouched. Keep a copy of the original data and review the imported ledger.
 
 ### Roll back from 3.2.0 to 3.1.0
 
-On first open of an existing 3.1.0 ledger, 3.2.0 creates a `pre-v3` backup in
+On first open of an existing 3.1.0 ledger, 3.2.0 creates a `pre-v6` backup in
 the ledger's `backups/` directory before migrating it. Look for
-`marketpulse-<timestamp>-pre-v3.db`. Restoring it recovers the ledger as it was
+`marketpulse-<timestamp>-pre-v6.db`. Restoring it recovers the ledger as it was
 before the upgrade. Keep the upgraded ledger to retain any later changes.
 
 First check the backup in a separate, empty data directory. Run these commands
@@ -217,7 +217,7 @@ with the absolute paths to your 3.1.0 executable and the backup.
   export MARKETPULSE_DATA="$recovery_dir"
   export MARKETPULSE_CONFIG="$recovery_dir/config.toml"
   # If needed, copy your saved config to "$MARKETPULSE_CONFIG" here.
-  "$cli" backup restore /absolute/path/to/marketpulse-YYYYMMDD-HHMMSS-pre-v3.db --yes
+  "$cli" backup restore /absolute/path/to/marketpulse-YYYYMMDD-HHMMSS-pre-v6.db --yes
   "$cli" cash
   "$cli" positions
   "$cli" export
@@ -233,7 +233,7 @@ files together to a private safekeeping directory. Copy the verified
 pre-upgrade backup into the original data directory
 as `marketpulse.db` with owner-only read and write permissions (`0600`). Then
 open it with 3.1.0. The 3.1.0 CLI's `backup restore` opens the destination
-ledger first, so it refuses an in-place restore while the schema 3 ledger is
+ledger first, so it refuses an in-place restore while the schema 6 ledger is
 still there.
 
 ## Sharing diagnostics
