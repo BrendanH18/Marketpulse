@@ -255,10 +255,15 @@ def capital_gains_header(base: str) -> list[str]:
 
 
 def capital_gains_row(year: int, r: Disposition, accounts: dict[int, Account]) -> list[object]:
-    """One disposition as an accountant CSV row. A row missing an FX rate keeps its date, units
-    and note but no amounts, because they aren't known."""
+    """An incomplete disposition keeps its date, units and note but no uncertain amounts."""
     acct = accounts.get(r.account_id)
     amounts = [f"{v:.2f}" for v in (r.proceeds, r.acb, r.gain, r.denied, r.allowed_gain)] if r.complete else [""] * 5
+    # The JSON bridge uses a fixed vocabulary of translated notes. The accountant
+    # file can distinguish missing transfer prices from missing exchange rates.
+    note = disposition_note(r)
+    if any(source.needs_price for source in r.missing):
+        mixed = any(source.needs_rate for source in r.missing)
+        note = "FX and transfer price missing" if mixed else "Transfer price missing"
     return [
         year,
         r.date,
@@ -270,7 +275,7 @@ def capital_gains_row(year: int, r: Disposition, accounts: dict[int, Account]) -
         f"{r.fx:.6f}" if r.fx is not None else "",
         *amounts,
         DISPOSITION_KINDS.get(r.kind, r.kind),
-        disposition_note(r),
+        note,
     ]
 
 
@@ -278,8 +283,8 @@ def export_capital_gains(
     years: Sequence[TaxYear], accounts: dict[int, Account], base: str, out: TextIO, *, year: int | None = None
 ) -> int:
     """Write every disposition (one year's, or all) as CSV for an accountant. Amounts are in
-    `base`, as `marketpulse tax` reports them. A row missing an FX rate keeps its date, units
-    and note but no amounts, because they aren't known."""
+    `base`, as `marketpulse tax` reports them. Incomplete rows keep their date, units and note
+    but no uncertain amounts."""
     writer = csv_writer(out)
     writer.writerow(capital_gains_header(base))
     n = 0

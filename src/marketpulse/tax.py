@@ -76,6 +76,30 @@ DENIED_SUPERFICIAL = "superficial"  # repurchased within 30 days and still held 
 DENIED_REGISTERED = "registered"  # moved in kind into a registered plan (s.40(2)(g)(iv)): loss is never allowed
 
 
+@dataclass(frozen=True)
+class MissingInput:
+    """A transaction whose missing rate or transfer price affects a disposition."""
+
+    txn_id: int | None
+    date: str
+    symbol: str
+    kind: TxnType
+    currency: str
+    needs_rate: bool
+    needs_price: bool
+
+
+# A disposition keeps its own snapshot even as its pool changes or is sold out.
+_Missing = frozenset[MissingInput]
+
+
+def _missing_inputs(txn: Transaction, ccy: str, fx: float | None, prior: _Missing = frozenset()) -> _Missing:
+    unpriced = txn.type is TxnType.TRANSFER and txn.price <= 0
+    if fx is not None and not unpriced:
+        return prior
+    return prior | {MissingInput(txn.id, txn.date, txn.symbol, txn.type, ccy, fx is None, unpriced)}
+
+
 @dataclass
 class Disposition:
     """One taxable event, with every amount already in the base currency."""
@@ -93,9 +117,8 @@ class Disposition:
     # "roc"     return of capital beyond ACB: the excess is a deemed gain
     # "deemed"  in-kind transfer to a registered plan: disposed of at market value
     kind: str = "sale"
-    # False when an FX rate this figure depends on (the sale's, or any purchase
-    # still in the pool) was unavailable. Incomplete rows are shown but left
-    # out of yearly totals, so a missing rate never silently changes a number.
+    # Incomplete rows depend on a missing rate or transfer price. They are
+    # shown but left out of yearly totals.
     complete: bool = True
     denied: float = 0.0  # part of a loss that is disallowed (>= 0), base currency
     denied_reason: str = ""  # DENIED_SUPERFICIAL | DENIED_REGISTERED | ""
@@ -104,9 +127,12 @@ class Disposition:
     held_after_window: float = 0.0  # units held (all accounts) at the end of day +30
     window_open: bool = False  # day +30 is still in the future: the figure can still change
     pool: str = ""  # the ACB pool the units came from: `symbol`, or the symbol it is linked to
+    missing: _Missing = frozenset()
 
     def __post_init__(self) -> None:
         self.pool = self.pool or self.symbol
+        if self.missing:
+            self.complete = False
 
     @property
     def gain(self) -> float:
@@ -132,13 +158,15 @@ class AcbPool:
     # and listing so a SPLIT or TRANSFER of one line in one account touches the right shares.
     holdings: dict[tuple[int, str], float] = field(default_factory=lambda: defaultdict(float))
     acb: float = 0.0  # total ACB of the pool, base currency
-    # Set when a purchase or adjustment in the pool had no FX rate; cleared when the pool
-    # is fully sold (a fresh pool starts clean).
-    incomplete: bool = False
+    missing: _Missing = frozenset()  # inputs behind the current cost base
     # A superficial loss whose replacement shares haven't been bought yet in
     # a taxable account: added to the ACB of the next taxable purchase.
     pending_denied: float = 0.0
-    pending_incomplete: bool = False  # the pending amount rests on a missing FX rate
+    pending_missing: _Missing = frozenset()
+
+    @property
+    def incomplete(self) -> bool:
+        return bool(self.missing)
 
     @property
     def quantity(self) -> float:
@@ -172,7 +200,7 @@ class AcbPool:
             # Fully sold: drop float dust and start the next pool fresh.
             self.holdings.clear()
             self.acb = 0.0
-            self.incomplete = False
+            self.missing = frozenset()
         return share
 
 
@@ -232,17 +260,17 @@ def compute(
         recorded = recorded_rate(txn, ccy, fx_currency)
         return recorded if recorded is not None else fx_on(txn.date, ccy)
 
-    def acquire(p: AcbPool, account_id: int, symbol: str, quantity: float, cost: float, known: bool) -> None:
-        """Add units of `symbol` to the pool at `cost` (base currency)."""
-        p.holdings[(account_id, symbol)] += quantity
+    def acquire(p: AcbPool, account_id: int, txn: Transaction, cost: float, missing: _Missing) -> None:
+        """Add the transaction's units to the pool at `cost` (base currency)."""
+        p.holdings[(account_id, txn.symbol)] += txn.quantity
         p.acb += cost
-        p.incomplete |= not known
-        if p.pending_denied > EPSILON or p.pending_incomplete:
+        p.missing |= missing
+        if p.pending_denied > EPSILON or p.pending_missing:
             # These are the replacement shares for an earlier superficial loss:
             # the denied loss (or the doubt about one) becomes part of their cost.
             p.acb += p.pending_denied
-            p.incomplete |= p.pending_incomplete
-            p.pending_denied, p.pending_incomplete = 0.0, False
+            p.missing |= p.pending_missing
+            p.pending_denied, p.pending_missing = 0.0, frozenset()
 
     staggered = _staggered_splits(ordered, accounts, key)
 
@@ -267,9 +295,7 @@ def compute(
             # has no commission, and its value was taxed as a dividend, so it
             # enters the pool at quantity x price like any purchase.
             cost_native = txn.quantity * txn.price + txn.fees
-            acquire(
-                pool(txn.symbol), txn.account_id, txn.symbol, txn.quantity, cost_native * (fx or 0.0), fx is not None
-            )
+            acquire(pool(txn.symbol), txn.account_id, txn, cost_native * (fx or 0.0), _missing_inputs(txn, ccy, fx))
 
         elif t is TxnType.SELL and taxable:
             p = pool(txn.symbol)
@@ -278,11 +304,22 @@ def compute(
                 # Selling what isn't held is already reported by ledger.replay().
                 continue
             fx = rate(txn, ccy)
-            complete = fx is not None and not p.incomplete
+            missing = _missing_inputs(txn, ccy, fx, p.missing)
             acb = p.remove(txn.account_id, txn.symbol, qty, comparable(p, txn.date))
             proceeds = (qty * txn.price - txn.fees) * (fx or 0.0)
-            d = Disposition(txn.date, txn.account_id, txn.symbol, qty, proceeds, acb, ccy, fx, txn.id, "sale", complete)
-            d.pool = p.symbol
+            d = Disposition(
+                txn.date,
+                txn.account_id,
+                txn.symbol,
+                qty,
+                proceeds,
+                acb,
+                ccy,
+                fx,
+                txn.id,
+                pool=p.symbol,
+                missing=missing,
+            )
             report.dispositions.append(d)
             if d.gain < -EPSILON:
                 taxable_fraction, uncertain = _superficial_denial(d, ordered, accounts, today, key, claims)
@@ -290,7 +327,7 @@ def compute(
                     _attach_denied_loss(d, p, taxable_fraction)
                 elif uncertain and taxable_fraction > EPSILON:
                     # A guessed sale's matches may have kept a denial out of the replacement cost.
-                    _flag_replacement_cost(p)
+                    _flag_replacement_cost(p, d.missing)
             elif not d.complete:
                 _carry_guessed_gain(d, p, ordered, accounts, today, key, claims)
 
@@ -304,7 +341,7 @@ def compute(
             p = pools.get(key(txn.symbol))
             if p is not None and p.held(txn.account_id, txn.symbol) > EPSILON:
                 fx = rate(txn, ccy)
-                p.incomplete |= fx is None
+                p.missing = _missing_inputs(txn, ccy, fx, p.missing)
                 p.acb += txn.amount * (fx or 0.0)
 
         elif t is TxnType.ROC and taxable:
@@ -318,7 +355,7 @@ def compute(
             fx = rate(txn, ccy)
             # Without a rate the reduction is unknown, so everything this pool
             # reports from here on is too: flag it rather than guess.
-            p.incomplete |= fx is None
+            p.missing = _missing_inputs(txn, ccy, fx, p.missing)
             reduction = txn.amount * (fx or 0.0)
             excess = reduction - p.acb
             p.acb = max(p.acb - reduction, 0.0)
@@ -335,8 +372,8 @@ def compute(
                         fx,
                         txn.id,
                         "roc",
-                        fx is not None and not p.incomplete,
                         pool=p.symbol,
+                        missing=p.missing,
                     )
                 )
 
@@ -359,7 +396,7 @@ def _transfer(
     accounts: dict[int, Account],
     p: AcbPool | None,  # the symbol's pool, if it has one yet
     pool: Callable[[str], AcbPool],
-    acquire: Callable[[AcbPool, int, str, float, float, bool], None],
+    acquire: Callable[[AcbPool, int, Transaction, float, _Missing], None],
     rate: Callable[[Transaction, str], float | None],  # the transaction's rate: recorded, else looked up
     comparable: Callable[[AcbPool, str], Mapping[tuple[int, str], float] | None],  # see `AcbPool.remove`
     report: TaxReport,
@@ -396,7 +433,7 @@ def _transfer(
         qty = min(txn.quantity, p.held(txn.account_id, sym)) if p else 0.0
         if p is None or qty <= EPSILON:
             return
-        complete = fx is not None and not p.incomplete
+        missing = _missing_inputs(txn, ccy, fx, p.missing)
         acb = p.remove(txn.account_id, sym, qty, comparable(p, txn.date))
         if not priced:
             report.issues.append(
@@ -421,8 +458,8 @@ def _transfer(
             fx,
             txn.id,
             "deemed",
-            complete,
             pool=p.symbol,
+            missing=missing,
         )
         if d.gain < -EPSILON:
             d.denied, d.denied_reason = -d.gain, DENIED_REGISTERED
@@ -443,14 +480,7 @@ def _transfer(
         # Unpriced: still add the units (so later sales aren't flagged as
         # oversells) but mark the pool incomplete, which keeps its sales out
         # of the yearly totals until the price is filled in.
-        acquire(
-            pool(sym),
-            target,
-            sym,
-            txn.quantity,
-            txn.quantity * txn.price * (fx or 0.0),
-            priced and fx is not None,
-        )
+        acquire(pool(sym), target, txn, txn.quantity * txn.price * (fx or 0.0), _missing_inputs(txn, ccy, fx))
 
 
 # ── Superficial losses ────────────────────────────────────────────────────────
@@ -547,6 +577,8 @@ def _superficial_denial(
 
     acquired = bought = taxable = 0.0  # unmatched units, all units, and all taxable units in the window
     more = less = 0.0  # unmatched units if the guessed sales matched none, or all they might
+    more_inputs: set[MissingInput] = set()
+    less_inputs: set[MissingInput] = set()
     purchases: list[tuple[Transaction, float, float]] = []  # row, its post-split units, units still unmatched
     for t in same:
         if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
@@ -554,8 +586,13 @@ def _superficial_denial(
             used = claims.taken.get(id(t), 0.0) if claims else 0.0
             free = quantity * (1.0 - used)
             if claims:
-                more += quantity * min(1.0, 1.0 - used + claims.released.get(id(t), 0.0))
-                less += quantity * max(0.0, 1.0 - used - claims.possible.get(id(t), 0.0))
+                released, sources = claims.released.get(id(t), (0.0, frozenset()))
+                more += quantity * min(1.0, 1.0 - used + released)
+                more_inputs.update(sources)
+                possible, sources = claims.possible.get(id(t), (0.0, frozenset()))
+                less += quantity * max(0.0, 1.0 - used - possible)
+                if free > 0:
+                    less_inputs.update(sources)
             purchases.append((t, quantity, free))
             acquired += free
             bought += quantity
@@ -573,10 +610,13 @@ def _superficial_denial(
         return min(d.quantity, units / sale_units, d.held_after_window) / d.quantity if d.quantity > EPSILON else 0.0
 
     fraction = denied_part(acquired)
-    uncertain = claims is not None and not probe
-    uncertain &= max(abs(denied_part(more) - fraction), abs(denied_part(less) - fraction)) > EPSILON
-    if uncertain:
-        d.complete = False
+    uncertain = False
+    if claims is not None and not probe:
+        for units, inputs in ((more, more_inputs), (less, less_inputs)):
+            if abs(denied_part(units) - fraction) > EPSILON:
+                uncertain = True
+                d.complete = False
+                d.missing |= inputs
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
         d.denied_reason = DENIED_SUPERFICIAL
@@ -586,7 +626,7 @@ def _superficial_denial(
             for t, quantity, free in purchases:
                 take = min(free, need)
                 if take > 0:
-                    claims.add(id(t), take / quantity, probe, d.complete)
+                    claims.add(id(t), take / quantity, probe, d.missing)
                     need -= take
     return (taxable / bought if unmatched > EPSILON or uncertain else 0.0), uncertain
 
@@ -596,16 +636,18 @@ class _Claims:
     """How much of each purchase row (by `id()`) loss sales have matched as replacement units."""
 
     taken: dict[int, float] = field(default_factory=dict)  # fraction matched to an earlier loss sale
-    released: dict[int, float] = field(default_factory=dict)  # part of `taken` by a sale whose loss is a guess
-    possible: dict[int, float] = field(default_factory=dict)  # fraction a sale whose gain is a guess might match
+    # Keep the missing inputs with each uncertain fraction. A later sale can
+    # depend on the same purchase even when its own cost and rate are known.
+    released: dict[int, tuple[float, _Missing]] = field(default_factory=dict)  # taken by a guessed loss
+    possible: dict[int, tuple[float, _Missing]] = field(default_factory=dict)  # a guessed gain might match
 
-    def add(self, purchase: int, part: float, possible: bool, certain: bool) -> None:
-        if possible:
-            self.possible[purchase] = self.possible.get(purchase, 0.0) + part
-            return
-        self.taken[purchase] = self.taken.get(purchase, 0.0) + part
-        if not certain:
-            self.released[purchase] = self.released.get(purchase, 0.0) + part
+    def add(self, purchase: int, part: float, possible: bool, missing: _Missing) -> None:
+        if not possible:
+            self.taken[purchase] = self.taken.get(purchase, 0.0) + part
+        if missing:
+            matches = self.possible if possible else self.released
+            previous, sources = matches.get(purchase, (0.0, frozenset()))
+            matches[purchase] = previous + part, sources | missing
 
 
 @dataclass
@@ -741,13 +783,11 @@ def _attach_denied_loss(d: Disposition, p: AcbPool, taxable_fraction: float) -> 
     carried = d.denied * taxable_fraction
     if carried <= EPSILON:
         return
-    # A sale missing an FX rate has a guessed loss, so the cost it adds is a guess too.
     if p.quantity > EPSILON:
         p.acb += carried
-        p.incomplete |= not d.complete
     else:
         p.pending_denied += carried
-        p.pending_incomplete |= not d.complete
+    _flag_replacement_cost(p, d.missing)
 
 
 def _carry_guessed_gain(
@@ -772,15 +812,15 @@ def _carry_guessed_gain(
     taxable_fraction, _ = _superficial_denial(probe, ordered, accounts, today, key, claims, probe=True)
     if taxable_fraction <= EPSILON or min(probe.acquired_in_window, probe.held_after_window) <= EPSILON:
         return
-    _flag_replacement_cost(p)
+    _flag_replacement_cost(p, d.missing)
 
 
-def _flag_replacement_cost(p: AcbPool) -> None:
+def _flag_replacement_cost(p: AcbPool, missing: _Missing) -> None:
     """Mark the cost of replacement units a guess: the pool's if it holds any, else the next purchase's."""
     if p.quantity > EPSILON:
-        p.incomplete = True
+        p.missing |= missing
     else:
-        p.pending_incomplete = True
+        p.pending_missing |= missing
 
 
 # ── FX lookup from a daily series ─────────────────────────────────────────────

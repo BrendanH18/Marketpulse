@@ -99,6 +99,7 @@ def test_non_cash_acb_increase_updates_the_taxable_pool_at_historical_fx(adjustm
     if sale.complete:
         assert (sale.acb, sale.gain) == pytest.approx((165, 35))
     else:
+        assert {source.txn_id for source in sale.missing} == {adjustment.id}
         (year,) = capital_gains(report)
         assert year.missing_fx == [sale] and year.net_gain == 0
 
@@ -180,6 +181,7 @@ def test_missing_fx_marks_rows_incomplete_and_keeps_them_out_of_totals():
     report = run(txns, usd({"2024-02-01": 1.3, "2024-03-04": 1.3, "2024-04-01": 1.3}))
     first, second = report.dispositions
     assert not first.complete and second.complete  # the gap doesn't poison later pools
+    assert {source.txn_id for source in first.missing} == {txns[0].id} and not second.missing
     (year,) = capital_gains(report)
     assert year.net_gain == pytest.approx(65) and year.missing_fx == [first]
 
@@ -211,6 +213,8 @@ def test_a_guessed_gain_with_a_replacement_in_the_window_leaves_the_replacement_
     report = run([*txns, txn(TxnType.SELL, "2024-06-03", "AAPL", 10, 120, ccy="USD")], fx)
     first, later = report.dispositions
     assert not later.complete  # before the fix: complete, at a C$405 gain that leaves out the denied loss
+    assert later.missing == first.missing
+    assert {source.txn_id for source in later.missing} == {t.id for t in txns[:2] if t.date not in rates}
     (year,) = capital_gains(report)
     assert year.net_gain == 0 and year.missing_fx == [first, later]
 
@@ -826,6 +830,7 @@ def test_a_guessed_loss_that_uses_up_a_replacement_makes_the_next_sale_a_guess()
     assert not first.complete and first.denied > 0
     assert second.gain == pytest.approx(-500) and second.denied == 0
     assert not second.complete
+    assert {source.txn_id for source in second.missing} == {txns[1].id}
 
 
 def test_a_guessed_loss_that_cant_change_a_later_denial_leaves_it_complete():
@@ -857,6 +862,7 @@ def test_a_guessed_gain_that_may_have_used_up_a_replacement_makes_the_next_loss_
     first, second = run(txns, fx=lambda day, ccy: None if ccy == "USD" else 1.0).dispositions
     assert not first.complete
     assert second.denied == pytest.approx(150) and not second.complete
+    assert {source.txn_id for source in second.missing} == {txns[0].id}
 
 
 def test_a_guessed_match_that_leaves_no_denial_still_makes_the_replacement_cost_a_guess():

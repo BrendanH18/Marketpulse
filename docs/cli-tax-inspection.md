@@ -28,6 +28,19 @@ fictional accounts.
 - `--gains-only` and `--losses-only` are exclusive. `--incomplete` can't be combined with gain or loss filters, including `--denied` and `--superficial`.
 - A blank `--symbol` is a usage error. When nothing matches, the table says so and JSON prints `[]`; the exit status stays 0.
 
+## Finding missing inputs
+
+In the terminal, `marketpulse tax --incomplete` lists the transactions behind
+each excluded row on the current page. Filters select the dispositions to
+explain. For example, `--year 2025 --exact-symbol FICT.TO` can still point to
+a 2024 purchase of the linked listing FICT-U.TO. The suggested `txn edit`
+commands use the original transaction IDs. Replace `PRICE` or `RATE` with the
+value from your records. Privacy mode hides the explanations.
+
+The accountant CSV's **Note** distinguishes `FX missing`, `Transfer price missing`
+and `FX and transfer price missing`. The JSON `note` keeps the existing
+`FX missing` tag for all three cases.
+
 ## Reading the totals
 
 The **Excluded** column in the terminal counts incomplete rows for each year.

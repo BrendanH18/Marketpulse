@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `marketpulse tax --incomplete` now points to the transaction missing an
+  exchange rate or transfer price and shows how to correct it. Privacy mode
+  hides the source transactions and the details of accompanying tax warnings.
+  The accountant CSV identifies which input is missing, including when both are missing.
 - The CLI and terminal app now show how many sales and other dispositions each
   year excludes from capital gains. Missing exchange rates or transfer prices
   leave dashes in place of uncertain amounts, including yearly totals when no

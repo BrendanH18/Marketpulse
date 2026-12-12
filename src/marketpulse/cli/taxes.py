@@ -227,7 +227,7 @@ def _check_options(
 @click.option(
     "--incomplete",
     is_flag=True,
-    help="Only dispositions excluded from totals due to missing FX rates or transfer prices.",
+    help="Show excluded dispositions and trace missing FX rates or transfer prices to their transactions.",
 )
 @click.option("--sort", "sort_by", type=click.Choice(SORTS, case_sensitive=False), help="Order dispositions.")
 @click.option("--descending", is_flag=True, help="Reverse the order (date order without --sort).")
@@ -447,7 +447,17 @@ def tax(
         app.ok(f"Exported {len(rows)} disposition(s) to {csv_path}")
         _warn_issues(app, [{"date": i.date, "message": i.message} for i in report.issues])
     else:
-        _show_rows(app, rows, accounts, tr.base, total=total, start=start, paged=paged, any_rows=bool(every))
+        _show_rows(
+            app,
+            rows,
+            accounts,
+            tr.base,
+            total=total,
+            start=start,
+            paged=paged,
+            any_rows=bool(every),
+            explain=incomplete,
+        )
         _warn_issues(app, _issue_dicts(report.issues, year), "this report")
 
 
@@ -821,6 +831,9 @@ def _warn_issues(app: App, issues: list[dict], what: str = "this file") -> None:
     if issues:
         # E.g. a transfer into a TFSA with no price: its deemed sale can't be in the file.
         app.warn(f"{len(issues)} issue(s) may leave sales out of {what}:")
+        if app.privacy:
+            app.warn("Issue details hidden in privacy mode")
+            return
         for issue in issues:
             app.warn(f"  {issue['date']} {issue['message']}")
 
@@ -980,6 +993,31 @@ def _show_summary(app: App, years: list[TaxYear], as_json: bool, filtered: bool,
     app.console.print(NOTE)
 
 
+def _explain_exclusions(app: App, rows: list[_Row], base: str) -> None:
+    app.console.print(Text("Totals exclude these rows. Check the following transactions.", style="warn"))
+    for row in rows:
+        d = row.d
+        app.console.print(Text(f"Missing inputs for #{d.txn_id}  {d.date}  {d.symbol}", style="title"))
+        for source in sorted(d.missing, key=lambda s: (s.date, s.txn_id or 0)):
+            fields = []
+            options = []
+            if source.needs_price:
+                fields.append(f"transfer price in {source.currency} per unit")
+                options.append("--price PRICE")
+            if source.needs_rate:
+                fields.append(f"{source.currency}/{base} exchange rate")
+                if base == "CAD":
+                    options.append("--fx-rate RATE")
+            app.console.print(
+                Text.assemble(
+                    (f"  #{source.txn_id}  {source.date}  {source.kind} {source.symbol}  ", "muted"),
+                    (", ".join(fields), "warn"),
+                )
+            )
+            if options:
+                app.console.print(Text(f"    marketpulse txn edit {source.txn_id} {' '.join(options)}"))
+
+
 def _show_rows(
     app: App,
     rows: list[_Row],
@@ -990,6 +1028,7 @@ def _show_rows(
     start: int,
     paged: bool,
     any_rows: bool,
+    explain: bool,
 ) -> None:
     app.title("Tax")
     if not rows:
@@ -1004,7 +1043,9 @@ def _show_rows(
     app.console.print(
         render.tax_dispositions((r.d for r in rows), accounts, title=f"Dispositions ({base})", privacy=app.privacy)
     )
-    if any(not r.d.complete for r in rows):
+    if explain and not app.privacy:
+        _explain_exclusions(app, rows, base)
+    elif any(not r.d.complete for r in rows):
         app.console.print(render.INCOMPLETE_TAX_NOTE)
     if paged:
         app.console.print(Text(f"Showing {start + 1}–{start + len(rows)} of {total} dispositions.", style="muted"))
