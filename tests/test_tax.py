@@ -234,6 +234,12 @@ def test_a_guessed_gain_on_a_partial_sale_with_a_replacement_leaves_the_rest_of_
     assert not first.complete and first.gain == pytest.approx(0)
     assert not later.complete  # before the fix: complete
 
+    # Offline, the purchase feeds both the remaining units and the uncertain
+    # loss. Its rate should appear only once in the later sale's explanation.
+    first, later = run(txns, usd({})).dispositions
+    assert sorted(s.txn_id for s in first.missing) == [t.id for t in txns[:2]]
+    assert sorted(s.txn_id for s in later.missing) == [t.id for t in txns]
+
 
 @pytest.mark.parametrize(
     "replacement",

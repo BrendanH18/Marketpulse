@@ -261,9 +261,8 @@ def capital_gains_row(year: int, r: Disposition, accounts: dict[int, Account]) -
     # The JSON bridge uses a fixed vocabulary of translated notes. The accountant
     # file can distinguish missing transfer prices from missing exchange rates.
     note = disposition_note(r)
-    if any(source.needs_price for source in r.missing):
-        mixed = any(source.needs_rate for source in r.missing)
-        note = "FX and transfer price missing" if mixed else "Transfer price missing"
+    if r.missing.needs_price:
+        note = "FX and transfer price missing" if r.missing.needs_rate else "Transfer price missing"
     return [
         year,
         r.date,

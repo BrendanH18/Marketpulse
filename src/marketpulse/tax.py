@@ -48,7 +48,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from itertools import groupby
@@ -89,15 +89,62 @@ class MissingInput:
     needs_price: bool
 
 
-# A disposition keeps its own snapshot even as its pool changes or is sold out.
-_Missing = frozenset[MissingInput]
+@dataclass(frozen=True, slots=True, repr=False)
+class _Missing:
+    """Share the pool's history across sales. Expand it for display or comparison.
+
+    Each missing transaction creates one leaf. Combining histories links them
+    without copying all prior purchases onto every partial sale. CSV needs only
+    the two flags. Identity matters because a replacement cost can lead back to
+    the same purchase along several paths.
+    """
+
+    needs_rate: bool = False
+    needs_price: bool = False
+    source: MissingInput | None = None
+    parents: tuple[_Missing, ...] = ()
+
+    def __bool__(self) -> bool:
+        return self.needs_rate or self.needs_price
+
+    def __eq__(self, other: object) -> bool:
+        return self is other or (isinstance(other, _Missing) and set(self) == set(other))
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self))
+
+    def __or__(self, other: _Missing) -> _Missing:
+        if not self or self is other:
+            return other
+        if not other:
+            return self
+        return _Missing(
+            self.needs_rate or other.needs_rate, self.needs_price or other.needs_price, parents=(self, other)
+        )
+
+    def __iter__(self) -> Iterator[MissingInput]:
+        # A long run of purchases can exceed the Python recursion limit.
+        pending = [self]
+        seen: set[int] = set()
+        while pending:
+            node = pending.pop()
+            if id(node) in seen:
+                continue
+            seen.add(id(node))
+            if node.source is not None:
+                yield node.source
+            pending.extend(node.parents)
 
 
-def _missing_inputs(txn: Transaction, ccy: str, fx: float | None, prior: _Missing = frozenset()) -> _Missing:
+_KNOWN = _Missing()
+
+
+def _missing_inputs(txn: Transaction, ccy: str, fx: float | None, prior: _Missing = _KNOWN) -> _Missing:
     unpriced = txn.type is TxnType.TRANSFER and txn.price <= 0
     if fx is not None and not unpriced:
         return prior
-    return prior | {MissingInput(txn.id, txn.date, txn.symbol, txn.type, ccy, fx is None, unpriced)}
+    source = MissingInput(txn.id, txn.date, txn.symbol, txn.type, ccy, fx is None, unpriced)
+    return prior | _Missing(source.needs_rate, source.needs_price, source)
 
 
 @dataclass
@@ -127,7 +174,7 @@ class Disposition:
     held_after_window: float = 0.0  # units held (all accounts) at the end of day +30
     window_open: bool = False  # day +30 is still in the future: the figure can still change
     pool: str = ""  # the ACB pool the units came from: `symbol`, or the symbol it is linked to
-    missing: _Missing = frozenset()
+    missing: _Missing = _KNOWN
 
     def __post_init__(self) -> None:
         self.pool = self.pool or self.symbol
@@ -158,11 +205,11 @@ class AcbPool:
     # and listing so a SPLIT or TRANSFER of one line in one account touches the right shares.
     holdings: dict[tuple[int, str], float] = field(default_factory=lambda: defaultdict(float))
     acb: float = 0.0  # total ACB of the pool, base currency
-    missing: _Missing = frozenset()  # inputs behind the current cost base
+    missing: _Missing = _KNOWN  # inputs behind the current cost base
     # A superficial loss whose replacement shares haven't been bought yet in
     # a taxable account: added to the ACB of the next taxable purchase.
     pending_denied: float = 0.0
-    pending_missing: _Missing = frozenset()
+    pending_missing: _Missing = _KNOWN
 
     @property
     def incomplete(self) -> bool:
@@ -200,7 +247,7 @@ class AcbPool:
             # Fully sold: drop float dust and start the next pool fresh.
             self.holdings.clear()
             self.acb = 0.0
-            self.missing = frozenset()
+            self.missing = _KNOWN
         return share
 
 
@@ -270,7 +317,7 @@ def compute(
             # the denied loss (or the doubt about one) becomes part of their cost.
             p.acb += p.pending_denied
             p.missing |= p.pending_missing
-            p.pending_denied, p.pending_missing = 0.0, frozenset()
+            p.pending_denied, p.pending_missing = 0.0, _KNOWN
 
     staggered = _staggered_splits(ordered, accounts, key)
 
@@ -577,8 +624,7 @@ def _superficial_denial(
 
     acquired = bought = taxable = 0.0  # unmatched units, all units, and all taxable units in the window
     more = less = 0.0  # unmatched units if the guessed sales matched none, or all they might
-    more_inputs: set[MissingInput] = set()
-    less_inputs: set[MissingInput] = set()
+    more_inputs = less_inputs = _KNOWN
     purchases: list[tuple[Transaction, float, float]] = []  # row, its post-split units, units still unmatched
     for t in same:
         if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
@@ -586,13 +632,13 @@ def _superficial_denial(
             used = claims.taken.get(id(t), 0.0) if claims else 0.0
             free = quantity * (1.0 - used)
             if claims:
-                released, sources = claims.released.get(id(t), (0.0, frozenset()))
+                released, sources = claims.released.get(id(t), (0.0, _KNOWN))
                 more += quantity * min(1.0, 1.0 - used + released)
-                more_inputs.update(sources)
-                possible, sources = claims.possible.get(id(t), (0.0, frozenset()))
+                more_inputs |= sources
+                possible, sources = claims.possible.get(id(t), (0.0, _KNOWN))
                 less += quantity * max(0.0, 1.0 - used - possible)
                 if free > 0:
-                    less_inputs.update(sources)
+                    less_inputs |= sources
             purchases.append((t, quantity, free))
             acquired += free
             bought += quantity
@@ -646,7 +692,7 @@ class _Claims:
             self.taken[purchase] = self.taken.get(purchase, 0.0) + part
         if missing:
             matches = self.possible if possible else self.released
-            previous, sources = matches.get(purchase, (0.0, frozenset()))
+            previous, sources = matches.get(purchase, (0.0, _KNOWN))
             matches[purchase] = previous + part, sources | missing
 
 
