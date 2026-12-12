@@ -294,12 +294,25 @@ cover only complete rows. Dashes replace the proceeds, ACB and gain for an
 incomplete row. If every row for a year is incomplete, the totals also show
 dashes and the year-end plan marks the realized gain unavailable.
 
-Run `marketpulse tax --incomplete --year 2025` to find the affected rows.
-Check the historical exchange rates and transfer prices for each holding.
-Even when the sale has a rate, an earlier purchase or transfer can leave its
-cost unknown. A missing rate can also make a loss uncertain. If you bought
-the shares back, that uncertainty can carry over to the cost of those shares
-and a later sale. The CSV leaves unknown amounts blank.
+Run `marketpulse tax --incomplete --year 2025` to see which transactions
+need attention. Below each excluded sale, look for the transaction number,
+date, symbol and missing rate or transfer price. The cause can be a purchase
+in a previous year, a linked listing or a loss that affected the cost of
+shares you bought back. Privacy mode hides these details.
+
+For example, suppose sale #3 points to a transfer on March 15, 2024.
+If the statement shows a market price of CAD 21 per unit for transfer #2,
+edit that transfer and check the report again.
+
+```bash
+marketpulse txn edit 2 --price 21.00
+marketpulse tax --incomplete --year 2025
+```
+
+For a missing exchange rate, check the currency pair. With CAD as your base
+currency, you can supply the broker's rate with `txn edit ID --fx-rate RATE`
+in CAD per unit of the foreign currency. The accountant CSV leaves unknown
+amounts blank and its **Note** identifies a missing rate, transfer price or both.
 
 For an in-kind transfer, provide the market price explicitly:
 

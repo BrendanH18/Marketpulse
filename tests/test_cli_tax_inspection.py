@@ -242,6 +242,52 @@ def test_outcome_filters(cli, ledger):
         assert cli("tax", *args).exit_code == 2
 
 
+def test_incomplete_traces_an_earlier_purchase_outside_the_sale_filters(cli, store, tracker):
+    old = store.add_account(Account(name="Old Cedar", archived=True))
+    active = store.add_account(Account(name="Birch"))
+    buy = add_txn(store, old, TxnType.BUY, "2024-06-04", "FICT-U.TO", 5, 10, ccy="USD")
+    add_txn(store, active, TxnType.BUY, "2025-02-03", "FICT.TO", 4, 12)
+    add_txn(store, active, TxnType.SELL, "2025-05-01", "FICT.TO", 4, 20)
+    store.link_identical("FICT-U.TO", "FICT.TO")
+    add_txn(store, active, TxnType.BUY, "2025-02-04", "OTHER", 1, 10, ccy="EUR")
+    add_txn(store, active, TxnType.SELL, "2025-05-02", "OTHER", 1, 20, ccy="EUR")
+
+    args = ("tax", "--incomplete", "--year", "2025", "--exact-symbol", "FICT.TO")
+    output = cli(*args).output
+    assert all(part in output for part in (f"#{buy.saved_id}", buy.date, buy.symbol, "USD/CAD"))
+    assert f"marketpulse txn edit {buy.saved_id} --fx-rate RATE" in output
+    assert "Old Cedar" not in output and "EUR/CAD" not in output
+    tracker.config.privacy = True
+    private = cli(*args).output
+    assert "••••" in private and buy.date not in private and f"#{buy.saved_id}" not in private
+
+
+@pytest.mark.parametrize(("ccy", "note"), [("CAD", "Transfer price missing"), ("USD", "FX and transfer price missing")])
+def test_incomplete_explains_unpriced_transfer_and_corrects_csv_note(cli, store, tracker, tmp_path, ccy, note):
+    tfsa = store.add_account(Account(name="Maple TFSA", type=AccountType.TFSA))
+    taxable = store.add_account(Account(name="Birch"))
+    add_txn(store, tfsa, TxnType.BUY, "2024-01-03", "FICT", 5, 10, ccy=ccy)
+    transfer = add_txn(
+        store, tfsa, TxnType.TRANSFER, "2024-03-05", "FICT", 5, ccy=ccy, target_account_id=taxable.saved_id
+    )
+    add_txn(store, taxable, TxnType.SELL, "2025-01-06", "FICT", 5, 20, ccy=ccy, fx_rate=1.4 if ccy == "USD" else None)
+
+    output = cli("tax", "--incomplete", "--year", "2025").output
+    assert f"#{transfer.saved_id}" in output and transfer.date in output and "transfer price" in output.lower()
+    assert f"marketpulse txn edit {transfer.saved_id} --price PRICE" in output
+    assert ("USD/CAD" in output) == (ccy == "USD")
+    tracker.config.privacy = True
+    private = cli("tax", "--incomplete").output
+    # Without a year filter the separate ledger warning also mentions the original transfer.
+    assert "Issue details hidden" in private and transfer.date not in private and "txn edit" not in private
+    path = tmp_path / "gains.csv"
+    assert cli("tax", "--csv", str(path)).exit_code == 0
+    (sale,) = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")))
+    assert sale["Note"] == note and sale["ACB (CAD)"] == sale["Reported gain or loss (CAD)"] == ""
+    (raw,) = rows(cli, "--incomplete")
+    assert raw["note"] == "FX missing" and raw["acb"] is None  # The JSON contract stays unchanged.
+
+
 # ── 7. --sort / --descending ──────────────────────────────────────────────────
 
 
