@@ -64,7 +64,7 @@ the app's decisions in [docs/app-plan.md](docs/app-plan.md).
 
 Boat (x86_64 Linux) docs: https://docs.boat.dev/llms.txt. Prices and limits: run `boat limits`; never quote prices from memory.
 
-- Create: `id=$(boat new --name marketpulse-<purpose> --json | jq -r 'select(.event=="ready") | .id')`
+- Create: `id=$(boat new --name marketpulse-<purpose> --ttl 1800 --json | jq -r 'select(.event=="ready") | .id')` (never use `--no-auto-stop`; extend with `boat extend "$id" --ttl <seconds>` if needed)
 - One-shot job: `boat run --push . -- sh -c 'uv sync --locked --dev && uv run --locked pytest -q'` (new sandbox, run, cost, delete; exits with the job's exit code)
 - Copy files: `boat push "$id" .` (git-tracked files, to /home/user/<checkout folder>) or clone the repo inside the sandbox
 - Run: `boat exec "$id" --cwd <checkout folder> "uv run --locked pytest -q"` (30 s timeout; `--timeout 0` = no limit)
@@ -114,8 +114,8 @@ uv run --locked python scripts/qa_app.py --fresh && "$TMPDIR/marketpulse-qa/laun
 
 For a change to the native app, run only the checklist items the change touches;
 run the full checklist at release time. The maintainer decided this on 2026-11-22.
-Computer use goes through Codex with GPT-6.2 Astra (`gpt-6.2-astra`); an agent that
-isn't that one delegates the checklist run to it. Report the PASS / FAIL / UNVERIFIED
+Computer use follows the global rule (delegate it if you aren't on the
+configured computer-use agent). Report the PASS / FAIL / UNVERIFIED
 table for the items you ran. If you couldn't run an item, say so. Never report a UI
 item as passing that you didn't see.
 
