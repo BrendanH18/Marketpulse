@@ -4,8 +4,8 @@
 
 For a change to the native app, run only the items the change touches; to verify a
 release, run the full checklist. It works for a person or for an agent with computer
-use (screenshots, mouse, and keyboard); agents run it through Codex with GPT-6.2 Astra
-(`gpt-6.2-astra`). Everything runs against a fictional scratch ledger: never test against a
+use (screenshots, mouse, and keyboard); agents run it using computer use per the global
+rule. Everything runs against a fictional scratch ledger: never test against a
 real portfolio, and never toggle **Launch at login** on the QA app.
 
 ## Set up
