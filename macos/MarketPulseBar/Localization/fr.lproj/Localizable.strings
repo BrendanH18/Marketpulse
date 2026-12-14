@@ -3,7 +3,7 @@
    views, %lld for whole numbers, %lf for decimals. See CONTRIBUTING.md › Translating the app.
    `uv run --locked python scripts/check_localization.py` checks this file against the source. */
 
-/* ==== DesktopViews.swift ==== */
+/* ==== DesktopViews.swift, DesktopComponents.swift and the *Workspace.swift files ==== */
 "Actions for %@" = "Actions pour %@";
 "Couldn’t load your portfolio" = "Impossible de charger votre portefeuille";
 "Check the error above, then try refreshing your portfolio." = "Consultez le message d’erreur ci-dessus, puis essayez d’actualiser votre portefeuille.";

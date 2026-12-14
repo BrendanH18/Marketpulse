@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 // The Automation workspace's run history and backup check (issue #266). `AutomationWorkspace`
-// in DesktopViews.swift puts each in a `Surface`.
+// in AutomationWorkspace.swift puts each in a `Surface`.
 
 /// Runs `marketpulse desktop verify-backups` and keeps the latest result. The check runs in the
 /// CLI's own process, started off the main thread (`CLI.run`); it reads each backup through a
