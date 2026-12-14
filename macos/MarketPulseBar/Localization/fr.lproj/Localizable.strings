@@ -247,6 +247,10 @@
 "None this year" = "Aucune cette année";
 "1 sale is missing an exchange rate, so it's left out of these totals. Recalculate when you're online." = "Il manque un taux de change pour 1 vente, qui est donc exclue de ces totaux. Recalculez une fois en ligne.";
 "%lld sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online." = "Il manque un taux de change pour %lld ventes, qui sont donc exclues de ces totaux. Recalculez une fois en ligne.";
+"1 sale depends on a transfer with no unit price, so it's left out of these totals. Record the transfer's price to include it." = "1 vente dépend d’un transfert sans prix unitaire, elle est donc exclue de ces totaux. Indiquez le prix du transfert pour l’inclure.";
+"%lld sales depend on a transfer with no unit price, so they're left out of these totals. Record the transfer's price to include them." = "%lld ventes dépendent d’un transfert sans prix unitaire, elles sont donc exclues de ces totaux. Indiquez le prix du transfert pour les inclure.";
+"1 sale is missing an exchange rate and a transfer price, so it's left out of these totals." = "Il manque un taux de change et un prix de transfert pour 1 vente, qui est donc exclue de ces totaux.";
+"%lld sales are missing an exchange rate or a transfer price, so they're left out of these totals." = "Il manque un taux de change ou un prix de transfert pour %lld ventes, qui sont donc exclues de ces totaux.";
 "Realized gains by security" = "Gains réalisés par titre";
 "%@ · %@ · POOLED COST BASE" = "%@ · %@ · PBR MOYEN";
 "WHY A LOSS DOESN'T COUNT" = "POURQUOI UNE PERTE NE COMPTE PAS";
@@ -259,9 +263,15 @@
 "GAIN / LOSS" = "GAIN / PERTE";
 "Missing an exchange rate; left out of the totals" = "Taux de change manquant; exclu des totaux";
 "Missing an exchange rate" = "Taux de change manquant";
+"Missing a transfer price; left out of the totals" = "Prix de transfert manquant; exclu des totaux";
+"Missing a transfer price" = "Prix de transfert manquant";
+"Missing an exchange rate and a transfer price; left out of the totals" = "Taux de change et prix de transfert manquants; exclu des totaux";
+"Missing an exchange rate and a transfer price" = "Taux de change et prix de transfert manquants";
 "1 sale" = "1 vente";
 "%lld sales" = "%lld ventes";
 "missing an exchange rate" = "taux de change manquant";
+"missing a transfer price" = "prix de transfert manquant";
+"missing an exchange rate and a transfer price" = "taux de change et prix de transfert manquants";
 "proceeds %@" = "produit %@";
 "cost base %@" = "PBR %@";
 "denied %@" = "refusé %@";
@@ -269,6 +279,10 @@
 "loss %@" = "perte %@";
 "%@ at %@" = "%@ à %@";
 "%@, no exchange rate" = "%@, sans taux de change";
+"%@: needs a transfer price (%@ per unit)" = "%1$@ : il manque le prix du transfert (%2$@ par unité)";
+"%@: needs a %@/%@ exchange rate" = "%1$@ : il manque le taux de change %2$@/%3$@";
+"%@: needs a transfer price (%@ per unit) and a %@/%@ exchange rate" = "%1$@ : il manque le prix du transfert (%2$@ par unité) et le taux de change %3$@/%4$@";
+"Edit transaction #%lld" = "Modifier l’opération #%lld";
 "an archived account" = "un compte archivé";
 "%@ · %@: moved from %@ into a registered account at a loss. The %@ loss is never allowed." = "%@ · %@ : transféré depuis %@ vers un compte enregistré à perte. La perte de %@ n’est jamais admise.";
 "%@ · %@: %@ of a %@ loss is superficial." = "%@ · %@ : %@ d’une perte de %@ est une perte apparente.";

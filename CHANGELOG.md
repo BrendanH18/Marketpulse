@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Mac app's Tax workspace now says whether an excluded sale is missing an
+  exchange rate, a transfer's unit price, or both, and suggests recalculating online
+  only when a rate is all that's missing. Each excluded sale lists the transactions to
+  fix, with **Edit…** where the app can edit them; privacy mode hides them. `desktop tax`
+  and `tax --json` rows gain `missing_rate`, `missing_price` and `missing_sources`, and
+  each year, security and year-end plan gains counts of each.
 - `marketpulse tax --incomplete` now points to the transaction missing an
   exchange rate or transfer price and shows how to correct it. Privacy mode
   hides the source transactions and the details of accompanying tax warnings.

@@ -375,7 +375,13 @@ struct PortfolioWindow: View {
         showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
     case .watchlist: WatchlistWorkspace(model: model, addAlert: { draft.sheet = .alert })
     case .income: IncomeWorkspace(payload: p)
-    case .tax: TaxWorkspace(model: model)
+    case .tax:
+      TaxWorkspace(
+        model: model, payload: p,
+        edit: { t in
+          draft.editing = t
+          draft.sheet = .editTransaction
+        })
     case .automation:
       AutomationWorkspace(model: model) { backup, path in
         draft.pendingRestore = (backup, path)
@@ -1364,6 +1370,9 @@ private struct IncomeWorkspace: View {
 /// Capital gains per tax year from `marketpulse desktop tax`: the same figures as `marketpulse tax`.
 private struct TaxWorkspace: View {
   @ObservedObject var model: StatusModel
+  /// The snapshot, whose activity has the transactions an excluded sale can be fixed in.
+  let payload: DesktopPayload
+  let edit: (DesktopTransaction) -> Void
   @StateObject private var draft = TaxWorkspaceDraft()
   private var privacy: Bool { model.status?.privacy ?? false }
 
@@ -1525,7 +1534,7 @@ private struct TaxWorkspace: View {
         color: year.denied > 0 ? Studio.warn : Studio.text)
     }.accessibilityElement(children: .contain)
     if year.missingFx > 0 {
-      missingFxLabel(year.missingFx).font(.system(size: 11)).foregroundStyle(Studio.warn)
+      missingFxLabel(year.missingFx, year.missing).font(.system(size: 11)).foregroundStyle(Studio.warn)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     Surface(
@@ -1570,19 +1579,10 @@ private struct TaxWorkspace: View {
     }
   }
 
-  /// Sales left out of a total because an exchange rate is missing: the year's, or the plan's gain so far.
-  private func missingFxLabel(_ count: Int) -> some View {
-    Label(
-      count == 1
-        ? String(
-          localized:
-            "1 sale is missing an exchange rate, so it's left out of these totals. Recalculate when you're online.")
-        : String(
-          localized:
-            "\(count) sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online."
-        ),
-      systemImage: "exclamationmark.triangle"
-    )
+  /// Sales left out of a total because an exchange rate or a transfer price is missing: the year's, or
+  /// the plan's gain so far.
+  private func missingFxLabel(_ count: Int, _ missing: TaxMissingInput) -> some View {
+    Label(missing.excluded(count), systemImage: "exclamationmark.triangle")
   }
 
   private var securityHeader: some View {
@@ -1603,8 +1603,8 @@ private struct TaxWorkspace: View {
         Text(s.symbol).font(.system(size: 13, weight: .medium))
         if s.missingFx > 0 {
           Image(systemName: "exclamationmark.triangle").foregroundStyle(Studio.warn)
-            .help("Missing an exchange rate; left out of the totals")
-            .accessibilityLabel("Missing an exchange rate")
+            .help(s.missing.help)
+            .accessibilityLabel(s.missing.title)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
       Text("\(s.dispositions)").foregroundStyle(Studio.muted).frame(width: 50, alignment: .trailing)
@@ -1620,7 +1620,7 @@ private struct TaxWorkspace: View {
       .accessibilityLabel(
         [
           s.symbol, s.dispositions == 1 ? String(localized: "1 sale") : String(localized: "\(s.dispositions) sales"),
-          s.missingFx > 0 ? String(localized: "missing an exchange rate") : nil,
+          s.missingFx > 0 ? s.missing.spoken : nil,
           spokenProceeds(s.proceeds, base), spokenCost(s.acb, base),
           s.denied > 0 ? spokenDenied(s.denied, base) : nil,
           spokenGain(s.netGain, base),
@@ -1628,6 +1628,37 @@ private struct TaxWorkspace: View {
   }
 
   private func dispositionRow(_ r: TaxDisposition, _ base: String) -> some View {
+    let missing = r.complete ? [] : missingLines(r, base)
+    return VStack(alignment: .leading, spacing: 3) {
+      dispositionAmounts(r, base, missing: missing.map(\.text))
+      ForEach(Array(missing.enumerated()), id: \.offset) { _, line in
+        HStack(spacing: 6) {
+          Text(line.text).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)  // the row's label reads it
+          if let t = line.transaction {
+            Button("Edit…") { edit(t) }.controlSize(.mini)
+              .accessibilityLabel(String(localized: "Edit transaction #\(t.id)"))
+          }
+        }.font(.system(size: 10)).padding(.leading, 20)
+      }
+    }
+  }
+
+  /// What an excluded sale lacks: each transaction to fix, with the entry to edit when the app can
+  /// edit it (none in an archived account). Privacy mode shows only what's missing.
+  private func missingLines(_ r: TaxDisposition, _ base: String) -> [(text: String, transaction: DesktopTransaction?)] {
+    let sources = r.missingSources ?? []
+    if privacy || sources.isEmpty {
+      return r.missingRate == nil && r.missingPrice == nil ? [] : [(r.missing.title, nil)]
+    }
+    return sources.map { source in
+      let entry = source.transactionId.flatMap { id in payload.activity.first { $0.id == id } }
+      let editable = entry.flatMap { model.canEdit && TransactionEntry.editableTypes.contains($0.type) ? $0 : nil }
+      return (source.line(day: shownDay(source.date), base: base), editable)
+    }
+  }
+
+  private func dispositionAmounts(_ r: TaxDisposition, _ base: String, missing: [String]) -> some View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 3) {
         Text("\(shownDay(r.date)) · \(r.accountLabel)").font(.system(size: 11, weight: .medium))
@@ -1649,7 +1680,7 @@ private struct TaxWorkspace: View {
           spokenProceeds(r.proceeds, base), spokenCost(r.acb, base),
           (r.denied ?? 0) > 0 ? spokenDenied(r.denied, base) : nil,
           spokenGain(r.allowedGain, base),
-        ].compactMap { $0 }.joined(separator: ", "))
+        ].compactMap { $0 }.joined(separator: ", ") + missing.map { ". " + $0 }.joined())
   }
 
   // What VoiceOver reads for each amount in a security or sale row.
@@ -1724,7 +1755,8 @@ private struct TaxWorkspace: View {
           .font(.system(size: 12)).foregroundStyle(Studio.muted)
         Text("\(year) so far: net gain \(net)").font(.system(size: 12)).foregroundStyle(Studio.muted)
         if plan.realizedMissingFx > 0 {
-          missingFxLabel(plan.realizedMissingFx).font(.system(size: 11)).foregroundStyle(Studio.warn)
+          missingFxLabel(plan.realizedMissingFx, plan.realizedMissing)
+            .font(.system(size: 11)).foregroundStyle(Studio.warn)
         }
       }.fixedSize(horizontal: false, vertical: true)
       if plan.sales.isEmpty {

@@ -938,9 +938,13 @@ struct TaxPlan: Decodable {
   /// The first day to buy back what's sold today without making its loss superficial.
   let buyBackDate: String
   let base: String
-  /// `year`'s net capital gain so far. Sales missing an FX rate are left out; `realizedMissingFx` counts them.
+  /// `year`'s net capital gain so far. Sales missing an FX rate or a transfer price are left out;
+  /// `realizedMissingFx` counts them, and the other two how many need each (absent from older engines).
   let realizedNetGain: Double
   let realizedMissingFx: Int
+  let realizedMissingRate: Int?
+  let realizedMissingPrice: Int?
+  var realizedMissing: TaxMissingInput { TaxMissingInput(rates: realizedMissingRate, prices: realizedMissingPrice) }
   /// Largest loss first, unknown gains last.
   let sales: [PlannedSale]
 }
@@ -1006,7 +1010,8 @@ struct ForeignPropertyHolding: Decodable, Identifiable {
   let incomplete: Bool
 }
 
-/// One calendar year. Totals leave out rows missing an FX rate (`missingFx` counts them).
+/// One calendar year. Totals leave out rows missing an FX rate or a transfer price (`missingFx`
+/// counts them; `missingRate` and `missingPrice` how many need each, absent from older engines).
 struct TaxYearReport: Decodable, Identifiable {
   var id: Int { year }
   let year: Int
@@ -1021,9 +1026,12 @@ struct TaxYearReport: Decodable, Identifiable {
   let inclusionRate: Double
   let dispositions: Int
   let missingFx: Int
+  let missingRate: Int?
+  let missingPrice: Int?
   let superficial: Int
   let securities: [TaxSecurity]
   let rows: [TaxDisposition]
+  var missing: TaxMissingInput { TaxMissingInput(rates: missingRate, prices: missingPrice) }
 }
 
 struct TaxSecurity: Decodable, Identifiable {
@@ -1036,6 +1044,9 @@ struct TaxSecurity: Decodable, Identifiable {
   let denied: Double
   let netGain: Double
   let missingFx: Int
+  let missingRate: Int?
+  let missingPrice: Int?
+  var missing: TaxMissingInput { TaxMissingInput(rates: missingRate, prices: missingPrice) }
 }
 
 /// One taxable event, every amount in the base currency. Amounts are nil when an FX rate they
@@ -1073,7 +1084,15 @@ struct TaxDisposition: Decodable, Identifiable {
   /// Short tag, as in `marketpulse tax` ("superficial", "FX missing"…); empty for an ordinary sale.
   let note: String
   let transactionId: Int?
+  /// Why an incomplete row has no amounts, and the transactions to fix, oldest first. Empty or
+  /// false for a complete row; absent from older engines.
+  let missingRate: Bool?
+  let missingPrice: Bool?
+  let missingSources: [TaxMissingSource]?
 
+  var missing: TaxMissingInput {
+    TaxMissingInput(rates: missingRate == true ? 1 : 0, prices: missingPrice == true ? 1 : 0)
+  }
   var accountLabel: String { account ?? String(localized: "Archived account") }
   var kindLabel: String {
     switch kind {
@@ -1084,6 +1103,104 @@ struct TaxDisposition: Decodable, Identifiable {
   }
   /// `note` (a fixed English tag) in the user's language; empty for an ordinary sale.
   var localizedNote: String { note.isEmpty ? "" : Loc.backend(note) }
+}
+
+/// What excluded sales lack, from the engine's counts. An engine older than them only counts sales
+/// missing an exchange rate, so no transfer-price count reads as that.
+enum TaxMissingInput: Equatable {
+  case rate, price, both
+
+  init(rates: Int?, prices: Int?) {
+    if (prices ?? 0) == 0 {
+      self = .rate
+    } else {
+      self = (rates ?? 0) > 0 ? .both : .price
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .rate: return String(localized: "Missing an exchange rate")
+    case .price: return String(localized: "Missing a transfer price")
+    case .both: return String(localized: "Missing an exchange rate and a transfer price")
+    }
+  }
+  var help: String {
+    switch self {
+    case .rate: return String(localized: "Missing an exchange rate; left out of the totals")
+    case .price: return String(localized: "Missing a transfer price; left out of the totals")
+    case .both: return String(localized: "Missing an exchange rate and a transfer price; left out of the totals")
+    }
+  }
+  /// For VoiceOver, inside a row's label.
+  var spoken: String {
+    switch self {
+    case .rate: return String(localized: "missing an exchange rate")
+    case .price: return String(localized: "missing a transfer price")
+    case .both: return String(localized: "missing an exchange rate and a transfer price")
+    }
+  }
+
+  /// Why `count` sales are left out of a total: the year's, or the year-end plan's gain so far.
+  /// Going online only fixes a missing rate, so only that one says to recalculate.
+  func excluded(_ count: Int) -> String {
+    switch (self, count == 1) {
+    case (.rate, true):
+      return String(
+        localized:
+          "1 sale is missing an exchange rate, so it's left out of these totals. Recalculate when you're online.")
+    case (.rate, false):
+      return String(
+        localized:
+          "\(count) sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online."
+      )
+    case (.price, true):
+      return String(
+        localized:
+          "1 sale depends on a transfer with no unit price, so it's left out of these totals. Record the transfer's price to include it."
+      )
+    case (.price, false):
+      return String(
+        localized:
+          "\(count) sales depend on a transfer with no unit price, so they're left out of these totals. Record the transfer's price to include them."
+      )
+    case (.both, true):
+      return String(
+        localized: "1 sale is missing an exchange rate and a transfer price, so it's left out of these totals.")
+    case (.both, false):
+      return String(
+        localized:
+          "\(count) sales are missing an exchange rate or a transfer price, so they're left out of these totals.")
+    }
+  }
+}
+
+/// A transaction whose missing exchange rate or transfer price leaves a sale out of the totals.
+struct TaxMissingSource: Decodable {
+  let transactionId: Int?
+  let date: String
+  let symbol: String
+  /// The transaction's type, as `TxnType` has it ("TRANSFER", "BUY"…).
+  let type: String
+  let currency: String
+  let needsRate: Bool
+  let needsPrice: Bool
+
+  /// "#12 · 2026-03-01 · Transfer XEQT.TO: needs a transfer price (CAD per unit)", with `day` the
+  /// date as shown and `base` the report's currency.
+  func line(day: String, base: String) -> String {
+    let source = [transactionId.map { "#\($0)" }, day, "\(TransactionEntry.label(type)) \(symbol)"]
+      .compactMap { $0 }.joined(separator: " · ")
+    switch (needsPrice, needsRate) {
+    case (true, true):
+      return String(
+        localized: "\(source): needs a transfer price (\(currency) per unit) and a \(currency)/\(base) exchange rate")
+    case (true, false):
+      return String(localized: "\(source): needs a transfer price (\(currency) per unit)")
+    default:
+      return String(localized: "\(source): needs a \(currency)/\(base) exchange rate")
+    }
+  }
 }
 
 /// `marketpulse desktop tax-csv`: what the export itself wrote, and the issues that may have
