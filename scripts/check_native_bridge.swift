@@ -163,10 +163,93 @@ struct NativeBridgeCheck {
     let unpriced = ledgerTax.years[0].rows.first { $0.symbol == "SAP.DE" }!
     precondition(!unpriced.complete && unpriced.proceeds == nil && unpriced.allowedGain == nil && unpriced.fx == nil)
     precondition(unpriced.note == "FX missing" && unpriced.accountLabel == "Fictional Taxable")
+    // What it lacks (#286): a EUR rate on the buy and the sale, never a transfer price.
+    precondition(ledgerTax.years[0].missingRate == 1 && ledgerTax.years[0].missingPrice == 0)
+    precondition(
+      ledgerTax.years[0].missing == .rate && ledgerTax.years[0].securities.allSatisfy { $0.missing == .rate })
+    precondition(unpriced.missingRate == true && unpriced.missingPrice == false && unpriced.missing == .rate)
+    let unpricedSources = unpriced.missingSources!
+    precondition(
+      unpricedSources.map(\.type) == ["BUY", "SELL"] && unpricedSources.allSatisfy { $0.transactionId != nil })
+    precondition(
+      unpricedSources.allSatisfy { $0.needsRate && !$0.needsPrice && $0.currency == "EUR" && $0.symbol == "SAP.DE" })
+    precondition(
+      unpricedSources[1].line(day: "Apr 1", base: "CAD")
+        == "#\(unpricedSources[1].transactionId!) · Apr 1 · Sell SAP.DE: needs a EUR/CAD exchange rate")
     let archivedSale = ledgerTax.years[0].rows.first { $0.symbol == "ZAG.TO" }!
     precondition(
       archivedSale.archived && archivedSale.account == nil && archivedSale.accountLabel == "Archived account")
     precondition(archivedSale.allowedGain == 100 && ledgerTax.years[0].netGain == 100)
+    precondition(archivedSale.missingSources?.isEmpty == true && archivedSale.missingRate == false)
+    precondition(demoSales.allSatisfy { $0.missingSources?.isEmpty == true && $0.missingPrice == false })
+    precondition(demoTax.years.allSatisfy { $0.missingRate == 0 && $0.missingPrice == 0 })
+    // A sale left out for a transfer's missing unit price, and the same row from an engine older than #286.
+    let excludedRow =
+      #"{"id":"t1","date":"2025-06-02","account_id":1,"account":"Fictional Taxable","archived":false,"symbol":"XEQT.TO","quantity":5,"currency":"CAD","fx":1,"kind":"sale","complete":false,"denied_reason":"","superficial":false,"acquired_in_window":0,"held_after_window":0,"window_open":false,"note":"FX missing","transaction_id":9"#
+    let olderRow = try decoder.decode(TaxDisposition.self, from: Data((excludedRow + "}").utf8))
+    precondition(olderRow.missingRate == nil && olderRow.missingPrice == nil && olderRow.missingSources == nil)
+    precondition(olderRow.missing == .rate)
+    let priceRow = try decoder.decode(
+      TaxDisposition.self,
+      from: Data(
+        (excludedRow
+          + #","missing_rate":false,"missing_price":true,"missing_sources":[{"transaction_id":7,"date":"2025-03-01","symbol":"XEQT.TO","type":"TRANSFER","currency":"CAD","needs_rate":false,"needs_price":true},{"transaction_id":null,"date":"2025-03-02","symbol":"VTI","type":"TRANSFER","currency":"USD","needs_rate":true,"needs_price":true}]}"#)
+          .utf8))
+    let priceSources = priceRow.missingSources!
+    precondition(priceRow.missing == .price && priceSources.count == 2)
+    precondition(
+      priceSources[0].line(day: "Mar 1", base: "CAD")
+        == "#7 · Mar 1 · Transfer XEQT.TO: needs a transfer price (CAD per unit)")
+    precondition(
+      priceSources[1].line(day: "Mar 2", base: "CAD")
+        == "Mar 2 · Transfer VTI: needs a transfer price (USD per unit) and a USD/CAD exchange rate")
+    let olderSecurity = try decoder.decode(
+      TaxSecurity.self,
+      from: Data(
+        #"{"symbol":"SAP.DE","dispositions":1,"quantity":0,"proceeds":0,"acb":0,"denied":0,"net_gain":0,"missing_fx":1}"#
+          .utf8))
+    precondition(
+      olderSecurity.missingRate == nil && olderSecurity.missingPrice == nil && olderSecurity.missing == .rate)
+    // Only a missing rate says to go online; a missing transfer price says to record it.
+    precondition(TaxMissingInput(rates: nil, prices: nil) == .rate && TaxMissingInput(rates: 2, prices: 0) == .rate)
+    precondition(TaxMissingInput(rates: 0, prices: 1) == .price && TaxMissingInput(rates: 1, prices: 2) == .both)
+    precondition(
+      TaxMissingInput.rate.excluded(2)
+        == "2 sales are missing an exchange rate, so they're left out of these totals. Recalculate when you're online.")
+    precondition(
+      TaxMissingInput.price.excluded(1)
+        == "1 sale depends on a transfer with no unit price, so it's left out of these totals. Record the transfer's price to include it."
+    )
+    precondition(
+      TaxMissingInput.both.excluded(3)
+        == "3 sales are missing an exchange rate or a transfer price, so they're left out of these totals.")
+    precondition(TaxMissingInput.both.title == "Missing an exchange rate and a transfer price")
+    // The engine's own: sales left out for a transfer with no price, a EUR rate, and both; one counts.
+    let missingTax = try decoder.decode(
+      TaxPayload.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[22])))
+    let missingYear = missingTax.years[0]
+    precondition(missingYear.missingFx == 3 && missingYear.missingRate == 2 && missingYear.missingPrice == 2)
+    precondition(missingYear.missing == .both)
+    let lacking = Dictionary(uniqueKeysWithValues: missingYear.securities.map { ($0.symbol, $0.missing) })
+    precondition(lacking == ["FICT.TO": .price, "FICTB.DE": .both, "SAP.DE": .rate, "XEQT.TO": .rate])
+    let excluded = Dictionary(uniqueKeysWithValues: missingYear.rows.filter { !$0.complete }.map { ($0.symbol, $0) })
+    precondition(excluded.count == 3 && excluded["FICT.TO"]?.missing == .price)
+    precondition(excluded["FICTB.DE"]?.missing == .both && excluded["SAP.DE"]?.missing == .rate)
+    precondition(missingYear.rows.filter(\.complete).allSatisfy { $0.missingSources?.isEmpty == true })
+    let transfer = excluded["FICT.TO"]!.missingSources!
+    precondition(
+      transfer.count == 1 && transfer[0].type == "TRANSFER" && transfer[0].needsPrice && !transfer[0].needsRate)
+    precondition(
+      transfer[0].line(day: "Mar 5", base: "CAD")
+        == "#\(transfer[0].transactionId!) · Mar 5 · Transfer FICT.TO: needs a transfer price (CAD per unit)")
+    let neither = excluded["FICTB.DE"]!.missingSources!
+    precondition(
+      neither.count == 1
+        && neither[0].line(day: "Mar 10", base: "CAD")
+          == "#\(neither[0].transactionId!) · Mar 10 · Transfer FICTB.DE: needs a transfer price (EUR per unit) and a EUR/CAD exchange rate"
+    )
+    let euroBuy = excluded["SAP.DE"]!.missingSources!
+    precondition(euroBuy.map(\.type) == ["BUY"] && euroBuy[0].needsRate && !euroBuy[0].needsPrice)
     // SAP.DE is foreign property with no EUR rate: flagged, never guessed. ZAG.TO is Canadian.
     let ledgerForeign = ledgerTax.foreignProperty!
     precondition(ledgerForeign.map(\.year) == [2025] && ledgerForeign[0].incomplete)
@@ -178,6 +261,7 @@ struct NativeBridgeCheck {
     precondition(demoPlan.sales.map(\.label) == ["NVDA"] && demoPlan.sales[0].quantity == 45)
     precondition(demoPlan.sales[0].gain! > 0 && demoPlan.sales[0].denied == 0 && demoPlan.sales[0].clearDate == nil)
     precondition(ledgerTax.plan?.sales.isEmpty == true)  // nothing held in a taxable account
+    precondition(demoPlan.realizedMissingRate == 0 && demoPlan.realizedMissingPrice == 0)
     // A fictional loss, part of it denied by a TFSA purchase five days ago, then a holding with no price.
     let planTax = try decoder.decode(
       TaxPayload.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[20])))
@@ -539,7 +623,7 @@ struct NativeBridgeCheck {
     precondition(noBackups.ok && noBackups.summary == "There are no backups to verify yet.")
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs"
     )
   }
 }

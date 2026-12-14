@@ -86,6 +86,82 @@ def test_usd_sale_uses_each_trade_dates_rate_and_missing_fx_is_left_out(tracker,
     assert [s["symbol"] for s in y2025["securities"]] == ["AAPL", "SAP.DE", "XEQT.TO", "ZAG.TO"]
 
 
+@pytest.fixture
+def missing_inputs(store, fake):
+    """2025 sales the engine can't total, each for a different reason, beside one it can: units moved
+    out of a TFSA with no transfer price, a USD purchase with no USD/CAD rate (the sale has its
+    broker's), and a USD transfer with neither."""
+    taxable = store.add_account(Account(name="Birch Taxable", type=AccountType.NONREG))
+    tfsa = store.add_account(Account(name="Maple TFSA", type=AccountType.TFSA))
+    add_txn(store, taxable, TxnType.BUY, "2025-01-02", "XEQT.TO", 10, 30)
+    add_txn(store, taxable, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35)
+    add_txn(store, tfsa, TxnType.BUY, "2025-01-03", "FICT.TO", 5, 10)
+    transfer = add_txn(store, tfsa, TxnType.TRANSFER, "2025-03-05", "FICT.TO", 5, target_account_id=taxable.saved_id)
+    add_txn(store, taxable, TxnType.SELL, "2025-06-02", "FICT.TO", 5, 20)
+    buy = add_txn(store, taxable, TxnType.BUY, "2025-01-06", "FICTUS", 4, 50, ccy="USD")
+    add_txn(store, taxable, TxnType.SELL, "2025-04-01", "FICTUS", 4, 60, ccy="USD", fx_rate=1.4)
+    add_txn(store, tfsa, TxnType.BUY, "2025-01-07", "FICTB", 2, 80, ccy="USD", fx_rate=1.35)
+    both = add_txn(
+        store, tfsa, TxnType.TRANSFER, "2025-03-10", "FICTB", 2, ccy="USD", target_account_id=taxable.saved_id
+    )
+    add_txn(store, taxable, TxnType.SELL, "2025-05-01", "FICTB", 2, 90, ccy="USD", fx_rate=1.4)
+    return {"transfer": transfer.saved_id, "buy": buy.saved_id, "both": both.saved_id}
+
+
+def test_incomplete_rows_name_the_missing_rate_or_transfer_price(tracker, missing_inputs):
+    (y2025,) = tax_report(tracker)["years"]
+    rows = {r["symbol"]: r for r in y2025["rows"]}
+    complete = rows["XEQT.TO"]
+    assert complete["complete"] and not complete["missing_rate"] and not complete["missing_price"]
+    assert complete["missing_sources"] == []
+    unpriced = rows["FICT.TO"]
+    assert not unpriced["complete"] and (unpriced["missing_rate"], unpriced["missing_price"]) == (False, True)
+    assert unpriced["missing_sources"] == [
+        {
+            "transaction_id": missing_inputs["transfer"],
+            "date": "2025-03-05",
+            "symbol": "FICT.TO",
+            "type": "TRANSFER",
+            "currency": "CAD",
+            "needs_rate": False,
+            "needs_price": True,
+        }
+    ]
+    no_rate = rows["FICTUS"]
+    assert not no_rate["complete"] and (no_rate["missing_rate"], no_rate["missing_price"]) == (True, False)
+    assert no_rate["missing_sources"] == [
+        {
+            "transaction_id": missing_inputs["buy"],
+            "date": "2025-01-06",
+            "symbol": "FICTUS",
+            "type": "BUY",
+            "currency": "USD",
+            "needs_rate": True,
+            "needs_price": False,
+        }
+    ]
+    neither = rows["FICTB"]
+    assert (neither["missing_rate"], neither["missing_price"]) == (True, True)
+    ((source,),) = [neither["missing_sources"]]
+    assert source["transaction_id"] == missing_inputs["both"] and source["needs_rate"] and source["needs_price"]
+    # A row missing both counts in both; `missing_fx` still counts every row left out.
+    assert (y2025["missing_fx"], y2025["missing_rate"], y2025["missing_price"]) == (3, 2, 2)
+    securities = {s["symbol"]: (s["missing_fx"], s["missing_rate"], s["missing_price"]) for s in y2025["securities"]}
+    assert securities == {"FICT.TO": (1, 0, 1), "FICTB": (1, 1, 1), "FICTUS": (1, 1, 0), "XEQT.TO": (0, 0, 0)}
+    assert y2025["net_gain"] == pytest.approx(50)  # only XEQT.TO's sale is totalled
+
+
+def test_the_plan_counts_what_this_years_incomplete_sales_are_missing(tracker, missing_inputs):
+    from dataclasses import replace
+
+    from marketpulse.desktop import tax_plan_row
+
+    (year,), _ = tracker.tax_years()
+    plan = tax_plan_row(replace(tracker.tax_plan(), realized=year))
+    assert (plan["realized_missing_fx"], plan["realized_missing_rate"], plan["realized_missing_price"]) == (3, 2, 2)
+    assert plan["realized_net_gain"] == pytest.approx(50)
+
+
 def test_archived_accounts_count_but_are_never_named(tracker, ledger):
     payload = tax_report(tracker)
     zag = next(r for r in payload["years"][0]["rows"] if r["symbol"] == "ZAG.TO")
@@ -294,6 +370,7 @@ def test_plan_lists_each_sale_largest_loss_first(tracker, holdings):
     assert (plan["today"], plan["year"], plan["base"]) == (want.today, want.year, "CAD")
     assert (plan["last_sale_day"], plan["buy_back_date"]) == (want.last_sale_day, want.buy_back_date)
     assert plan["realized_net_gain"] == 0 and plan["realized_missing_fx"] == 0
+    assert plan["realized_missing_rate"] == plan["realized_missing_price"] == 0
     loss, gain, unpriced = plan["sales"]
     # A loss, part of it denied by the TFSA purchase, claimable in full from the clear date.
     assert (loss["symbol"], loss["symbols"], loss["quantity"]) == ("XEQT.TO", ["XEQT.TO"], 100)

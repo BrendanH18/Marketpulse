@@ -28,7 +28,7 @@ from .market import MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
 from .providers import PROVIDERS
 from .services import Tracker
-from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, is_foreign_property
+from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, MissingInput, is_foreign_property
 from .taxplan import TaxPlan
 from .valuation import PortfolioView
 
@@ -433,6 +433,33 @@ def disposition_row(r: Disposition, accounts: dict[int, Account]) -> dict:
         "window_open": r.window_open,
         "note": disposition_note(r),
         "transaction_id": r.txn_id,
+        # Why an incomplete row has no amounts: a missing exchange rate, a missing transfer price, or
+        # both, and the transactions to fix, oldest first as `marketpulse tax --incomplete` lists them.
+        "missing_rate": r.missing.needs_rate,
+        "missing_price": r.missing.needs_price,
+        "missing_sources": [missing_source_row(m) for m in sorted(r.missing, key=lambda m: (m.date, m.txn_id or 0))],
+    }
+
+
+def missing_source_row(m: MissingInput) -> dict:
+    """A transaction whose missing exchange rate or transfer price leaves a disposition incomplete."""
+    return {
+        "transaction_id": m.txn_id,
+        "date": m.date,
+        "symbol": m.symbol,
+        "type": m.kind.value,
+        "currency": m.currency,
+        "needs_rate": m.needs_rate,
+        "needs_price": m.needs_price,
+    }
+
+
+def _missing_counts(rows: list[Disposition]) -> dict[str, int]:
+    """How many incomplete rows need an exchange rate, and how many a transfer price; a row
+    needing both counts in both."""
+    return {
+        "missing_rate": sum(1 for r in rows if not r.complete and r.missing.needs_rate),
+        "missing_price": sum(1 for r in rows if not r.complete and r.missing.needs_price),
     }
 
 
@@ -470,15 +497,18 @@ def foreign_property_row(y: ForeignPropertyYear) -> dict:
 def tax_plan_row(plan: TaxPlan) -> dict:
     """The year-end tax-loss plan (`marketpulse tax plan`) for the Tax workspace, in the base
     currency: what selling each taxable holding today would do. Unknown amounts are None."""
+    missing = _missing_counts(plan.realized.rows)
     return {
         "today": plan.today,
         "year": plan.year,
         "last_sale_day": plan.last_sale_day,
         "buy_back_date": plan.buy_back_date,
         "base": plan.base,
-        # `year`'s dispositions so far; ones missing an FX rate are left out and counted.
+        # `year`'s dispositions so far; ones missing an FX rate or transfer price are left out and counted.
         "realized_net_gain": plan.realized.net_gain,
         "realized_missing_fx": len(plan.realized.missing_fx),
+        "realized_missing_rate": missing["missing_rate"],
+        "realized_missing_price": missing["missing_price"],
         # Largest loss first, unknown gains last.
         "sales": [
             {
@@ -547,6 +577,7 @@ def tax_report(tracker: Tracker) -> dict:
                 "inclusion_rate": y.inclusion_rate,
                 "dispositions": len(y.rows),
                 "missing_fx": len(y.missing_fx),
+                **_missing_counts(y.rows),
                 "superficial": sum(1 for r in y.rows if r.superficial),
                 "securities": [
                     {
@@ -558,6 +589,7 @@ def tax_report(tracker: Tracker) -> dict:
                         "denied": s.denied,
                         "net_gain": s.net_gain,
                         "missing_fx": s.missing_fx,
+                        **_missing_counts(s.rows),
                     }
                     for s in y.by_symbol()
                 ],

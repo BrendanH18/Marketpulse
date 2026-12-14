@@ -163,6 +163,42 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
     plan_tax = Path(tmp) / "plan-tax.json"
     plan_tax.write_text(json.dumps(tax_report(Tracker(planned, DemoMarket(store=planned), Config())), allow_nan=False))
     planned.close()
+    # Sales left out of the totals, each for a different reason, beside one that counts: units moved
+    # out of a TFSA with no transfer price, a EUR purchase with no EUR/CAD rate (the sale has its
+    # broker's), and a EUR transfer with neither. The demo market has no EUR rates.
+    incomplete = Store(Path(tmp) / "missing.db")
+    missing_taxable = incomplete.add_account(Account(name="Fictional Taxable"))
+    missing_tfsa = incomplete.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
+    for account, kind, day, symbol, qty, price, currency, rate in [
+        (missing_taxable, TxnType.BUY, "2025-01-02", "XEQT.TO", 10, 30, "CAD", None),
+        (missing_taxable, TxnType.SELL, "2025-02-03", "XEQT.TO", 10, 35, "CAD", None),
+        (missing_tfsa, TxnType.BUY, "2025-01-03", "FICT.TO", 5, 10, "CAD", None),
+        (missing_tfsa, TxnType.TRANSFER, "2025-03-05", "FICT.TO", 5, 0, "CAD", None),
+        (missing_taxable, TxnType.SELL, "2025-06-02", "FICT.TO", 5, 20, "CAD", None),
+        (missing_taxable, TxnType.BUY, "2025-01-10", "SAP.DE", 2, 100, "EUR", None),
+        (missing_taxable, TxnType.SELL, "2025-04-01", "SAP.DE", 2, 120, "EUR", 1.5),
+        (missing_tfsa, TxnType.BUY, "2025-01-07", "FICTB.DE", 2, 80, "EUR", 1.45),
+        (missing_tfsa, TxnType.TRANSFER, "2025-03-10", "FICTB.DE", 2, 0, "EUR", None),
+        (missing_taxable, TxnType.SELL, "2025-05-01", "FICTB.DE", 2, 90, "EUR", 1.5),
+    ]:
+        incomplete.add_transaction(
+            Transaction(
+                account_id=account.saved_id,
+                type=kind,
+                date=day,
+                symbol=symbol,
+                quantity=qty,
+                price=price,
+                currency=currency,
+                fx_rate=rate,
+                target_account_id=missing_taxable.saved_id if kind is TxnType.TRANSFER else None,
+            )
+        )
+    missing_tax = Path(tmp) / "missing-tax.json"
+    missing_tax.write_text(
+        json.dumps(tax_report(Tracker(incomplete, DemoMarket(store=incomplete), Config())), allow_nan=False)
+    )
+    incomplete.close()
     # Compare a backup with no transactions against the ledger after a deposit.
     restore_dir = Path(tmp) / "restore-data"
     restore_dir.mkdir()
@@ -342,6 +378,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             str(restore_preview),
             str(plan_tax),
             str(verification),
+            str(missing_tax),
             # Foundation reads these: the expectations are English, whatever this Mac's region.
             "-AppleLanguages",
             "(en)",

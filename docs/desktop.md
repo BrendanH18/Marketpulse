@@ -191,8 +191,11 @@ v99.0.0.
   each trade day's exchange rate. It shows the net and taxable capital gain, any
   denied losses with the reason (a superficial loss shows what was bought back and
   still held), and gains by security; expand a security to see each sale and its full
-  fractional quantity. Sales missing an exchange rate are flagged and left out of the
-  totals. **Foreign property (T1135)** shows the estimated filing status and peak
+  fractional quantity. Sales missing an exchange rate or a transfer price are flagged
+  and left out of the totals. An excluded sale lists the transactions behind it and
+  whether each one needs an exchange rate, a unit price or both, with **Edit…** for an
+  entry the app can edit (a transfer's price is set with
+  `marketpulse txn edit ID --price PRICE`). Privacy mode shows only what's missing. **Foreign property (T1135)** shows the estimated filing status and peak
   recorded cost in CAD. The year picker includes years with foreign property even
   when there were no taxable sales. A missing exchange rate can make the cost
   incomplete, and privacy mode masks both the amount and the filing status.
@@ -436,9 +439,14 @@ For integration checks, `marketpulse desktop snapshot --demo` emits the same
 versioned JSON used by the app, and `marketpulse desktop tax --demo` the Tax
 workspace's report. Its optional `plan` holds the figures `marketpulse tax plan` shows
 (`today`, `year`, `last_sale_day`, `buy_back_date`, `base`, `realized_net_gain`,
-`realized_missing_fx`, and `sales` with `symbol`, `symbols`, `quantity`, `acb`, `value`,
+`realized_missing_fx`, `realized_missing_rate`, `realized_missing_price`, and `sales` with `symbol`, `symbols`, `quantity`, `acb`, `value`,
 `gain`, `allowed_gain`, `denied`, `clear_date` and `stale`); it is `null`, with
-`plan_unavailable` true, when the plan couldn't be built. This bridge includes raw financial amounts even
+`plan_unavailable` true, when the plan couldn't be built. Each year and security counts excluded rows in
+`missing_fx`, and how many of them need an exchange rate or a transfer price in
+`missing_rate` and `missing_price` (a row can need both). Each row has `missing_rate`,
+`missing_price` and `missing_sources`, the transactions to fix, oldest first, with
+`transaction_id`, `date`, `symbol`, `type`, `currency`, `needs_rate` and `needs_price`.
+This bridge includes raw financial amounts even
 when privacy mode is enabled, just like the existing `status --json` API.
 
 Messages the engine words in English also carry a stable code and the values that fill them
