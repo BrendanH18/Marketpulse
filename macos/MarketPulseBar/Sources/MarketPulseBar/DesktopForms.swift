@@ -20,9 +20,11 @@ struct TransactionSheet: View {
   private var priceOnly: Bool { editing?.type == "TRANSFER" }
   /// An in-kind move into or out of a registered account, which tax treats as a sale or a new cost base.
   private var crossesRegistered: Bool {
-    guard draft.type == "TRANSFER", let from = account(draft.account)?.registered,
-      let to = account(draft.target)?.registered
-    else { return false }
+    guard draft.type == "TRANSFER" else { return false }
+    // A transfer being edited may name an archived account, which isn't listed: keep its price required.
+    guard let from = account(draft.account)?.registered, let to = account(draft.target)?.registered else {
+      return priceOnly
+    }
     return from != to
   }
   /// What the chosen account holds of the symbol now, for share entries.
