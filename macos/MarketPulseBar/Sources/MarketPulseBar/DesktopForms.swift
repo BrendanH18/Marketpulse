@@ -196,10 +196,11 @@ struct TransactionSheet: View {
     }
   }
 
-  /// For entries that act on shares already held: how many there are now.
+  /// For entries that act on shares already held: how many there are now. Not for a transfer's
+  /// price, which can't change what it moves.
   private var holdingNote: String? {
-    guard model.status?.privacy != true, ["TRANSFER", "SPLIT", "ROC"].contains(draft.type), !entry.symbolCode.isEmpty,
-      !draft.account.isEmpty
+    guard model.status?.privacy != true, !priceOnly, ["TRANSFER", "SPLIT", "ROC"].contains(draft.type),
+      !entry.symbolCode.isEmpty, !draft.account.isEmpty
     else { return nil }
     let symbol = entry.symbolCode
     guard let name = account(draft.account)?.name else {
