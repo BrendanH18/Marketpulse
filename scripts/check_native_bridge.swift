@@ -445,7 +445,7 @@ struct NativeBridgeCheck {
       }
     }
     precondition(Set(forms.cases.map { $0.entry["type"]! }).isSuperset(of: ["DRIP", "TRANSFER", "SPLIT", "ROC"]))
-    precondition(TransactionEntry.types.count == 11 && TransactionEntry.editableTypes.count == 7)
+    precondition(TransactionEntry.types.count == 11 && TransactionEntry.editableTypes.count == 8)
     // An edit sends the FX rate of a type that converts when one is typed or recorded: blank, or hidden
     // for CAD, removes a recorded one. With neither, the option is left out for older engines.
     var edited = TransactionEntry(
@@ -474,6 +474,20 @@ struct NativeBridgeCheck {
     let dividend = TransactionEntry(
       type: "DIVIDEND", account: "2", date: "2024-01-02", symbol: "AAPL", amount: "5", currency: "USD", fxRate: "1.35")
     precondition(!dividend.editArguments(id: 8, revision: [], locale: us).contains("--fx-rate"))
+    // A transfer's edit sends only its price, the price's currency and the FX rate; blank stores no price.
+    var moved = TransactionEntry(
+      type: "TRANSFER", account: "2", target: "1", date: "2024-06-03", symbol: "XEQT.TO", quantity: "4", price: "33.5",
+      currency: "cad", note: "In kind", priceRequired: true)
+    let pricedEdit = moved.editArguments(id: 9, revision: ["--revision", "r"], locale: us)
+    precondition(pricedEdit == ["txn", "edit", "--price", "33.5", "--currency", "CAD", "--revision", "r", "--", "9"])
+    moved.price = " "
+    precondition(!moved.isValid(locale: us))
+    moved.priceRequired = false
+    moved.currency = "USD"
+    moved.fxRate = "1.36"
+    precondition(moved.isValid(locale: us))
+    let clearedEdit = moved.editArguments(id: 9, revision: [], locale: us)
+    precondition(clearedEdit == ["txn", "edit", "--price", "0.0", "--currency", "USD", "--fx-rate", "1.36", "--", "9"])
     precondition(TransactionEntry.label("ROC") == "ROC" && TransactionEntry.label("TRANSFER") == "Transfer")
 
     // Linked listings: the demo has none, and a linked listing's tax settings are its pool's.
@@ -548,6 +562,12 @@ struct NativeBridgeCheck {
     precondition(coded.room.count == 1 && coded.room[0].accountType == "TFSA" && coded.room[0].remaining == nil)
     precondition(coded.room[0].missingFx?.first?.currency == "EUR")
     precondition(coded.room[0].missingTransferValues == 1)
+    // Editing a transfer keeps its destination, which the engine's row gives (`target_account_id`).
+    let codedCash = coded.accounts.first { $0.name == "Fictional Cash" }?.id
+    let codedTfsa = coded.accounts.first { $0.name == "Fictional TFSA" }?.id
+    let codedTransfers = coded.activity.filter { $0.type == "TRANSFER" }
+    precondition(codedCash != nil && codedTfsa != nil && codedTransfers.count == 3)
+    precondition(codedTransfers.allSatisfy { $0.targetAccountId == ($0.accountId == codedCash ? codedTfsa : codedCash) })
     precondition(items.map(\.text) == coded.warnings && items.allSatisfy { !$0.code.isEmpty })
     let expectedCodes: Set = [
       "sell_exceeds_held", "split_nothing_held", "transfer_nothing_held", "transfer_exceeds_held",

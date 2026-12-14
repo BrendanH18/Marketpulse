@@ -101,7 +101,7 @@ struct ActivityWorkspace: View {
   private func only(_ ids: Set<Int>) -> DesktopTransaction? {
     ids.count == 1 ? rows.first { ids.contains($0.id) } : nil
   }
-  /// Transfers, DRIPs, splits and returns of capital can be deleted and recorded again, not edited.
+  /// DRIPs, splits and returns of capital can be deleted and recorded again, not edited; a transfer, only its price.
   private func canEdit(_ t: DesktopTransaction) -> Bool {
     model.canEdit && TransactionEntry.editableTypes.contains(t.type)
   }

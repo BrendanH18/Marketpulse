@@ -170,7 +170,9 @@ v99.0.0.
   entry to **Edit…** (or double-click it) or **Delete…** (or select it and press Delete).
   The selected row also has an **Edit…** button. Edit opens the transaction form filled in; the type is fixed, so delete the entry and
   record a new one to change it. Buys, sells, deposits, withdrawals, dividends,
-  interest, and fees can be edited; transfers, DRIPs, splits, and returns of capital can
+  interest, and fees can be edited. A transfer's market price, the price's currency,
+  and the FX rate can be edited; to change its accounts, symbol, quantity, date, or note,
+  delete it and record it again. DRIPs, splits, and returns of capital can
   be deleted and recorded again. Any entry can be deleted, after a confirmation. A
   change that would leave a sale of more than was held at the time is refused, with the
   reason, and nothing is changed.
@@ -194,8 +196,7 @@ v99.0.0.
   fractional quantity. Sales missing an exchange rate or a transfer price are flagged
   and left out of the totals. An excluded sale lists the transactions behind it and
   whether each one needs an exchange rate, a unit price or both, with **Edit…** for an
-  entry the app can edit (a transfer's price is set with
-  `marketpulse txn edit ID --price PRICE`). Privacy mode shows only what's missing. **Foreign property (T1135)** shows the estimated filing status and peak
+  entry the app can edit, including a transfer's price. Privacy mode shows only what's missing. **Foreign property (T1135)** shows the estimated filing status and peak
   recorded cost in CAD. The year picker includes years with foreign property even
   when there were no taxable sales. A missing exchange rate can make the cost
   incomplete, and privacy mode masks both the amount and the filing status.
@@ -304,8 +305,8 @@ charts. Quotes and percentage changes remain visible. CSV and JSON exports
 contain the original data. The portfolio window has light and dark palettes
 (**Settings › Appearance**); the menu bar continues to follow configured Omarchy themes.
 
-Advanced asset definitions, editing transfers, DRIPs, splits, and returns of capital
-(the app records and deletes them), and historical backfills
+Advanced asset definitions, editing a transfer's accounts, symbol, quantity or date,
+editing DRIPs, splits, and returns of capital (the app records and deletes them), and historical backfills
 remain in the CLI/TUI. Portfolio charts show net worth,
 which includes contributions; they are not a time-weighted return chart.
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
+  on a transfer an excluded sale lists in Tax, changes its price, the price's currency
+  and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
+  stay as recorded. Previously this needed `marketpulse txn edit ID --price PRICE`
+  ([#288](https://github.com/BrendanH18/Marketpulse/issues/288)).
+
 ### Fixed
 
 - The Mac app's Tax workspace now says whether an excluded sale is missing an

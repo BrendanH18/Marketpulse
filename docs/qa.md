@@ -302,10 +302,15 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       matching `marketpulse tax --room --details` against the same scratch data.
       In the same scratch ledger, run `marketpulse transfer XEQT.TO 1 --from
       Spending --to TFSA --price 0 --currency CAD --quiet` to simulate a transfer
-      saved without a market price. Both views should ask for that price.
-      Run `marketpulse txn edit ID --price 42` with the ID printed by the
-      transfer command. Confirm the remaining room
-      reappears with another $42 deducted.
+      saved without a market price. Both views should ask for that price. In
+      **Activity**, choose **Edit…** on that transfer: the sheet says only the market
+      price, its currency and the FX rate can change, the accounts, date, symbol, quantity
+      and note are disabled, and **Save changes** stays disabled until the price is above
+      zero. Enter 42 and save. Confirm the remaining room reappears with another $42
+      deducted. Then run `marketpulse transfer XEQT.TO 1 --from TFSA --to Spending
+      --price 0 --currency CAD --quiet` and `marketpulse sell XEQT.TO 1 30 -a Spending
+      -c CAD --quiet`: Tax leaves that sale out of the totals and lists the transfer with
+      **Edit…**. Set its price to 42 and save: the sale is back in the totals.
     - **Foreign property (T1135):** Add a CAD-denominated buy of a foreign-listed
       security in the scratch taxable account, dated January 2 of the year before the
       sale. Switch to that earlier year. Confirm the estimate appears, the year is
@@ -347,7 +352,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     saving it says "Not recorded: on <date>, split of XEQT.TO with nothing held." Record a
     **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "ROC" and
     +12.50 CAD, and XEQT.TO's cost in Holdings is 12.50 lower. Right-click each new entry:
-    **Edit…** is disabled and **Delete…** isn't. In the demo, Save is disabled.
+    **Delete…** is enabled, and **Edit…** is enabled only on the transfer. Edit the transfer:
+    only the price, its currency and the FX rate can change; set the price to 231 and save,
+    and Activity shows 231.00 USD. In the demo, Save is disabled.
 
 25. **GICs, other assets, and allocation targets.** In **Holdings**, **Add asset › GIC or
     bond…**: with the maturity date on or before the start date, the sheet says so and
