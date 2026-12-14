@@ -68,8 +68,9 @@ struct TransactionEntry {
   static let types = [
     "BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
   ]
-  /// The ones it can also edit; the others can be deleted and recorded again.
-  static let editableTypes = ["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE"]
+  /// The ones it can also edit; the others can be deleted and recorded again. Of a transfer, only
+  /// its market price, the price's currency and the FX rate (`editArguments`).
+  static let editableTypes = ["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "TRANSFER"]
   /// The types that can record the FX rate the broker charged (`TxnType.uses_fx_rate`).
   static let fxRateTypes = ["BUY", "SELL", "DRIP", "DEPOSIT", "WITHDRAWAL", "ROC", "ACB_INCREASE", "TRANSFER"]
   /// For lists and confirmations, where space is short. Display only: commands and
@@ -237,11 +238,18 @@ struct TransactionEntry {
   /// exactly as the form reads. A blank currency is sent too: the CLI then works it out as for a new entry.
   /// So is a blank or hidden FX rate when the entry has one recorded, which removes it. With neither a
   /// rate typed nor one recorded, `--fx-rate` is left out, so an engine older than the option still edits.
+  /// A transfer sends only its price, currency and rate; a blank price stores none (0), as `transfer` does.
   func editArguments(id: Int, revision: [String], locale: Locale = .current) -> [String] {
     func number(_ value: String) -> String { NumberInput.cli(value, locale: locale) }
-    var options = ["txn", "edit", "--account", account, "--date", date, "--currency", currencyCode, "--note", note]
     let rate = fxRateArgument(locale: locale)
-    if usesFxRate && (rate != nil || recordedFxRate != nil) { options += ["--fx-rate", rate ?? ""] }
+    let fxRate = usesFxRate && (rate != nil || recordedFxRate != nil) ? ["--fx-rate", rate ?? ""] : []
+    if type == "TRANSFER" {
+      let price = self.price.trimmingCharacters(in: .whitespaces).isEmpty ? "0" : self.price
+      return ["txn", "edit", "--price", number(price), "--currency", currencyCode] + fxRate + revision
+        + ["--", String(id)]
+    }
+    var options =
+      ["txn", "edit", "--account", account, "--date", date, "--currency", currencyCode, "--note", note] + fxRate
     if needsSymbol { options += ["--symbol", symbolCode] }
     if trade {
       options += ["--quantity", number(quantity), "--price", number(price), "--fees", number(fees)]
@@ -785,6 +793,8 @@ struct DesktopTransaction: Decodable, Identifiable {
   /// +1 money into the account, -1 money out, 0 for share-only entries (DRIP, split, transfer).
   let direction: Int
   let targetAccount: String
+  /// A transfer's destination account id.
+  let targetAccountId: Int?
   /// Sent back with an edit or delete, which the engine refuses if the entry changed since.
   /// Absent from older engines.
   let revision: String?

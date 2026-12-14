@@ -16,11 +16,15 @@ struct TransactionSheet: View {
   }
   private var accounts: [DesktopAccount] { model.desktop?.accounts ?? [] }
   private func account(_ id: String) -> DesktopAccount? { accounts.first { String($0.id) == id } }
+  /// Editing a transfer changes only its market price, the price's currency and the FX rate.
+  private var priceOnly: Bool { editing?.type == "TRANSFER" }
   /// An in-kind move into or out of a registered account, which tax treats as a sale or a new cost base.
   private var crossesRegistered: Bool {
-    guard draft.type == "TRANSFER", let from = account(draft.account)?.registered,
-      let to = account(draft.target)?.registered
-    else { return false }
+    guard draft.type == "TRANSFER" else { return false }
+    // A transfer being edited may name an archived account, which isn't listed: keep its price required.
+    guard let from = account(draft.account)?.registered, let to = account(draft.target)?.registered else {
+      return priceOnly
+    }
     return from != to
   }
   /// What the chosen account holds of the symbol now, for share entries.
@@ -32,7 +36,12 @@ struct TransactionSheet: View {
       title: editing == nil ? String(localized: "Record a transaction") : String(localized: "Edit transaction"),
       subtitle: editing == nil
         ? String(localized: "Add an entry to your local ledger. This doesn't place a trade.")
-        : String(localized: "Change this entry in your local ledger. Cost base and gains are worked out again."),
+        : priceOnly
+          ? String(
+            localized:
+              "Only the market price, its currency and the FX rate can change. To change anything else, delete this transfer and record a new one."
+          )
+          : String(localized: "Change this entry in your local ledger. Cost base and gains are worked out again."),
       model: model
     ) {
       Form {
@@ -46,16 +55,16 @@ struct TransactionSheet: View {
         ) {
           Text("Choose account").tag("")
           ForEach(accounts) { Text($0.name).tag(String($0.id)) }
-        }
+        }.disabled(priceOnly)
         if draft.type == "TRANSFER" {
           Picker("To account", selection: $draft.target) {
             Text("Choose account").tag("")
             ForEach(accounts.filter { String($0.id) != draft.account }) { Text($0.name).tag(String($0.id)) }
-          }
+          }.disabled(priceOnly)
         }
-        DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).disabled(priceOnly)
         if entry.needsSymbol {
-          TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO"))
+          TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO")).disabled(priceOnly)
           if let note = holdingNote { caption(note) }
         }
         fields
@@ -79,7 +88,7 @@ struct TransactionSheet: View {
                 "Optional: the rate your broker charged, in CAD per unit of the transaction currency (for example 1.3612 for USD). Contribution room and the T1135 estimate use it instead of the day's rate, and so do capital gains when your base currency is CAD."
             ))
         }
-        TextField("Note (optional)", text: $draft.note)
+        TextField("Note (optional)", text: $draft.note).disabled(priceOnly)
       }.formStyle(.grouped).disabled(model.saving || draft.request != nil)
         .onAppear {
           if let editing, !draft.loaded {
@@ -157,7 +166,7 @@ struct TransactionSheet: View {
       NumberField(title: String(localized: "Price per share"), text: $draft.price)
       caption(String(localized: "The reinvested dividend counts as income and adds to the cost base. No cash moves."))
     case "TRANSFER":
-      NumberField(title: String(localized: "Quantity"), text: $draft.quantity)
+      NumberField(title: String(localized: "Quantity"), text: $draft.quantity).disabled(priceOnly)
       NumberField(
         title: entry.priceRequired
           ? String(localized: "Market price per share") : String(localized: "Market price (optional)"),
@@ -189,10 +198,11 @@ struct TransactionSheet: View {
     }
   }
 
-  /// For entries that act on shares already held: how many there are now.
+  /// For entries that act on shares already held: how many there are now. Not for a transfer's
+  /// price, which can't change what it moves.
   private var holdingNote: String? {
-    guard model.status?.privacy != true, ["TRANSFER", "SPLIT", "ROC"].contains(draft.type), !entry.symbolCode.isEmpty,
-      !draft.account.isEmpty
+    guard model.status?.privacy != true, !priceOnly, ["TRANSFER", "SPLIT", "ROC"].contains(draft.type),
+      !entry.symbolCode.isEmpty, !draft.account.isEmpty
     else { return nil }
     let symbol = entry.symbolCode
     guard let name = account(draft.account)?.name else {
@@ -1212,9 +1222,11 @@ private final class TransactionSheetDraft: ObservableObject {
     loaded = true
     type = t.type
     account = String(t.accountId)
+    target = t.targetAccountId.map(String.init) ?? ""
     symbol = t.symbol
     quantity = NumberInput.editable(t.quantity)
-    price = NumberInput.editable(t.price)
+    // A transfer without a market price stores 0: show the field blank, as when it was recorded.
+    price = t.type == "TRANSFER" && t.price == 0 ? "" : NumberInput.editable(t.price)
     amount = NumberInput.editable(t.amount)
     fees = NumberInput.editable(t.fees)
     currency = t.currency

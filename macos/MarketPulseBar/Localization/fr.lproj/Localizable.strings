@@ -451,6 +451,7 @@
 "Edit transaction" = "Modifier l’opération";
 "Add an entry to your local ledger. This doesn't place a trade." = "Ajoutez une écriture à votre registre local. Aucun ordre n’est passé.";
 "Change this entry in your local ledger. Cost base and gains are worked out again." = "Modifiez cette écriture de votre registre local. Le PBR et les gains sont recalculés.";
+"Only the market price, its currency and the FX rate can change. To change anything else, delete this transfer and record a new one." = "Seuls le cours, sa devise et le taux de change peuvent changer. Pour modifier autre chose, supprimez ce transfert et inscrivez-en un nouveau.";
 "To change the type, delete this entry and record a new one." = "Pour changer le type, supprimez cette écriture et inscrivez-en une nouvelle.";
 "From account" = "Du compte";
 "To account" = "Vers le compte";
