@@ -567,7 +567,8 @@ struct NativeBridgeCheck {
     let codedTfsa = coded.accounts.first { $0.name == "Fictional TFSA" }?.id
     let codedTransfers = coded.activity.filter { $0.type == "TRANSFER" }
     precondition(codedCash != nil && codedTfsa != nil && codedTransfers.count == 3)
-    precondition(codedTransfers.allSatisfy { $0.targetAccountId == ($0.accountId == codedCash ? codedTfsa : codedCash) })
+    precondition(
+      codedTransfers.allSatisfy { $0.targetAccountId == ($0.accountId == codedCash ? codedTfsa : codedCash) })
     precondition(items.map(\.text) == coded.warnings && items.allSatisfy { !$0.code.isEmpty })
     let expectedCodes: Set = [
       "sell_exceeds_held", "split_nothing_held", "transfer_nothing_held", "transfer_exceeds_held",
