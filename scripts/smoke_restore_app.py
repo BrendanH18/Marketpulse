@@ -26,6 +26,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -62,6 +63,15 @@ def check(condition: bool, message: str) -> None:
     if not condition:
         raise SystemExit(f"FAIL: {message}")
     print(f"PASS: {message}", flush=True)
+
+
+def wait_for_backend(timeout: float = 60) -> None:
+    """The sheet closes before the refresh that follows a restore ends. Quitting the app leaves that
+    refresh running, and it still writes to the scratch folder, which can't be deleted until it's done."""
+    deadline = time.monotonic() + timeout
+    backend = ("pgrep", "-f", "MarketPulse.app/Contents/Resources/backend/bin")
+    while run(*backend, check=False, capture_output=True).returncode == 0 and time.monotonic() < deadline:
+        time.sleep(0.1)
 
 
 def main() -> None:
@@ -150,6 +160,7 @@ def main() -> None:
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 process.kill()
+            wait_for_backend()
             if had_defaults:
                 run("defaults", "import", BUNDLE_ID, defaults)
             else:

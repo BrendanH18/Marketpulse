@@ -63,7 +63,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 1. **Launch.** Desktop mode: the portfolio window opens by itself and the app has
    its Dock icon (dark teal square, mint heartbeat line). Menu bar mode: no window
-   at launch.
+   at launch. On a second launch the portfolio appears in under a second, while the
+   footer still says "Refreshing portfolio…", with no cached-quotes warning during
+   that refresh. The sidebar has three groups (Overview to Accounts, Watchlist to Tax,
+   Automation) and nothing below them.
 2. **Overview.** Metrics show values. "Your accounts" lists only Everyday TFSA and
    Cash Account. Recent activity shows + / − signs. A warning says "Archived account
    Old RRSP still holds investments or cash…". Charts or their empty states render
@@ -75,7 +78,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
    the split shows "×2". No Old RRSP rows. The header reads "+ money in, − money out".
 5. **Accounts.** Exactly the two active accounts, and a "1 archived" link (no names).
-6. **Watchlist and alerts.** Add then remove a symbol. In Create alert, threshold
+6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
+   "Getting its price…" until the refresh ends; a made-up symbol then says "No price yet"
+   and can be removed. In Create alert, threshold
    `12,5` shows "Enter a number, like 12.5." (on an English system) and disables
    Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
 7. **Income.** Month labels read like "Nov 25".
@@ -93,7 +98,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    restored." for one) and a row per backup with its date, reason, file name and "Can be restored".
 9. **Record a transaction (⌘N).** The account picker has no Old RRSP. Record a BUY
    of AAPL in Everyday TFSA with the currency left blank ("Automatic"); Activity
-   shows it in US dollars, negative.
+   shows it in US dollars, negative. The sheet closes as soon as the entry is saved, even
+   with Wi-Fi off or a refresh running. **File › Record Transaction…** opens the same sheet,
+   also with the window closed.
 10. **Import (⌘I).** Choose the sample CSV path the script printed (⌘⇧G to type
     the path), Broker format Auto-detect, default account Everyday TFSA, Preview:
     "Detected format: Generic CSV", 2 new, 0 duplicates, 2 skipped, new account New
@@ -114,8 +121,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     - With privacy on, the Value column and duplicate summaries are masked.
 11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
     back restores them.
-12. **Menu bar.** The waveform item opens a popover with net worth and accounts (no
-    Old RRSP); its Portfolio button brings the window forward.
+12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
+    line, accounts (no Old RRSP), top movers and the watchlist. It lists an alert only once
+    it has triggered. **Open Portfolio** brings the window forward. The eye, refresh and **…**
+    buttons work; **…** has **Open in Terminal**, **Settings…** and **Quit MarketPulse**. The
+    window's toolbar **…** has **Import CSV…**, **Export Ledger…**, **Open in Terminal** and
+    **Settings…**.
 13. **Reopen.** Close the window (⌘W) and click the Dock icon: exactly one window
     returns. Minimize (⌘M) and click the Dock icon: it restores. **File › Open
     Portfolio** (⌘0) also brings it back.
@@ -155,7 +166,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     commands. **Not now** closes it, and relaunching (quit with ⌘Q first) doesn't show
     it again; **Help › Welcome to MarketPulse** does. Then, from the welcome each time:
     - **Explore a demo portfolio:** a "Demo portfolio · Fictional data · Read-only" banner
-      with **Leave demo**, three fictional accounts, ⌘N and the import and export buttons
+      with **Leave demo**, three fictional accounts, ⌘N and the import and export commands
       disabled, and a menu bar title starting with "Demo". The scratch `data` folder is
       unchanged afterwards (`ls -l` before and after). **Leave demo** returns to the
       empty ledger.
@@ -191,8 +202,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Verify backups** is unavailable with "The demo has no backups to verify."
 
 19. **Settings and appearance.** **MarketPulse › Settings…** (⌘,) opens a window with
-    General, Appearance, Portfolio, and Data tabs; the popover's gear and **Automation ›
-    Open Settings…** bring back the same window. Each of the following applies without
+    General, Appearance, Portfolio, and Data tabs; **Settings…** in the popover's **…** menu and
+    **Automation › Open Settings…** bring back the same window. Each of the following applies without
     a restart:
     - **General:** set **Refresh quotes every** to 2 minutes; **Automation** now says
       "Every 120 seconds". Set the menu bar to **A symbol's price**, enter `xeqt.to`, and
@@ -215,7 +226,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     `update-feed.json` (v99.0.0) instead of GitHub. After launch, the window shows
     "MarketPulse 99.0.0 is available." with **Release Notes** and **Copy Install Command**;
     the app menu has **Update Available: MarketPulse 99.0.0…** and the popover has a
-    "↓ MarketPulse 99.0.0 is available" line. **Copy Install Command** says it was copied,
+    "MarketPulse 99.0.0 is available" line. **Copy Install Command** says it was copied,
     and the clipboard holds `curl -fsSL https://github.com/BrendanH18/Marketpulse/releases/download/v99.0.0/install.sh | bash -s -- --version v99.0.0`
     (don't run it). Closing the banner (×) hides it in all three places, also after a
     relaunch; **Check for Updates…** brings it back and Settings says "MarketPulse 99.0.0
@@ -376,9 +387,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to each workspace in sidebar order, and the
-    **Workspace** menu lists them; ⇧⌘H masks and unmasks amounts. In every form sheet, Return
-    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye and
-    refresh buttons, the watchlist's remove button, an alert's delete button, and a
+    **Workspace** menu lists them, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
+    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
+    refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
     Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
     Income chart its total and highest month. A Holdings row's asset cell, an Overview

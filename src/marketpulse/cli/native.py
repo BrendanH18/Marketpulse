@@ -12,7 +12,6 @@ from pathlib import Path
 import click
 from rich.text import Text
 
-from .. import render
 from ..automation import history_summary
 from ..brokers import PROFILE_NAMES
 from ..db import AutomationRun
@@ -65,14 +64,25 @@ def desktop_transaction_status(app: App, request_id) -> None:
 
 @desktop.command("snapshot")
 @click.option("--fresh", is_flag=True, help="Bypass in-process quote cache.")
+@click.option("--cached", is_flag=True, help="Saved prices only: no refresh, alert check, snapshot or daily backup.")
 @click.option("--demo", is_flag=True, help="Fictional read-only portfolio; no real ledger or network access.")
 @click.pass_obj
-def desktop_snapshot(app: App, fresh: bool, demo: bool) -> None:
+def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
     """JSON portfolio state; includes a refresh, alert check, and safety backup."""
-    from ..desktop import demo_snapshot, snapshot
+    from ..desktop import cached_snapshot, demo_snapshot, snapshot
 
+    if cached and (fresh or demo):
+        raise click.UsageError("--cached can't be combined with --fresh or --demo.")
     try:
-        payload = demo_snapshot() if demo else snapshot(app.tracker, fresh=fresh)
+        if demo:
+            payload = demo_snapshot()
+        elif cached:
+            from ..services import Tracker
+
+            # The refresh that follows takes the daily backup; the app shouldn't wait for it here.
+            payload = cached_snapshot(Tracker.open(app.config, backup=False))
+        else:
+            payload = snapshot(app.tracker, fresh=fresh)
         click.echo(json.dumps(payload, allow_nan=False))
     except (ValueError, OSError) as e:
         fail(str(e))
@@ -418,6 +428,8 @@ def _print_history(
         else:
             app.warn("No failed automation runs recorded." if failures_only else "No automation runs recorded yet.")
         return
+    from .. import render  # tables and charts, which the Mac app's calls never draw
+
     narrow = app.console.width < render.NARROW_WIDTH
     t = render.table(
         "Time",

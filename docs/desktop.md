@@ -94,7 +94,8 @@ own preferences (`welcomeShown`), not in your ledger.
 
 ## Settings
 
-**MarketPulse › Settings…** (⌘,), the popover's gear, or **Automation › Open Settings…**
+**MarketPulse › Settings…** (⌘,), **Settings…** in the **More** (…) menu of the portfolio
+window or the menu bar popover, or **Automation › Open Settings…**
 opens the Settings window. Every change applies straight away, without a restart.
 
 | Tab | Settings | Stored in |
@@ -315,8 +316,8 @@ which includes contributions; they are not a time-weighted return chart.
 | Shortcut | Does |
 | --- | --- |
 | ⌘1 to ⌘9 | Overview, Holdings, Allocation, Activity, Accounts, Watchlist, Income, Tax, Automation (**Workspace** menu) |
-| ⌘N | Record a transaction |
-| ⌘R | Refresh |
+| ⌘N | Record a transaction (**File** menu), from anywhere in the app |
+| ⌘R | Refresh (**Workspace** menu) |
 | ⇧⌘H | Hide or show amounts (privacy mode) |
 | ⌘I / ⌘E | Import a CSV / export the ledger |
 | ⌘0 | Open the portfolio window |
@@ -337,6 +338,11 @@ so **Reduce motion** applies through the system's.
 
 ## Automation
 
+When it opens, and after every change you make, the app shows your ledger straight away
+with the prices it already has, then refreshes them in the background (the footer says
+"Refreshing portfolio…"). Saving never waits for the network, and you can keep working
+during a refresh.
+
 While the app runs, every refresh checks quotes and alerts, records a daily
 snapshot when valuation is fresh and complete, and takes a daily backup when
 the latest backup is at least 24 hours old. Missing or stale prices are visible;
@@ -353,7 +359,7 @@ If the portfolio window's data can't be refreshed, the menu bar falls back to
 `marketpulse status --json` and keeps working; the window shows the error.
 
 Closing the window leaves the menu bar running. Click the Dock icon, choose
-**Open Portfolio** (⌘0), or use the menu bar's **Portfolio** button to bring it back. Quitting the app stops its
+**Open Portfolio** (⌘0), or click **Open Portfolio** in the menu bar popover to bring it back. Quitting the app stops its
 maintenance timer. Only enable **Settings › General › Launch at login** if you want that behavior.
 For a terminal worker or an external scheduler:
 
@@ -435,6 +441,11 @@ MARKETPULSE_CLI="$PWD/.venv/bin/marketpulse" \
 binary directory if your toolchain uses another layout. The demo disables data
 writes and notifications and never opens your real portfolio or fetches quotes.
 All demo values and history are fictional.
+
+`marketpulse desktop snapshot --cached` is what the app shows before a refresh: the same JSON
+from saved prices and exchange rates, with `cached` set to `true`. It makes no requests,
+checks no alerts, records no snapshot and takes no daily backup; the refresh does all of that.
+Prices less than 10 minutes old count as current.
 
 For integration checks, `marketpulse desktop snapshot --demo` emits the same
 versioned JSON used by the app, and `marketpulse desktop tax --demo` the Tax

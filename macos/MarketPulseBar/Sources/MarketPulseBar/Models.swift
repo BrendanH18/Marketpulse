@@ -93,7 +93,6 @@ struct Palette {
   let background: Color
   let foreground: Color
   let muted: Color
-  let panel: Color
   let border: Color
 
   init(_ info: ThemeInfo?) {
@@ -104,8 +103,7 @@ struct Palette {
     background = Color(hex: info?.background ?? "#1a1b26")
     foreground = Color(hex: info?.foreground ?? "#a9b1d6")
     muted = Color(hex: info?.muted ?? "#565f89")
-    panel = foreground.opacity(0.05)
-    border = muted.opacity(0.45)
+    border = muted.opacity(0.3)
   }
 
   func trend(_ value: Double?) -> Color {
@@ -131,13 +129,40 @@ extension Color {
 enum Format {
   static let mask = "••••"
 
+  /// Making a formatter takes far longer than using one, and a table shows hundreds of amounts,
+  /// so each one made is kept for its locale.
+  private static let lock = NSLock()
+  private static var formatters: [String: NumberFormatter] = [:]
+
+  private static func formatter(_ name: String, configure: (NumberFormatter) -> Void) -> NumberFormatter {
+    let key = Locale.current.identifier + "|" + name
+    lock.lock()
+    defer { lock.unlock() }
+    if let saved = formatters[key] { return saved }
+    let f = NumberFormatter()
+    configure(f)
+    formatters[key] = f
+    return f
+  }
+
   /// A local calendar day as "YYYY-MM-DD", the format snapshot dates use.
   static func isoDay(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.dateFormat = "yyyy-MM-dd"
-    return formatter.string(from: date)
+    let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+  }
+
+  private static let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+    return calendar
+  }()
+
+  /// Noon UTC on a "YYYY-MM-DD" day, or nil for anything else. No date formatter: a chart asks
+  /// once for every point.
+  static func noon(_ day: String) -> Date? {
+    let parts = day.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
+    guard parts.count == 3, parts[0] > 0, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
+    return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
   }
 
   static func money(_ value: Double?, _ currency: String, privacy: Bool, decimals: Int = 2, sign: Bool = false)
@@ -145,11 +170,12 @@ enum Format {
   {
     guard let value else { return "—" }
     if privacy { return mask }
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = currency
-    f.maximumFractionDigits = decimals
-    f.minimumFractionDigits = decimals
+    let f = formatter("\(currency)|\(decimals)") { f in
+      f.numberStyle = .currency
+      f.currencyCode = currency
+      f.maximumFractionDigits = decimals
+      f.minimumFractionDigits = decimals
+    }
     let body = f.string(from: NSNumber(value: abs(value))) ?? decimal("%.2f", abs(value))
     let prefix = value < 0 ? "-" : (sign && value > 0 ? "+" : "")
     return prefix + body
@@ -157,8 +183,7 @@ enum Format {
 
   /// "+5.25%" in English, "+5,25 %" in French: the locale's decimal separator and percent sign.
   static func pct(_ value: Double) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .percent
+    let f = formatter("percent") { $0.numberStyle = .percent }
     return f.positivePrefix + (value > 0 ? "+" : "") + decimal("%.2f", value) + f.positiveSuffix
   }
 

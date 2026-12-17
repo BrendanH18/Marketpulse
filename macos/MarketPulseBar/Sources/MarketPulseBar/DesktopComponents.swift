@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Redraws its content only when `key` changes. The model publishes far more often than the
+/// portfolio does (a refresh starting and ending, a message), and redrawing every chart and table
+/// for those is what makes a window feel heavy. Use it with `.equatable()`. A view inside that
+/// observes the model itself still updates on its own.
+struct Gate<Key: Equatable & Sendable, Content: View>: View, Equatable {
+  let key: Key
+  @ViewBuilder let content: () -> Content
+
+  var body: some View { content() }
+
+  nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+}
+
 struct Surface<Content: View>: View {
   let title: String
   let trailing: String

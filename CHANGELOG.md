@@ -14,6 +14,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
   stay as recorded. Previously this needed `marketpulse txn edit ID --price PRICE`
   ([#288](https://github.com/BrendanH18/Marketpulse/issues/288)).
+- **File › Record Transaction…** (⌘N) in the Mac app works from anywhere in the app, also
+  with the portfolio window closed, and **Workspace › Refresh** (⌘R) joins the menu.
+- The Mac app's Watchlist lists a symbol as soon as you add it, and keeps listing one no
+  price was found for, so a mistyped symbol can be removed.
+- `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
+  requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
+
+### Changed
+
+- The Mac app no longer waits for the network. It opens on your portfolio with the prices it
+  already has and refreshes them in the background, and a form closes as soon as its entry is
+  saved. Amounts hide the moment you ask. Charts, tables and search do much less work on
+  each redraw.
+- Simpler menus in the Mac app. The sidebar is just the workspaces, in three groups; import,
+  export, the terminal and Settings moved to a **…** menu in the toolbar. The menu bar popover
+  is narrower and unboxed, lists an alert only once it has triggered, and keeps the terminal,
+  Settings and Quit in its own **…** menu.
+- Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
+  together, instead of up to four in turn.
 
 ### Fixed
 

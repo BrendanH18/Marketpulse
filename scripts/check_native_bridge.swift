@@ -559,6 +559,10 @@ struct NativeBridgeCheck {
     let coded = try decoder.decode(
       DesktopPayload.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[14])))
     let items = coded.warningItems ?? []
+    let saved = try decoder.decode(
+      DesktopPayload.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[23])))
+    precondition(payload.cached == false && coded.cached == false && saved.cached == true && !saved.demo)
+    precondition(saved.ledgerRevision == coded.ledgerRevision && saved.activity.map(\.id) == coded.activity.map(\.id))
     precondition(coded.room.count == 1 && coded.room[0].accountType == "TFSA" && coded.room[0].remaining == nil)
     precondition(coded.room[0].missingFx?.first?.currency == "EUR")
     precondition(coded.room[0].missingTransferValues == 1)

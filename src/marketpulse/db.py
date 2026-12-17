@@ -540,11 +540,14 @@ class Store:
             self._migrate(backup_first=existed)
 
     @classmethod
-    def open_default(cls) -> Store:
+    def open_default(cls, *, backup: bool = True) -> Store:
         """Open ~/.marketpulse/marketpulse.db the way the app does: import any
-        legacy JSON portfolios, then take the daily safety backup if one is due."""
+        legacy JSON portfolios, then take the daily safety backup if one is due.
+        `backup=False` leaves the backup to the next opener, for a quick read."""
         store = cls()
         migrate_legacy_json(store, store.path.parent)
+        if not backup:
+            return store
         try:
             with store.automation_lock(wait=False) as acquired:
                 if acquired:

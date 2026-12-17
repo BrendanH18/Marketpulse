@@ -15,9 +15,9 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Protocol
@@ -38,6 +38,9 @@ PRIMARY_LABEL = "Yahoo Finance"
 # A cached price younger than this is good enough while Yahoo is down: the fallback's free
 # tier has few calls a day, so it's saved for prices that are missing or getting old.
 FALLBACK_AFTER = 3600.0
+# How old a saved price can be and still read as current in `CachedMarket`: twice the app's
+# longest refresh interval.
+SAVED_PRICE_CURRENT = 600.0
 STATUS_META = "quote_provider_status"
 FALLBACK_META = "quote_fallback_last_attempt"
 
@@ -241,6 +244,9 @@ def _now_iso() -> str:
 
 
 class MarketData:
+    # Never makes a request (`CachedMarket`, the demo), so saved data is used whatever its age.
+    offline = False
+
     def __init__(
         self,
         transport: Transport | None = None,
@@ -254,6 +260,7 @@ class MarketData:
         self._quote_cache: dict[str, tuple[Quote, float]] = {}
         self._history_cache: dict[tuple[str, str], tuple[list[Bar], float]] = {}
         self._fallback_attempt = 0.0  # epoch seconds, when no store keeps it
+        self._answers: dict[str, tuple[Quote | None, str | None]] = {}  # see `asked_once`
 
     # ── provider status ───────────────────────────────────────────────────────
 
@@ -385,6 +392,39 @@ class MarketData:
                 out[q.symbol] = q
         return out
 
+    def _ask(self, symbols: list[str]) -> dict[str, tuple[Quote | None, str | None]]:
+        """Yahoo's answer for each symbol: its quote, or why the request failed. Neither means
+        Yahoo answered without it."""
+        if not symbols:
+            return {}
+        chunks = [symbols[i : i + SPARK_LIMIT] for i in range(0, len(symbols), SPARK_LIMIT)]
+
+        def run(chunk: list[str]) -> tuple[dict[str, Quote], str | None]:
+            try:
+                return self._spark(chunk), None
+            except MarketError as e:
+                return {}, str(e)
+
+        with ThreadPoolExecutor(max_workers=min(len(chunks), 4)) as pool:
+            results = list(pool.map(run, chunks))
+        return {sym: (got.get(sym), err) for chunk, (got, err) in zip(chunks, results, strict=True) for sym in chunk}
+
+    @contextmanager
+    def asked_once(self, symbols: Iterable[str], *, use_cache: bool = True) -> Iterator[None]:
+        """Ask Yahoo for every symbol a refresh needs together, and answer `quotes` from that
+        inside the block. Holdings, exchange rates, the watchlist and alerts each call `quotes`;
+        on their own they'd wait for one request after another, and repeat the symbols they share."""
+        wanted = list(dict.fromkeys(s.upper() for s in symbols if s))
+        if use_cache:
+            now = time.monotonic()
+            with self._lock:
+                wanted = [s for s in wanted if (entry := self._quote_cache.get(s)) is None or entry[1] <= now]
+        self._answers = {} if self.offline else self._ask(wanted)
+        try:
+            yield
+        finally:
+            self._answers = {}
+
     def quotes(self, symbols: Iterable[str], *, use_cache: bool = True) -> tuple[dict[str, Quote], dict[str, str]]:
         """Batch quotes. Returns (quotes, errors). When the network is down,
         last-known quotes come from the store with `stale=True`."""
@@ -403,30 +443,21 @@ class MarketData:
         if not need:
             return out, errors
 
-        chunks = [need[i : i + SPARK_LIMIT] for i in range(0, len(need), SPARK_LIMIT)]
-
-        def run(chunk: list[str]) -> tuple[dict[str, Quote], str | None]:
-            try:
-                return self._spark(chunk), None
-            except MarketError as e:
-                return {}, str(e)
-
-        with ThreadPoolExecutor(max_workers=min(len(chunks), 4)) as pool:
-            results = list(pool.map(run, chunks))
-
+        answers = {s: self._answers[s] for s in need if s in self._answers}
+        answers.update(self._ask([s for s in need if s not in answers]))
         fresh: dict[str, Quote] = {}
         offline: list[str] = []
         failure: str | None = None
-        for chunk, (got, err) in zip(chunks, results, strict=True):
+        for sym in need:
+            quote, err = answers[sym]
             failure = failure or err
-            for sym in chunk:
-                if sym in got:
-                    fresh[sym] = got[sym]
-                elif err:
-                    errors[sym] = err
-                    offline.append(sym)
-                else:
-                    errors[sym] = "symbol not found"
+            if quote is not None:
+                fresh[sym] = quote
+            elif err:
+                errors[sym] = err
+                offline.append(sym)
+            else:
+                errors[sym] = "symbol not found"
         self._record(PRIMARY, error=failure, served=len(fresh))
         cached = self.store.cached_quotes(offline) if self.store is not None and offline else {}
         # Yahoo couldn't be reached for these: ask the fallback before the offline cache.
@@ -581,3 +612,30 @@ class MarketData:
             for q in payload.get("quotes") or []
             if q.get("symbol")
         ]
+
+
+class CachedMarket(MarketData):
+    """The prices this computer fetched last, without a single request.
+
+    For showing the ledger at once, before (or instead of) a refresh. A recent price reads as
+    current, since it's the one already on screen; an older one is marked stale as usual. Never
+    run an automation cycle on it: only prices fetched now may fire alerts or record snapshots.
+    """
+
+    offline = True
+
+    def quotes(self, symbols: Iterable[str], *, use_cache: bool = True) -> tuple[dict[str, Quote], dict[str, str]]:
+        wanted = list(dict.fromkeys(s.upper() for s in symbols if s))
+        found = self.store.cached_quotes(wanted) if self.store is not None else {}
+        now = time.time()
+        for q in found.values():
+            q.stale = not 0 <= now - q.fetched_at < SAVED_PRICE_CURRENT
+            if q.stale:
+                q.market_state = ""  # whether the market is open now isn't known from an old price
+        return found, {s: "no saved price" for s in wanted if s not in found}
+
+    def _chart(self, symbol: str, params: dict[str, Any], *, timeout: float | None = None) -> dict:
+        raise MarketError(f"{symbol.upper()}: no request made")
+
+    def search(self, query: str, limit: int = 8) -> list[SearchResult]:
+        return []

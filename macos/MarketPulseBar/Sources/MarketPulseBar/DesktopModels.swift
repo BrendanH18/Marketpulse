@@ -409,6 +409,9 @@ struct IdenticalLink: Decodable, Equatable {
 struct DesktopPayload: Decodable {
   let version: Int
   let demo: Bool
+  /// Read with the prices already saved (`--cached`), so a refresh has yet to bring new ones.
+  /// Absent from older engines.
+  let cached: Bool?
   var status: StatusPayload
   /// Saved order, including symbols without quotes. Absent from older engines.
   let watchlistSymbols: [String]?
