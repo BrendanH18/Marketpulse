@@ -164,9 +164,9 @@ private struct PortfolioValue: View {
       let last = shown.count - 1
       let step = max(1, shown.count / 400)
       points = shown
-      // Counted back from the end, so today's value is always drawn.
+      // Counted back from the end and keeping the first, so the line always spans the whole range.
       drawn = shown.enumerated().compactMap { index, point -> Point? in
-        guard (last - index) % step == 0, let date = Format.noon(point.date) else { return nil }
+        guard index == 0 || (last - index) % step == 0, let date = Format.noon(point.date) else { return nil }
         return Point(id: point.date, date: date, value: point.value)
       }
       let values = shown.map(\.value)
