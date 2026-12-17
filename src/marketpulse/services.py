@@ -117,9 +117,9 @@ class Tracker:
         self.config = config
 
     @classmethod
-    def open(cls, config: Config | None = None) -> Tracker:
+    def open(cls, config: Config | None = None, *, backup: bool = True) -> Tracker:
         config = config or Config.load()
-        store = Store.open_default()
+        store = Store.open_default(backup=backup)
         return cls(store, MarketData(store=store, fallback=make_fallback(config)), config)
 
     @property

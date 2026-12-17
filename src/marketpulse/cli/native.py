@@ -64,7 +64,7 @@ def desktop_transaction_status(app: App, request_id) -> None:
 
 @desktop.command("snapshot")
 @click.option("--fresh", is_flag=True, help="Bypass in-process quote cache.")
-@click.option("--cached", is_flag=True, help="Saved prices only: no refresh, request, alert check or snapshot.")
+@click.option("--cached", is_flag=True, help="Saved prices only: no refresh, alert check, snapshot or backup.")
 @click.option("--demo", is_flag=True, help="Fictional read-only portfolio; no real ledger or network access.")
 @click.pass_obj
 def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
@@ -76,8 +76,13 @@ def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
     try:
         if demo:
             payload = demo_snapshot()
+        elif cached:
+            from ..services import Tracker
+
+            # The refresh that follows takes the daily backup; the app shouldn't wait for it here.
+            payload = cached_snapshot(Tracker.open(app.config, backup=False))
         else:
-            payload = cached_snapshot(app.tracker) if cached else snapshot(app.tracker, fresh=fresh)
+            payload = snapshot(app.tracker, fresh=fresh)
         click.echo(json.dumps(payload, allow_nan=False))
     except (ValueError, OSError) as e:
         fail(str(e))

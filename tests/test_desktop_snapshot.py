@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from contextlib import closing
 from dataclasses import asdict, replace
 from datetime import date
 
@@ -11,6 +12,7 @@ from click.testing import CliRunner
 from marketpulse import desktop
 from marketpulse import market as market_module
 from marketpulse.cli import main
+from marketpulse.db import Store
 from marketpulse.market import CurlTransport, MarketData
 from marketpulse.models import Account, AccountType, Alert, Transaction, TxnType
 from marketpulse.services import Tracker
@@ -183,6 +185,16 @@ def test_cached_snapshot_command(store, monkeypatch):
     assert payload["cached"] is True and payload["version"] == 2 and payload["storage"]["empty"] is True
     for other in ("--fresh", "--demo"):
         assert CliRunner().invoke(main, ["desktop", "snapshot", "--cached", other]).exit_code == 2
+
+
+def test_cached_snapshot_command_leaves_a_due_backup_to_the_next_command():
+    with closing(Store()) as store:  # the ledger the CLI opens
+        watched_usd_ledger(store)
+        result = CliRunner().invoke(main, ["desktop", "snapshot", "--cached"])
+        assert len(json.loads(result.output)["activity"]) == 2
+        assert store.backups() == []
+        assert CliRunner().invoke(main, ["accounts", "list"]).exit_code == 0
+        assert [store.backup_reason(path) for path in store.backups()] == ["daily"]
 
 
 def test_a_restore_after_the_ledger_was_read_records_no_snapshot(tracker, store):

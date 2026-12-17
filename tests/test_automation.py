@@ -76,8 +76,8 @@ def _desktop_refresh_paused_before_backup(fake, backup_due, release, results):
 def _scheduled_automation(fake, opened, finished, results):
     open_default = Store.open_default
 
-    def signal_after_startup_backup():
-        store = open_default()
+    def signal_after_startup_backup(**options):
+        store = open_default(**options)
         opened.set()
         return store
 
