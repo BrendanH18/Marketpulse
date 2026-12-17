@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 @main
@@ -50,9 +49,12 @@ struct LedgerFileCommands: View {
 
   var body: some View {
     Button("Open Portfolio") { model.showPortfolio() }.keyboardShortcut("0")
+    Button("Record Transaction…") { model.newTransaction() }.keyboardShortcut("n").disabled(!model.canEdit)
     Divider()
     Button("Import CSV…") { model.chooseImport() }.keyboardShortcut("i").disabled(!model.canEdit)
-    Button("Export ledger…") { model.exportLedger() }.keyboardShortcut("e").disabled(!model.canEdit)
+    Button("Export Ledger…") { model.exportLedger() }.keyboardShortcut("e").disabled(!model.canEdit)
+    Divider()
+    Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
   }
 }
 
@@ -66,6 +68,7 @@ struct WorkspaceCommands: View {
         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
     }
     Divider()
+    Button("Refresh") { model.refresh() }.keyboardShortcut("r")
     Button((model.status?.privacy ?? false) ? String(localized: "Show Amounts") : String(localized: "Hide Amounts")) {
       model.togglePrivacy()
     }
@@ -110,76 +113,56 @@ struct HelpCommands: View {
 
 // MARK: - Popover
 
+/// What the menu bar item opens: a glance at the portfolio, in the terminal theme's colours.
 struct PopoverView: View {
   @ObservedObject var model: StatusModel
 
   var body: some View {
     let p = model.palette
-    VStack(alignment: .leading, spacing: 12) {
-      TopBar(model: model, palette: p)
-      BoundedPanel(reservedHeight: 190) {
-        VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 0) {
+      BoundedPanel(reservedHeight: 130) {
+        VStack(alignment: .leading, spacing: 0) {
           if let status = model.status {
-            Dashboard(status: status, palette: p, alerts: model.desktop?.alerts ?? [])
+            let alerts = model.desktop?.alerts ?? []
+            Gate(key: [model.revision, model.showsStaleQuotes ? 1 : 0]) {
+              Dashboard(
+                status: status, palette: p, demo: model.demo, offline: model.showsStaleQuotes, alerts: alerts)
+            }.equatable()
+          } else if model.refreshError == nil {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(32)
           }
           if let error = model.refreshError {
-            Card(title: String(localized: "can't reach marketpulse"), palette: p) {
+            VStack(alignment: .leading, spacing: 6) {
               Text(error).foregroundStyle(p.down).fixedSize(horizontal: false, vertical: true)
               Button("Try again") { model.refresh() }.disabled(model.loading)
-            }
-          } else if model.status == nil {
-            HStack {
-              Spacer()
-              ProgressView().controlSize(.small)
-              Spacer()
-            }.padding(24)
+            }.padding(16)
           }
         }
       }
       if model.showUpdateBanner, let update = model.availableUpdate {
         // Menu bar builds have no app menu, so the popover is where they hear of updates.
+        Hairline(color: p.border)
         HStack(spacing: 8) {
-          Button("↓ MarketPulse \(update.version) is available") { model.openReleaseNotes() }
-            .buttonStyle(.plain).foregroundStyle(p.accent)
+          Button("MarketPulse \(update.version) is available") { model.openReleaseNotes() }.foregroundStyle(p.accent)
           Spacer()
-          Button("copy install command") { model.copyInstallCommand() }
-            .buttonStyle(.plain).foregroundStyle(p.muted)
-        }.font(.system(size: 10, design: .monospaced))
+          Button("Copy Install Command") { model.copyInstallCommand() }.foregroundStyle(p.muted)
+        }.buttonStyle(.plain).font(.system(size: 11)).padding(.horizontal, 16).padding(.vertical, 8)
       }
+      Hairline(color: p.border)
       ActionBar(model: model, palette: p)
     }
-    .padding(14)
-    .frame(width: 380)
+    .frame(width: 320)
     .background(p.background)
     .foregroundStyle(p.foreground)
-    .font(.system(size: 12, design: .monospaced))
+    .font(.system(size: 12))
     .environment(\.colorScheme, p.dark ? .dark : .light)
     .onAppear { model.refreshIfStale() }
   }
 }
 
-struct TopBar: View {
-  @ObservedObject var model: StatusModel
-  let palette: Palette
-
-  var body: some View {
-    HStack(spacing: 8) {
-      Text(verbatim: "MARKETPULSE").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(2)
-        .foregroundStyle(palette.accent)
-      if model.demo {
-        Text("DEMO · FICTIONAL").font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.muted)
-      }
-      if let state = model.status?.marketState, !state.isEmpty {
-        MarketDot(state: state, palette: palette)
-      }
-      Spacer()
-      if model.loading {
-        ProgressView().controlSize(.mini)
-      } else if let updated = model.lastUpdated {
-        Text(updated, style: .time).foregroundStyle(palette.muted).font(.system(size: 10, design: .monospaced))
-      }
-    }
-  }
+struct Hairline: View {
+  let color: Color
+  var body: some View { Rectangle().fill(color).frame(height: 1).accessibilityHidden(true) }
 }
 
 struct MarketDot: View {
@@ -189,14 +172,14 @@ struct MarketDot: View {
   var body: some View {
     let (label, color): (String, Color) =
       switch state {
-      case "REGULAR": (String(localized: "open"), palette.up)
-      case "PRE": (String(localized: "pre"), palette.accent)
-      case "POST": (String(localized: "after hours"), palette.accent)
-      default: (String(localized: "closed"), palette.muted)
+      case "REGULAR": (String(localized: "Market open"), palette.up)
+      case "PRE": (String(localized: "Pre-market"), palette.accent)
+      case "POST": (String(localized: "After hours"), palette.accent)
+      default: (String(localized: "Market closed"), palette.muted)
       }
-    HStack(spacing: 4) {
+    HStack(spacing: 5) {
       Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
-      Text(label).foregroundStyle(palette.muted).font(.system(size: 10, design: .monospaced))
+      Text(label)
     }
   }
 }
@@ -204,6 +187,8 @@ struct MarketDot: View {
 struct Dashboard: View {
   let status: StatusPayload
   let palette: Palette
+  let demo: Bool
+  let offline: Bool
   /// The portfolio window's alerts, which carry what `status --json` words in English.
   var alerts: [DesktopAlert] = []
 
@@ -215,109 +200,104 @@ struct Dashboard: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("NET WORTH").font(.system(size: 10, design: .monospaced)).foregroundStyle(palette.muted)
-        Text(Format.money(status.netWorth, status.base, privacy: status.privacy))
-          .font(.system(size: 28, weight: .semibold, design: .monospaced))
-          .monospacedDigit()
-          .foregroundStyle(palette.foreground)
-        HStack(spacing: 8) {
-          Chip(
-            text:
-              "\(Format.arrow(status.dayChange)) \(Format.money(status.dayChange, status.base, privacy: status.privacy, decimals: 0, sign: true))  \(Format.pct(status.dayChangePct))",
-            color: palette.trend(status.dayChange))
-          Text("today").foregroundStyle(palette.muted)
-          if status.stale {
-            Text("◌ offline").foregroundStyle(palette.down).accessibilityLabel("Offline, cached quotes")
+    let triggered = status.alerts.filter(\.triggered)
+    VStack(alignment: .leading, spacing: 0) {
+      headline.padding(16)
+      if !triggered.isEmpty {
+        PopoverSection(title: String(localized: "Triggered alerts"), palette: palette) {
+          ForEach(triggered) { alert in
+            Label(summary(alert), systemImage: "bell.badge.fill").foregroundStyle(palette.accent)
           }
         }
       }
-
-      if status.recentHistory.count > 1 {
-        HistoryChart(points: status.recentHistory, palette: palette, base: status.base, privacy: status.privacy)
-      }
-
-      HStack(spacing: 10) {
-        Stat(
-          label: String(localized: "UNREALIZED"),
-          value: status.privacy
-            ? Format.pct(status.unrealizedPct)
-            : Format.money(status.unrealized, status.base, privacy: false, decimals: 0, sign: true),
-          color: palette.trend(status.unrealized), palette: palette)
-        Stat(
-          label: String(localized: "INCOME YTD"),
-          value: Format.money(status.incomeYtd, status.base, privacy: status.privacy, decimals: 0), color: palette.up,
-          palette: palette)
-      }
-
       if !status.accounts.isEmpty {
-        Card(title: String(localized: "accounts"), palette: palette) {
+        PopoverSection(title: String(localized: "Accounts"), palette: palette) {
           ForEach(status.accounts) { account in
-            HStack {
-              Text(account.name).lineLimit(1)
-              Text(DesktopAccount.typeLabel(account.type)).foregroundStyle(palette.muted).font(
-                .system(size: 10, design: .monospaced))
-              Spacer()
-              Text(Format.money(account.value, status.base, privacy: status.privacy, decimals: 0)).monospacedDigit()
-              Text(Format.pct(account.dayChangePct)).foregroundStyle(palette.trend(account.dayChangePct)).frame(
-                width: 64, alignment: .trailing
-              ).monospacedDigit()
-            }
+            row(account.name, change: account.dayChangePct) {
+              Text(Format.money(account.value, status.base, privacy: status.privacy, decimals: 0))
+            }.help(DesktopAccount.typeLabel(account.type))
           }
         }
       }
-
       if !status.movers.isEmpty {
-        Card(title: String(localized: "movers"), palette: palette) {
-          ForEach(status.movers) { mover in
-            HStack {
-              Text(mover.symbol).fontWeight(.semibold)
-              Text(mover.name).foregroundStyle(palette.muted).lineLimit(1)
-              Spacer()
-              Text("\(Format.arrow(mover.changePct)) \(Format.pct(mover.changePct))").foregroundStyle(
-                palette.trend(mover.changePct)
-              ).monospacedDigit()
-            }
+        PopoverSection(title: String(localized: "Top movers"), palette: palette) {
+          ForEach(status.movers.prefix(3)) { mover in
+            row(mover.symbol, change: mover.changePct) { EmptyView() }.help(mover.name)
           }
         }
       }
-
       if !status.watchlist.isEmpty {
-        Card(title: String(localized: "watchlist"), palette: palette) {
-          ForEach(status.watchlist.prefix(8)) { row in
-            HStack(spacing: 8) {
-              Text(row.symbol).fontWeight(.semibold).frame(width: 72, alignment: .leading).lineLimit(1)
-              Sparkline(values: row.spark, color: palette.trend(row.changePct)).frame(width: 90, height: 16)
-              Spacer()
-              Text(Format.price(row.price)).monospacedDigit()
-              Text(Format.pct(row.changePct)).foregroundStyle(palette.trend(row.changePct)).frame(
-                width: 64, alignment: .trailing
-              ).monospacedDigit()
-            }
+        PopoverSection(title: String(localized: "Watchlist"), palette: palette) {
+          ForEach(status.watchlist.prefix(8)) { quote in
+            row(quote.symbol, change: quote.changePct) {
+              Sparkline(values: quote.spark, color: palette.trend(quote.changePct)).frame(width: 56, height: 14)
+              Text(Format.price(quote.price)).frame(width: 64, alignment: .trailing)
+            }.help(quote.name)
           }
         }
       }
-
-      if !status.alerts.isEmpty {
-        Card(title: String(localized: "alerts"), palette: palette) {
-          ForEach(status.alerts) { alert in
-            HStack {
-              Image(systemName: alert.triggered ? "bell.badge.fill" : "bell").foregroundStyle(
-                alert.triggered ? palette.accent : palette.muted
-              )
-              .accessibilityLabel(alert.triggered ? String(localized: "Triggered") : String(localized: "Watching"))
-              Text(summary(alert))
-              Spacer()
-            }
-          }
-        }
-      }
-
-      ForEach(status.errors, id: \.self) { error in
-        Text("! \(error)").foregroundStyle(palette.muted).font(.system(size: 10, design: .monospaced)).lineLimit(2)
+      if !status.errors.isEmpty {
+        Text(status.errors.joined(separator: "\n")).font(.system(size: 11)).foregroundStyle(palette.muted)
+          .lineLimit(3).padding(.horizontal, 16).padding(.bottom, 12)
       }
     }
+  }
+
+  private var headline: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text(demo ? String(localized: "Demo portfolio") : String(localized: "Net worth"))
+        Spacer()
+        if offline {
+          Label("Offline", systemImage: "wifi.slash").foregroundStyle(palette.down)
+            .accessibilityLabel("Offline, cached quotes")
+        } else if !status.marketState.isEmpty {
+          MarketDot(state: status.marketState, palette: palette)
+        }
+      }.font(.system(size: 11)).foregroundStyle(palette.muted)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(Format.money(status.netWorth, status.base, privacy: status.privacy))
+          .font(.system(size: 26, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        HStack(spacing: 6) {
+          Text(
+            "\(Format.arrow(status.dayChange)) \(Format.money(status.dayChange, status.base, privacy: status.privacy, decimals: 0, sign: true)) (\(Format.pct(status.dayChangePct)))"
+          ).foregroundStyle(palette.trend(status.dayChange))
+          Text("today").foregroundStyle(palette.muted)
+        }
+      }
+      let recent = status.recentHistory
+      if recent.count > 1 {
+        HistoryLine(points: recent, palette: palette, base: status.base, privacy: status.privacy)
+      }
+      HStack(alignment: .top) {
+        figure(
+          String(localized: "Unrealized"),
+          status.privacy
+            ? Format.pct(status.unrealizedPct)
+            : Format.money(status.unrealized, status.base, privacy: false, decimals: 0, sign: true),
+          color: palette.trend(status.unrealized))
+        figure(
+          String(localized: "Income this year"),
+          Format.money(status.incomeYtd, status.base, privacy: status.privacy, decimals: 0), color: palette.foreground)
+      }
+    }.monospacedDigit()
+  }
+
+  private func figure(_ label: String, _ value: String, color: Color) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(label).font(.system(size: 11)).foregroundStyle(palette.muted)
+      Text(value).foregroundStyle(color)
+    }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+  }
+
+  /// A name, its details, and today's change, in columns that line up from one section to the next.
+  private func row(_ name: String, change: Double, @ViewBuilder details: () -> some View) -> some View {
+    HStack(spacing: 8) {
+      Text(name).lineLimit(1)
+      Spacer(minLength: 4)
+      details()
+      Text(Format.pct(change)).foregroundStyle(palette.trend(change)).frame(width: 64, alignment: .trailing)
+    }.monospacedDigit().accessibilityElement(children: .combine)
   }
 }
 
@@ -329,7 +309,50 @@ extension StatusPayload {
   }
 }
 
-struct HistoryChart: View {
+struct PopoverSection<Content: View>: View {
+  let title: String
+  let palette: Palette
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.muted)
+        .accessibilityAddTraits(.isHeader)
+      content
+    }
+    .padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+    .overlay(alignment: .top) { Hairline(color: palette.border).padding(.horizontal, 16) }
+  }
+}
+
+/// Values joined by a line, evenly spaced and filling the height. One path draws far faster than a
+/// chart, and these are small enough to need no axes.
+struct ValueLine: Shape {
+  let values: [Double]
+  /// Closed along the bottom, to fill the area under the line.
+  var area = false
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    guard values.count > 1, let low = values.min(), let high = values.max() else { return path }
+    let range = high - low
+    let step = rect.width / CGFloat(values.count - 1)
+    let points = values.enumerated().map { index, value in
+      // A flat line runs through the middle.
+      let height = range > 0 ? CGFloat((value - low) / range) : 0.5
+      return CGPoint(x: rect.minX + CGFloat(index) * step, y: rect.maxY - height * rect.height)
+    }
+    path.addLines(points)
+    if area {
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+      path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+      path.closeSubpath()
+    }
+    return path
+  }
+}
+
+struct HistoryLine: View {
   let points: [HistoryPoint]
   let palette: Palette
   let base: String
@@ -337,26 +360,14 @@ struct HistoryChart: View {
 
   var body: some View {
     let values = points.map(\.value)
-    let lo = values.min() ?? 0
-    let hi = values.max() ?? 1
-    let pad = max((hi - lo) * 0.1, 1)
     let color = palette.trend((values.last ?? 0) - (values.first ?? 0))
-    Chart(Array(points.enumerated()), id: \.offset) { index, point in
-      AreaMark(x: .value("day", index), yStart: .value("floor", lo - pad), yEnd: .value("value", point.value))
-        .foregroundStyle(
-          LinearGradient(colors: [color.opacity(0.35), color.opacity(0.0)], startPoint: .top, endPoint: .bottom)
-        )
-        .interpolationMethod(.monotone)
-      LineMark(x: .value("day", index), y: .value("value", point.value))
-        .foregroundStyle(color)
-        .lineStyle(StrokeStyle(lineWidth: 1.5))
-        .interpolationMethod(.monotone)
+    ZStack {
+      ValueLine(values: values, area: true).fill(
+        LinearGradient(colors: [color.opacity(0.2), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+      ValueLine(values: values).stroke(color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
     }
-    .chartXAxis(.hidden)
-    .chartYAxis(.hidden)
-    .chartYScale(domain: (lo - pad)...(hi + pad))
-    .frame(height: 64)
-    // The popover keeps showing this chart in privacy mode; then it speaks only the direction.
+    .frame(height: 48)
+    // The popover keeps showing this line in privacy mode; then it speaks only the direction.
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Net worth, last 30 days")
     .accessibilityValue(Spoken.history(points, base: base, amounts: !privacy))
@@ -368,137 +379,54 @@ struct Sparkline: View {
   let color: Color
 
   var body: some View {
-    if values.count > 1, let lo = values.min(), let hi = values.max(), hi > lo {
-      Chart(Array(values.enumerated()), id: \.offset) { index, value in
-        LineMark(x: .value("t", index), y: .value("v", value))
-          .foregroundStyle(color)
-          .lineStyle(StrokeStyle(lineWidth: 1.2))
-      }
-      .chartXAxis(.hidden)
-      .chartYAxis(.hidden)
-      .chartYScale(domain: lo...hi)
+    ValueLine(values: values).stroke(color, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
       // The change next to it says the same in words.
       .accessibilityHidden(true)
-    } else {
-      Rectangle().fill(color.opacity(0.3)).frame(height: 1).accessibilityHidden(true)
-    }
   }
 }
-
-/// Hover tracking without @State (the command-line toolchain lacks SwiftUI's macro plugins).
-final class HoverState: ObservableObject {
-  @Published var on = false
-}
-
-// MARK: - Building blocks
 
 struct ActionBar: View {
   @ObservedObject var model: StatusModel
   let palette: Palette
 
   var body: some View {
-    HStack(spacing: 6) {
-      BarButton(
-        symbol: "macwindow", label: String(localized: "Portfolio"), hint: nil,
-        name: String(localized: "Open portfolio"), palette: palette
-      ) {
+    let privacy = model.status?.privacy ?? false
+    HStack(spacing: 2) {
+      Button {
         model.showPortfolio()
-      }
-      BarButton(symbol: "terminal", label: nil, hint: nil, name: String(localized: "Open terminal"), palette: palette) {
-        model.openTUI()
-      }
-      BarButton(symbol: "arrow.clockwise", label: nil, hint: nil, name: String(localized: "Refresh"), palette: palette)
-      { model.refresh() }
-      BarButton(
-        symbol: (model.status?.privacy ?? false) ? "eye.slash" : "eye", label: nil, hint: nil,
-        name: (model.status?.privacy ?? false) ? String(localized: "Show amounts") : String(localized: "Hide amounts"),
-        palette: palette
-      ) { model.togglePrivacy() }
-      BarButton(symbol: "gearshape", label: nil, hint: nil, name: String(localized: "Settings"), palette: palette) {
-        model.showSettingsWindow()
+      } label: {
+        Text("Open Portfolio").fontWeight(.medium).foregroundStyle(palette.accent)
       }
       Spacer()
-      BarButton(symbol: "power", label: nil, hint: nil, name: String(localized: "Quit MarketPulse"), palette: palette) {
-        NSApplication.shared.terminate(nil)
+      if model.loading { ProgressView().controlSize(.mini).padding(.trailing, 4) }
+      icon(
+        privacy ? "eye.slash" : "eye", privacy ? String(localized: "Show amounts") : String(localized: "Hide amounts")
+      ) { model.togglePrivacy() }
+      icon("arrow.clockwise", refreshName) { model.refresh() }
+      Menu {
+        Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
+        Button("Settings…") { model.showSettingsWindow() }
+        Divider()
+        Button("Quit MarketPulse") { NSApplication.shared.terminate(nil) }
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 26, height: 22).contentShape(Rectangle())
       }
+      .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+      .help("More").accessibilityLabel("More")
     }
+    .buttonStyle(.plain).foregroundStyle(palette.muted)
+    .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 8)
   }
-}
 
-struct BarButton: View {
-  let symbol: String
-  let label: String?
-  let hint: String?
-  /// What VoiceOver and the tooltip call it; most of these buttons are icons only.
-  let name: String
-  let palette: Palette
-  let action: () -> Void
-  @StateObject private var hover = HoverState()
+  private var refreshName: String {
+    model.lastUpdated.map { String(localized: "Refresh. Updated \($0.formatted(date: .omitted, time: .shortened))") }
+      ?? String(localized: "Refresh")
+  }
 
-  var body: some View {
+  /// `name` is the tooltip and what VoiceOver says.
+  private func icon(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      HStack(spacing: 5) {
-        Image(systemName: symbol)
-        if let label { Text(label) }
-        if let hint { Text(hint).foregroundStyle(palette.muted).font(.system(size: 10, design: .monospaced)) }
-      }
-      .padding(.horizontal, 8)
-      .padding(.vertical, 5)
-      .background(RoundedRectangle(cornerRadius: 4).fill(hover.on ? palette.accent.opacity(0.18) : palette.panel))
-      .overlay(RoundedRectangle(cornerRadius: 4).stroke(hover.on ? palette.accent : palette.border, lineWidth: 1))
-    }
-    .buttonStyle(.plain)
-    .help(name)
-    .accessibilityLabel(name)
-    .onHover { hover.on = $0 }
-  }
-}
-
-struct Card<Content: View>: View {
-  let title: String
-  let palette: Palette
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(palette.accent)
-      content
-    }
-    .padding(10)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 4).fill(palette.panel))
-    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.border, lineWidth: 1))
-  }
-}
-
-struct Chip: View {
-  let text: String
-  let color: Color
-
-  var body: some View {
-    Text(text)
-      .monospacedDigit()
-      .foregroundStyle(color)
-      .padding(.horizontal, 7)
-      .padding(.vertical, 3)
-      .background(RoundedRectangle(cornerRadius: 3).fill(color.opacity(0.14)))
-  }
-}
-
-struct Stat: View {
-  let label: String
-  let value: String
-  let color: Color
-  let palette: Palette
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(label).font(.system(size: 9, design: .monospaced)).foregroundStyle(palette.muted)
-      Text(value).foregroundStyle(color).monospacedDigit()
-    }
-    .padding(8)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 4).fill(palette.panel))
-    .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.border, lineWidth: 1))
+      Image(systemName: symbol).frame(width: 26, height: 22).contentShape(Rectangle())
+    }.help(name).accessibilityLabel(name)
   }
 }

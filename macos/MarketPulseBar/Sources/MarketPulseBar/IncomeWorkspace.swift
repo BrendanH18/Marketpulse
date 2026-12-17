@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 private func monthLabel(_ raw: String) -> String {
-  guard let date = ISO8601DateFormatter().date(from: raw + "-15T12:00:00Z") else { return raw }
+  guard let date = Format.noon(raw + "-15") else { return raw }
   return date.formatted(.dateTime.month(.abbreviated).year(.twoDigits))
 }
 

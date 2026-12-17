@@ -240,7 +240,7 @@ To build the companion against current `main` instead, clone without
 so Python and Swift still come from the same commit.
 
 The companion shows portfolio status in the menu bar and a popover with accounts,
-movers, charts, and alerts. Press `⌥⌘M` to open the TUI. Its gear opens **Settings**
+top movers, your watchlist, and triggered alerts. Press `⌥⌘M` to open the TUI. Its **…** menu opens **Settings**
 (⌘,): what the menu bar shows, refresh interval, terminal selection, launch at login,
 light or dark appearance, and portfolio defaults.
 

@@ -38,19 +38,12 @@ enum Workspace: String, CaseIterable, Identifiable {
     case .automation: return "bolt"
     }
   }
-  var subtitle: String {
-    switch self {
-    case .overview: return String(localized: "A little perspective on your portfolio.")
-    case .holdings: return String(localized: "Every position, in one place.")
-    case .allocation: return String(localized: "Your mix, against the one you're aiming for.")
-    case .activity: return String(localized: "The ledger behind your portfolio.")
-    case .accounts: return String(localized: "Your accounts. Your bigger picture.")
-    case .watchlist: return String(localized: "Keep an eye on what comes next.")
-    case .income: return String(localized: "Distributions and interest you've recorded.")
-    case .tax: return String(localized: "Capital gains, superficial losses, and contribution room.")
-    case .automation: return String(localized: "The small routines that keep things up to date.")
-    }
-  }
+  /// The sidebar's groups, in `allCases` order, which ⌘1 to ⌘9 follow.
+  static let groups: [[Workspace]] = [
+    [.overview, .holdings, .allocation, .activity, .accounts],
+    [.watchlist, .income, .tax],
+    [.automation],
+  ]
 }
 
 enum DesktopSheet: String, Identifiable {
@@ -69,7 +62,7 @@ struct PortfolioWindow: View {
     // swift-format-ignore: OnlyOneTrailingClosureArgument
     NavigationSplitView {
       sidebar
-        .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 245)
+        .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 240)
     } detail: {
       VStack(spacing: 0) {
         header
@@ -115,7 +108,7 @@ struct PortfolioWindow: View {
               }
             }
           }
-          if payload.status.stale {
+          if model.showsStaleQuotes {
             notice(
               String(localized: "Cached quotes are in use. Values may be out of date."), icon: "wifi.exclamationmark",
               color: Studio.warn)
@@ -125,7 +118,7 @@ struct PortfolioWindow: View {
               payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
               color: Studio.warn)
           }
-          workspace(payload)
+          Gate(key: workspaceKey) { workspace(payload) }.equatable()
         } else if model.loading {
           Spacer()
           ProgressView("Opening your portfolio…")
@@ -163,14 +156,25 @@ struct PortfolioWindow: View {
         } label: {
           Image(systemName: "arrow.clockwise")
         }
-        .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio").keyboardShortcut("r")
-        .disabled(model.loading || model.saving)
+        // Not disabled while one runs: the button would flicker on every timed refresh.
+        .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio")
         Button {
           draft.sheet = .transaction
         } label: {
           Label("Record transaction", systemImage: "plus")
         }
-        .disabled(!model.canEdit).keyboardShortcut("n")
+        .help("Record transaction (⌘N)").disabled(!model.canEdit)
+        // Menu bar installs have no File menu, so the window offers the same commands.
+        Menu {
+          Button("Import CSV…") { model.chooseImport() }.disabled(!model.canEdit)
+          Button("Export Ledger…") { model.exportLedger() }.disabled(!model.canEdit)
+          Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
+          Divider()
+          Button("Settings…") { model.showSettingsWindow() }
+        } label: {
+          Label("More", systemImage: "ellipsis.circle")
+        }
+        .help("More")
       }
     }
     .sheet(
@@ -229,6 +233,11 @@ struct PortfolioWindow: View {
       draft.section = request
       model.workspaceRequest = nil
     }
+    .onChange(of: model.transactionRequest, initial: true) { _, requested in
+      guard requested else { return }
+      model.transactionRequest = false
+      if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
+    }
     .sheet(
       isPresented: $model.showImport,
       onDismiss: {
@@ -255,64 +264,31 @@ struct PortfolioWindow: View {
   }
 
   private var sidebar: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 10) {
-        Image(systemName: "waveform.path.ecg").font(.system(size: 24)).foregroundStyle(Studio.mint)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "MarketPulse").font(.system(size: 17, weight: .semibold))
-          Text("YOUR PERSONAL LEDGER").font(.system(size: 8, weight: .medium)).tracking(1.4)
-            .foregroundStyle(Studio.muted)
+    List(selection: $draft.section) {
+      ForEach(Workspace.groups, id: \.self) { group in
+        Section {
+          ForEach(group) { item in
+            Label(item.title, systemImage: item.icon).tag(item)
+          }
         }
-      }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 30)
-        .accessibilityElement(children: .ignore).accessibilityLabel("MarketPulse, your personal ledger")
-      Text("WORKSPACE").font(.system(size: 10, weight: .medium)).tracking(1.5).foregroundStyle(
-        Studio.muted
-      ).padding(.leading, 22)
-      List(Workspace.allCases, selection: $draft.section) { item in
-        Label(item.title, systemImage: item.icon).padding(.vertical, 7).tag(item)
-      }.listStyle(.sidebar).scrollContentBackground(.hidden)
-      Spacer()
-      VStack(alignment: .leading, spacing: 14) {
-        Button {
-          model.chooseImport()
-        } label: {
-          Label("Import a CSV", systemImage: "square.and.arrow.down")
-        }.disabled(!model.canEdit)
-        Button {
-          model.exportLedger()
-        } label: {
-          Label("Export ledger", systemImage: "square.and.arrow.up")
-        }.disabled(!model.canEdit)
-        Button {
-          model.openTUI()
-        } label: {
-          Label("Open terminal", systemImage: "terminal")
-        }.disabled(model.demo)
-        Divider().overlay(Studio.line)
-        Label("Stored on your Mac", systemImage: "lock.shield").font(.system(size: 11))
-          .foregroundStyle(Studio.muted)
-      }.buttonStyle(.plain).font(.system(size: 12)).padding(22)
-    }.background(Studio.panel)
+      }
+    }.listStyle(.sidebar)
   }
 
   private var header: some View {
     HStack(alignment: .center) {
-      VStack(alignment: .leading, spacing: 7) {
-        Text((draft.section ?? .overview).title).font(.system(size: 28, weight: .semibold))
-        Text((draft.section ?? .overview).subtitle).font(.system(size: 12)).foregroundStyle(
-          Studio.muted)
-      }
+      Text(section.title).font(.system(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
       Spacer()
-      if draft.section == .holdings || draft.section == .activity {
+      if section == .holdings || section == .activity {
         HStack {
-          let search = draft.section == .activity ? $draft.activitySearch : $draft.holdingsSearch
+          let search = section == .activity ? $draft.activitySearch : $draft.holdingsSearch
           Button {
             searchFocused = true
           } label: {
             Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
           }.buttonStyle(.plain).keyboardShortcut("f").help("Find (⌘F)").accessibilityLabel("Find")
           TextField(
-            draft.section == .activity ? String(localized: "Search activity") : String(localized: "Search holdings"),
+            section == .activity ? String(localized: "Search activity") : String(localized: "Search holdings"),
             text: search
           ).textFieldStyle(.plain).focused($searchFocused)
             .onExitCommand {
@@ -325,17 +301,33 @@ struct PortfolioWindow: View {
               Image(systemName: "xmark.circle.fill")
             }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
           }
-        }.padding(10).frame(width: 210).background(
+        }.padding(.horizontal, 10).padding(.vertical, 7).frame(width: 210).background(
           Studio.panel, in: RoundedRectangle(cornerRadius: 8))
-      } else {
-        Text(Date.now, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-          .font(.system(size: 12)).foregroundStyle(Studio.muted)
       }
-    }.padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 24)
+      // The search field's height, so the title stays put from one workspace to the next.
+    }.frame(height: 32).padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 16)
+  }
+
+  private var section: Workspace { draft.section ?? .overview }
+
+  /// Everything a workspace shows that isn't its own state, or the model's where it observes that.
+  private struct WorkspaceKey: Equatable, Sendable {
+    let section: Workspace
+    let revision: Int
+    let canEdit: Bool
+    let search: String
+    let account: Int
+  }
+
+  private var workspaceKey: WorkspaceKey {
+    WorkspaceKey(
+      section: section, revision: model.revision, canEdit: model.canEdit,
+      search: section == .activity ? draft.activitySearch : section == .holdings ? draft.holdingsSearch : "",
+      account: draft.accountFilter)
   }
 
   @ViewBuilder private func workspace(_ p: DesktopPayload) -> some View {
-    switch draft.section ?? .overview {
+    switch section {
     case .overview:
       OverviewWorkspace(
         payload: p, newAccount: { draft.sheet = .account },
@@ -354,7 +346,8 @@ struct PortfolioWindow: View {
         showHoldings: { draft.section = .holdings })
     case .activity:
       ActivityWorkspace(
-        payload: p, model: model, search: $draft.activitySearch, accountFilter: $draft.accountFilter,
+        payload: p, model: model, canEdit: model.canEdit, search: $draft.activitySearch,
+        accountFilter: $draft.accountFilter,
         edit: { t in
           draft.editing = t
           draft.sheet = .editTransaction
@@ -403,10 +396,8 @@ struct PortfolioWindow: View {
       }
       Spacer()
       Text("\(model.status?.base ?? "CAD") · Quotes may be delayed")
-    }.font(.system(size: 10)).foregroundStyle(Studio.muted).padding(.horizontal, 30).padding(
-      .vertical, 12
-    )
-    .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: 1) }
+    }.font(.system(size: 10)).foregroundStyle(Studio.muted).padding(.horizontal, 30).padding(.vertical, 8)
+      .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: 1) }
   }
 
   private func notice(_ text: String, icon: String, color: Color, dismiss: (() -> Void)? = nil) -> some View {

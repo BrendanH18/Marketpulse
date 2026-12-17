@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The standard Settings window (⌘,), with a toolbar tab per section. Like the portfolio window
-/// it's created on first use and kept, so the menu, the popover's gear and the Automation
+/// it's created on first use and kept, so the menu, the popover's More menu and the Automation
 /// workspace all bring back the same window.
 @MainActor
 final class SettingsWindowController: NSWindowController {

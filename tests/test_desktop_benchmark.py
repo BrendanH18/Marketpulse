@@ -49,7 +49,9 @@ def test_benchmark_runs_on_fictional_data_and_ignores_inherited_paths(tmp_path):
         timings = scenario["timings"]
         assert timings["startup"]["samples"][0]["requests"] == 0
         assert timings["edit"]["samples"][0]["requests"] == 0
-        assert timings["refresh"]["samples"][0]["requests"] == 2  # prices then FX
+        assert timings["refresh"]["samples"][0]["requests"] == 1  # prices and FX together
+        assert timings["cached"]["samples"][0]["requests"] == 0
+        assert timings["edit_cached"]["samples"][0]["requests"] == 0
         assert timings["reused_fresh"]["samples"][0]["requests"] == 1  # FX still cached
         assert timings["reused_cached"]["samples"][0]["requests"] == 0
         assert timings["edit_refresh"]["median_ms"] > timings["edit"]["median_ms"]

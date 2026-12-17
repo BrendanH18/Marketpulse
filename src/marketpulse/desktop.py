@@ -18,16 +18,16 @@ from time import monotonic
 
 from . import __version__
 from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, rebalance
-from .automation import TRIGGER_APP, history_summary, run_cycle
+from .automation import TRIGGER_APP, history_summary, last_report, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
 from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
 from .files import open_private_text
-from .ledger import LedgerIssue, replay
-from .market import MarketData, MarketError
+from .ledger import LedgerIssue
+from .market import CachedMarket, MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
 from .providers import PROVIDERS
-from .services import Tracker
+from .services import LedgerRead, Tracker
 from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, MissingInput, is_foreign_property
 from .taxplan import TaxPlan
 from .valuation import PortfolioView
@@ -50,18 +50,44 @@ def plan_still_running() -> bool:
 
 
 def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
+    """Everything the app shows, after a refresh: new prices, an alert check, today's snapshot
+    and the daily backup."""
     # Read before anything the app shows: a restore during the snapshot then makes its activity
     # revisions stale, so nothing shown from the replaced ledger can be edited or deleted.
     generation = tracker.store.restore_id
     cycle = run_cycle(tracker, fresh=fresh, trigger=TRIGGER_APP)
-    view = cycle.view
-    # Reuse only within this snapshot, after the cycle's quote fetch; later refreshes read anew.
-    txns = tracker.store.transactions()
-    amap = tracker.store.account_map()
-    state = replay(txns, amap)
-    status = tracker.status_payload(view, history_days=None, evaluate_alerts=False)
+    # Read again, after the cycle's quote fetch, to include anything recorded while it waited.
+    ledger = tracker.read_ledger()
     # Alerts were already evaluated by the cycle; report what it fired, as `status --json` does.
-    status["fired"] = cycle.report["fired"]
+    return _payload(tracker, generation, ledger, cycle.view, cycle.report, fired=cycle.report["fired"], cached=False)
+
+
+def cached_snapshot(tracker: Tracker) -> dict:
+    """The same payload from the ledger and the prices already on this computer, so the app can
+    show itself at launch, or a change it just saved, without waiting for the network.
+
+    Reads only: it runs no automation cycle, so it records no snapshot, checks no alert, makes no
+    request, and doesn't wait for a refresh that's running. `cached` is true in the payload."""
+    market = CachedMarket(store=tracker.store, fallback=tracker.market.fallback)
+    tracker = Tracker(tracker.store, market, tracker.config)
+    ledger = tracker.read_ledger()
+    view = tracker.valuation(record=False, ledger=ledger)
+    return _payload(tracker, ledger.restore_id, ledger, view, last_report(tracker), fired=[], cached=True)
+
+
+def _payload(
+    tracker: Tracker,
+    generation: str,
+    ledger: LedgerRead,
+    view: PortfolioView,
+    report: dict,
+    *,
+    fired: list[str],
+    cached: bool,
+) -> dict:
+    txns, amap, state = ledger.transactions, ledger.accounts, ledger.state
+    status = tracker.status_payload(view, history_days=None, evaluate_alerts=False)
+    status["fired"] = fired
     # Archived accounts never appear in the app (valuation already leaves out their
     # holdings); their own transactions are hidden too, though the ledger keeps them.
     archived = {i for i, a in amap.items() if a.archived}
@@ -78,6 +104,8 @@ def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
     return {
         "version": 2,
         "demo": False,
+        # Built from saved prices alone (`desktop snapshot --cached`); a refresh follows it.
+        "cached": cached,
         "status": status,
         # Saved order includes symbols whose quotes are unavailable; status only has priced rows.
         "watchlist_symbols": tracker.store.watchlist(),
@@ -125,9 +153,9 @@ def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
         # them. Tax reads a linked listing's settings, such as its T1135 one, from its pool.
         "identical_property": [{"symbol": s, "pool": p} for s, p in sorted(tracker.store.identical_property().items())],
         "income_months": [{"date": d, "value": v} for d, v in income_by_month(state, view.fx.convert)],
-        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS)],
+        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)],
         "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],
-        "automation": cycle.report,
+        "automation": report,
         # The newest recorded cycles (this one included) and totals over every kept run.
         "automation_history": automation_history(tracker.store),
         # Yahoo, then the fallback provider when one is set up, with each one's latest attempt.
@@ -623,7 +651,7 @@ def archived_warning(name: str) -> str:
 def activity_row(t: Transaction, accounts: dict[int, Account], generation: str = "") -> dict:
     """A ledger entry for the app; `value` is unsigned and `direction` gives its sign."""
     target = accounts.get(t.target_account_id) if t.target_account_id is not None else None
-    values = asdict(t)
+    values = t.fields()
     return {
         **values,
         "value": t.gross_value,
@@ -636,6 +664,8 @@ def activity_row(t: Transaction, accounts: dict[int, Account], generation: str =
 
 class DemoMarket(MarketData):
     """Fictional, offline quotes. Only used by the explicit read-only demo."""
+
+    offline = True
 
     def quotes(self, symbols, *, use_cache=True):
         data = {

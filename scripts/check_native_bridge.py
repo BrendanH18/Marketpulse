@@ -18,6 +18,7 @@ from marketpulse.desktop import (
     DemoMarket,
     activity_row,
     archived_accounts,
+    cached_snapshot,
     demo_snapshot,
     demo_tax,
     snapshot,
@@ -258,6 +259,9 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
     coded_tracker = Tracker(coded, DemoMarket(store=coded), Config())
     coded_snapshot = Path(tmp) / "coded-snapshot.json"
     coded_snapshot.write_text(json.dumps(snapshot(coded_tracker), allow_nan=False))
+    # What the app shows first, at launch and after a change: the same ledger, with saved prices.
+    saved_snapshot = Path(tmp) / "saved-snapshot.json"
+    saved_snapshot.write_text(json.dumps(cached_snapshot(coded_tracker), allow_nan=False))
     coded_tax = Path(tmp) / "coded-tax.json"
     coded_tax.write_text(json.dumps(tax_report(coded_tracker), allow_nan=False))
     coded.close()
@@ -379,6 +383,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             str(plan_tax),
             str(verification),
             str(missing_tax),
+            str(saved_snapshot),
             # Foundation reads these: the expectations are English, whatever this Mac's region.
             "-AppleLanguages",
             "(en)",

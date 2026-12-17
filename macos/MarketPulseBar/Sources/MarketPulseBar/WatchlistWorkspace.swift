@@ -16,7 +16,23 @@ struct WatchlistWorkspace: View {
       }
     }
   }
+  /// Symbols with no price yet: just added, or ones no quote has been found for.
+  private var unpriced: [String] {
+    let priced = Set((model.status?.watchlist ?? []).map(\.symbol))
+    return (model.desktop?.watchlistSymbols ?? []).filter { !priced.contains($0) }
+  }
+  private func removeButton(_ symbol: String) -> some View {
+    Button {
+      Task {
+        await model.perform(["watch", "rm", "--", symbol], success: String(localized: "Removed from watchlist"))
+      }
+    } label: {
+      Image(systemName: "minus.circle")
+    }.buttonStyle(.plain).disabled(!model.canEdit).help("Remove \(symbol)")
+      .accessibilityLabel("Remove \(symbol) from watchlist")
+  }
   var body: some View {
+    let unpriced = self.unpriced
     ScrollView {
       VStack(spacing: 18) {
         HStack {
@@ -39,19 +55,21 @@ struct WatchlistWorkspace: View {
               Text(Format.pct(q.changePct)).monospacedDigit().foregroundStyle(
                 Studio.trend(q.changePct)
               ).frame(width: 80)
-              Button {
-                Task {
-                  await model.perform(
-                    ["watch", "rm", "--", q.symbol], success: String(localized: "Removed from watchlist"))
-                }
-              } label: {
-                Image(systemName: "minus.circle")
-              }.buttonStyle(.plain).disabled(!model.canEdit).help("Remove \(q.symbol)")
-                .accessibilityLabel("Remove \(q.symbol) from watchlist")
+              removeButton(q.symbol)
             }
           }
         }
-        if model.status?.watchlist.isEmpty ?? true {
+        ForEach(unpriced, id: \.self) { symbol in
+          Surface(symbol) {
+            HStack {
+              Text(model.loading ? String(localized: "Getting its price…") : String(localized: "No price yet"))
+                .foregroundStyle(Studio.muted)
+              Spacer()
+              removeButton(symbol)
+            }
+          }
+        }
+        if (model.status?.watchlist.isEmpty ?? true) && unpriced.isEmpty {
           ContentUnavailableView(
             "Follow your next idea", systemImage: "star",
             description: Text(

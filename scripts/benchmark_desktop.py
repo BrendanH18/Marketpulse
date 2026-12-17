@@ -135,6 +135,8 @@ def worker(root: Path, delay_ms: float, operation: str) -> None:
             # Opens the normal CLI context/Tracker/SQLite, without ledger replay or market requests.
             "startup": ["desktop", "transaction-status", "00000000-0000-0000-0000-000000000000"],
             "refresh": ["desktop", "snapshot"],
+            # What the app waits for at launch and after a save: the ledger with saved prices.
+            "cached": ["desktop", "snapshot", "--cached"],
             # Edit a price, exercising the real replay validation without changing the row count.
             "edit": ["txn", "edit", "2", "--price", "21"],
         }
@@ -157,7 +159,7 @@ def invoke(root: Path, delay_ms: float, operation: str) -> tuple[dict, bytes]:
     return {**metrics, "process_ms": elapsed, "stdout_bytes": len(result.stdout)}, result.stdout
 
 
-def validate_snapshot(output: bytes) -> dict:
+def validate_snapshot(output: bytes, *, cached: bool = False) -> dict:
     payload = json.loads(output)
     if (
         len(payload["activity"]) != ROWS
@@ -165,7 +167,9 @@ def validate_snapshot(output: bytes) -> dict:
         or payload["warnings"]
         or payload["automation"]["errors"]
         or payload["automation"]["quote_errors"]
-        or payload["status"]["stale"]
+        # A long run outlives the ten minutes a saved price counts as current.
+        or (payload["status"]["stale"] and not cached)
+        or payload["cached"] is not cached
     ):
         raise RuntimeError("Benchmark snapshot is incomplete")
     return payload
@@ -206,17 +210,35 @@ def benchmark(samples: int, delay_ms: float) -> dict:
         validate_snapshot(output)
         for delay in dict.fromkeys((0.0, delay_ms)):
             measurements: dict[str, list[dict]] = {
-                name: [] for name in ("startup", "refresh", "edit", "edit_refresh", "reused_fresh", "reused_cached")
+                name: []
+                for name in (
+                    "startup",
+                    "refresh",
+                    "cached",
+                    "edit",
+                    "edit_refresh",
+                    "edit_cached",
+                    "reused_fresh",
+                    "reused_cached",
+                )
             }
             for _ in range(samples):
-                for operation in ("startup", "refresh", "edit_refresh", "reused_fresh", "reused_cached"):
+                for operation in (
+                    "startup",
+                    "refresh",
+                    "cached",
+                    "edit_refresh",
+                    "edit_cached",
+                    "reused_fresh",
+                    "reused_cached",
+                ):
                     if work.exists():
                         shutil.rmtree(work)
                     shutil.copytree(baseline, work)
-                    if operation == "edit_refresh":
+                    if operation in ("edit_refresh", "edit_cached"):
                         edit, _ = invoke(work, delay, "edit")
-                        refresh, output = invoke(work, delay, "refresh")
-                        payload = validate_snapshot(output)
+                        refresh, output = invoke(work, delay, operation.removeprefix("edit_"))
+                        payload = validate_snapshot(output, cached=operation == "edit_cached")
                         if next(t for t in payload["activity"] if t["id"] == 2)["price"] != 21:
                             raise RuntimeError("Benchmark edit was not saved")
                         measurements["edit"].append(edit)
@@ -229,7 +251,7 @@ def benchmark(samples: int, delay_ms: float) -> dict:
                     else:
                         measured, output = invoke(work, delay, operation)
                         if operation != "startup":
-                            validate_snapshot(output)
+                            validate_snapshot(output, cached=operation == "cached")
                         measurements[operation].append(measured)
             report["scenarios"][str(delay)] = {
                 "delay_per_request_ms": delay,

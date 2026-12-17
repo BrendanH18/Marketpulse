@@ -86,8 +86,10 @@ series, watchlist, import, tax report, or app rendering in this workload.
 | --- | --- |
 | `startup` | Fresh Python process running `desktop transaction-status` with an unused UUID. Includes imports, CLI initialization, opening SQLite, backup-age check, and the receipt lookup; no ledger replay or quote request. This is a readiness proxy, not pure interpreter startup. |
 | `refresh` | Fresh process running the real `desktop snapshot` CLI, including full activity, revision hashes, replay, valuation, FX, maintenance, JSON encoding and stdout capture. |
+| `cached` | Fresh process running `desktop snapshot --cached`: the same payload from saved prices, with no request, alert check, snapshot or maintenance. It's what the app shows first at launch. |
 | `edit` | Fresh process running `txn edit 2 --price 21`, including chronological replay validation. No quote lookup is needed. |
 | `edit_refresh` | Sum of the edit and the immediately following refresh subprocess times. The edit is verified in the returned activity. These two processes share the edited scratch ledger; other samples start from the original 5,000 rows. Parent scheduling between the processes is excluded. |
+| `edit_cached` | Sum of the edit and the following `desktop snapshot --cached`: what a save in the app waits for before it closes the form. |
 | `reused_fresh` | One `snapshot(tracker, fresh=True)` plus JSON encoding on an already opened Tracker after an untimed snapshot. Measures `body_ms`, excluding worker startup and warm-up. Prices are fetched again; FX may remain in memory. |
 | `reused_cached` | Same boundary, with the normal 15-second process quote cache enabled. Request counts show whether that cache was still usable. |
 
@@ -100,7 +102,8 @@ native UI decoding or drawing. Imports/file pages may already be in the OS cache
 The fixture replaces only `CurlTransport.get_json` inside each worker. The real
 quote parser, batching, caches, FX, SQLite, and financial engine still run. A new
 process fetches prices even when a persisted quote cache exists. Normally the
-fixture makes two serial requests (holdings and USD/CAD FX); reused fresh-price
+fixture makes one request for holdings and USD/CAD FX together (two in turn before the
+[saved ledger first](#saved-ledger-first) change); reused fresh-price
 runs make one and cached runs make none. This is not a model of Yahoo's latency,
 retries, or outages. Requests can also be concurrent on larger symbol sets, so
 summing request waits and subtracting them from elapsed time is invalid. Compare
@@ -249,3 +252,36 @@ and these results do not cover Intel Macs, Windows ARM64, bundled runtimes,
 long snapshot histories or interactive UI QA. No native UI item is claimed as
 passing. Following this recommendation, #48 was closed as not planned on
 2026-11-15; a helper or other runtime change needs a new issue.
+
+## Saved ledger first
+
+Measured 2026-12-17. Until then every save in the Mac app, and every launch, waited for a
+full refresh: a request for holdings, then one each for exchange rates, the watchlist and
+alerts. The app now shows `desktop snapshot --cached` first and refreshes in the background,
+and a refresh asks for everything in one request. The CLI also loads only the module behind
+the command it was given.
+
+Both runs used 15 samples per case on the same idle 4-vCPU x86_64 Linux sandbox with Python
+3.14.6. "Before" is the engine at `0d2b1c7`. Both were run from a scratch checkout, so the
+commits the reports record exist only there. Raw samples:
+[before](benchmarks/desktop-saved-first-before-linux-x64.json) and
+[after](benchmarks/desktop-saved-first-after-linux-x64.json). Times are median milliseconds
+(observed min–max).
+
+| Case | Zero delay, before | Zero delay, after | 100 ms/request, before | 100 ms/request, after |
+| --- | ---: | ---: | ---: | ---: |
+| CLI readiness | 120 (111–137) | 91 (83–100) | 117 (110–131) | 92 (84–114) |
+| Refresh | 251 (239–281) | 194 (185–205) | 450 (439–471) | 294 (283–353) |
+| Saved prices only | — | 149 (139–161) | — | 148 (142–175) |
+| Edit | 167 (159–183) | 144 (131–165) | 173 (160–205) | 143 (133–173) |
+| Edit + refresh | 422 (397–449) | 341 (332–361) | 625 (599–679) | 439 (417–477) |
+| Edit + saved prices | — | 293 (272–320) | — | 297 (275–382) |
+
+With the simulated delay, what a launch waits for before it can show the portfolio went from
+450 ms (a refresh) to 148 ms, and what a save waits for from 625 ms to 297 ms. Neither now
+grows with the network's delay, which is the larger gain on a slow or missing connection. A
+save also no longer waits for a refresh already running to release the automation lock,
+which this benchmark doesn't measure.
+
+These are engine times on Linux. App decoding and drawing, and the Mac itself, weren't
+measured.

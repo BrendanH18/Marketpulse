@@ -2,29 +2,30 @@ import SwiftUI
 
 struct ActivityWorkspace: View {
   let payload: DesktopPayload
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace when the portfolio or `canEdit` changes.
+  let model: StatusModel
+  let canEdit: Bool
   @Binding var search: String
   @Binding var accountFilter: Int
   let edit: (DesktopTransaction) -> Void
   @StateObject private var draft = ActivityWorkspaceDraft()
   private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var rows: [DesktopTransaction] {
+  /// Goes through the whole ledger, so `body` asks once and passes the result around.
+  private func matching(_ query: String) -> [DesktopTransaction] {
+    let searchText = query.isEmpty ? [:] : draft.searchText(payload, ledger: model.taxKey)
     return payload.activity.filter {
       (accountFilter == 0 || $0.accountId == accountFilter)
-        && (query.isEmpty
-          || "\($0.date) \($0.symbol) \($0.type) \(TransactionEntry.label($0.type)) \($0.note)"
-            .localizedCaseInsensitiveContains(query)
-          || accountName($0.accountId, payload).localizedCaseInsensitiveContains(query)
-          || $0.targetAccount.localizedCaseInsensitiveContains(query)
-          || shownDay($0.date).localizedCaseInsensitiveContains(query))
+        && (query.isEmpty || searchText[$0.id]?.localizedCaseInsensitiveContains(query) == true)
     }
   }
   var body: some View {
+    let query = self.query
+    let rows = matching(query)
     VStack(alignment: .leading, spacing: 16) {
       HStack {
         AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-        if let id = draft.selection, let t = only([id]) {
-          Button("Edit…") { edit(t) }.disabled(!canEdit(t))
+        if let id = draft.selection, let t = only([id], in: rows) {
+          Button("Edit…") { edit(t) }.disabled(!editable(t))
         }
         Spacer()
         Text(
@@ -54,15 +55,15 @@ struct ActivityWorkspace: View {
         TableColumn("Note", value: \.note)
       }.scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
-          if let t = only(ids) {
-            Button("Edit…") { edit(t) }.disabled(!canEdit(t))
-            Button("Delete…", role: .destructive) { draft.deleting = t }.disabled(!model.canEdit)
+          if let t = only(ids, in: rows) {
+            Button("Edit…") { edit(t) }.disabled(!editable(t))
+            Button("Delete…", role: .destructive) { draft.deleting = t }.disabled(!canEdit)
           }
         } primaryAction: { ids in
-          if let t = only(ids), canEdit(t) { edit(t) }
+          if let t = only(ids, in: rows), editable(t) { edit(t) }
         }
         .onDeleteCommand {
-          if model.canEdit, let id = draft.selection, let t = only([id]) { draft.deleting = t }
+          if canEdit, let id = draft.selection, let t = only([id], in: rows) { draft.deleting = t }
         }
         .overlay {
           if rows.isEmpty {
@@ -98,12 +99,12 @@ struct ActivityWorkspace: View {
     }
   }
 
-  private func only(_ ids: Set<Int>) -> DesktopTransaction? {
+  private func only(_ ids: Set<Int>, in rows: [DesktopTransaction]) -> DesktopTransaction? {
     ids.count == 1 ? rows.first { ids.contains($0.id) } : nil
   }
   /// DRIPs, splits and returns of capital can be deleted and recorded again, not edited; a transfer, only its price.
-  private func canEdit(_ t: DesktopTransaction) -> Bool {
-    model.canEdit && TransactionEntry.editableTypes.contains(t.type)
+  private func editable(_ t: DesktopTransaction) -> Bool {
+    canEdit && TransactionEntry.editableTypes.contains(t.type)
   }
   private func describe(_ t: DesktopTransaction) -> String {
     [
@@ -116,4 +117,26 @@ struct ActivityWorkspace: View {
 private final class ActivityWorkspaceDraft: ObservableObject {
   @Published var selection: Int?
   @Published var deleting: DesktopTransaction?
+  private var searchText: (ledger: Int?, byEntry: [Int: String]) = (nil, [:])
+
+  /// What a search looks through in each entry: everything its row shows, dates as shown included.
+  /// Kept until the ledger changes, since writing out thousands of dates on every keystroke is slow.
+  func searchText(_ payload: DesktopPayload, ledger: Int?) -> [Int: String] {
+    if let ledger, ledger == searchText.ledger { return searchText.byEntry }
+    let accounts = Dictionary(payload.accounts.map { ($0.id, $0.name) }) { first, _ in first }
+    var days: [String: String] = [:]
+    var byEntry: [Int: String] = [:]
+    byEntry.reserveCapacity(payload.activity.count)
+    for t in payload.activity {
+      let day = days[t.date] ?? shownDay(t.date)
+      days[t.date] = day
+      // On separate lines, so a search never matches the end of one and the start of the next.
+      byEntry[t.id] = [
+        "\(t.date) \(t.symbol) \(t.type) \(TransactionEntry.label(t.type)) \(t.note)",
+        accounts[t.accountId] ?? accountName(t.accountId, payload), t.targetAccount, day,
+      ].joined(separator: "\n")
+    }
+    searchText = (ledger, byEntry)
+    return byEntry
+  }
 }

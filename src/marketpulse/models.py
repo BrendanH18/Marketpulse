@@ -265,9 +265,13 @@ def guess_currency(symbol: str, default: str = "USD") -> str:
 # ── Entities ──────────────────────────────────────────────────────────────────
 
 
+# One encoder for every revision: `json.dumps` with these options would build one per entry.
+_REVISION_JSON = json.JSONEncoder(sort_keys=True, default=str)
+
+
 def record_revision(values: dict, generation: str) -> str:
     """Hash stored fields with the restore generation, reusing an already serialized row."""
-    fields = json.dumps({**values, "generation": generation}, sort_keys=True, default=str)
+    fields = _REVISION_JSON.encode({**values, "generation": generation})
     return hashlib.sha256(fields.encode()).hexdigest()[:16]
 
 
@@ -344,12 +348,17 @@ class Transaction:
             raise ValueError("Transaction hasn't been saved yet.")
         return self.id
 
+    def fields(self) -> dict:
+        """Every field by name, as `asdict` gives them. None holds a container, so this skips the
+        deep copy that made `asdict` a large part of a refresh on a long ledger."""
+        return dict(vars(self))
+
     def revision(self, generation: str) -> str:
         """Changes whenever any stored field does, or the ledger is restored (`generation` is
         `Store.restore_id`). A client that loaded the entry sends it back with an edit or delete,
         so a row changed or replaced since (another window, a restore, or a reused id) is
         refused instead of overwritten, even when a restore brought back identical fields."""
-        return record_revision(asdict(self), generation)
+        return record_revision(self.fields(), generation)
 
     @property
     def gross_value(self) -> float:

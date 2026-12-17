@@ -304,7 +304,53 @@ def test_alert_reuses_fresh_portfolio_quote_after_redundant_request_failure(
     report = run_cycle(tracker, fresh=True).report
     assert report["fired"] == ["AAPL ≥ 150.00"]
     assert len(notifications) == 1
-    assert requests == (2 if held and watched else 1)
+    assert requests == 1  # a symbol both held and watched is asked for once
+
+
+def test_a_refresh_asks_for_everything_in_one_request(tracker, fake):
+    from marketpulse.market import SPARK_URL
+
+    account = holding(tracker.store)
+    tracker.store.add_transaction(
+        Transaction(account.saved_id, TxnType.DEPOSIT, "2025-01-02", amount=10, currency="EUR")
+    )
+    fake.set_quote("EURCAD=X", 1.5, currency="CAD", instrument="CURRENCY")
+    fake.set_quote("NVDA", 138)
+    fake.set_quote("MSFT", 400)
+    tracker.store.add_watch(["NVDA", "AAPL"])
+    tracker.store.add_alert(Alert("MSFT", "above", 390))
+    fake.calls.clear()
+    payload = snapshot(tracker, fresh=True)
+    asked = [params["symbols"].split(",") for url, params in fake.calls if url == SPARK_URL]
+    assert asked == [["AAPL", "EURCAD=X", "USDCAD=X", "NVDA", "MSFT"]]
+    assert payload["automation"]["fired"] == ["MSFT ≥ 390.00"]
+    assert [w["symbol"] for w in payload["status"]["watchlist"]] == ["NVDA", "AAPL"]
+    # Nothing is kept for the next refresh: it asks again.
+    snapshot(tracker, fresh=True)
+    assert len(fake.calls) == 2
+
+
+def test_an_offline_refresh_tries_once_rather_than_once_per_list(tracker, fake, notifications):
+    holding(tracker.store)
+    tracker.store.add_watch(["NVDA"])
+    tracker.store.add_alert(Alert("MSFT", "above", 390))
+    tracker.valuation(record=False)
+    fake.offline = True
+    fake.calls.clear()
+    report = run_cycle(tracker, fresh=True).report
+    assert len(fake.calls) == 1
+    assert report["stale"] is True and report["snapshot_date"] is None
+    assert report["quote_errors"] == ["NVDA: network error: offline", "MSFT: network error: offline"]
+
+
+def test_a_price_in_a_currency_new_to_the_ledger_still_gets_its_rate(tracker, fake):
+    account = tracker.store.add_account(Account(name="Fictional"))
+    tracker.store.add_transaction(
+        Transaction(account.saved_id, TxnType.BUY, "2025-01-02", "ODD", quantity=1, price=10, currency="CAD")
+    )
+    fake.set_quote("ODD", 10, currency="EUR")
+    fake.set_quote("EURCAD=X", 1.5, currency="CAD", instrument="CURRENCY")
+    assert run_cycle(tracker, fresh=True).view.net_worth == pytest.approx(15)
 
 
 def test_desktop_bridge_includes_all_snapshot_history(tracker):

@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from functools import cache
+from functools import cache, cached_property
 from time import monotonic, time
 
 from . import alerts as alerts_mod
@@ -24,6 +24,7 @@ from .db import Snapshot, Store
 from .ledger import (
     CashFlow,
     InKindContribution,
+    LedgerState,
     RoomFlow,
     RoomStatus,
     contribution_room,
@@ -58,6 +59,23 @@ from .valuation import PortfolioView, build_view, market_symbols
 
 LOSS_CHECK_FX_BUDGET = 3.0  # seconds; recording a purchase shouldn't wait long for exchange rates
 FX_HISTORY_TTL = 600  # Mac refreshes use a new backend process each time.
+
+
+@dataclass(frozen=True)
+class LedgerRead:
+    """One read of the ledger and its replay, shared by everything computed from it.
+
+    `restore_id` was read first, so anything derived from this read can tell whether a restore
+    has replaced the ledger since."""
+
+    restore_id: str
+    transactions: list[Transaction]
+    accounts: dict[int, Account]
+    state: LedgerState
+
+    @cached_property
+    def flows(self) -> list[tuple[str, float, str]]:
+        return external_flows(self.transactions, self.accounts)
 
 
 @dataclass
@@ -295,18 +313,48 @@ class Tracker:
 
     # ── valuation ─────────────────────────────────────────────────────────────
 
-    def valuation(self, *, use_cache: bool = True, record: bool = True, account_id: int | None = None) -> PortfolioView:
+    def read_ledger(self) -> LedgerRead:
         restore_id = self.store.restore_id
-        state = self.store.ledger()
-        accounts = self.store.account_map()
+        txns, accounts = self.store.transactions(), self.store.account_map()
+        return LedgerRead(restore_id, txns, accounts, replay(txns, accounts))
+
+    @staticmethod
+    def _currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
+        """Every currency a valuation converts."""
+        state = ledger.state
+        currencies = {h.currency for h in state.open_holdings()} | {q.currency for q in quotes}
+        currencies |= {ccy for (_, ccy) in state.cash_balances()} | {r.currency for r in state.realized}
+        currencies |= {i.currency for i in state.income}
+        return currencies | {c for _, _, c in ledger.flows}
+
+    def refresh_symbols(self, ledger: LedgerRead) -> list[str]:
+        """What a refresh asks the quote provider for, holdings first: market-priced holdings,
+        exchange rates, the watchlist and active alerts. A listing in a currency the ledger doesn't
+        use adds its exchange rate once the listing's quote is in."""
+        base = self.base
+        currencies = sorted({c.upper() for c in self._currencies(ledger) if c and c.upper() != base})
+        return [
+            *market_symbols(ledger.state.symbols(), self.store.assets()),
+            *(f"{c}{base}=X" for c in currencies),
+            *self.store.watchlist(),
+            *sorted({a.symbol for a in self.store.alerts(active_only=True)}),
+        ]
+
+    def valuation(
+        self,
+        *,
+        use_cache: bool = True,
+        record: bool = True,
+        account_id: int | None = None,
+        ledger: LedgerRead | None = None,
+    ) -> PortfolioView:
+        """Today's portfolio. `ledger` reuses a read the caller already made."""
+        ledger = ledger or self.read_ledger()
+        state, accounts = ledger.state, ledger.accounts
         assets = self.store.assets()
         symbols = market_symbols(state.symbols(), assets)
         quotes, errors = self.market.quotes(symbols, use_cache=use_cache) if symbols else ({}, {})
-        currencies = {h.currency for h in state.open_holdings()} | {q.currency for q in quotes.values()}
-        currencies |= {ccy for (_, ccy) in state.cash_balances()} | {r.currency for r in state.realized}
-        currencies |= {i.currency for i in state.income}
-        flows = external_flows(self.store.transactions(), accounts)
-        currencies |= {c for _, _, c in flows}
+        currencies = self._currencies(ledger, quotes.values())
         fx, fx_errors = self.market.fx_rates(currencies, self.base)
         errors.update({f"FX {k}": v for k, v in fx_errors.items()})
         view = build_view(state, accounts, assets, quotes, fx, errors=errors, account_id=account_id)
@@ -316,8 +364,8 @@ class Tracker:
             with self.store.transaction():
                 # A restore while quotes loaded replaced the ledger this view describes; recording
                 # it would also carry its contributions into later snapshots.
-                if not self.store.restored_since(restore_id):
-                    self.record_snapshot(view, fx, flows)
+                if not self.store.restored_since(ledger.restore_id):
+                    self.record_snapshot(view, fx, ledger.flows)
         return view
 
     def flows_base(self, fx: FxRates) -> list[tuple[str, float]]:
@@ -687,7 +735,8 @@ class Tracker:
             cache_key = f"fx_history:{symbol}"
             if raw := self.store.get_meta(cache_key):
                 cached = json.loads(raw)
-                if cached["start"] <= start and 0 <= time() - cached["fetched_at"] < FX_HISTORY_TTL:
+                current = self.market.offline or 0 <= time() - cached["fetched_at"] < FX_HISTORY_TTL
+                if cached["start"] <= start and current:
                     series[ccy] = cached["closes"]
                     continue
             timeout = None if deadline is None else deadline - monotonic()
@@ -714,15 +763,17 @@ class Tracker:
         offline: bool = False,
         fx_budget: float | None = None,
         details: dict[str, list[RoomFlow]] | None = None,
+        state: LedgerState | None = None,
     ) -> list[tuple[RoomStatus, list[Account]]]:
-        """CAD room estimates. Offline reports flag estimates that need foreign rates as unavailable."""
+        """CAD room estimates. Offline reports flag estimates that need foreign rates as unavailable.
+        `state` reuses a replay the caller already made."""
         baselines = self.store.rooms()
         if not baselines:
             return []
         # CRA counts every contribution, so an archived account's deposits still use up room;
         # only active accounts are listed with it, since archived ones are hidden everywhere.
         accounts = self.store.accounts(include_archived=True)
-        ledger = self.store.ledger()
+        ledger = state or self.store.ledger()
         flows: list[CashFlow | InKindContribution] = [*ledger.flows, *ledger.in_kind_contributions]
         flows.sort(key=lambda flow: flow.date)
         current_year = date.today().year

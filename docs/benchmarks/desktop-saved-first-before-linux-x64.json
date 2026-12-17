@@ -1,0 +1,1143 @@
+{
+  "schema_version": 1,
+  "source": {
+    "commit": "1ccbd585c07b436f8ecdd6f063fcfa3ceed612da",
+    "tracked_changes": false
+  },
+  "run": {
+    "started_at": "2026-12-17T16:01:12.006265+00:00",
+    "url": null,
+    "samples_per_case": 15
+  },
+  "environment": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "python": "3.14.6 (main, Jul 23 2026, 14:45:24) [Clang 22.1.3 ]",
+    "runner": null
+  },
+  "workload": {
+    "transactions": 5000,
+    "accounts": 4,
+    "positions": 12,
+    "currencies": [
+      "CAD",
+      "USD"
+    ]
+  },
+  "scenarios": {
+    "0.0": {
+      "delay_per_request_ms": 0.0,
+      "timings": {
+        "startup": {
+          "median_ms": 119.57904900009453,
+          "min_ms": 110.51744799988228,
+          "max_ms": 137.12785999996413,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 137.12785999996413,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 133.9227739999842,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 126.82622800002719,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 114.23896300016168,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 114.96496699987802,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 114.32186699994418,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 130.4241010000169,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 116.55326999994031,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 120.65815000005387,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 115.68977100000666,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 119.57904900009453,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 121.34749000006195,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 117.52088599996569,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 110.51744799988228,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 127.92320999983531,
+              "stdout_bytes": 44
+            }
+          ]
+        },
+        "refresh": {
+          "median_ms": 250.61321399994085,
+          "min_ms": 238.55351699990024,
+          "max_ms": 281.4281060000212,
+          "samples": [
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 253.3532979998654,
+              "stdout_bytes": 1634104
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 254.96511500000452,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 276.8715170000178,
+              "stdout_bytes": 1634104
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 254.35119000007944,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 249.91287400007423,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 249.10934500007897,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 246.64162999988548,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 253.13612900004046,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 281.4281060000212,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 248.07694500009347,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 258.822452000004,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 250.61321399994085,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 243.86642900003608,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 241.86007499997686,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 238.55351699990024,
+              "stdout_bytes": 1634106
+            }
+          ]
+        },
+        "edit": {
+          "median_ms": 167.00440400018124,
+          "min_ms": 158.74295000003258,
+          "max_ms": 182.7210220001234,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 174.280625999927,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 168.31145299988748,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 167.99187799983883,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 164.63590700004715,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 182.7210220001234,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 166.31282100001954,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 167.00440400018124,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 167.23671099998683,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 172.8082719998838,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 165.363766000155,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 166.09308500005682,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 177.54483599992454,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 158.74295000003258,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 166.35686100016756,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 159.39268200008883,
+              "stdout_bytes": 595
+            }
+          ]
+        },
+        "edit_refresh": {
+          "median_ms": 421.5005219998602,
+          "min_ms": 396.82433100006165,
+          "max_ms": 448.52391500012345,
+          "samples": [
+            {
+              "process_ms": 435.701090999828,
+              "requests": 2
+            },
+            {
+              "process_ms": 413.99469899988617,
+              "requests": 2
+            },
+            {
+              "process_ms": 417.67287399966335,
+              "requests": 2
+            },
+            {
+              "process_ms": 422.59324200017545,
+              "requests": 2
+            },
+            {
+              "process_ms": 428.28716500002884,
+              "requests": 2
+            },
+            {
+              "process_ms": 421.5005219998602,
+              "requests": 2
+            },
+            {
+              "process_ms": 424.9499030001971,
+              "requests": 2
+            },
+            {
+              "process_ms": 448.52391500012345,
+              "requests": 2
+            },
+            {
+              "process_ms": 438.3140119998643,
+              "requests": 2
+            },
+            {
+              "process_ms": 412.4152300003061,
+              "requests": 2
+            },
+            {
+              "process_ms": 408.31136199994944,
+              "requests": 2
+            },
+            {
+              "process_ms": 435.8888129997922,
+              "requests": 2
+            },
+            {
+              "process_ms": 396.82433100006165,
+              "requests": 2
+            },
+            {
+              "process_ms": 408.40656800014585,
+              "requests": 2
+            },
+            {
+              "process_ms": 402.1076440001252,
+              "requests": 2
+            }
+          ]
+        },
+        "reused_fresh": {
+          "median_ms": 120.90444800014666,
+          "min_ms": 116.34763300003215,
+          "max_ms": 137.4468070000603,
+          "samples": [
+            {
+              "requests": 1,
+              "body_ms": 121.51503700010835,
+              "process_ms": 368.4518239999761,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 126.15628699995796,
+              "process_ms": 406.71464000001833,
+              "stdout_bytes": 1634274
+            },
+            {
+              "requests": 1,
+              "body_ms": 119.15671600013411,
+              "process_ms": 378.71394900002997,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 137.4468070000603,
+              "process_ms": 377.6752700000543,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 116.73241700009385,
+              "process_ms": 365.1073640000959,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 1,
+              "body_ms": 117.9752529999405,
+              "process_ms": 355.45021500001894,
+              "stdout_bytes": 1634278
+            },
+            {
+              "requests": 1,
+              "body_ms": 123.84610000003704,
+              "process_ms": 375.5898189999698,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 125.70301200003087,
+              "process_ms": 372.45034100010344,
+              "stdout_bytes": 1634278
+            },
+            {
+              "requests": 1,
+              "body_ms": 133.12428500012174,
+              "process_ms": 406.78571300009025,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 1,
+              "body_ms": 116.34763300003215,
+              "process_ms": 351.14076400009253,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 120.87431400004789,
+              "process_ms": 364.63923099995554,
+              "stdout_bytes": 1634278
+            },
+            {
+              "requests": 1,
+              "body_ms": 128.9092019999316,
+              "process_ms": 369.57509199987726,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 120.90444800014666,
+              "process_ms": 363.07830100008687,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 119.5579689999704,
+              "process_ms": 356.5725379999094,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 118.84373199995935,
+              "process_ms": 352.8918409999733,
+              "stdout_bytes": 1634277
+            }
+          ]
+        },
+        "reused_cached": {
+          "median_ms": 116.83569000001626,
+          "min_ms": 114.11677200021586,
+          "max_ms": 129.23868099983338,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": 117.7193690000422,
+              "process_ms": 374.3037919998642,
+              "stdout_bytes": 1634274
+            },
+            {
+              "requests": 0,
+              "body_ms": 124.81404400000429,
+              "process_ms": 366.54105299999173,
+              "stdout_bytes": 1634273
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.83569000001626,
+              "process_ms": 360.94915400008176,
+              "stdout_bytes": 1634274
+            },
+            {
+              "requests": 0,
+              "body_ms": 129.23868099983338,
+              "process_ms": 381.79290899984153,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.90814700002738,
+              "process_ms": 365.278490000037,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.76435499998661,
+              "process_ms": 359.9759720000293,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 126.7932700000074,
+              "process_ms": 374.233742999877,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.4161960000456,
+              "process_ms": 355.0065539998286,
+              "stdout_bytes": 1634273
+            },
+            {
+              "requests": 0,
+              "body_ms": 126.75449300013497,
+              "process_ms": 367.9667579999659,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 0,
+              "body_ms": 114.11677200021586,
+              "process_ms": 348.1221770000502,
+              "stdout_bytes": 1634274
+            },
+            {
+              "requests": 0,
+              "body_ms": 118.33201700005702,
+              "process_ms": 362.88798600003247,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 0,
+              "body_ms": 121.95636999990711,
+              "process_ms": 363.39761700014606,
+              "stdout_bytes": 1634272
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.59618199999022,
+              "process_ms": 351.9824229999813,
+              "stdout_bytes": 1634273
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.72616999999263,
+              "process_ms": 353.4913470000447,
+              "stdout_bytes": 1634274
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.39417399987906,
+              "process_ms": 355.8642709999731,
+              "stdout_bytes": 1634275
+            }
+          ]
+        }
+      }
+    },
+    "100": {
+      "delay_per_request_ms": 100,
+      "timings": {
+        "startup": {
+          "median_ms": 116.9708410000112,
+          "min_ms": 110.01781400000255,
+          "max_ms": 130.55770500000108,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 118.30312500001128,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 114.5313229999374,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 110.01781400000255,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 130.55770500000108,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 111.87936499982243,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 115.07694000010815,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 111.6750910000519,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 124.2727730000297,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 115.09767200004717,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 111.18720300009954,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 118.7040980000802,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 120.36779300001399,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 119.70325099991896,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 116.9708410000112,
+              "stdout_bytes": 44
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 122.9047920000994,
+              "stdout_bytes": 44
+            }
+          ]
+        },
+        "refresh": {
+          "median_ms": 450.39223399999173,
+          "min_ms": 438.5957590000089,
+          "max_ms": 471.46585699988464,
+          "samples": [
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 450.39223399999173,
+              "stdout_bytes": 1634106
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 443.2572519999667,
+              "stdout_bytes": 1634103
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 444.9917730000834,
+              "stdout_bytes": 1634102
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 471.46585699988464,
+              "stdout_bytes": 1634102
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 446.45199700016747,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 449.49572399991666,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 438.5957590000089,
+              "stdout_bytes": 1634102
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 458.1254939998871,
+              "stdout_bytes": 1634104
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 449.0535180000279,
+              "stdout_bytes": 1634100
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 452.07142599997496,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 457.4147969999558,
+              "stdout_bytes": 1634105
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 460.00610800001596,
+              "stdout_bytes": 1634101
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 449.9898330000178,
+              "stdout_bytes": 1634100
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 454.4609810000111,
+              "stdout_bytes": 1634100
+            },
+            {
+              "requests": 2,
+              "body_ms": null,
+              "process_ms": 451.85063400003855,
+              "stdout_bytes": 1634105
+            }
+          ]
+        },
+        "edit": {
+          "median_ms": 172.57160700000895,
+          "min_ms": 159.9762539999574,
+          "max_ms": 205.33207900007255,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 178.13787299996875,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 159.9762539999574,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 168.58959700016385,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 173.38135200020588,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 174.43560700007765,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 167.933087999927,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 166.2358639998729,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 193.19626400010748,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 177.99175000004652,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 172.57160700000895,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 160.83079499981068,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 161.5770099999736,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 205.33207900007255,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 169.54400800000258,
+              "stdout_bytes": 595
+            },
+            {
+              "requests": 0,
+              "body_ms": null,
+              "process_ms": 175.565590999895,
+              "stdout_bytes": 595
+            }
+          ]
+        },
+        "edit_refresh": {
+          "median_ms": 624.8123699999724,
+          "min_ms": 599.3395010000313,
+          "max_ms": 678.7243480000598,
+          "samples": [
+            {
+              "process_ms": 630.6544500000655,
+              "requests": 2
+            },
+            {
+              "process_ms": 599.3395010000313,
+              "requests": 2
+            },
+            {
+              "process_ms": 620.7961940001496,
+              "requests": 2
+            },
+            {
+              "process_ms": 621.6570610001781,
+              "requests": 2
+            },
+            {
+              "process_ms": 627.6285300000382,
+              "requests": 2
+            },
+            {
+              "process_ms": 621.6671709998991,
+              "requests": 2
+            },
+            {
+              "process_ms": 624.8123699999724,
+              "requests": 2
+            },
+            {
+              "process_ms": 666.3221369999519,
+              "requests": 2
+            },
+            {
+              "process_ms": 623.3211380001649,
+              "requests": 2
+            },
+            {
+              "process_ms": 622.052215000167,
+              "requests": 2
+            },
+            {
+              "process_ms": 612.0565599999281,
+              "requests": 2
+            },
+            {
+              "process_ms": 626.1798519999502,
+              "requests": 2
+            },
+            {
+              "process_ms": 678.7243480000598,
+              "requests": 2
+            },
+            {
+              "process_ms": 625.6177469999784,
+              "requests": 2
+            },
+            {
+              "process_ms": 642.4771449999298,
+              "requests": 2
+            }
+          ]
+        },
+        "reused_fresh": {
+          "median_ms": 219.87980700009757,
+          "min_ms": 216.89553400005934,
+          "max_ms": 247.8168380000625,
+          "samples": [
+            {
+              "requests": 1,
+              "body_ms": 222.86035399997672,
+              "process_ms": 659.9219839999932,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 217.51253100001122,
+              "process_ms": 649.0459650001412,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 220.94607799999721,
+              "process_ms": 664.4711709998319,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 217.4109300001419,
+              "process_ms": 651.9135329999699,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 219.87980700009757,
+              "process_ms": 661.8268979998447,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 226.09079300013946,
+              "process_ms": 695.5891860000065,
+              "stdout_bytes": 1634278
+            },
+            {
+              "requests": 1,
+              "body_ms": 220.0202280000667,
+              "process_ms": 676.8085849998897,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 1,
+              "body_ms": 217.38946100003886,
+              "process_ms": 666.9397599998774,
+              "stdout_bytes": 1634278
+            },
+            {
+              "requests": 1,
+              "body_ms": 216.89553400005934,
+              "process_ms": 651.4627509998263,
+              "stdout_bytes": 1634277
+            },
+            {
+              "requests": 1,
+              "body_ms": 247.8168380000625,
+              "process_ms": 722.5976669999454,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 219.21490899990204,
+              "process_ms": 663.1614839998292,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 221.64202399994792,
+              "process_ms": 669.0988420000394,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 1,
+              "body_ms": 219.69059100001687,
+              "process_ms": 661.17132699992,
+              "stdout_bytes": 1634276
+            },
+            {
+              "requests": 1,
+              "body_ms": 219.78212799990615,
+              "process_ms": 663.7165400002232,
+              "stdout_bytes": 1634275
+            },
+            {
+              "requests": 1,
+              "body_ms": 223.9561619999222,
+              "process_ms": 682.732408999982,
+              "stdout_bytes": 1634265
+            }
+          ]
+        },
+        "reused_cached": {
+          "median_ms": 117.00179799981925,
+          "min_ms": 115.40810600013174,
+          "max_ms": 125.32180099992729,
+          "samples": [
+            {
+              "requests": 0,
+              "body_ms": 115.99374699994769,
+              "process_ms": 559.0921610000805,
+              "stdout_bytes": 1634269
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.69460999999137,
+              "process_ms": 544.5366280000599,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 124.92060799991123,
+              "process_ms": 568.2649529999253,
+              "stdout_bytes": 1634268
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.45376200001556,
+              "process_ms": 553.1077809998806,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 122.0006989999547,
+              "process_ms": 570.5434980000064,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.71389099981388,
+              "process_ms": 554.5277460000761,
+              "stdout_bytes": 1634271
+            },
+            {
+              "requests": 0,
+              "body_ms": 120.13800799991259,
+              "process_ms": 568.9126879999549,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 121.15569799993864,
+              "process_ms": 561.3265220001722,
+              "stdout_bytes": 1634271
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.14453599986518,
+              "process_ms": 561.0272159999568,
+              "stdout_bytes": 1634272
+            },
+            {
+              "requests": 0,
+              "body_ms": 115.40810600013174,
+              "process_ms": 560.3837680000652,
+              "stdout_bytes": 1634272
+            },
+            {
+              "requests": 0,
+              "body_ms": 125.21564200005741,
+              "process_ms": 580.6699920001392,
+              "stdout_bytes": 1634270
+            },
+            {
+              "requests": 0,
+              "body_ms": 116.3007899999684,
+              "process_ms": 580.3986789999271,
+              "stdout_bytes": 1634269
+            },
+            {
+              "requests": 0,
+              "body_ms": 125.32180099992729,
+              "process_ms": 583.0736450000131,
+              "stdout_bytes": 1634273
+            },
+            {
+              "requests": 0,
+              "body_ms": 117.00179799981925,
+              "process_ms": 562.3837820000972,
+              "stdout_bytes": 1634271
+            },
+            {
+              "requests": 0,
+              "body_ms": 121.20469399997091,
+              "process_ms": 584.8714440001004,
+              "stdout_bytes": 1634271
+            }
+          ]
+        }
+      }
+    }
+  }
+}

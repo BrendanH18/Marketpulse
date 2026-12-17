@@ -64,17 +64,19 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
         done["backup_taken"] = taken.name if taken else None
     except (OSError, sqlite3.Error) as e:
         errors.append(f"Backup failed: {e}")
-    view = tracker.valuation(use_cache=not fresh)
-    _, watch, watch_errors = tracker.watchlist_quotes(use_cache=not fresh)
-    # Include alert-only symbols, even when neither held nor watched.
-    active = tracker.store.alerts(active_only=True)
-    quotes = dict(view.quotes)
-    # A failed watchlist refresh must not replace a fresh holding quote with stale fallback data.
-    quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
-    missing = sorted({a.symbol for a in active} - quotes.keys())
-    extra, alert_errors = tracker.market.quotes(missing, use_cache=not fresh) if missing else ({}, {})
-    quotes.update(extra)
-    fired = tracker.check_alerts(quotes, notify=notify)
+    ledger = tracker.read_ledger()
+    with tracker.market.asked_once(tracker.refresh_symbols(ledger), use_cache=not fresh):
+        view = tracker.valuation(use_cache=not fresh, ledger=ledger)
+        _, watch, watch_errors = tracker.watchlist_quotes(use_cache=not fresh)
+        # Include alert-only symbols, even when neither held nor watched.
+        active = tracker.store.alerts(active_only=True)
+        quotes = dict(view.quotes)
+        # A failed watchlist refresh must not replace a fresh holding quote with stale fallback data.
+        quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
+        missing = sorted({a.symbol for a in active} - quotes.keys())
+        extra, alert_errors = tracker.market.quotes(missing, use_cache=not fresh) if missing else ({}, {})
+        quotes.update(extra)
+        fired = tracker.check_alerts(quotes, notify=notify)
     quote_errors = [f"{s}: {e}" for s, e in {**view.errors, **watch_errors, **alert_errors}.items()]
     backups = tracker.store.backups()
     latest = tracker.store.latest_snapshot()
@@ -100,6 +102,28 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
         tracker.store.set_meta("automation_last_run", json.dumps(report, allow_nan=False))
         tracker.store.record_automation_run(report)
     return Cycle(view, report)
+
+
+def last_report(tracker: Tracker) -> dict:
+    """The latest completed cycle's report, or an empty one before the first."""
+    try:
+        saved = json.loads(tracker.store.get_meta("automation_last_run") or "{}")
+    except ValueError:
+        saved = {}
+    empty = {
+        "last_run": "",
+        "stale": False,
+        "stale_count": 0,
+        "stale_since": None,
+        "snapshot_date": None,
+        "backup": None,
+        "backup_taken": None,
+        "trigger": None,
+        "fired": [],
+        "errors": [],
+        "quote_errors": [],
+    }
+    return {**empty, **saved} if isinstance(saved, dict) else empty
 
 
 def history_summary(items: list[dict]) -> dict:

@@ -9,8 +9,9 @@ struct HoldingsWorkspace: View {
   /// Opens an asset sheet, for the given symbol where it needs one.
   let showSheet: (DesktopSheet, String) -> Void
   private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var rows: [DesktopPosition] {
-    return payload.positions.filter {
+  /// Filters and sorts, so `body` asks once and passes the result around.
+  private func matching(_ query: String) -> [DesktopPosition] {
+    payload.positions.filter {
       (accountFilter == 0 || $0.accountId == accountFilter)
         && (query.isEmpty
           || "\($0.symbol) \($0.name) \($0.account) \($0.localizedAssetClass)".localizedCaseInsensitiveContains(query))
@@ -51,6 +52,8 @@ struct HoldingsWorkspace: View {
   }
 
   var body: some View {
+    let query = self.query
+    let rows = matching(query)
     VStack(alignment: .leading, spacing: 16) {
       HStack {
         AccountFilter(accounts: payload.accounts, selected: $accountFilter)

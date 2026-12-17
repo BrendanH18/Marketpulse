@@ -5,8 +5,11 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class StatusModel: ObservableObject {
-  @Published var status: StatusPayload?
-  @Published var desktop: DesktopPayload?
+  @Published var status: StatusPayload? { didSet { revision += 1 } }
+  @Published var desktop: DesktopPayload? { didSet { revision += 1 } }
+  /// Goes up whenever `status` or `desktop` is replaced, so a view can tell new data from a change
+  /// that isn't (a refresh starting, a message) without comparing payloads.
+  private(set) var revision = 0
   @Published private var operationFailure: (detail: String, privateDetail: String?)?
   var operationError: String? {
     get {
@@ -33,6 +36,7 @@ final class StatusModel: ObservableObject {
     }
     set { confirmation = newValue.map(Confirmation.text) }
   }
+  /// A refresh is running: new quotes, alerts, today's snapshot. It never blocks edits.
   @Published var loading = false
   @Published var saving = false
   @Published var lastUpdated: Date?
@@ -100,6 +104,8 @@ final class StatusModel: ObservableObject {
   @Published var welcomeRequest: WelcomeRequest?
   /// Asks the portfolio window to switch workspace (Settings › Data › Show Backups).
   @Published var workspaceRequest: Workspace?
+  /// Asks the portfolio window for a new transaction form (File › Record Transaction…).
+  @Published var transactionRequest = false
   /// The Tax workspace's report. Loaded when the workspace opens, not on every refresh: it
   /// needs historical FX rates.
   @Published private(set) var tax: TaxPayload?
@@ -135,9 +141,22 @@ final class StatusModel: ObservableObject {
     workspaceRequest = workspace
   }
 
+  func newTransaction() {
+    guard canEdit else { return }
+    showPortfolio()
+    transactionRequest = true
+  }
+
   private var timer: Timer?
+  /// Goes up when the ledger may have changed. A refresh that started before then is out of date.
   private var reloadGeneration = 0
-  /// Real-ledger reloads still running, superseded ones included: dropping a result doesn't stop
+  /// The refresh running now, and whether another is wanted as soon as it ends.
+  private var refreshing = false
+  private var refreshAgain = false
+  /// Privacy as just switched, until the engine has saved it: a refresh that ends meanwhile
+  /// still carries the old setting.
+  private var pendingPrivacy: Bool?
+  /// Real-ledger refreshes still running, superseded ones included: dropping a result doesn't stop
   /// the backend from finishing its refresh.
   @Published private var realReloads = 0
   /// Entering the demo waits for every real refresh, which may still record snapshots, take
@@ -167,7 +186,8 @@ final class StatusModel: ObservableObject {
     }
     configureHotKey()
     schedule()
-    refresh()
+    loading = true
+    Task { await reload() }
     checkForUpdatesIfDue()
   }
 
@@ -215,14 +235,15 @@ final class StatusModel: ObservableObject {
   func schedule() {
     timer?.invalidate()
     guard !demo else { return }
-    timer = Timer.scheduledTimer(
-      withTimeInterval: TimeInterval(max(refreshSeconds, 15)), repeats: true
-    ) { [weak self] _ in
+    let interval = TimeInterval(max(refreshSeconds, 15))
+    timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
       Task { @MainActor in
         self?.refresh()
         self?.checkForUpdatesIfDue()
       }
     }
+    // Lets macOS run it along with other work instead of waking the Mac for it.
+    timer?.tolerance = interval / 10
   }
 
   func refreshIfStale() {
@@ -232,45 +253,63 @@ final class StatusModel: ObservableObject {
 
   func refresh() {
     guard !loading && !saving && !showImport else { return }
-    loading = true
-    Task { await reload() }
+    startRefresh()
   }
 
+  /// Shows the ledger as it is now, with the prices already saved, then refreshes in the
+  /// background. Nothing the user does waits for the network.
   private func reload() async {
+    let shown = await showSaved()
+    startRefresh()
+    // An engine older than `--cached`: only the refresh can show what changed.
+    if !shown { await refreshEnded() }
+  }
+
+  /// Returns false when the engine couldn't say. The refresh that always follows reports why.
+  private func showSaved() async -> Bool {
     reloadGeneration += 1
     let generation = reloadGeneration
-    // Entering or leaving the demo mid-reload starts a newer reload; this one keeps its ledger.
-    let demo = self.demo
+    // The demo has no saved prices to show first: its refresh makes no requests.
+    guard !demo else { return true }
+    guard let payload = try? await Self.snapshot(["--cached"]) else { return false }
+    if generation == reloadGeneration { show(payload) }
+    return true
+  }
+
+  /// One refresh at a time: the engine would only make a second one wait for the first. One asked
+  /// for meanwhile runs right after, since the running one may have missed a change.
+  private func startRefresh() {
     loading = true
-    if !demo { realReloads += 1 }
-    defer {
-      if !demo { realReloads -= 1 }
-      if generation == reloadGeneration { loading = false }
+    refreshAgain = refreshing
+    guard !refreshing else { return }
+    refreshing = true
+    Task {
+      repeat {
+        refreshAgain = false
+        await refreshNow()
+      } while refreshAgain
+      refreshing = false
+      loading = false
     }
-    let decoder = JSONDecoder()
-    decoder.keyDecodingStrategy = .convertFromSnakeCase
+  }
+
+  private func refreshEnded() async {
+    while loading { try? await Task.sleep(nanoseconds: 50_000_000) }
+  }
+
+  private func refreshNow() async {
+    let generation = reloadGeneration
+    let demo = self.demo
+    if !demo { realReloads += 1 }
+    defer { if !demo { realReloads -= 1 } }
     let desktopError: String
     do {
-      let data = try await CLI.run(["desktop", "snapshot"] + (demo ? ["--demo"] : ["--fresh"]))
-      let payload = try decoder.decode(DesktopPayload.self, from: data)
-      guard payload.version == 2 else {
-        throw CLIError.failed(String(localized: "Unsupported desktop bridge version. Reinstall the app."))
-      }
-      // An older refresh that finishes late must not overwrite data reloaded after an edit.
+      let payload = try await Self.snapshot([demo ? "--demo" : "--fresh"])
+      // One that started before an edit, or on the other side of the demo, shows the wrong ledger.
       guard generation == reloadGeneration else { return }
-      desktop = payload
-      status = payload.status
-      statusFromSnapshot = true
-      taxKey = Self.ledgerKey(payload)
+      show(payload)
       refreshError = nil
       lastUpdated = Date()
-      if !demo, let folder = payload.storage?.dataDir { dataDir = folder }
-      if !demo && payload.ledgerEmpty && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey) {
-        welcomeRequest = welcomeRequest ?? .firstRun
-      } else if welcomeRequest == .firstRun {
-        // The ledger has something in it now, so a first-run offer still waiting is moot.
-        welcomeRequest = nil
-      }
       return
     } catch let error as DecodingError {
       let detail = String(describing: error)
@@ -281,20 +320,19 @@ final class StatusModel: ObservableObject {
     }
     // The menu bar must not depend on the desktop bridge: fall back to the stable
     // `status --json` API. Never in the demo, which must not touch the real ledger.
-    // A superseded reload stops here: after entering the demo, it must not query the real ledger.
+    // A superseded refresh stops here: after entering the demo, it must not query the real ledger.
     guard generation == reloadGeneration else { return }
     guard !demo else {
       refreshError = desktopError
       return
     }
     do {
-      let fallback = try decoder.decode(
-        StatusPayload.self, from: try await CLI.run(["status", "--json"]))
+      let fallback = try await Self.decode(StatusPayload.self, from: try await CLI.run(["status", "--json"]))
       guard generation == reloadGeneration else { return }
       status = fallback
       statusFromSnapshot = false
       // The window keeps its last payload; it must still honour the current privacy setting.
-      applyPrivacy(fallback.privacy)
+      applyPrivacy(pendingPrivacy ?? fallback.privacy)
       lastUpdated = Date()
       refreshError = String(localized: "The portfolio window couldn't refresh: \(desktopError)")
     } catch {
@@ -302,6 +340,42 @@ final class StatusModel: ObservableObject {
       refreshError = desktopError
     }
   }
+
+  private func show(_ payload: DesktopPayload) {
+    desktop = payload
+    status = payload.status
+    statusFromSnapshot = true
+    if let pendingPrivacy { applyPrivacy(pendingPrivacy) }
+    let key = Self.ledgerKey(payload)
+    if key != taxKey { taxKey = key }
+    if !demo, let folder = payload.storage?.dataDir, folder != dataDir { dataDir = folder }
+    if !demo && payload.ledgerEmpty && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey) {
+      welcomeRequest = welcomeRequest ?? .firstRun
+    } else if welcomeRequest == .firstRun {
+      // The ledger has something in it now, so a first-run offer still waiting is moot.
+      welcomeRequest = nil
+    }
+  }
+
+  private nonisolated static func snapshot(_ options: [String]) async throws -> DesktopPayload {
+    let payload = try await decode(
+      DesktopPayload.self, from: try await CLI.run(["desktop", "snapshot"] + options))
+    guard payload.version == 2 else {
+      throw CLIError.failed(String(localized: "Unsupported desktop bridge version. Reinstall the app."))
+    }
+    return payload
+  }
+
+  /// Off the main thread: a ledger of a few thousand entries takes long enough to drop frames.
+  private nonisolated static func decode<T: Decodable>(_ type: T.Type, from data: Data) async throws -> T {
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    return try decoder.decode(type, from: data)
+  }
+
+  /// The numbers on screen are old because the network couldn't be reached, not because a
+  /// refresh that's running has yet to bring new ones.
+  var showsStaleQuotes: Bool { status?.stale == true && !(loading && desktop?.cached == true) }
 
   // MARK: Updates
 
@@ -438,8 +512,7 @@ final class StatusModel: ObservableObject {
     guard demo && !demoOnly && !saving else { return }
     demo = false
     switchLedger()
-    // reload() clears `loading` when this generation finishes, whether it succeeded or failed.
-    while loading { try? await Task.sleep(nanoseconds: 50_000_000) }
+    while desktop == nil && loading { try? await Task.sleep(nanoseconds: 50_000_000) }
   }
 
   private func switchLedger() {
@@ -454,7 +527,8 @@ final class StatusModel: ObservableObject {
     clearTax()
     backupVerifier.reset()
     schedule()
-    // Invalidate in-flight reloads now, not when the queued one starts, so none of them can
+    pendingPrivacy = nil
+    // Invalidate in-flight refreshes now, not when the queued reload starts, so none of them can
     // still act on the ledger being left.
     reloadGeneration += 1
     loading = true
@@ -487,12 +561,11 @@ final class StatusModel: ObservableObject {
     return result
   }
 
-  /// Runs a write command, then reloads. `afterWrite` runs as soon as the command succeeds,
-  /// before the reload; `success` builds the confirmation from the command's output. `input`
-  /// goes to the command's stdin, for secrets that mustn't appear in its arguments.
+  /// Runs a write command, then shows the ledger it left. `success` builds the confirmation from
+  /// the command's output, or nil when the change speaks for itself. `input` goes to the
+  /// command's stdin, for secrets that mustn't appear in its arguments.
   private func perform(
-    _ args: [String], input: Data? = nil, privateFailure: String? = nil, afterWrite: () -> Void = {},
-    success: (Data) -> String
+    _ args: [String], input: Data? = nil, privateFailure: String? = nil, success: (Data) -> String?
   ) async -> Bool {
     guard !demo && !saving else { return false }
     saving = true
@@ -500,7 +573,6 @@ final class StatusModel: ObservableObject {
     operationError = nil
     do {
       let output = try await CLI.run(args, input: input)
-      afterWrite()
       message = success(output)
       await reload()
       return true
@@ -616,13 +688,16 @@ final class StatusModel: ObservableObject {
       message = String(localized: "Demo is read-only. Privacy mode is available in your real portfolio.")
       return
     }
+    guard !saving else { return }
     let enable = !(status?.privacy ?? false)
+    // At once, and put back if it can't be saved: amounts must never stay on screen while the
+    // engine works.
+    pendingPrivacy = enable
+    applyPrivacy(enable)
     Task {
-      // Applied as soon as the setting is saved, not after the refresh (which may fail), so
-      // cached amounts never stay on screen.
-      await perform(
-        ["config", "set", "privacy", enable ? "true" : "false"], afterWrite: { self.applyPrivacy(enable) }
-      ) { _ in String(localized: "Settings updated") }
+      let saved = await perform(["config", "set", "privacy", enable ? "true" : "false"]) { _ in nil }
+      pendingPrivacy = nil
+      if !saved { applyPrivacy(!enable) }
     }
   }
 
@@ -635,8 +710,8 @@ final class StatusModel: ObservableObject {
       status?.title = Format.mask
       desktop?.status.title = Format.mask
     }
-    status?.privacy = enabled
-    desktop?.status.privacy = enabled
+    if status?.privacy != enabled { status?.privacy = enabled }
+    if desktop?.status.privacy != enabled { desktop?.status.privacy = enabled }
   }
 
   func chooseImport() {
