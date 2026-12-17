@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Mac app's Watchlist lists a symbol as soon as you add it, and keeps listing one no
   price was found for, so a mistyped symbol can be removed.
 - `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
-  requests, alert checks, snapshots or backups. The desktop JSON gains a `cached` field.
+  requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
 
 ### Changed
 

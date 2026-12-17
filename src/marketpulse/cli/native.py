@@ -64,7 +64,7 @@ def desktop_transaction_status(app: App, request_id) -> None:
 
 @desktop.command("snapshot")
 @click.option("--fresh", is_flag=True, help="Bypass in-process quote cache.")
-@click.option("--cached", is_flag=True, help="Saved prices only: no refresh, alert check, snapshot or backup.")
+@click.option("--cached", is_flag=True, help="Saved prices only: no refresh, alert check, snapshot or daily backup.")
 @click.option("--demo", is_flag=True, help="Fictional read-only portfolio; no real ledger or network access.")
 @click.pass_obj
 def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:

@@ -723,8 +723,10 @@ class Tracker:
         self, dated_currencies: Iterable[tuple[str, str]], base: str, *, budget: float | None = None
     ) -> tax.FxLookup:
         first_seen: dict[str, str] = {}
+        last_seen: dict[str, str] = {}
         for day, currency in dated_currencies:
             ccy = currency.upper()
+            last_seen[ccy] = max(day, last_seen.get(ccy, day))
             if ccy != base and (ccy not in first_seen or day < first_seen[ccy]):
                 first_seen[ccy] = day
         series: dict[str, dict[str, float]] = {}
@@ -735,7 +737,10 @@ class Tracker:
             cache_key = f"fx_history:{symbol}"
             if raw := self.store.get_meta(cache_key):
                 cached = json.loads(raw)
-                current = self.market.offline or 0 <= time() - cached["fetched_at"] < FX_HISTORY_TTL
+                current = 0 <= time() - cached["fetched_at"] < FX_HISTORY_TTL
+                if self.market.offline:
+                    # Any age will do for the days it was fetched for; a later one would get an older rate.
+                    current = last_seen[ccy] <= date.fromtimestamp(cached["fetched_at"]).isoformat()
                 if cached["start"] <= start and current:
                     series[ccy] = cached["closes"]
                     continue

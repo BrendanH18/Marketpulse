@@ -4,7 +4,7 @@ import hashlib
 import json
 from contextlib import closing
 from dataclasses import asdict, replace
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from click.testing import CliRunner
@@ -166,6 +166,22 @@ def test_cached_snapshot_before_any_refresh(tracker, store, fake):
     assert report["fired"] == report["errors"] == report["quote_errors"] == []
     assert saved["automation_history"]["runs"] == []
     json.dumps(saved, allow_nan=False)
+
+
+def test_cached_room_never_uses_a_rate_from_before_the_contribution(tracker, store, fake):
+    account = store.add_account(Account(name="Fictional", type=AccountType.TFSA))
+    store.set_room("TFSA", 2025, 7000)
+    store.add_transaction(Transaction(account.saved_id, TxnType.DEPOSIT, "2025-01-04", amount=100, currency="USD"))
+    fake.set_history("USDCAD=X", {"2025-01-03": 1.30, "2025-01-10": 1.40}, currency="CAD")
+    live = desktop.snapshot(tracker)["room"]
+    key = "fx_history:USDCAD=X"
+    saved = json.loads(store.get_meta(key))
+    store.set_meta(key, json.dumps({**saved, "fetched_at": datetime(2025, 1, 11, 12).timestamp()}))
+    # Old, but it covers the contribution (a Saturday, which takes Friday's rate).
+    assert desktop.cached_snapshot(tracker)["room"] == live and live[0]["remaining"] is not None
+    store.add_transaction(Transaction(account.saved_id, TxnType.DEPOSIT, "2025-02-03", amount=100, currency="USD"))
+    (room,) = desktop.cached_snapshot(tracker)["room"]
+    assert room["remaining"] is None and {"date": "2025-02-03", "currency": "USD"} in room["missing_fx"]
 
 
 def test_cached_snapshot_does_not_wait_for_a_running_refresh(tracker, store):

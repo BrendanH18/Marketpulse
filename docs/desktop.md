@@ -444,8 +444,8 @@ All demo values and history are fictional.
 
 `marketpulse desktop snapshot --cached` is what the app shows before a refresh: the same JSON
 from saved prices and exchange rates, with `cached` set to `true`. It makes no requests,
-checks no alerts, records no snapshot and takes no backup; the refresh does all of that. Prices
-less than 10 minutes old count as current.
+checks no alerts, records no snapshot and takes no daily backup; the refresh does all of that.
+Prices less than 10 minutes old count as current.
 
 For integration checks, `marketpulse desktop snapshot --demo` emits the same
 versioned JSON used by the app, and `marketpulse desktop tax --demo` the Tax
