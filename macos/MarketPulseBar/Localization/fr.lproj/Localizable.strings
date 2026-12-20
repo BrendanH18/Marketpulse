@@ -736,6 +736,7 @@
 "Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
 "Ledger exported" = "Registre exporté";
 "Couldn't open the terminal app: %@" = "Impossible d’ouvrir l’app de terminal : %@";
+"it didn't answer within 2 minutes." = "elle n’a pas répondu en 2 minutes.";
 "MarketPulse took more than 2 minutes, so it was stopped. Check whether your change was saved before trying again." = "MarketPulse a mis plus de 2 minutes et a été arrêté. Vérifiez si votre modification a été enregistrée avant de réessayer.";
 
 /* Studio.swift */

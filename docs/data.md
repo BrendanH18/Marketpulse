@@ -189,9 +189,15 @@ it. Use the overridden data directory if `MARKETPULSE_DATA` is set.
 
 If the database file itself is damaged (a failing disk, or a copy made while it was in
 use), MarketPulse says so and leaves the file as it is. SQLite can't write to a damaged
-database, so move `marketpulse.db`, and any `marketpulse.db-wal` beside it, to another
-folder first, then run `marketpulse backup restore --latest`. MarketPulse doesn't take a
-backup of a damaged ledger, so your last good backups aren't pushed out by bad ones.
+database, so restoring over it fails. Instead:
+
+1. Quit the Mac app and any terminal windows running MarketPulse, and stop scheduled
+   MarketPulse jobs, so nothing uses the file or starts a new ledger in its place.
+2. Move `marketpulse.db`, and any `marketpulse.db-wal` beside it, to another folder.
+3. Run `marketpulse backup restore --latest`.
+
+The automatic backups (daily, and before an import) don't keep a copy of a damaged
+ledger, so they don't push out your last good ones.
 
 ## Upgrades and legacy portfolios
 

@@ -173,9 +173,11 @@ enum TerminalLauncher {
     process.executableURL = URL(fileURLWithPath: exe)
     process.arguments = args
     // The limit leaves time to answer when macOS asks whether MarketPulse may control the terminal.
-    let outcome = try await CommandRunner.run(process, limit: 120)
-    if case .exited(let status, _, let errors) = outcome, status != 0 {
-      throw CLIError.failed(String(decoding: errors, as: UTF8.self))
+    switch try await CommandRunner.run(process, limit: 120) {
+    case .timedOut:
+      throw CLIError.failed(String(localized: "it didn't answer within 2 minutes."))
+    case .exited(let status, _, let errors):
+      if status != 0 { throw CLIError.failed(String(decoding: errors, as: UTF8.self)) }
     }
   }
 

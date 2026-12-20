@@ -116,7 +116,8 @@ private final class CommandOutput: @unchecked Sendable {
     let descriptor = handle.fileDescriptor
     _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
     let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-    source.setEventHandler { [weak self] in self?.drain() }
+    // Once per call: one that never stops writing mustn't keep its time limit, also on `queue`, waiting.
+    source.setEventHandler { [weak self] in _ = self?.take() }
     source.setCancelHandler { try? handle.close() }
     source.resume()
     self.source = source
@@ -124,7 +125,7 @@ private final class CommandOutput: @unchecked Sendable {
 
   /// Everything the command wrote, once it has exited.
   func rest() -> Data {
-    drain()
+    while take() {}
     return data
   }
 
@@ -133,20 +134,18 @@ private final class CommandOutput: @unchecked Sendable {
     source = nil
   }
 
-  /// Takes what's in the pipe now, without waiting for more.
-  private func drain() {
-    guard source != nil else { return }
+  /// Takes some of what's in the pipe now, without waiting for more. False once there's nothing to take.
+  private func take() -> Bool {
+    guard source != nil else { return false }
     let descriptor = pipe.fileHandleForReading.fileDescriptor
     var buffer = [UInt8](repeating: 0, count: 65_536)
-    while true {
-      let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
-      if count > 0 {
-        data.append(contentsOf: buffer[..<count])
-      } else if count == 0 {
-        return close()  // no one has it open any more
-      } else if errno != EINTR {
-        return  // empty for now
-      }
+    let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
+    if count > 0 {
+      data.append(contentsOf: buffer[..<count])
+      return true
     }
+    if count < 0 { return errno == EINTR }
+    close()  // no one has it open any more
+    return false
   }
 }

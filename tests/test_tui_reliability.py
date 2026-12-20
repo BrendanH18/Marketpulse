@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 from conftest import add_txn
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import DataTable, Input, Select, Static
 
 from marketpulse.db import Store
 from marketpulse.market import MarketData, MarketError
@@ -211,13 +211,20 @@ def test_a_new_symbol_never_saves_at_the_previous_symbols_live_price(tracker, st
             await idle(app, pilot)
             assert form.live_price == 200
             form.query_one("#f-quantity", Input).value = "3"
-            form.query_one("#f-symbol", Input).value = "XEQT.TO"  # its lookup hasn't answered yet
-            await pilot.pause()
-            assert "Apple" not in str(form.query_one("#f-live", Static).content)
-            form.action_save()
-            await pilot.pause()
-            assert app.screen is form
-            assert "Enter a price" in str(form.query_one("#form-error", Static).content)
+            gate = Gate(tracker.market.quote)
+            with patch.object(tracker.market, "quote", gate):
+                try:
+                    form.query_one("#f-symbol", Input).value = "XEQT.TO"
+                    await arrived(gate.started)  # its lookup hasn't answered yet
+                    await pilot.pause()
+                    assert "Apple" not in str(form.query_one("#f-live", Static).content)
+                    form.action_save()
+                    await pilot.pause()
+                    assert app.screen is form
+                    assert "Enter a price" in str(form.query_one("#form-error", Static).content)
+                finally:
+                    gate.release.set()
+                await threads_done(app, pilot)
 
     run(scenario())
     assert len(store.transactions()) == 2
@@ -611,6 +618,28 @@ def test_a_failed_save_reopens_the_form_with_what_was_typed(tracker, store, main
     run(scenario())
     added = [t for t in store.transactions() if t.note == "typed"]
     assert len(added) == 1 and (added[0].quantity, added[0].price) == (3, 151.25)
+
+
+def test_an_entry_comes_back_when_another_window_deleted_its_accounts(tracker, store, main):
+    gone, other = store.add_account(Account(name="Gone")), store.add_account(Account(name="Other"))
+
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test(size=(140, 50)) as pilot:
+            await idle(app, pilot)
+            entry = Transaction(gone.saved_id, TxnType.TRANSFER, today(), "AAPL", 3, note="typed", currency="USD")
+            entry.target_account_id = other.saved_id
+            store.delete_account(gone.saved_id)
+            store.delete_account(other.saved_id)
+            app.save_txn(entry)
+            await idle(app, pilot)
+            form = app.screen
+            assert isinstance(form, TransactionForm) and form.query_one("#f-note", Input).value == "typed"
+            assert "deleted" in str(form.query_one("#form-error", Static).content)
+            assert form.query_one("#f-account", Select).value == main.saved_id
+            assert form.query_one("#f-target", Select).value is Select.NULL
+
+    run(scenario())
 
 
 def test_a_failed_save_waits_for_another_open_form(tracker, store, main):

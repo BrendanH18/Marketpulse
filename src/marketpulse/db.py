@@ -242,7 +242,8 @@ def _is_damage(error: BaseException) -> bool:
 def _recovery(path: Path) -> str:
     """How to get a damaged ledger back. SQLite can't empty a damaged table, so not by restoring over it."""
     return (
-        f"To recover, move {path} (and any {path.name}-wal beside it) to another folder, then run "
+        "To recover, quit the MarketPulse app and any other MarketPulse window, "
+        f"move {path} (and any {path.name}-wal beside it) to another folder, then run "
         "`marketpulse backup restore --latest`."
     )
 

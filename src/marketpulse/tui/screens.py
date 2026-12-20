@@ -187,6 +187,15 @@ class TransactionForm(BaseForm):
             # An entry can belong to an account archived since; list that one too, so it can be corrected.
             every = tracker.store.accounts(include_archived=True)
             self.accounts += [a for a in every if a.archived and a.id in (txn.account_id, txn.target_account_id)]
+            listed = {a.id for a in self.accounts}
+            if not {txn.account_id, txn.target_account_id} <= {None, *listed}:
+                # Another window deleted it. Only the account has to be chosen again, not the rest retyped.
+                self.error = f"An account this entry used was deleted. Choose another. {error}".rstrip()
+                txn = self.txn = replace(
+                    txn,
+                    account_id=txn.account_id if txn.account_id in listed else ids[0],
+                    target_account_id=txn.target_account_id if txn.target_account_id in listed else None,
+                )
         # Editing keeps the transaction's account; otherwise use the requested
         # account if it still exists, else the first one.
         self.account_id: int = (
