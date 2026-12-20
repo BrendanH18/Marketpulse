@@ -194,7 +194,9 @@ database, so restoring over it fails. Instead:
 1. Quit the Mac app and any terminal windows running MarketPulse, and stop scheduled
    MarketPulse jobs, so nothing uses the file or starts a new ledger in its place.
 2. Move `marketpulse.db`, and any `marketpulse.db-wal` beside it, to another folder.
-3. Run `marketpulse backup restore --latest`.
+3. Run `marketpulse backup restore --latest`. If it says that backup can't be read, run
+   `marketpulse backup list` and restore an earlier one by its file name:
+   `marketpulse backup restore FILE`.
 
 The automatic backups (daily, and before an import) don't keep a copy of a damaged
 ledger, so they don't push out your last good ones.
