@@ -822,6 +822,9 @@ class MarketPulseApp(App):
             self.set_timer(1.6, self._clear_flash)
 
     def _clear_flash(self) -> None:
+        # Textual may run a queued timer callback after shutdown has removed the tables.
+        if not self.is_running or not self.flash:
+            return
         self.flash = {}
         self.render_holdings()
         self.render_watchlist()

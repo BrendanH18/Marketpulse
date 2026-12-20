@@ -323,6 +323,21 @@ def test_a_refresh_keeps_the_selected_holding_and_its_detail(tracker, store, fak
     run(scenario())
 
 
+def test_a_price_flash_can_expire_after_the_tables_are_gone(tracker, main):
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test() as pilot:
+            await idle(app, pilot)
+            app.flash = {"AAPL": 1}
+            app._clear_flash()
+            assert not app.flash
+            app.flash = {"AAPL": -1}
+        # Textual can deliver a queued timer callback after it has removed the widgets.
+        app._clear_flash()
+
+    run(scenario())
+
+
 def test_a_refresh_keeps_typing_focus_and_scroll_position(tracker, store, fake, main):
     for i in range(80):
         fake.set_quote(f"FIC{i:02}.TO", 10, 10, "CAD")
