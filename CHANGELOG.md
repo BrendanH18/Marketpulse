@@ -33,6 +33,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Settings and Quit in its own **…** menu.
 - Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
   together, instead of up to four in turn.
+- The tax report, the year-end plan and CSV imports do much less work on long ledgers,
+  above all ones with many losses.
+- A refresh during an outage gives up sooner and shows the saved prices.
+- Commands start with less work, and long tables such as `activity --all` and `realized`
+  take far less work to print. Their output is unchanged.
+- The terminal app opens on your saved ledger and prices straight away, then refreshes in the
+  background. Filtering, refreshing and saving no longer rebuild the whole activity list, and
+  a refresh keeps your scroll position, selected holding and open chart.
+- The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says
+  so, and after a save that timed out it reloads the ledger and asks you to check whether the
+  change was saved. It also says why a terminal couldn't be opened or a privacy change couldn't
+  be saved, and Import and Export open the portfolio window so you see the result.
 
 ### Fixed
 
@@ -51,6 +63,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leave dashes in place of uncertain amounts, including yearly totals when no
   rows are complete. `tax --superficial` skips unconfirmed losses. The terminal
   reports also hide archived account names and mask quantities in privacy mode.
+- A price that arrives as zero, negative or unreadable is never used; the last saved price is
+  shown as stale instead.
+- Changing the symbol in the terminal app's transaction form and saving quickly could record
+  the previous symbol's price and currency.
+- Pressing Save twice in a terminal form no longer repeats a write, closes the screen
+  underneath or crashes the app. Repeating Ctrl+S as the form closes no longer saves
+  the watchlist's sort order by accident.
+- An entry the terminal app can't save comes back in its form. Retrying, editing or duplicating
+  a trade keeps a price of zero even when a live quote is available. A locked database or an
+  unexpected response no longer closes the app, and an entry in an archived account can be edited.
+- The terminal app checks alerts on holdings and the watchlist before looking up symbols
+  used only in alerts. It announces fired alerts even when another refresh has started.
+  Quitting no longer waits for a dead network.
+- Closing the terminal app no longer risks a crash when an automatic refresh starts
+  or a price highlight expires during shutdown.
+- A stale watchlist quote no longer masks a fresh holding price when the terminal app or
+  `marketpulse status` checks alerts.
+- Tax reports can use saved exchange rates written as numeric text without crashing.
+- A damaged, busy or newer ledger, a full disk or an unusable folder gives one clear error
+  instead of a traceback.
+- CSV preview and import now reject quoted fields that reach the end of the file without
+  a closing quote. Errors point to the affected record. Remove any spaces or text after
+  a closing quote and double quotes within quoted fields.
+- `marketpulse tui --theme` and `--refresh` no longer become permanent when another setting is
+  saved, and an unreadable Omarchy theme file no longer stops commands from running.
+- A full disk or a busy ledger no longer stops a refresh: the portfolio is shown, with a
+  warning that today's snapshot wasn't saved. While another program keeps the ledger locked, a
+  refresh waits for it once instead of before every write.
+- A setting changed in the terminal app applies even when the settings file can't be written,
+  with a warning, so privacy mode always hides the amounts.
+- Opening MarketPulse no longer waits for another window that is saving, and two windows
+  upgrading a ledger at once can no longer leave it unopenable.
+- A damaged ledger is reported with the steps to
+  [recover it](docs/data.md#recover-a-damaged-ledger). Automatic backups, verification and
+  restore now check for transactions with missing accounts before an older backup can be
+  pruned or the ledger replaced.
+- Changing a setting no longer undoes settings saved in another window, and an unreadable
+  settings file is kept as `config.toml.invalid`.
+- An entry saved while the portfolio was refreshing could briefly count as a gain or loss in
+  returns, and one saved while the tax report was loading could appear in the year-end plan
+  but not in the rest of the report.
+- The Mac app no longer stops responding after repeated attempts to run a missing
+  `marketpulse`, or when a background process kept a command's output open. Leaving the demo
+  during a refresh no longer shows a loading error or ignores **Import a CSV**.
 
 ## [3.2.0] - 2026-12-11
 

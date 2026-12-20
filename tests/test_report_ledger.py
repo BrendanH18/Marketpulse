@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from marketpulse import db
-from marketpulse.cli import main, report_portfolio
+from marketpulse.cli import main, report_ledger, report_portfolio
 from marketpulse.cli.base import App
 from marketpulse.cli.report_ledger import SOURCES, load_source
 from marketpulse.db import Snapshot
@@ -195,12 +195,16 @@ def test_sources_never_reveal_the_archived_account(name, ledger_app):
 
 
 @pytest.mark.parametrize("name", SOURCES)
-def test_ledger_is_replayed_once_and_not_at_all_for_rooms(name, ledger_app, monkeypatch):
-    replays = []
-    replay = db.replay
-    monkeypatch.setattr(db, "replay", lambda *args, **kwargs: replays.append(args) or replay(*args, **kwargs))
+def test_ledger_is_read_and_replayed_once_and_not_at_all_for_rooms(name, ledger_app, monkeypatch):
+    replays, reads = [], []
+    replay, transactions = db.replay, db.Store.transactions
+    for module in (db, report_ledger):
+        monkeypatch.setattr(module, "replay", lambda *args, **kwargs: replays.append(args) or replay(*args, **kwargs))
+    monkeypatch.setattr(
+        db.Store, "transactions", lambda *args, **kwargs: reads.append(args) or transactions(*args, **kwargs)
+    )
     load_source(name, ledger_app)
-    assert len(replays) == (0 if name == "rooms" else 1)
+    assert len(replays) == len(reads) == (0 if name == "rooms" else 1)
 
 
 @pytest.mark.parametrize("name", SOURCES)

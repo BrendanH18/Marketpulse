@@ -359,13 +359,16 @@ def test_restore_rejects_a_backup_whose_tables_dont_match(store, tmp_path):
     conn.close()
     _unchanged_after(store, missing, "doesn't match this ledger's tables: no such column")
 
-    # A transaction whose account is gone passes every check until the swap commits.
+    # An orphaned transaction must fail verification and preview, before a swap is attempted.
     orphan = store.backup(dest=tmp_path / "orphan.db")
     conn = sqlite3.connect(orphan)
     conn.execute("PRAGMA foreign_keys = OFF")
     conn.execute("DELETE FROM accounts")
     conn.commit()
     conn.close()
+    assert "FOREIGN KEY constraint failed" in db.backup_verification_error(orphan)
+    with pytest.raises(db.RestoreError, match="FOREIGN KEY constraint failed"):
+        db.preview_restore(store.path, orphan)
     _unchanged_after(store, orphan, "FOREIGN KEY constraint failed")
 
 

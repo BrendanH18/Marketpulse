@@ -132,6 +132,9 @@ class PortfolioView:
     by_class: list[Breakdown] = field(default_factory=list)
     by_currency: list[Breakdown] = field(default_factory=list)
     as_of: datetime = field(default_factory=datetime.now)
+    # Money in and out (`analytics.external_flows`) of the ledger this was valued from, when the
+    # Tracker built it, so returns compare the value with that ledger's own contributions.
+    flows: list[tuple[str, float, str]] | None = field(default=None, repr=False, compare=False)
 
     def exclude(self, text: str, code: str, **args: str) -> None:
         """Leave something out of the totals, saying what (`text`, English) and why (`code`)."""
@@ -169,6 +172,12 @@ class PortfolioView:
     def stale_quotes(self) -> list[Quote]:
         """Holding quotes served from the offline cache (FX staleness is in `fx.stale`)."""
         return [q for q in self.quotes.values() if q.stale]
+
+    def quotes_with_watchlist(self, watch: dict[str, Quote]) -> dict[str, Quote]:
+        """Keep a fresh holding price if a second request for the watchlist returned a stale one."""
+        quotes = dict(self.quotes)
+        quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
+        return quotes
 
     @property
     def stale_since(self) -> float | None:

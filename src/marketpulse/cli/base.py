@@ -2,27 +2,28 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import math
+import os
 import sys
-from functools import wraps
+from functools import cached_property, wraps
 from typing import TYPE_CHECKING, NoReturn
 
 import click
-from rich.console import Console
-from rich.text import Text
-from rich.theme import Theme as RichTheme
 
-from ..config import Config
-from ..models import Account, parse_date
+from ..config import Config, data_dir
 from ..requests import AlreadyRecorded, check_request
 from ..themes import OMARCHY_PALETTES, resolve_palette, rich_styles
 
 if TYPE_CHECKING:  # for annotations only; the real imports stay lazy
+    from rich.console import Console
+    from rich.text import Text
+
     from ..db import Store
+    from ..models import Account
     from ..services import Tracker
+    from ..themes import Palette
 
 for _stream in (sys.stdout, sys.stderr):
     # Replace unencodable characters instead of crashing on a non-UTF-8 terminal.
@@ -34,18 +35,34 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 
+def _text(message: str, style: str) -> Text:
+    from rich.text import Text
+
+    return Text(message, style=style)
+
+
 class App:
-    """Lazy per-invocation context: config and console are cheap, the tracker
-    (database + network client) is only opened by commands that need it."""
+    """Lazy per-invocation context: the console (Rich) and the tracker (database + network
+    client) are only opened by commands that need them, so `--json` starts without Rich."""
 
     def __init__(self) -> None:
         self.config = Config.load()
-        self.palette = resolve_palette(self.config.theme)
-        self.console = Console(theme=RichTheme(rich_styles(self.palette)), highlight=False)
+        self._theme = self.config.theme  # the output keeps the theme the command started with
         self._tracker: Tracker | None = None
         self.restore_id = ""
         self.request_id: str | None = None
         self.request_fingerprint = ""
+
+    @cached_property
+    def palette(self) -> Palette:
+        return resolve_palette(self._theme)
+
+    @cached_property
+    def console(self) -> Console:
+        from rich.console import Console
+        from rich.theme import Theme
+
+        return Console(theme=Theme(rich_styles(self.palette)), highlight=False)
 
     @property
     def tracker(self) -> Tracker:
@@ -67,16 +84,16 @@ class App:
         return self.config.privacy
 
     def busy(self, message: str):
-        return self.console.status(Text(message, style="accent"), spinner="dots")
+        return self.console.status(_text(message, "accent"), spinner="dots")
 
     def ok(self, message: str) -> None:
-        self.console.print(Text("✓ ", style="up") + Text(message))
+        self.console.print(_text("✓ ", "up") + message)
 
     def warn(self, message: str) -> None:
-        self.console.print(Text("! ", style="warn") + Text(message, style="muted"))
+        self.console.print(_text("! ", "warn") + _text(message, "muted"))
 
     def title(self, message: str) -> None:
-        self.console.print(Text(f"▍{message}", style="title"))
+        self.console.print(_text(f"▍{message}", "title"))
 
     def account(self, ref: str | None) -> Account:
         store = self.store
@@ -116,10 +133,49 @@ def fail(message: str) -> NoReturn:
     raise click.ClickException(message)
 
 
+def explain(error: Exception) -> str | None:
+    """What to tell the user about a database or file problem that no command handled.
+
+    None for anything else, such as a bug, which keeps its traceback.
+    """
+    if isinstance(error, OSError):
+        if isinstance(error, BrokenPipeError):  # `| head` closed the pipe; Click ends the command quietly
+            return None
+        _drop_unwritten_output()
+        if not error.strerror:  # one of ours, written for the user
+            return str(error)
+        return f"{error.filename}: {error.strerror}." if error.filename else f"{error.strerror}."
+    if "sqlite3" not in sys.modules:  # no command opened a database
+        return None
+    import sqlite3
+
+    from ..db import SchemaError, open_error
+
+    if isinstance(error, SchemaError):
+        return str(error)
+    if isinstance(error, sqlite3.Error) and (problem := open_error(data_dir(create=False) / "marketpulse.db", error)):
+        return str(problem)
+    return None
+
+
+def _drop_unwritten_output() -> None:
+    """If standard output can't be written (a full disk), discard what's left in its buffer.
+
+    Python would otherwise try again on exit and report that as a second error.
+    """
+    try:
+        if sys.stdout:  # None if the command was started with it closed
+            sys.stdout.flush()
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def date_callback(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
     """Normalize a date option to ISO up front, so a typo is a usage error rather than a traceback."""
     if value is None:
         return None
+    from ..models import parse_date
+
     try:
         return parse_date(value)
     except ValueError as e:
@@ -150,6 +206,8 @@ def retryable(f):
             fields = {key: value for key, value in kwargs.items() if key not in ("as_json", "dry_run")}
             if fields["account"] is None:
                 del fields["account"]  # preserve receipts saved before the account option existed
+        import hashlib
+
         intent = json.dumps([ctx.command.name, fields], sort_keys=True)
         app.request_fingerprint = hashlib.sha256(intent.encode()).hexdigest()
         try:

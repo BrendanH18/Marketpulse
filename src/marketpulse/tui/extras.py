@@ -25,6 +25,7 @@ from .. import fmt
 from ..models import AssetKind
 from ..themes import rich_styles
 from . import chart, navigation, records
+from .background import reporting
 from .constants import ACTIVITY_FILTER_MODES, ACTIVITY_WINDOWS, ALERT_FILTER_MODES, HOLDING_FILTER_MODES, MOVERS_MODES
 from .screens import DetailsScreen, PromptScreen
 from .widgets import ChartView
@@ -127,7 +128,7 @@ def row_details(app: MarketPulseApp) -> tuple[str, list[tuple[str, str]]] | None
         if txn.fees:
             rows.append(("Fees", fmt.money(txn.fees, privacy=priv)))
         rows += [("Currency", txn.currency or "—"), ("Note", txn.note or "—")]
-        issues = [i.message for i in store.ledger().issues if i.txn_id == txn.id]
+        issues = [i.message for i in app.ledger.state.issues if i.txn_id == txn.id]
         rows += [("Ledger issue", navigation._NUMBER.sub(fmt.MASK, m) if priv else m) for m in issues]
         return f"Transaction #{txn.id}", rows
     if ws == "tax":
@@ -177,19 +178,20 @@ def toggle_watch(app: MarketPulseApp) -> None:
         app.notify("Select a row with a symbol first", timeout=3)
         return
     store = app.tracker.store
-    if symbol in store.watchlist():
-        store.remove_watch([symbol])
+    with reporting(app, "Watchlist not saved"):
+        if symbol in store.watchlist():
+            store.remove_watch([symbol])
+            app.watch_symbols = store.watchlist()
+            if app._watch_key == symbol:
+                app._watch_key = None
+            app.render_watchlist()
+            app.notify(f"Removed {symbol} from the watchlist (W again adds it back)", timeout=3)
+            return
+        store.add_watch([symbol])
         app.watch_symbols = store.watchlist()
-        if app._watch_key == symbol:
-            app._watch_key = None
         app.render_watchlist()
-        app.notify(f"Removed {symbol} from the watchlist (W again adds it back)", timeout=3)
-        return
-    store.add_watch([symbol])
-    app.watch_symbols = store.watchlist()
-    app.render_watchlist()
-    app.notify(f"Watching {symbol}", timeout=2)
-    app.load_data()
+        app.notify(f"Watching {symbol}", timeout=2)
+        app.load_data()
 
 
 def watch_holdings(app: MarketPulseApp) -> None:
@@ -199,14 +201,15 @@ def watch_holdings(app: MarketPulseApp) -> None:
         app.notify("Portfolio not loaded yet", timeout=3)
         return
     held = sorted({p.symbol for p in v.positions if p.kind is AssetKind.MARKET})
-    added = app.tracker.store.add_watch(held)
-    if not added:
-        app.notify("Every held symbol is already on the watchlist", timeout=3)
-        return
-    app.watch_symbols = app.tracker.store.watchlist()
-    app.render_watchlist()
-    app.notify(f"Watching {_plural(len(added), 'more symbol')}: {', '.join(added)}", timeout=3)
-    app.load_data()
+    with reporting(app, "Watchlist not saved"):
+        added = app.tracker.store.add_watch(held)
+        if not added:
+            app.notify("Every held symbol is already on the watchlist", timeout=3)
+            return
+        app.watch_symbols = app.tracker.store.watchlist()
+        app.render_watchlist()
+        app.notify(f"Watching {_plural(len(added), 'more symbol')}: {', '.join(added)}", timeout=3)
+        app.load_data()
 
 
 def symbol_alerts(app: MarketPulseApp) -> None:
@@ -308,7 +311,7 @@ def set_filter_mode(app: MarketPulseApp, ws: str, mode: str) -> None:
 
 
 def income_years(app: MarketPulseApp) -> list[int]:
-    return sorted({int(e.date[:4]) for e in app.tracker.store.ledger().income})
+    return sorted({int(e.date[:4]) for e in app.ledger.state.income})
 
 
 def tax_years(app: MarketPulseApp) -> list[int]:
@@ -340,9 +343,9 @@ def go_to(app: MarketPulseApp, value: str) -> bool:
         _move(table, max(0, min(table.row_count - 1, int(value) - 1)))
         return True
     if is_date:
-        dates = {str(t.id): t.date for t in app.tracker.store.transactions()}
+        entries = app.ledger.by_id
         for index, row_key in enumerate(table.rows):
-            if dates.get(str(row_key.value), "").startswith(value):
+            if (txn := entries.get(str(row_key.value))) is not None and txn.date.startswith(value):
                 _move(table, index)
                 return True
         app.notify(f"No entry dated {value} is listed", timeout=3)
@@ -422,8 +425,7 @@ def _group_context(app: MarketPulseApp) -> tuple[dict[str, str], dict[str, str]]
         names = {str(a.id): a.name for a in store.accounts(include_archived=True)}
         return {}, names
     if ws == "activity":
-        dates = {str(t.id): t.date for t in store.transactions()}
-        return dates, {}
+        return {key: t.date for key, t in app.ledger.by_id.items()}, {}
     if ws == "alerts":
         return {str(a.id): a.symbol for a in store.alerts()}, {}
     if ws == "tax":
@@ -468,8 +470,7 @@ def jump_group(app: MarketPulseApp, delta: int) -> None:
 
 def next_issue(app: MarketPulseApp) -> None:
     """ctrl+e: select the next transaction a ledger issue names, clearing activity filters that hide it."""
-    store = app.tracker.store
-    issues = [i for i in store.ledger().issues if i.txn_id is not None]
+    issues = [i for i in app.ledger.state.issues if i.txn_id is not None]
     if not issues:
         app.notify("No ledger issues name a transaction", timeout=3)
         return

@@ -6,7 +6,7 @@ import math
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any
 
-from ..ledger import LedgerState, sort_key, transaction_currency
+from ..ledger import LedgerState, replay, sort_key, transaction_currency
 from ..models import EPSILON, Account, Transaction, TxnType
 from .base import App
 
@@ -276,7 +276,8 @@ def load_source(name: str, app: App) -> list[dict[str, Any]]:
         ]
 
     accounts = {a.saved_id: a for a in store.accounts()}
-    state = store.ledger()  # the one replay; it covers archived accounts too, which every source filters out
+    ledger = store.transactions()
+    state = replay(ledger, store.account_map())  # with archived accounts, which every source filters out
     if name == "holdings":
         return _holdings(state, accounts)
     if name == "cash-flows":
@@ -294,7 +295,7 @@ def load_source(name: str, app: App) -> list[dict[str, Any]]:
 
     # An archived account's transactions stay out of every row, count and date range, including its
     # transfers into an active account: those are not listed by the `transactions` dataset either.
-    transactions = [txn for txn in store.transactions() if txn.account_id in accounts]
+    transactions = [txn for txn in ledger if txn.account_id in accounts]
     if name == "closed-positions":
         return _closed_positions(state, accounts, transactions)
     if name == "fees":

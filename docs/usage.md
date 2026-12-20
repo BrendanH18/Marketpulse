@@ -103,6 +103,8 @@ as `XEQT.TO` for a Toronto listing and `BTC-USD` for Bitcoin. Omit a buy or
 sell price to use the current quote; for historical records, provide the actual
 execution price and date. `--fees` records commissions. `marketpulse undo`
 deletes the latest transaction after confirmation.
+In the terminal app, entering `0` keeps the price at zero when you retry a failed
+save, edit the trade or duplicate it. Leave the price blank to use today's quote.
 
 #### The FX rate your broker charged
 
@@ -441,6 +443,13 @@ amount with the wrong sign for its type (a reversal or correction). Record those
 by hand. Broker formats change; if rows you expected are skipped, preview with
 `--profile generic` or rename the columns to MarketPulse's own.
 
+Quoted fields can span several lines. Double any quote inside a quoted field,
+as in `"Bought ""Maple"" shares"`. Put the comma or end of the line immediately
+after the closing quote, with no extra spaces or text. If a closing quote is
+missing or followed by other text, preview and import stop and point you to
+the affected record. Fix the file and preview again. No transactions from the
+malformed file are saved.
+
 Every skipped row is listed with its line, the field at fault, its value, and
 what was expected (`line 4, date '2024-13-01': Invalid date…`). Sales, transfers
 and splits are checked in date order against what each account held on that
@@ -527,7 +536,7 @@ in ISO format.
 | Symbols | `/` search; `w` add to watchlist; `A` add alert |
 | Dashboard | `,` / `.` history range; `g` allocation grouping |
 | Holdings | `f` account filter |
-| Watchlist | `a` add; `x` remove; `J` / `K` reorder |
+| Watchlist | `a` add; `x` remove; `J` / `K` reorder; `o` sort; `ctrl+s` save the sorted order |
 | Chart | `[` / `]` period; `←` / `→` crosshair; `c` compare; `C` clear comparisons |
 | Activity | `i` import; `E` export |
 | Accounts | `R` contribution room; `G` new asset; `V` manual valuation |
@@ -535,7 +544,9 @@ in ISO format.
 | Forms | `ctrl+s` save; `escape` cancel |
 
 Actions depend on the active workspace and focused widget. The in-app help
-shows the available actions.
+shows the available actions. After `Ctrl+S` closes a form, the app ignores repeats
+for one second and while the key keeps repeating rapidly. To save the sorted
+watchlist order, release the keys and wait a second before pressing `Ctrl+S` again.
 
 ## Integrations
 

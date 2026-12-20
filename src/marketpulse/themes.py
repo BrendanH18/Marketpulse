@@ -7,6 +7,7 @@ with theme = "auto", follow whatever theme Omarchy currently has active.
 from __future__ import annotations
 
 import colorsys
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,12 +35,12 @@ def omarchy_active(dirs: tuple[Path, ...] = OMARCHY_CURRENT_DIRS) -> tuple[str, 
         colors = base / "theme" / "colors.toml"
         if not colors.is_file():
             continue
-        try:
-            data = tomllib.loads(colors.read_text())
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
         name_file = base / "theme.name"
-        name = name_file.read_text().strip() if name_file.is_file() else "omarchy"
+        try:
+            data = tomllib.loads(colors.read_text(encoding="utf-8"))
+            name = name_file.read_text(encoding="utf-8").strip() if name_file.is_file() else "omarchy"
+        except (OSError, ValueError):  # unreadable, not UTF-8 or not TOML
+            continue
         return name, {k: v for k, v in data.items() if isinstance(v, str)}
     return None
 
@@ -62,6 +63,10 @@ class Palette:
     warn: str
     info: str
     series: tuple[str, ...]
+
+
+def _is_color(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch("#[0-9a-fA-F]{6}", value) is not None
 
 
 def _hls(hex_color: str) -> tuple[float, float, float]:
@@ -120,8 +125,8 @@ def palette_from_colors(name: str, c: dict[str, str]) -> Palette:
     dark = c.get("mode", "dark") != "light"
 
     def g(key: str, default: str) -> str:
-        value = c.get(key)
-        return value if isinstance(value, str) and value.startswith("#") and len(value) == 7 else default
+        value = c.get(key, "")
+        return value if _is_color(value) else default
 
     fallback_fg = "#c0caf5" if dark else "#1f2328"
     bg = g("background", "#1a1b26" if dark else "#ffffff")
@@ -138,7 +143,7 @@ def palette_from_colors(name: str, c: dict[str, str]) -> Palette:
         dict.fromkeys(
             x
             for x in (accent, c.get("magenta"), c.get("cyan"), c.get("yellow"), c.get("orange"), c.get("blue"))
-            if isinstance(x, str) and x.startswith("#")
+            if x is not None and _is_color(x)
         )
     )
     return Palette(

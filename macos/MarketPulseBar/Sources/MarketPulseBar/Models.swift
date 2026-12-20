@@ -134,8 +134,10 @@ enum Format {
   private static let lock = NSLock()
   private static var formatters: [String: NumberFormatter] = [:]
 
-  private static func formatter(_ name: String, configure: (NumberFormatter) -> Void) -> NumberFormatter {
-    let key = Locale.current.identifier + "|" + name
+  static func formatter(_ name: String, locale: Locale = .current, configure: (NumberFormatter) -> Void)
+    -> NumberFormatter
+  {
+    let key = locale.identifier + "|" + name
     lock.lock()
     defer { lock.unlock() }
     if let saved = formatters[key] { return saved }

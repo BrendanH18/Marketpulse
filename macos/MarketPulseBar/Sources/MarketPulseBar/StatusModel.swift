@@ -159,6 +159,8 @@ final class StatusModel: ObservableObject {
   /// Real-ledger refreshes still running, superseded ones included: dropping a result doesn't stop
   /// the backend from finishing its refresh.
   @Published private var realReloads = 0
+  /// What `wait(while:)` has suspended.
+  private var waiting: [CheckedContinuation<Void, Never>] = []
   /// Entering the demo waits for every real refresh, which may still record snapshots, take
   /// backups or fire alerts after the window has switched.
   var canEnterDemo: Bool { !demo && !saving && !loading && !showImport && realReloads == 0 }
@@ -186,6 +188,11 @@ final class StatusModel: ObservableObject {
     }
     configureHotKey()
     schedule()
+    _ = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      Task { @MainActor in await self?.refreshAfterWake() }
+    }
     loading = true
     Task { await reload() }
     checkForUpdatesIfDue()
@@ -256,13 +263,23 @@ final class StatusModel: ObservableObject {
     startRefresh()
   }
 
+  /// The timer doesn't count the time the Mac sleeps, so after a night the numbers could stay
+  /// yesterday's for up to a whole interval.
+  private func refreshAfterWake() async {
+    // The network takes a few seconds to come back.
+    try? await Task.sleep(nanoseconds: 5_000_000_000)
+    guard !demo else { return }
+    // One the sleep interrupted may have given up on the network, so another runs right after it.
+    if refreshing { refreshAgain = true } else { refresh() }
+  }
+
   /// Shows the ledger as it is now, with the prices already saved, then refreshes in the
   /// background. Nothing the user does waits for the network.
   private func reload() async {
     let shown = await showSaved()
     startRefresh()
     // An engine older than `--cached`: only the refresh can show what changed.
-    if !shown { await refreshEnded() }
+    if !shown { await wait { loading } }
   }
 
   /// Returns false when the engine couldn't say. The refresh that always follows reports why.
@@ -271,8 +288,8 @@ final class StatusModel: ObservableObject {
     let generation = reloadGeneration
     // The demo has no saved prices to show first: its refresh makes no requests.
     guard !demo else { return true }
-    guard let payload = try? await Self.snapshot(["--cached"]) else { return false }
-    if generation == reloadGeneration { show(payload) }
+    guard let snapshot = try? await Self.snapshot(["--cached"]) else { return false }
+    if generation == reloadGeneration { show(snapshot) }
     return true
   }
 
@@ -284,17 +301,30 @@ final class StatusModel: ObservableObject {
     guard !refreshing else { return }
     refreshing = true
     Task {
+      var generation = reloadGeneration
       repeat {
         refreshAgain = false
+        generation = reloadGeneration
         await refreshNow()
+        resumeWaiting()
       } while refreshAgain
       refreshing = false
-      loading = false
+      // Otherwise a reload is reading the ledger and starts the next refresh, so it isn't over:
+      // a window with nothing to show yet would say it couldn't load.
+      if generation == reloadGeneration { loading = false }
+      resumeWaiting()
     }
   }
 
-  private func refreshEnded() async {
-    while loading { try? await Task.sleep(nanoseconds: 50_000_000) }
+  /// Suspends while `busy` holds, asking again each time a ledger is shown or a refresh ends.
+  private func wait(while busy: () -> Bool) async {
+    while busy() { await withCheckedContinuation { waiting.append($0) } }
+  }
+
+  private func resumeWaiting() {
+    let resumed = waiting
+    waiting = []
+    for continuation in resumed { continuation.resume() }
   }
 
   private func refreshNow() async {
@@ -303,11 +333,12 @@ final class StatusModel: ObservableObject {
     if !demo { realReloads += 1 }
     defer { if !demo { realReloads -= 1 } }
     let desktopError: String
+    var fallBack = !demo
     do {
-      let payload = try await Self.snapshot([demo ? "--demo" : "--fresh"])
+      let snapshot = try await Self.snapshot([demo ? "--demo" : "--fresh"])
       // One that started before an edit, or on the other side of the demo, shows the wrong ledger.
       guard generation == reloadGeneration else { return }
-      show(payload)
+      show(snapshot)
       refreshError = nil
       lastUpdated = Date()
       return
@@ -317,12 +348,17 @@ final class StatusModel: ObservableObject {
         localized: "Unexpected portfolio data (\(detail)). Update MarketPulse and reinstall the app.")
     } catch {
       desktopError = error.localizedDescription
+      switch error {
+      // It can't be run, or didn't answer in time: asking it again would end the same way.
+      case CLIError.launch, CLIError.timedOut: fallBack = false
+      default: break
+      }
     }
     // The menu bar must not depend on the desktop bridge: fall back to the stable
     // `status --json` API. Never in the demo, which must not touch the real ledger.
     // A superseded refresh stops here: after entering the demo, it must not query the real ledger.
     guard generation == reloadGeneration else { return }
-    guard !demo else {
+    guard fallBack else {
       refreshError = desktopError
       return
     }
@@ -341,13 +377,13 @@ final class StatusModel: ObservableObject {
     }
   }
 
-  private func show(_ payload: DesktopPayload) {
+  private func show(_ snapshot: Snapshot) {
+    let payload = snapshot.payload
     desktop = payload
     status = payload.status
     statusFromSnapshot = true
     if let pendingPrivacy { applyPrivacy(pendingPrivacy) }
-    let key = Self.ledgerKey(payload)
-    if key != taxKey { taxKey = key }
+    if snapshot.ledgerKey != taxKey { taxKey = snapshot.ledgerKey }
     if !demo, let folder = payload.storage?.dataDir, folder != dataDir { dataDir = folder }
     if !demo && payload.ledgerEmpty && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey) {
       welcomeRequest = welcomeRequest ?? .firstRun
@@ -355,15 +391,23 @@ final class StatusModel: ObservableObject {
       // The ledger has something in it now, so a first-run offer still waiting is moot.
       welcomeRequest = nil
     }
+    resumeWaiting()
   }
 
-  private nonisolated static func snapshot(_ options: [String]) async throws -> DesktopPayload {
+  /// A payload and its `ledgerKey`, which goes through the whole ledger, so it's worked out off
+  /// the main thread too.
+  private struct Snapshot {
+    let payload: DesktopPayload
+    let ledgerKey: Int
+  }
+
+  private nonisolated static func snapshot(_ options: [String]) async throws -> Snapshot {
     let payload = try await decode(
       DesktopPayload.self, from: try await CLI.run(["desktop", "snapshot"] + options))
     guard payload.version == 2 else {
       throw CLIError.failed(String(localized: "Unsupported desktop bridge version. Reinstall the app."))
     }
-    return payload
+    return Snapshot(payload: payload, ledgerKey: ledgerKey(payload))
   }
 
   /// Off the main thread: a ledger of a few thousand entries takes long enough to drop frames.
@@ -512,7 +556,7 @@ final class StatusModel: ObservableObject {
     guard demo && !demoOnly && !saving else { return }
     demo = false
     switchLedger()
-    while desktop == nil && loading { try? await Task.sleep(nanoseconds: 50_000_000) }
+    await wait { desktop == nil && loading }
   }
 
   private func switchLedger() {
@@ -577,9 +621,23 @@ final class StatusModel: ObservableObject {
       await reload()
       return true
     } catch {
-      operationFailure = (error.localizedDescription, privateFailure)
+      await writeFailed(error, privateDetail: privateFailure)
       return false
     }
+  }
+
+  /// Says why a change wasn't saved. One stopped at the time limit may have been saved all the
+  /// same, so this also shows the ledger as it is now.
+  private func writeFailed(_ error: Error, privateDetail: String? = nil) async {
+    guard case CLIError.timedOut = error else {
+      operationFailure = (error.localizedDescription, privateDetail)
+      return
+    }
+    operationError = String(
+      localized:
+        "MarketPulse took more than 2 minutes, so it was stopped. Check whether your change was saved before trying again."
+    )
+    await reload()
   }
 
   /// Reads the comparison without startup maintenance or changes to either file.
@@ -600,7 +658,7 @@ final class StatusModel: ObservableObject {
     defer { saving = false }
     // A refresh still running could record today's snapshot, valued from the ledger being
     // replaced, into the restored one. `saving` keeps new refreshes from starting meanwhile.
-    while realReloads > 0 { try? await Task.sleep(nanoseconds: 50_000_000) }
+    await wait { realReloads > 0 }
     do {
       _ = try await CLI.run(["backup", "restore", "--yes", "--expect-fingerprint", fingerprint, "--", path])
       operationError = nil
@@ -609,7 +667,7 @@ final class StatusModel: ObservableObject {
       await reload()
       return true
     } catch {
-      operationError = error.localizedDescription
+      await writeFailed(error)
       return false
     }
   }
@@ -698,6 +756,7 @@ final class StatusModel: ObservableObject {
       let saved = await perform(["config", "set", "privacy", enable ? "true" : "false"]) { _ in nil }
       pendingPrivacy = nil
       if !saved { applyPrivacy(!enable) }
+      settingsError = saved ? nil : errorMessage
     }
   }
 
@@ -716,6 +775,8 @@ final class StatusModel: ObservableObject {
 
   func chooseImport() {
     guard canEdit else { return }
+    // The preview, or why the file can't be read, shows there. The File menu works without it.
+    showPortfolio()
     let panel = NSOpenPanel()
     panel.allowedContentTypes = [.commaSeparatedText, .plainText]
     panel.allowsMultipleSelection = false
@@ -761,9 +822,7 @@ final class StatusModel: ObservableObject {
     var current: Bool { importURL == url && importArguments == arguments }
     do {
       let data = try await CLI.run(["desktop", "import", "--dry-run"] + arguments + ["--", url.path])
-      let decoder = JSONDecoder()
-      decoder.keyDecodingStrategy = .convertFromSnakeCase
-      let preview = try decoder.decode(ImportPreview.self, from: data)
+      let preview = try await Self.decode(ImportPreview.self, from: data)
       guard current else { return }
       importPreview = preview
       operationError = nil
@@ -796,7 +855,7 @@ final class StatusModel: ObservableObject {
   /// revision). A timer refresh that changes none of them keeps the loaded report.
   /// `ledgerRevision` also covers archived accounts' entries and the inclusion rate, which
   /// the rest of the payload doesn't show.
-  private static func ledgerKey(_ payload: DesktopPayload) -> Int {
+  private nonisolated static func ledgerKey(_ payload: DesktopPayload) -> Int {
     var hasher = Hasher()
     hasher.combine(payload.demo)
     hasher.combine(payload.ledgerRevision)
@@ -834,9 +893,7 @@ final class StatusModel: ObservableObject {
     Task {
       do {
         let data = try await CLI.run(["desktop", "tax"] + (demo ? ["--demo"] : []))
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let payload = try decoder.decode(TaxPayload.self, from: data)
+        let payload = try await Self.decode(TaxPayload.self, from: data)
         guard payload.version == 2 else {
           throw CLIError.failed(String(localized: "Unsupported tax report version. Reinstall the app."))
         }
@@ -893,6 +950,7 @@ final class StatusModel: ObservableObject {
 
   func exportLedger() {
     guard canEdit else { return }
+    showPortfolio()  // where it says whether the file was saved
     let panel = NSSavePanel()
     panel.nameFieldStringValue = "marketpulse-ledger.csv"
     panel.allowedContentTypes = [.commaSeparatedText]
@@ -902,7 +960,16 @@ final class StatusModel: ObservableObject {
 
   func openTUI() {
     guard !demo else { return }
-    TerminalLauncher.open(command: CLI.path)
+    Task {
+      do {
+        try await TerminalLauncher.open(command: CLI.path)
+      } catch {
+        let reason = error.localizedDescription
+        operationError = String(localized: "Couldn't open the terminal app: \(reason)")
+        // The hot key works with no window open, and the message needs one.
+        showPortfolio()
+      }
+    }
   }
 
   private func configureHotKey() {

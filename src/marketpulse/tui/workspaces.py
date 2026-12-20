@@ -8,16 +8,15 @@ from typing import TYPE_CHECKING
 from rich.console import Group, RenderableType
 from rich.table import Table
 from rich.text import Text
-from textual.widgets import DataTable, Input, Static
+from textual.widgets import Input, Static
 
 from .. import fmt, render
 from ..analytics import income_by_month, income_by_symbol
 from ..models import AssetKind, TxnType
 from ..taxplan import late_sales
-from ..valuation import PositionView
 from . import extras, navigation
 from .constants import HOLDING_COLUMNS, NW_RANGES
-from .widgets import Canvas, Tile, TopBar, money_tile, tile_content
+from .widgets import Canvas, LiveTable, Tile, TopBar, money_tile, tile_content
 
 if TYPE_CHECKING:
     from .app import MarketPulseApp
@@ -56,7 +55,7 @@ def _render_topbar_status(app: MarketPulseApp) -> None:
             f"  {fmt.arrow(v.day_change)} {fmt.pct(v.day_change_pct)}",
             style=f"bold {app._trend_hex(v.day_change)}",
         )
-        if v.stale:
+        if v.stale and not app.saved_prices:  # old prices while the first refresh runs don't mean offline
             t.append("  ◌ offline", style=p.warn)
     if app.privacy:
         t.append("  ◉ private", style=p.accent)
@@ -75,8 +74,10 @@ def _snapshots(app: MarketPulseApp) -> list:
         "1y": today - timedelta(days=366),
         "all": None,
     }[app.nw_range]
-    base = app.tracker.base
-    return [s for s in app.tracker.store.snapshots(since.isoformat() if since else None) if s.currency == base]
+    base, start = app.tracker.base, since.isoformat() if since else ""
+    if app.snapshots is None:
+        app.snapshots = app.tracker.store.snapshots()
+    return [s for s in app.snapshots if s.currency == base and s.date >= start]
 
 
 def render_dashboard(app: MarketPulseApp) -> None:
@@ -246,11 +247,10 @@ def render_dashboard(app: MarketPulseApp) -> None:
 
 def render_holdings(app: MarketPulseApp) -> None:
     v = app.view
-    table = app.query_one("#holdings-table", DataTable)
+    table = app.query_one("#holdings-table", LiveTable)
     if v is None:
         return
-    selected = app._selected_key(table)
-    table.clear()
+    rows: list[tuple[str, list[Text]]] = []
     positions = [p for p in v.positions if app.account_filter is None or p.account.id == app.account_filter]
     in_scope = len(positions)
     needle = navigation.holdings_needle(app)
@@ -270,7 +270,7 @@ def render_holdings(app: MarketPulseApp) -> None:
         if direction and pos.price is not None:
             cells[5] = Text(cells[5].plain, style=f"bold {p.background} on {p.up if direction > 0 else p.down}")
         row = app._justify([cells[i] for i in HOLDING_COLUMNS], range(2, 8))
-        table.add_row(*row, key=f"{pos.account.id}:{pos.symbol}")
+        rows.append((f"{pos.account.id}:{pos.symbol}", row))
     show_cash = not app.hide_cash and app.holdings_filter_mode not in ("gainers", "losers")
     for c in v.cash if show_cash else []:
         if app.account_filter is not None and c.account.id != app.account_filter:
@@ -289,8 +289,8 @@ def render_holdings(app: MarketPulseApp) -> None:
             render.weight_cell((c.amount_base or 0) / v.net_worth * 100 if v.net_worth else 0),
         ]
         row = app._justify([cells[i] for i in HOLDING_COLUMNS], range(2, 8))
-        table.add_row(*row, key=f"cash:{c.account.id}:{c.currency}")
-    app._restore_cursor(table, selected)
+        rows.append((f"cash:{c.account.id}:{c.currency}", row))
+    table.show_rows(rows)
     scope = "all accounts"
     if app.account_filter is not None:
         acct = app.tracker.store.get_account(app.account_filter)
@@ -331,9 +331,7 @@ def render_holdings(app: MarketPulseApp) -> None:
 
 
 def render_watchlist(app: MarketPulseApp) -> None:
-    table = app.query_one("#watch-table", DataTable)
-    selected = app._selected_key(table)
-    table.clear()
+    rows: list[tuple[str, list[Text]]] = []
     p = app.palette
     quotes = app.watch_quotes
 
@@ -354,8 +352,8 @@ def render_watchlist(app: MarketPulseApp) -> None:
             direction = app.flash.get(sym)
             if direction:
                 cells[2] = Text(cells[2].plain, style=f"bold {p.background} on {p.up if direction > 0 else p.down}")
-        table.add_row(*app._justify(cells, range(2, 5)), key=sym)
-    app._restore_cursor(table, selected)
+        rows.append((sym, app._justify(cells, range(2, 5))))
+    app.query_one("#watch-table", LiveTable).show_rows(rows)
     if symbols:
         changes = [quotes[s].change for s in symbols if s in quotes]
         subtitle = f"{len(symbols)} symbol{'' if len(symbols) == 1 else 's'}"
@@ -374,49 +372,56 @@ def render_watchlist(app: MarketPulseApp) -> None:
         app._show_watch(symbols[0])
 
 
+ACTIVITY_TYPES: dict[str, set[TxnType]] = {
+    "trades": {TxnType.BUY, TxnType.SELL},
+    "income": {TxnType.DIVIDEND, TxnType.DRIP, TxnType.INTEREST},
+    "cash": {TxnType.DEPOSIT, TxnType.WITHDRAWAL},
+}
+
+
 def render_activity(app: MarketPulseApp) -> None:
-    table = app.query_one("#activity-table", DataTable)
-    selected = app._selected_key(table)
-    table.clear()
-    store = app.tracker.store
-    accounts = store.account_map()
+    if app.workspace != "activity":
+        return  # thousands of rows nobody is looking at; opening the workspace draws them
+    ledger = app.ledger
     needle = app.query_one("#activity-filter", Input).value.strip().lower()
-    txns = navigation.sort_transactions(app, store.transactions(), accounts)
-    dates: list[str] = []
+    since = extras.window_start(app.activity_window)
+    sort = navigation.sort_state(app, "activity")
+    listed = (needle, app.activity_filter_mode, app.activity_account_filter, app.activity_window, since, sort)
+    # Several keys typed while one was being drawn all arrive with the final text: draw that once.
+    before, app.activity_shown = app.activity_shown, (listed, ledger, app.privacy)
+    if app.activity_shown == before:
+        return
+    accounts, txns = ledger.accounts, ledger.transactions
+    if app.activity_order is None or app.activity_order[:2] != (ledger, sort):
+        app.activity_order = (ledger, sort, navigation.sort_transactions(app, txns, accounts))
+    formatted = app.activity_rows.update(ledger, privacy=app.privacy)
     # "=SYM": that symbol only. A lone "=" (on the way to typing one) doesn't filter yet.
     exact = needle[1:].strip().upper() if needle.startswith("=") else None
     if exact == "":
         exact, needle = None, ""
-    mode_types: dict[str, set[TxnType]] = {
-        "trades": {TxnType.BUY, TxnType.SELL},
-        "income": {TxnType.DIVIDEND, TxnType.DRIP, TxnType.INTEREST},
-        "cash": {TxnType.DEPOSIT, TxnType.WITHDRAWAL},
-    }
-    wanted_types = mode_types.get(app.activity_filter_mode)
-    since = extras.window_start(app.activity_window)
-    for t in txns:
+    wanted_types = ACTIVITY_TYPES.get(app.activity_filter_mode)
+    rows = []
+    for t in app.activity_order[2]:
         if app.activity_account_filter is not None and t.account_id != app.activity_account_filter:
             continue
         if since is not None and t.date < since:
             continue
         if wanted_types is not None and t.type not in wanted_types:
             continue
-        cells = render.activity_cells(t, accounts, privacy=app.privacy)
         if exact is not None:
             if t.symbol != exact:
                 continue
-        elif needle:
-            source = accounts.get(t.account_id)
-            destination = accounts.get(t.target_account_id) if t.target_account_id is not None else None
-            full_text = [t.note, source.name if source else "", destination.name if destination else ""]
-            if needle not in " ".join([*full_text, *(c.plain for c in cells)]).lower():
-                continue
-        table.add_row(*app._justify(cells, (0, 5, 6, 7, 8)), key=str(t.id))
-        dates.append(t.date)
-    shown = len(dates)
-    app._restore_cursor(table, selected)
-    issues = store.ledger().issues
-    subtitle = f"{shown} of {len(txns)} transactions" if txns else "No transactions — n to add one"
+        elif needle and needle not in formatted[t.id].text:
+            continue
+        rows.append(formatted[t.id])
+    # The same list after a deletion: stay beside the deleted row instead of going back to the top.
+    keep_place = before is not None and before[0] == listed
+    app.query_one("#activity-table", LiveTable).show_rows(
+        [(str(r.txn.id), r.cells) for r in rows], keep_place=keep_place
+    )
+    dates = [r.txn.date for r in rows]
+    issues = ledger.state.issues
+    subtitle = f"{len(dates)} of {len(txns)} transactions" if txns else "No transactions — n to add one"
     if dates:
         first, last = min(dates), max(dates)
         subtitle += f" · {first}" if first == last else f" · {first} → {last}"
@@ -441,9 +446,7 @@ def render_activity(app: MarketPulseApp) -> None:
 
 
 def render_accounts(app: MarketPulseApp) -> None:
-    table = app.query_one("#accounts-table", DataTable)
-    selected = app._selected_key(table)
-    table.clear()
+    rows: list[tuple[str, list[Text]]] = []
     values = {b.key: b for b in app.view.by_account} if app.view else {}
     base = app.tracker.base
     every = app.tracker.store.accounts(include_archived=True)
@@ -474,15 +477,13 @@ def render_accounts(app: MarketPulseApp) -> None:
             Text(fmt.money(b.value, base, privacy=app.privacy)) if b else render.dash(),
             render.trend(fmt.pct(b.day_change_pct), b.day_change) if b else render.dash(),
         ]
-        table.add_row(*app._justify(cells, (0, 3, 4)), key=str(a.id))
-    app._restore_cursor(table, selected)
+        rows.append((str(a.id), app._justify(cells, (0, 3, 4))))
+    app.query_one("#accounts-table", LiveTable).show_rows(rows)
 
 
 def render_alerts(app: MarketPulseApp) -> None:
-    table = app.query_one("#alerts-table", DataTable)
-    selected = app._selected_key(table)
-    table.clear()
-    quotes = {**(app.view.quotes if app.view else {}), **app.watch_quotes}
+    rows: list[tuple[str, list[Text]]] = []
+    quotes = app.view.quotes_with_watchlist(app.watch_quotes) if app.view else app.watch_quotes
     alerts = app.tracker.store.alerts()  # by symbol, then id
     if app.alerts_filter_mode == "armed":
         filtered_alerts = [a for a in alerts if a.active and not a.triggered_at]
@@ -522,15 +523,9 @@ def render_alerts(app: MarketPulseApp) -> None:
             else Text("armed" if a.active else "paused", style="muted" if a.active else "down")
         )
         last = render.trend(f"{fmt.price(q.price)} {fmt.pct(q.change_pct)}", q.change) if q else render.dash()
-        table.add_row(
-            Text(str(a.id), style="muted"),
-            Text(a.describe(), style="bright"),
-            state,
-            last,
-            Text(a.note, style="muted"),
-            key=str(a.id),
-        )
-    app._restore_cursor(table, selected)
+        cells = [Text(str(a.id), style="muted"), Text(a.describe(), style="bright"), state, last]
+        rows.append((str(a.id), [*cells, Text(a.note, style="muted")]))
+    app.query_one("#alerts-table", LiveTable).show_rows(rows)
 
 
 def render_position_detail(app: MarketPulseApp) -> None:
@@ -539,8 +534,7 @@ def render_position_detail(app: MarketPulseApp) -> None:
     if not key or v is None:
         target.update(Text("Select a holding.", style="muted"))
         return
-    acct_id, sym = key.split(":", 1)
-    pos: PositionView | None = next((x for x in v.positions if str(x.account.id) == acct_id and x.symbol == sym), None)
+    pos = app.position(key)
     if pos is None:
         target.update(Text("Position closed.", style="muted"))
         return
@@ -582,14 +576,14 @@ def render_position_detail(app: MarketPulseApp) -> None:
     ):
         grid.add_row(label, value)
     parts += [Text(""), grid]
-    bars = app._detail_bars.get(sym)
+    bars = app._detail_bars.get(pos.symbol)
     if bars:
         parts += [
             Text(""),
             Text("3 MONTHS", style="muted"),
-            render.price_chart(sym, bars, "3mo", app.palette, width=width, height=7),
+            render.price_chart(pos.symbol, bars, "3mo", app.palette, width=width, height=7),
         ]
-    txns = [t for t in app.tracker.store.transactions(symbol=sym) if t.account_id == pos.account.id][-6:]
+    txns = app.ledger.by_holding.get((pos.account.saved_id, pos.symbol), [])[-6:]
     if txns:
         lines = Text("\nRECENT\n", style="muted")
         for t in reversed(txns):
@@ -643,7 +637,7 @@ def render_income(app: MarketPulseApp, *, refresh_history: bool = True) -> None:
         app.query_one("#income-view", Static).update("")
         return
     if refresh_history:
-        state = app.tracker.store.ledger()
+        state = app.ledger.state
         app._income_history = (
             income_by_month(state, v.fx.convert),
             income_by_symbol(state, v.fx.convert, app.income_year),

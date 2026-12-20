@@ -1100,8 +1100,8 @@ def income(
 
         tr = app.tracker
         with app.busy("Crunching income…"):
-            view = tr.valuation()
-            state = tr.store.ledger()
+            ledger = tr.read_ledger()
+            view, state = tr.valuation(ledger=ledger), ledger.state
             months_ = income_by_month(state, view.fx.convert)
             sources = income_by_symbol(state, view.fx.convert, date.today().year)
             forecast = None if no_forecast else tr.income_forecast(view)
@@ -1174,12 +1174,13 @@ def _selected_income(
             "--csv (or add --forecast-only), and keep a dividend --kind."
         )
     with contextlib.nullcontext() if as_json or as_csv else app.busy("Crunching income…"):
-        view = tr.valuation(account_id=acct_id)
+        ledger = tr.read_ledger()
+        view = tr.valuation(account_id=acct_id, ledger=ledger)
         forecast = tr.income_forecast(view) if wants_forecast else None
-        accounts = {k: a for k, a in tr.store.account_map().items() if not a.archived}
+        accounts = {k: a for k, a in ledger.accounts.items() if not a.archived}
         events = [
             e
-            for e in tr.store.ledger().income
+            for e in ledger.state.income
             if e.account_id in accounts and (acct_id is None or e.account_id == acct_id) and sel.matches(e)
         ]
     if forecast is not None and sel.symbol is not None:

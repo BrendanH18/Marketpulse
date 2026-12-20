@@ -57,6 +57,8 @@ ago" tooltip in the Mac app's Holdings. A stale price is exactly what it says: a
 price that may be hours or days old. Don't make trading or rebalancing decisions on it.
 
 - Alerts don't fire from a stale price. Alerts on symbols with fresh prices still do.
+  If a watchlist lookup fails, alerts still use a fresh price from your holdings.
+  The terminal app checks these prices before looking up symbols used only in alerts.
 - While any holding's price or exchange rate is stale, no performance snapshot is recorded for that day, so returns and drawdown aren't
   computed from old prices.
 - Positions with no price at all, cached or fresh, are listed as excluded and left out of
@@ -157,7 +159,7 @@ To compare before restoring, run `marketpulse backup restore PATH --dry-run` or
 file and compares the total account count (including archived accounts), transaction
 count, and latest transaction date with your current ledger. A dash means there
 are no transactions. If there is no current database, the current counts are zero.
-The preview runs the backup integrity and version checks and skips startup
+The preview runs the backup integrity, foreign key and version checks and skips startup
 maintenance, so it creates no daily or pre-restore backup.
 The interactive CLI shows the comparison and checks for changes while its confirmation
 prompt is open. If it asks you to upgrade the ledger or import a legacy portfolio,
@@ -165,16 +167,15 @@ open MarketPulse with the current version before retrying the restore.
 
 A restore:
 
-1. Checks the backup first. It must pass SQLite's integrity check, be a MarketPulse
-   database, and use a schema version this build understands. A damaged file, an
-   unrelated database, or a backup from a newer MarketPulse is refused, and nothing
-   changes. An older backup is upgraded on a scratch copy; the backup file itself
-   is never modified.
+1. Checks that the backup is a MarketPulse database with a supported schema and that
+   it passes SQLite's integrity and foreign key checks. If a transaction refers to a
+   missing account, the restore stops here. MarketPulse upgrades older backups on a
+   scratch copy and leaves the original file untouched.
 2. Saves the current ledger as a `pre-restore` backup, so you can undo the restore by
    restoring that file.
 3. Replaces the ledger with the backup in one transaction, holding the ledger's write
    lock from the `pre-restore` backup to the end, so nothing written in between is lost.
-   A backup whose tables don't match (a missing column, an entry whose account is gone)
+   A backup whose tables don't match (for example, a missing column)
    fails here and is rolled back. You don't need to quit the TUI, the app, or scheduled
    jobs: they see the restored ledger on their next read, and a refresh that was already
    running when the restore landed saves no snapshot from the ledger it replaced.
@@ -184,6 +185,23 @@ configuration file isn't part of a backup and doesn't change. `--latest` skips
 `pre-restore` backups and the daily backup taken as the command started, both of which
 are copies of the ledger you're replacing. The CLI asks for confirmation; `--yes` skips
 it. Use the overridden data directory if `MARKETPULSE_DATA` is set.
+
+### Recover a damaged ledger
+
+If the database file itself is damaged (a failing disk, or a copy made while it was in
+use), MarketPulse says so and leaves the file as it is. SQLite can't write to a damaged
+database, so restoring over it fails. Instead:
+
+1. Quit the Mac app and any terminal windows running MarketPulse, and stop scheduled
+   MarketPulse jobs, so nothing uses the file or starts a new ledger in its place.
+2. Move `marketpulse.db`, and any `marketpulse.db-wal` beside it, to another folder.
+3. Run `marketpulse backup restore --latest`. If it says that backup can't be read, run
+   `marketpulse backup list` and restore an earlier one by its file name:
+   `marketpulse backup restore FILE`.
+
+MarketPulse checks each daily and pre-import backup for SQLite integrity and broken
+foreign keys before deleting older copies. If either check fails, it discards the
+new copy and keeps the earlier backups.
 
 ## Upgrades and legacy portfolios
 

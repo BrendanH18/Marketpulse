@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 class PortfolioCommands(Provider):
     """Command palette entries: every action, theme and known symbol."""
 
+    _listed: list[tuple[str, str, object]] | None = None  # gathered once each time the palette opens
+
     def _entries(self) -> list[tuple[str, str, object]]:
         app: MarketPulseApp = self.app  # type: ignore[assignment]
         entries = self._actions(app)
@@ -272,7 +274,9 @@ class PortfolioCommands(Provider):
 
     async def search(self, query: str) -> Hits:
         matcher = self.matcher(query)
-        for name, help_text, callback in self._entries():
+        if self._listed is None:
+            self._listed = self._entries()
+        for name, help_text, callback in self._listed:
             score = matcher.match(name)
             if score > 0:
                 yield Hit(score, matcher.highlight(name), callback, help=help_text)  # type: ignore[arg-type]

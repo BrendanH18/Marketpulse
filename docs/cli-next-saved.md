@@ -36,8 +36,8 @@ sorting, paging, JSON, CSV and counts. Examples use fictional symbols.
 
 `--held` uses positive open holdings from the ledger and excludes archived
 accounts. `--cached` checks the existing saved quote cache; it does not claim
-that its price is fresh. A damaged cache row still raises the existing loader
-error; this filter does not repair corrupted cache data. Neither filter requests prices, records a snapshot or
+that its price is fresh. A damaged cache row counts as no cached quote, and the
+next refresh replaces it. Neither filter requests prices, records a snapshot or
 fires alerts. Membership selection precedes sorting and pagination and never
 changes the saved watchlist order. `--lines` is an output format and cannot be
 combined with JSON, CSV or count output.

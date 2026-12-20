@@ -8,37 +8,32 @@ from __future__ import annotations
 
 import calendar
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from copy import copy
+from typing import TYPE_CHECKING, cast
 
 from rich import box
-from rich.console import Group, JustifyMethod, RenderableType
+from rich.cells import cell_len, set_cell_size
+from rich.console import Console, ConsoleOptions, Group, JustifyMethod, RenderableType
+from rich.measure import Measurement
+from rich.segment import Segment
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
 from . import charts, fmt
-from .analytics import (
-    IncomeForecast,
-    Performance,
-    RebalanceRow,
-    TaxYear,
-    disposition_note,
-    max_drawdown,
-    period_return,
-)
-from .ledger import RoomStatus
-from .market import PRIMARY, SearchResult
-from .models import Account, AssetKind, Bar, Quote, Transaction, TxnType
-from .providers import provider_label
-from .tax import (
-    DENIED_REGISTERED,
-    T1135_NOT_REQUIRED,
-    Disposition,
-    ForeignPropertyYear,
-    TaxReport,
-)
-from .taxplan import TaxPlan
-from .themes import OMARCHY_PALETTES, Palette, palette_from_colors, pretty_name
-from .valuation import Breakdown, PortfolioView, PositionView
+from .models import AssetKind, TxnType
+from .themes import OMARCHY_PALETTES, palette_from_colors, pretty_name
+
+if TYPE_CHECKING:  # the few functions used from these load when drawing needs them
+    from .analytics import IncomeForecast, Performance, RebalanceRow, TaxYear
+    from .ledger import RoomStatus
+    from .market import SearchResult
+    from .models import Account, Bar, Quote, Transaction
+    from .tax import Disposition, ForeignPropertyYear, TaxReport
+    from .taxplan import TaxPlan
+    from .themes import Palette
+    from .valuation import Breakdown, PortfolioView, PositionView
 
 TXN_STYLES = {
     TxnType.BUY: "accent",
@@ -80,8 +75,123 @@ def mix(fg: str, bg: str, amount: float) -> str:
 Column = str | tuple[str, JustifyMethod]
 
 
+class _Column:
+    """Stands in for a column's cells in the one row of `_Table` that Rich lays out."""
+
+    def __init__(self, cells: list[RenderableType], mark: str) -> None:
+        self.cells = cells
+        self.mark = mark  # a private-use character, so it's found again in the row Rich returns
+        self.options: ConsoleOptions | None = None
+
+    def __rich_measure__(self, console: Console, options: ConsoleOptions) -> Measurement:
+        # Rich sizes a column by its widest cell and doesn't use the minimum.
+        width = 0
+        for cell in self.cells:
+            if isinstance(cell, Text) and cell.plain.isprintable():
+                width = max(width, _cells(cell.plain))
+            else:
+                width = max(width, Measurement.get(console, options, cell).maximum)
+        return Measurement(width, width)
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> Iterator[Segment]:
+        self.options = options  # what Rich would render each cell of this column with
+        yield Segment(self.mark * options.max_width)
+
+
+class _Table(Table):
+    """A Rich table whose rows cost little to draw, with the same output.
+
+    Rich measures every cell, twice if the table has to shrink, then wraps, aligns and pads each
+    one as a document of its own: hundreds of calls for one number, and a second for 1,000 rows.
+    So Rich lays out everything but the rows, around a single row of `_Column`s that tells us
+    the widths and what goes between cells, and each row is that line with its own cells in it.
+    """
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> Iterator[Segment]:
+        frame = None
+        # Rich draws what `table()` and `add_row(cells)` never ask for.
+        if self.rows and not any(row.style or row.end_section for row in self.rows):
+            frame = self._frame(console, options)
+        if frame is None:
+            yield from super().__rich_console__(console, options)  # type: ignore[misc]
+            return
+        before, line, columns, after = frame
+        yield from before
+        styles: dict[str | Style, Style] = {}
+        for cells in zip(*(column.cells for column in columns), strict=True):
+            lines = [_cell_lines(*cell, console, styles) for cell in zip(cells, columns, strict=True)]
+            for number in range(max(map(len, lines))):
+                for piece in line:
+                    if isinstance(piece, Segment):
+                        yield piece
+                    elif number < len(lines[piece]):
+                        yield from lines[piece][number]
+                    else:  # another cell of this row wrapped onto more lines
+                        yield Segment(" " * _width(columns[piece]))
+        yield from after
+
+    def _frame(
+        self, console: Console, options: ConsoleOptions
+    ) -> tuple[list[Segment], list[Segment | int], list[_Column], list[Segment]] | None:
+        """What Rich draws above the rows, one row (numbers mark its cells), the columns, and what's below."""
+        columns = [_Column(list(column.cells), chr(0xE000 + i)) for i, column in enumerate(self.columns)]
+        table = copy(self)
+        table.columns = [column.copy() for column in self.columns]
+        table.rows = []
+        table.add_row(*columns)
+        drawn = cast(list[Segment], list(Table.__rich_console__(table, console, options)))
+        marks = {column.mark * _width(column): i for i, column in enumerate(columns) if column.options}
+        line = [marks.get(segment.text, segment) for segment in drawn]
+        cells = [at for at, piece in enumerate(line) if isinstance(piece, int)]
+        # A column squeezed to nothing isn't drawn at all: the blank Rich left there is every row's.
+        if not cells or [line[at] for at in cells] != [i for i, column in enumerate(columns) if column.options]:
+            return None
+        ends = [at + 1 for at, segment in enumerate(drawn) if segment.text.endswith("\n")]
+        start = max((end for end in ends if end <= cells[0]), default=0)
+        stop = min(end for end in ends if end > cells[-1])
+        return drawn[:start], line[start:stop], columns, drawn[stop:]
+
+
+def _width(column: _Column) -> int:
+    return column.options.max_width if column.options else 0
+
+
+def _cells(text: str) -> int:
+    """How many terminal cells printable text takes."""
+    return len(text) if text.isascii() else cell_len(text)
+
+
+def _cell_lines(
+    cell: RenderableType, column: _Column, console: Console, styles: dict[str | Style, Style]
+) -> list[list[Segment]]:
+    """A cell as Rich draws it in this column: lines of segments, each as wide as the column."""
+    options = column.options
+    if options is None:
+        return []
+    width = options.max_width
+    if (
+        not isinstance(cell, Text)
+        or cell.spans
+        or cell.justify
+        or cell.overflow
+        or cell.no_wrap is not None
+        or not cell.plain.isprintable()
+        or options.justify not in ("left", "right")
+        or not (_cells(cell.plain) <= width or (options.no_wrap and options.overflow == "ellipsis"))
+    ):
+        return console.render_lines(cell, options)
+    right = options.justify == "right"
+    text = cell.plain.rstrip() if right else cell.plain
+    if _cells(text) > width:
+        text = set_cell_size(text, width - 1) + "…"
+    padding = " " * (width - _cells(text))
+    if cell.style and cell.style not in styles:
+        styles[cell.style] = console.get_style(cell.style, default=Style.null())
+    return [[Segment(padding + text if right else text + padding, styles.get(cell.style))]]
+
+
 def table(*headers: Column, title: str | None = None, expand: bool = False) -> Table:
-    t = Table(
+    t = _Table(
         box=box.SIMPLE_HEAD,
         header_style="muted",
         border_style="border",
@@ -183,6 +293,9 @@ def quotes_table(
 
 
 def quote_card(q: Quote) -> RenderableType:
+    from .market import PRIMARY
+    from .providers import provider_label
+
     head = Text()
     head.append(f"{q.symbol}  ", style="title")
     head.append(q.name, style="bright")
@@ -476,6 +589,8 @@ def price_chart(
     compare: Mapping[str, Sequence[Bar]] | None = None,
     marker: float | None = None,
 ) -> RenderableType:
+    from .analytics import max_drawdown, period_return
+
     closes = [b.close for b in bars]
     if not closes:
         return Text(f"No {period} history for {symbol}.", style="muted")
@@ -599,6 +714,8 @@ def net_worth_chart(
     values = [s.net_worth for s in snapshots]
     if len(values) < 2:
         return Text("Net worth history builds daily — or run `marketpulse backfill` to rebuild it now.", style="muted")
+    from .analytics import period_return
+
     ret = period_return(values) or 0.0
     color = palette.up if ret >= 0 else palette.down
     fmt_label = "{:,.0f}" if not privacy else "····"
@@ -686,6 +803,9 @@ def _disposition_note(r: Disposition) -> Text:
     if not r.complete:
         # A known sale rate can still leave the pooled cost or a prior loss uncertain.
         return Text("FX missing" if r.fx is None else "Incomplete", style="down")
+    from .analytics import disposition_note
+    from .tax import DENIED_REGISTERED
+
     style = "warn" if r.denied_reason == DENIED_REGISTERED or r.superficial else "muted"
     return Text(disposition_note(r), style=style)
 
@@ -771,6 +891,8 @@ def foreign_property_line(
     focus = next((y for y in years if y.year == year), None) if year is not None else years[0]
     if focus is None:
         return Text(f"Foreign property (T1135), {year}: none in non-registered accounts.\n", style="muted")
+    from .tax import T1135_NOT_REQUIRED
+
     line = Text.assemble(
         (f"Foreign property (T1135), {focus.year}: highest cost ", "muted"),
         (fmt.money(focus.max_cost, "CAD", privacy=privacy), "bright"),

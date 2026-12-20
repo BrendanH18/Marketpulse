@@ -46,11 +46,12 @@ so and `marketpulse tax` prints it):
 from __future__ import annotations
 
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from functools import cached_property
 from itertools import groupby
 
 from .ledger import LedgerIssue, LedgerState, _apply, sort_key, transaction_currency
@@ -256,6 +257,8 @@ class TaxReport:
     dispositions: list[Disposition] = field(default_factory=list)
     pools: dict[str, AcbPool] = field(default_factory=dict)  # open pools after the replay, by pool symbol
     issues: list[LedgerIssue] = field(default_factory=list)
+    rate_unknown: bool = False  # an exchange rate it needed was missing
+    fx_on: FxLookup | None = field(default=None, repr=False, compare=False)  # the rates it was computed with
 
 
 def is_taxable(account: Account | None) -> bool:
@@ -289,10 +292,12 @@ def compute(
     `fx_rate` (CAD per unit) is used instead of `fx_on`; otherwise, or when None, it is ignored.
     """
     today = today or date.today().isoformat()
-    report = TaxReport()
+    report = TaxReport(fx_on=fx_on)
     pools = report.pools
     ordered = sorted(transactions, key=sort_key)
     claims = _Claims()  # replacement purchases already matched to a loss sale
+
+    histories = _Histories(ordered, accounts, identical)
 
     def key(symbol: str) -> str:
         return pool_symbol(symbol, identical)
@@ -304,8 +309,11 @@ def compute(
         return pools[k]
 
     def rate(txn: Transaction, ccy: str) -> float | None:
-        recorded = recorded_rate(txn, ccy, fx_currency)
-        return recorded if recorded is not None else fx_on(txn.date, ccy)
+        found = recorded_rate(txn, ccy, fx_currency)
+        if found is None:
+            found = fx_on(txn.date, ccy)
+        report.rate_unknown |= found is None
+        return found
 
     def acquire(p: AcbPool, account_id: int, txn: Transaction, cost: float, missing: _Missing) -> None:
         """Add the transaction's units to the pool at `cost` (base currency)."""
@@ -319,11 +327,9 @@ def compute(
             p.missing |= p.pending_missing
             p.pending_denied, p.pending_missing = 0.0, _KNOWN
 
-    staggered = _staggered_splits(ordered, accounts, key)
-
     def comparable(p: AcbPool, day: str) -> dict[tuple[int, str], float] | None:
         """The scale that puts `p`'s holdings in comparable units for a disposition on `day`."""
-        return _pending_splits(staggered.get(p.symbol, ()), day)
+        return _pending_splits(histories.staggered(p.symbol), day)
 
     p: AcbPool | None  # the pool a transaction acts on (lookups may find none)
     day = ""  # the ledger date being replayed
@@ -369,14 +375,14 @@ def compute(
             )
             report.dispositions.append(d)
             if d.gain < -EPSILON:
-                taxable_fraction, uncertain = _superficial_denial(d, ordered, accounts, today, key, claims)
+                taxable_fraction, uncertain = _superficial_denial(d, histories.of(p.symbol), today, claims)
                 if d.denied > EPSILON:
                     _attach_denied_loss(d, p, taxable_fraction)
                 elif uncertain and taxable_fraction > EPSILON:
                     # A guessed sale's matches may have kept a denial out of the replacement cost.
                     _flag_replacement_cost(p, d.missing)
             elif not d.complete:
-                _carry_guessed_gain(d, p, ordered, accounts, today, key, claims)
+                _carry_guessed_gain(d, p, histories.of(p.symbol), today, claims)
 
         elif t is TxnType.SPLIT and taxable:
             # A split changes the unit count, never the cost: ACB per unit falls.
@@ -535,11 +541,9 @@ def _transfer(
 
 def _superficial_denial(
     d: Disposition,
-    ordered: Sequence[Transaction],
-    accounts: dict[int, Account],
+    history: _PoolHistory,
     today: str,
-    key: Callable[[str], str],
-    claims: _Claims | None = None,
+    claims: _Claims,
     probe: bool = False,
 ) -> tuple[float, bool]:
     """Set the denied loss and return the taxable fraction of replacement purchases, and whether
@@ -558,8 +562,8 @@ def _superficial_denial(
     registered ones included. That's the classic trap: selling at a loss in
     a non-registered account and rebuying in your TFSA.
 
-    "The same property" is every symbol in the sale's pool (`key` maps a symbol to its pool),
-    so buying the other listing of identical units counts, one unit for one.
+    "The same property" is every symbol in the sale's pool, whose ledger `history` replays, so
+    buying the other listing of identical units counts, one unit for one.
 
     A split in the window changes what a unit is, so S, P and B are compared in
     post-split units and reported in the sold holding's units on the sale date.
@@ -571,12 +575,12 @@ def _superficial_denial(
 
     Each purchased unit can replace a unit of only one loss sale. `claims` records how much of each
     purchase earlier loss sales of the pool matched; those units are left out of P here, and the
-    units this sale matches are added (a `probe` records them as only possible). Without it every
-    sale sees every purchase. Purchases are matched in ledger order, and only the units still
-    unmatched limit the denial (`acquired_in_window` still reports every unit bought in the
-    window). If the denial would differ had the guessed sales matched otherwise, it's a guess too
-    and the sale is marked incomplete. The taxable fraction returned stays pro-rated over every
-    purchase in the window (see `_attach_denied_loss`).
+    units this sale matches are added (a `probe` records them as only possible). Purchases are
+    matched in ledger order, and only the units still unmatched limit the denial
+    (`acquired_in_window` still reports every unit bought in the window). If the denial would
+    differ had the guessed sales matched otherwise, it's a guess too and the sale is marked
+    incomplete. The taxable fraction returned stays pro-rated over every purchase in the window
+    (see `_attach_denied_loss`).
 
     Affiliated persons (a spouse, a corporation you control) are outside
     MarketPulse's view, so a clean result here isn't proof: the report says so.
@@ -585,28 +589,10 @@ def _superficial_denial(
     sale_day = date.fromisoformat(d.date)
     lo, hi = (sale_day - window).isoformat(), (sale_day + window).isoformat()
     cutoff = min(hi, today)
-    pool = key(d.symbol)
-    # Split rows recorded up to two windows past the end can still be the same split as one inside it.
-    last = (sale_day + 3 * window).isoformat()
-    same = [t for t in ordered if key(t.symbol) == pool and t.date <= last]
-
-    # Replay the pool's ledger once: B is what each holding held at the end of day +30 (the window
-    # may still be open, in which case today's holdings are the best estimate and the row is marked
-    # provisional), and a split row counts only if the ledger applied it, not if nothing was held.
-    state = LedgerState()
-    held: dict[tuple[int, str], float] | None = None
-    applied = []
-    for t in same:
-        if held is None and t.date > cutoff:
-            held = {(h.account_id, h.symbol): h.quantity for h in state.open_holdings()}
-        if t.type is TxnType.SPLIT:
-            h = state.holdings.get((t.account_id, t.symbol))
-            if h is not None and h.quantity > EPSILON:
-                applied.append(t)
-        _apply(state, t, accounts)
-    if held is None:
-        held = {(h.account_id, h.symbol): h.quantity for h in state.open_holdings()}
-    splits = [e for e in _split_events(applied) if min(e.rows.values()) <= hi and max(e.rows.values()) >= lo]
+    # B is what each holding held at the end of day +30. The window may still be open, in which
+    # case today's holdings are the best estimate and the row is marked provisional.
+    held = history.held_on(cutoff)
+    splits = history.splits_between(lo, hi)
 
     def post_split(holding: tuple[int, str], day: str, before_splits: bool = False) -> float:
         """Post-split units per unit of `holding` on `day`. `before_splits`: a purchase, which
@@ -626,25 +612,23 @@ def _superficial_denial(
     more = less = 0.0  # unmatched units if the guessed sales matched none, or all they might
     more_inputs = less_inputs = _KNOWN
     purchases: list[tuple[Transaction, float, float]] = []  # row, its post-split units, units still unmatched
-    for t in same:
-        if t.type in (TxnType.BUY, TxnType.DRIP) and lo <= t.date <= hi:
-            quantity = t.quantity * post_split((t.account_id, t.symbol), t.date, before_splits=True)
-            used = claims.taken.get(id(t), 0.0) if claims else 0.0
-            free = quantity * (1.0 - used)
-            if claims:
-                released, sources = claims.released.get(id(t), (0.0, _KNOWN))
-                more += quantity * min(1.0, 1.0 - used + released)
-                more_inputs |= sources
-                possible, sources = claims.possible.get(id(t), (0.0, _KNOWN))
-                less += quantity * max(0.0, 1.0 - used - possible)
-                if free > 0:
-                    less_inputs |= sources
-            purchases.append((t, quantity, free))
-            acquired += free
-            bought += quantity
-            if is_taxable(accounts.get(t.account_id)):
-                taxable += quantity
-    remaining = sum(q * post_split(holding, cutoff) for holding, q in held.items())
+    for t, in_taxable in history.purchases_between(lo, hi):
+        quantity = t.quantity * post_split((t.account_id, t.symbol), t.date, before_splits=True)
+        used = claims.taken.get(id(t), 0.0)
+        free = quantity * (1.0 - used)
+        released, sources = claims.released.get(id(t), (0.0, _KNOWN))
+        more += quantity * min(1.0, 1.0 - used + released)
+        more_inputs |= sources
+        possible, sources = claims.possible.get(id(t), (0.0, _KNOWN))
+        less += quantity * max(0.0, 1.0 - used - possible)
+        if free > 0:
+            less_inputs |= sources
+        purchases.append((t, quantity, free))
+        acquired += free
+        bought += quantity
+        if in_taxable:
+            taxable += quantity
+    remaining = sum(q * post_split(holding, cutoff) for holding, q in held)
 
     sale_units = post_split((d.account_id, d.symbol), d.date)
     d.acquired_in_window = bought / sale_units
@@ -657,7 +641,7 @@ def _superficial_denial(
 
     fraction = denied_part(acquired)
     uncertain = False
-    if claims is not None and not probe:
+    if not probe:
         for units, inputs in ((more, more_inputs), (less, less_inputs)):
             if abs(denied_part(units) - fraction) > EPSILON:
                 uncertain = True
@@ -666,14 +650,13 @@ def _superficial_denial(
     if fraction > EPSILON:
         d.denied = -d.gain * fraction
         d.denied_reason = DENIED_SUPERFICIAL
-        if claims is not None:
-            # Record the replaced units against the earliest unmatched purchases.
-            need = fraction * d.quantity * sale_units
-            for t, quantity, free in purchases:
-                take = min(free, need)
-                if take > 0:
-                    claims.add(id(t), take / quantity, probe, d.missing)
-                    need -= take
+        # Record the replaced units against the earliest unmatched purchases.
+        need = fraction * d.quantity * sale_units
+        for t, quantity, free in purchases:
+            take = min(free, need)
+            if take > 0:
+                claims.add(id(t), take / quantity, probe, d.missing)
+                need -= take
     return (taxable / bought if unmatched > EPSILON or uncertain else 0.0), uncertain
 
 
@@ -736,53 +719,133 @@ def _split_events(applied: Sequence[Transaction]) -> list[_SplitEvent]:
     return events
 
 
-def _staggered_splits(
-    ordered: Sequence[Transaction], accounts: dict[int, Account], key: Callable[[str], str]
-) -> dict[str, list[_SplitEvent]]:
-    """Splits recorded on more than one date, by pool: the only ones a disposition can fall between.
+@dataclass
+class _PoolHistory:
+    """One pool's own ledger, replayed once: what a disposition looks up about the days around it.
 
-    The ledger ignores a split row in a holding with nothing held. One exception counts here: a
-    holding that already held units when another holding recorded the split, and sold or moved
-    them all before recording the split itself, held pre-split units when it disposed of them.
-    That row joins the split it belongs to, so the disposition is costed in comparable units."""
-    if not any(t.type is TxnType.SPLIT for t in ordered):
-        return {}
+    A loss needs the purchases in its window, the units held at the end of it and the splits
+    around it. Here each is a lookup by date, where replaying the pool's past for every sale made
+    a long ledger's cost grow with the square of its length."""
+
+    purchases: list[tuple[Transaction, bool]]  # in ledger order, and whether into a taxable account
+    purchase_days: list[str]  # the date of each
+    # By holding, sorted: the dates its units changed, and what it held at the end of each.
+    units: list[tuple[tuple[int, str], list[str], list[float]]]
+    splits: list[_SplitEvent]  # from the rows the ledger applied, not those where nothing was held
+    staggered: list[_SplitEvent]  # see `_staggered_splits`
+
+    def purchases_between(self, lo: str, hi: str) -> list[tuple[Transaction, bool]]:
+        return self.purchases[bisect_left(self.purchase_days, lo) : bisect_right(self.purchase_days, hi)]
+
+    def held_on(self, day: str) -> list[tuple[tuple[int, str], float]]:
+        """What each holding still open at the end of `day` held then."""
+        held = []
+        for holding, days, units in self.units:
+            i = bisect_right(days, day)
+            if i and units[i - 1] > EPSILON:
+                held.append((holding, units[i - 1]))
+        return held
+
+    def splits_between(self, lo: str, hi: str) -> list[_SplitEvent]:
+        """Splits recorded anywhere between two dates. One can also have rows after `hi`."""
+        return [e for e in self.splits if e.first <= hi and max(e.rows.values()) >= lo]
+
+
+class _Histories:
+    """Each pool's `_PoolHistory`, replayed the first time it's needed: a pool without a split, a
+    loss or a guessed gain never is."""
+
+    def __init__(
+        self, ordered: Sequence[Transaction], accounts: dict[int, Account], identical: IdenticalProperty | None
+    ) -> None:
+        self._ordered, self._accounts, self._identical = ordered, accounts, identical
+        self._found: dict[str, _PoolHistory] = {}
+        self._split = {pool_symbol(t.symbol, identical) for t in ordered if t.type is TxnType.SPLIT}
+
+    @cached_property
+    def _rows(self) -> dict[str, list[Transaction]]:
+        rows: dict[str, list[Transaction]] = defaultdict(list)
+        for t in self._ordered:
+            rows[pool_symbol(t.symbol, self._identical)].append(t)
+        return rows
+
+    def of(self, pool: str) -> _PoolHistory:
+        if pool not in self._found:
+            self._found[pool] = _pool_history(self._rows[pool], self._accounts)
+        return self._found[pool]
+
+    def staggered(self, pool: str) -> Sequence[_SplitEvent]:
+        return self.of(pool).staggered if pool in self._split else ()
+
+
+def _pool_history(rows: Sequence[Transaction], accounts: dict[int, Account]) -> _PoolHistory:
+    """Replay one pool's rows, in ledger order."""
     state = LedgerState()
-    applied: dict[str, list[Transaction]] = defaultdict(list)
+    applied: list[Transaction] = []
     # (split row in an empty holding, where its last units were acquired, the last day it held units)
     emptied: list[tuple[Transaction, tuple[str, int], str]] = []
     # Where each holding last went from none held to some: (date, same-day order), as `sort_key` orders
     # rows, since units that arrive on a split's date after the split rows are already post-split.
     opened: dict[tuple[int, str], tuple[str, int]] = {}
     last_held: dict[tuple[int, str], str] = {}
+    units: dict[tuple[int, str], tuple[list[str], list[float]]] = {}
 
-    def holds(holding: tuple[int, str]) -> bool:
+    def held(holding: tuple[int, str]) -> float:
         h = state.holdings.get(holding)
-        return h is not None and h.quantity > EPSILON
+        return h.quantity if h is not None else 0.0
 
-    for t in ordered:
+    for t in rows:
         holding = (t.account_id, t.symbol)
         touched = [holding] if t.target_account_id is None else [holding, (t.target_account_id, t.symbol)]
-        before = [holds(h) for h in touched]
+        before = [held(h) for h in touched]
         if t.type is TxnType.SPLIT:
-            if before[0]:
-                applied[key(t.symbol)].append(t)
+            if before[0] > EPSILON:
+                applied.append(t)
             elif holding in last_held:
                 emptied.append((t, opened[holding], last_held[holding]))
-        if before[0]:
+        if before[0] > EPSILON:
             last_held[holding] = t.date
         _apply(state, t, accounts)
         for h, was in zip(touched, before, strict=True):
-            if not was and holds(h):
+            now = held(h)
+            if was <= EPSILON < now:
                 opened[h] = sort_key(t)[:2]
-    events = {pool: _split_events(rows) for pool, rows in applied.items()}
+            if now != was:
+                days, quantities = units.setdefault(h, ([], []))
+                if days and days[-1] == t.date:
+                    quantities[-1] = now
+                else:
+                    days.append(t.date)
+                    quantities.append(now)
+    purchases = [(t, is_taxable(accounts.get(t.account_id))) for t in rows if t.type in (TxnType.BUY, TxnType.DRIP)]
+    splits = _split_events(applied)
+    return _PoolHistory(
+        purchases,
+        [t.date for t, _ in purchases],
+        [(holding, *units[holding]) for holding in sorted(units)],
+        splits,
+        _staggered_splits(splits, emptied),
+    )
+
+
+def _staggered_splits(
+    splits: Sequence[_SplitEvent], emptied: Sequence[tuple[Transaction, tuple[str, int], str]]
+) -> list[_SplitEvent]:
+    """The pool's splits recorded on more than one date: the only ones a disposition can fall between.
+
+    The ledger ignores a split row in a holding with nothing held. One exception counts here: a
+    holding that already held units when another holding recorded the split, and sold or moved
+    them all before recording the split itself, held pre-split units when it disposed of them.
+    That row (in `emptied`, see `_pool_history`) joins the split it belongs to, so the disposition
+    is costed in comparable units."""
+    events = [replace(e, rows=dict(e.rows)) for e in splits]  # `splits` keeps only the rows applied
     window = timedelta(days=2 * SUPERFICIAL_WINDOW_DAYS)
     for t, opened_on, held_on in emptied:
         holding = (t.account_id, t.symbol)
         earliest = (date.fromisoformat(t.date) - window).isoformat()
         joinable = [
             e
-            for e in events.get(key(t.symbol), ())
+            for e in events
             if e.ratio == t.ratio
             and earliest <= e.first <= held_on
             and opened_on < (e.first, sort_key(t)[1])  # held units before the first posting applied
@@ -790,8 +853,7 @@ def _staggered_splits(
         ]
         if joinable:
             max(joinable, key=lambda e: e.first).rows[holding] = t.date
-    staggered = {pool: [e for e in found if len(set(e.rows.values())) > 1] for pool, found in events.items()}
-    return {pool: found for pool, found in staggered.items() if found}
+    return [e for e in events if len(set(e.rows.values())) > 1]
 
 
 def _pending_splits(events: Sequence[_SplitEvent], day: str) -> dict[tuple[int, str], float] | None:
@@ -839,10 +901,8 @@ def _attach_denied_loss(d: Disposition, p: AcbPool, taxable_fraction: float) -> 
 def _carry_guessed_gain(
     d: Disposition,
     p: AcbPool,
-    ordered: Sequence[Transaction],
-    accounts: dict[int, Account],
+    history: _PoolHistory,
     today: str,
-    key: Callable[[str], str],
     claims: _Claims,
 ) -> None:
     """Flag the replacement shares' cost when a sale's gain is only a guess.
@@ -855,7 +915,7 @@ def _carry_guessed_gain(
     possible claims, which make a later loss that depends on them a guess too.
     """
     probe = replace(d)  # check the window without changing the row as reported
-    taxable_fraction, _ = _superficial_denial(probe, ordered, accounts, today, key, claims, probe=True)
+    taxable_fraction, _ = _superficial_denial(probe, history, today, claims, probe=True)
     if taxable_fraction <= EPSILON or min(probe.acquired_in_window, probe.held_after_window) <= EPSILON:
         return
     _flag_replacement_cost(p, d.missing)
@@ -1020,9 +1080,11 @@ _ForeignDay = tuple[str, dict[str, tuple[float, bool]]]
 class _ForeignLedger:
     """One replay's worth of what `_foreign_year` needs for any year."""
 
-    days: list[_ForeignDay]
+    report: TaxReport
+    days: list[_ForeignDay]  # oldest first
     dispositions: list[Disposition]  # of foreign property, in replay order
-    bought: dict[str, list[str]]  # dates of taxable purchases (and DRIPs), by pool symbol
+    guessed: dict[str, str]  # pool symbol -> the date its cost became a guess (see `_guessed_costs`)
+    unknown_gain: set[int]  # dispositions (by position) whose gain rests on a guess
 
 
 def _foreign_replay(
@@ -1044,54 +1106,81 @@ def _foreign_replay(
             verdicts[symbol] = is_foreign_property(symbol, assets.get(symbol.upper()))
         return verdicts[symbol]
 
+    # A pool changes only on the dates of its own entries; on others its last figures still hold.
+    active: dict[str, set[str]] = defaultdict(set)
+    for t in transactions:
+        active[t.date].add(pool_symbol(t.symbol, identical))
     days: list[_ForeignDay] = []
+    held: dict[str, tuple[float, bool]] = {}
 
     def observe(day: str, pools: dict[str, AcbPool]) -> None:
-        held = {s: (p.acb, p.incomplete) for s, p in pools.items() if p.quantity > EPSILON and foreign(s)}
+        nonlocal held
+        changed = {s for s in active[day] if s in pools and foreign(s)}
+        if changed:
+            previous, held = held, {}
+            for s, p in pools.items():  # in this order, so the totals add up the same way every day
+                if s in changed:
+                    if p.quantity > EPSILON:
+                        held[s] = (p.acb, p.incomplete)
+                elif s in previous:
+                    held[s] = previous[s]
         days.append((day, held))
 
     report = compute(
         transactions, accounts, fx_on, today=today, on_day=observe, identical=identical, fx_currency=currency
     )
+    dispositions = [d for d in report.dispositions if foreign(d.pool)]
     bought: dict[str, list[str]] = defaultdict(list)
     for t in transactions:
         if t.type in (TxnType.BUY, TxnType.DRIP) and is_taxable(accounts.get(t.account_id)):
             bought[pool_symbol(t.symbol, identical)].append(t.date)
-    return _ForeignLedger(days, [d for d in report.dispositions if foreign(d.pool)], bought)
+    return _ForeignLedger(report, days, dispositions, *_guessed_costs(dispositions, bought))
 
 
-def _foreign_year(year: int, ledger: _ForeignLedger, today: str, currency: str) -> ForeignPropertyYear:
-    days, dispositions = ledger.days, ledger.dispositions
-    start, as_of = f"{year}-01-01", min(f"{year}-12-31", today)
-    result = ForeignPropertyYear(year, as_of, currency)
-    if start > as_of:
-        return result  # a year that hasn't started: nothing has been held in it yet
-    # What was held on January 1 is whatever the last earlier ledger date left behind.
-    carried = [held for day, held in days if day < start][-1:]
-    timeline = [(start, carried[0])] if carried else []
-    timeline += [(day, held) for day, held in days if start <= day <= as_of]
+def _guessed_costs(
+    dispositions: Sequence[Disposition], bought: Mapping[str, list[str]]
+) -> tuple[dict[str, str], set[int]]:
+    """Which pools' costs became a guess and when, and the dispositions whose gain rests on one.
+    `bought` has the dates of each pool's taxable purchases (and DRIPs).
 
-    # A sale with an FX rate missing (on it, or on a purchase behind it) has a guessed gain, so
-    # whether part of a loss was denied, and how much, is a guess too. A denied loss moves into
-    # the replacement shares' cost: when the sale's loss was denied, or it could have been (a
-    # taxable purchase within 30 days either side: what is still held at day 30 counts across
-    # every account, so a taxable lot sold before then can still take part of it), the symbol's
-    # cost and the gain on any later sale (in replay order) are incomplete from then on.
-    # Conservatively, this lasts even if the pool is later sold out and reopened. A loss denied
-    # on a move into a registered plan never enters taxable cost, so transfers don't count.
+    A sale with an FX rate missing (on it, or on a purchase behind it) has a guessed gain, so
+    whether part of a loss was denied, and how much, is a guess too. A denied loss moves into
+    the replacement shares' cost: when the sale's loss was denied, or it could have been (a
+    taxable purchase within 30 days either side: what is still held at day 30 counts across
+    every account, so a taxable lot sold before then can still take part of it), the symbol's
+    cost and the gain on any later sale (in replay order) are incomplete from then on.
+    Conservatively, this lasts even if the pool is later sold out and reopened. A loss denied
+    on a move into a registered plan never enters taxable cost, so transfers don't count."""
+    purchase_days = {pool: sorted(days) for pool, days in bought.items()}
+    window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
+
     def could_be_superficial(d: Disposition) -> bool:
+        days = purchase_days.get(d.pool, [])
         sold = date.fromisoformat(d.date)
-        window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
-        lo, hi = (sold - window).isoformat(), (sold + window).isoformat()
-        return any(lo <= day <= hi for day in ledger.bought.get(d.pool, ()))
+        i = bisect_left(days, (sold - window).isoformat())
+        return i < len(days) and days[i] <= (sold + window).isoformat()
 
-    guessed: dict[str, str] = {}  # by pool symbol
-    unknown_gain: set[int] = set()  # dispositions (by position) whose gain rests on a guess
+    guessed: dict[str, str] = {}
+    unknown_gain: set[int] = set()
     for i, d in enumerate(dispositions):
         if d.pool in guessed:
             unknown_gain.add(i)
         elif not d.complete and (d.superficial or (d.kind == "sale" and could_be_superficial(d))):
             guessed[d.pool] = d.date
+    return guessed, unknown_gain
+
+
+def _foreign_year(year: int, ledger: _ForeignLedger, today: str, currency: str) -> ForeignPropertyYear:
+    days, guessed = ledger.days, ledger.guessed
+    start, as_of = f"{year}-01-01", min(f"{year}-12-31", today)
+    result = ForeignPropertyYear(year, as_of, currency)
+    if start > as_of:
+        return result  # a year that hasn't started: nothing has been held in it yet
+    # What was held on January 1 is whatever the last earlier ledger date left behind.
+    first = bisect_left(days, start, key=lambda d: d[0])
+    timeline = [(start, days[first - 1][1])] if first else []
+    timeline += days[first : bisect_right(days, as_of, key=lambda d: d[0])]
+
     holdings: dict[str, ForeignHolding] = {}
     for day, held in timeline:
         total = sum((cost for cost, _ in held.values()), 0.0)
@@ -1106,11 +1195,11 @@ def _foreign_year(year: int, ledger: _ForeignLedger, today: str, currency: str) 
     for symbol, (cost, _) in final.items():
         holdings[symbol].year_end_cost = cost
     result.year_end_cost = sum((cost for cost, _ in final.values()), 0.0)
-    for i, d in enumerate(dispositions):
+    for i, d in enumerate(ledger.dispositions):
         if start <= d.date <= as_of:
             h = holdings.setdefault(d.pool, ForeignHolding(d.pool))
             h.dispositions += 1
-            if d.complete and i not in unknown_gain:
+            if d.complete and i not in ledger.unknown_gain:
                 h.gain += d.allowed_gain
             else:
                 h.incomplete = True
@@ -1156,7 +1245,27 @@ def foreign_property_years(
     """`foreign_property` for every year in which foreign property was held or sold, newest
     first, from a single replay. Years holding none are left out."""
     today = today or date.today().isoformat()
-    ledger = _foreign_replay(transactions, accounts, assets, fx_on, today, identical, currency)
+    return _foreign_years(
+        _foreign_replay(transactions, accounts, assets, fx_on, today, identical, currency), today, currency
+    )
+
+
+def compute_with_foreign_property(
+    transactions: Sequence[Transaction],
+    accounts: dict[int, Account],
+    assets: dict[str, Asset],
+    fx_on: FxLookup,
+    *,
+    today: str | None = None,
+    identical: IdenticalProperty | None = None,
+) -> tuple[TaxReport, list[ForeignPropertyYear]]:
+    """`compute` and `foreign_property_years`, both in CAD, from a single replay."""
+    today = today or date.today().isoformat()
+    ledger = _foreign_replay(transactions, accounts, assets, fx_on, today, identical)
+    return ledger.report, _foreign_years(ledger, today, "CAD")
+
+
+def _foreign_years(ledger: _ForeignLedger, today: str, currency: str) -> list[ForeignPropertyYear]:
     days, dispositions = ledger.days, ledger.dispositions
     seen = [day for day, held in days if held and day <= today] + [d.date for d in dispositions if d.date <= today]
     if not seen:

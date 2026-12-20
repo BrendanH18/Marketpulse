@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from rich.cells import cell_len
 from rich.console import Group, RenderableType
 from rich.text import Text
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widget import Widget
+from textual.widgets import DataTable
+from textual.widgets.data_table import RowKey
 
 from .. import fmt, render
 from ..models import Bar, Quote
@@ -100,6 +103,84 @@ def pane(*children: Widget, title: str, id: str | None = None, classes: str = ""
     container = Vertical(*children, id=id, classes=f"pane {classes}".strip())
     container.border_title = title
     return container
+
+
+def _same_cell(a: Text, b: Text) -> bool:
+    return a is b or (a.plain == b.plain and a.style == b.style and a.justify == b.justify and a.spans == b.spans)
+
+
+class LiveTable(DataTable[Text]):
+    """A table redrawn by refreshes while someone is using it. `show_rows` changes only the cells that differ
+    and keeps the selected row where it is on screen."""
+
+    MOST_CELLS_IN_PLACE = 500  # past this, filling the table again costs less than updating cells one by one
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._shown: Sequence[tuple[str, Sequence[Text]]] = []
+        self._filled: dict[str, Sequence[Text]] = {}  # `_shown` by row key
+        self._measured: dict[str, Sequence[Text]] = {}
+
+    @property
+    def selected_key(self) -> str | None:
+        return self._shown[self.cursor_row][0] if 0 <= self.cursor_row < len(self._shown) else None
+
+    def show_rows(self, rows: Sequence[tuple[str, Sequence[Text]]], *, keep_place: bool = False) -> None:
+        """Show `rows`, as (key, cells). When the selected row is gone the cursor goes to the top, or with
+        `keep_place` to the row that took its place."""
+        if self._update_in_place(rows):
+            return
+        selected, row, scroll = self.selected_key, self.cursor_row, self.scroll_offset
+        self._shown, self._filled = rows, dict(rows)
+        self.clear()
+        for key, cells in rows:
+            self.add_row(*cells, key=key)
+        target = next((i for i, (key, _) in enumerate(rows) if key == selected), None)
+        if target is None and keep_place and selected is not None and rows:
+            target = min(row, len(rows) - 1)
+        if target is None:
+            return
+        self.move_cursor(row=target, animate=False)
+        # A row in view stays on the same line of the screen; scrolled out of view, the view stays put.
+        in_view = scroll.y <= row < scroll.y + self.scrollable_content_region.height
+        top = scroll.y + (target - row if in_view else 0)
+        # After the rows have been laid out, and after the scrolling `move_cursor` asks for.
+        self.call_after_refresh(self.scroll_to, scroll.x, top, animate=False, force=True, immediate=True)
+
+    def _update_in_place(self, rows: Sequence[tuple[str, Sequence[Text]]]) -> bool:
+        if len(rows) != len(self._shown) or any(new[0] != old[0] for new, old in zip(rows, self._shown, strict=True)):
+            return False
+        columns = self.ordered_columns
+        changed: list[tuple[str, int, Text]] = []
+        for (key, cells), (_, old_cells) in zip(rows, self._shown, strict=True):
+            if cells is old_cells:
+                continue
+            for index, (cell, old) in enumerate(zip(cells, old_cells, strict=True)):
+                if _same_cell(cell, old):
+                    continue
+                if cell.cell_len > columns[index].content_width or len(changed) == self.MOST_CELLS_IN_PLACE:
+                    return False
+                changed.append((key, index, cell))
+        self._shown, self._filled = rows, dict(rows)
+        for key, index, cell in changed:
+            self.update_cell(key, columns[index].key, cell)
+        return True
+
+    def _update_dimensions(self, new_rows: Iterable[RowKey]) -> None:
+        """Widen the columns to fit rows just added. Textual measures every cell as if it could be anything Rich
+        renders, which is most of the work of showing thousands of rows. These are all `Text`, as wide as their
+        longest line, and since clearing a table keeps its column widths, each row needs measuring only once."""
+        columns = self.ordered_columns
+        for row_key in new_rows:
+            key = row_key.value or ""
+            cells = self._filled.get(key)
+            if cells is None or self._measured.get(key) is cells:
+                continue
+            self._measured[key] = cells
+            for column, cell in zip(columns, cells, strict=True):
+                width = max(map(cell_len, cell.plain.splitlines()), default=0)
+                column.content_width = max(column.content_width, width)
+        super()._update_dimensions([])  # the scrollable size
 
 
 class TopBar(Widget):

@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 
-from .services import Tracker
+from .services import SNAPSHOT_UNSAVED, Tracker
 from .valuation import PortfolioView
 
 # What started a cycle, as its report's `trigger` says: a refresh in the Mac app, or
@@ -42,7 +42,8 @@ def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, tri
                 "backup_taken": done.get("backup_taken"),
             }
             try:
-                tracker.store.record_automation_run(report)
+                with tracker.store.optional():
+                    tracker.store.record_automation_run(report)
             except Exception:
                 pass  # the ledger itself is unusable, so there's nowhere to keep it
             raise
@@ -51,8 +52,10 @@ def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, tri
 def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | None, done: dict) -> Cycle:
     """Refresh valuation, record eligible snapshots, check alerts, and back up.
 
-    Backup failures are visible but do not stop market refreshes. Stale or
-    incomplete valuations are never saved as a daily performance snapshot.
+    Failures to save (the backup, today's snapshot, alert state or the report) are visible
+    but do not stop market refreshes: the prices are shown whether or not the disk is full
+    or another process holds the ledger. Stale or incomplete valuations are never saved as
+    a daily performance snapshot.
     `errors` means the cycle itself failed (e.g. no backup); a symbol or FX rate
     the provider couldn't quote goes in `quote_errors` and is not a failure.
     No trades, deposits, or other ledger entries are created by this cycle.
@@ -67,16 +70,21 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
     ledger = tracker.read_ledger()
     with tracker.market.asked_once(tracker.refresh_symbols(ledger), use_cache=not fresh):
         view = tracker.valuation(use_cache=not fresh, ledger=ledger)
+        if unsaved := view.errors.pop(SNAPSHOT_UNSAVED, None):
+            errors.append(unsaved)  # the cycle's failure, not a quote's
         _, watch, watch_errors = tracker.watchlist_quotes(use_cache=not fresh)
         # Include alert-only symbols, even when neither held nor watched.
         active = tracker.store.alerts(active_only=True)
-        quotes = dict(view.quotes)
-        # A failed watchlist refresh must not replace a fresh holding quote with stale fallback data.
-        quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
+        quotes = view.quotes_with_watchlist(watch)
         missing = sorted({a.symbol for a in active} - quotes.keys())
         extra, alert_errors = tracker.market.quotes(missing, use_cache=not fresh) if missing else ({}, {})
         quotes.update(extra)
-        fired = tracker.check_alerts(quotes, notify=notify)
+        try:
+            fired = tracker.check_alerts(quotes, notify=notify)
+        except sqlite3.Error as e:
+            # An alert fires once, so one that can't be marked as fired waits for the next refresh.
+            fired = []
+            errors.append(f"Alerts weren't checked: {e}")
     quote_errors = [f"{s}: {e}" for s, e in {**view.errors, **watch_errors, **alert_errors}.items()]
     backups = tracker.store.backups()
     latest = tracker.store.latest_snapshot()
@@ -98,9 +106,12 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
         "quote_errors": quote_errors,
     }
     # `automation_last_run` feeds `status` and the desktop bridge; `automation_runs` keeps the history.
-    with tracker.store.atomic():
-        tracker.store.set_meta("automation_last_run", json.dumps(report, allow_nan=False))
-        tracker.store.record_automation_run(report)
+    try:
+        with tracker.store.optional(), tracker.store.atomic():
+            tracker.store.set_meta("automation_last_run", json.dumps(report, allow_nan=False))
+            tracker.store.record_automation_run(report)
+    except sqlite3.Error as e:
+        errors.append(f"This refresh's report wasn't saved: {e}")
     return Cycle(view, report)
 
 

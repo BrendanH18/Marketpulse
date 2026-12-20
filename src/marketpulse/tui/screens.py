@@ -6,7 +6,7 @@ import math
 import re
 import sqlite3
 from dataclasses import replace
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Any, overload
 
 from rich.text import Text
 from textual import on, work
@@ -21,6 +21,7 @@ from textual.widgets import Button, Input, Label, OptionList, Select, Static, Sw
 from textual.widgets.option_list import Option
 
 from .. import fmt
+from ..ledger import replay
 from ..market import MarketError
 from ..models import (
     ALERT_CONDITIONS,
@@ -35,11 +36,13 @@ from ..models import (
     parse_date,
     today,
 )
+from .background import reads
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..services import Tracker
+    from .app import MarketPulseApp
 
 
 class FormError(ValueError):
@@ -94,10 +97,31 @@ class FormErrorText(Static):
 class BaseForm(ModalScreen):
     BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("ctrl+s", "save", "Save")]
 
-    def action_cancel(self) -> None:
-        self.dismiss(None)
+    save_result: Callable[[Any], object] | None = None
 
-    def action_save(self) -> None:  # pragma: no cover - overridden
+    def finish(self, result: object) -> None:
+        """Save `result` and close. If it can't be saved, the form stays open with everything typed."""
+        if self.save_result is not None:
+            try:
+                self.save_result(result)
+            except ValueError as e:
+                self.show_error(str(e))
+                return
+            except (sqlite3.Error, OSError) as e:
+                self.show_error(f"Could not save ({e}). Resolve the storage problem, then try saving again.")
+                return
+        self.dismiss(result)
+
+    def action_cancel(self) -> None:
+        if self.is_active:
+            self.dismiss(None)
+
+    def action_save(self) -> None:
+        # A queued second Save can run after the first popped this form. Check before any write.
+        if self.is_active:
+            self._save()
+
+    def _save(self) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
 
     @on(Button.Pressed, "#cancel")
@@ -153,14 +177,29 @@ class TransactionForm(BaseForm):
         symbol: str = "",
         account_id: int | None = None,
         symbols: list[str] | None = None,
+        error: str = "",
     ):
         super().__init__()
         self.tracker = tracker
         self.txn = txn
+        self.error = error  # why an entry that comes back for another try wasn't saved
         self.kind = txn.type if txn else kind
         self.symbol = txn.symbol if txn else symbol.upper()
         self.accounts = tracker.store.accounts() or [tracker.store.ensure_default_account(tracker.base)]
         ids = [a.saved_id for a in self.accounts]
+        if txn is not None and not {txn.account_id, txn.target_account_id} <= {None, *ids}:
+            # An entry can belong to an account archived since; list that one too, so it can be corrected.
+            every = tracker.store.accounts(include_archived=True)
+            self.accounts += [a for a in every if a.archived and a.id in (txn.account_id, txn.target_account_id)]
+            listed = {a.id for a in self.accounts}
+            if not {txn.account_id, txn.target_account_id} <= {None, *listed}:
+                # Another window deleted it. Only the account has to be chosen again, not the rest retyped.
+                self.error = f"An account this entry used was deleted. Choose another. {error}".rstrip()
+                txn = self.txn = replace(
+                    txn,
+                    account_id=txn.account_id if txn.account_id in listed else ids[0],
+                    target_account_id=txn.target_account_id if txn.target_account_id in listed else None,
+                )
         # Editing keeps the transaction's account; otherwise use the requested
         # account if it still exists, else the first one.
         self.account_id: int = (
@@ -180,7 +219,13 @@ class TransactionForm(BaseForm):
             # repr round-trips exactly: saving an untouched field keeps every digit (`:g` kept six).
             return repr(v).removesuffix(".0") if v else ""
 
-        account_options = [(f"{a.name}  ·  {a.type.label}", a.id) for a in self.accounts]
+        price = val(t.price) if t else ""
+        if t and not price and t.type in (TxnType.BUY, TxnType.SELL, TxnType.TRANSFER):
+            price = "0"  # A blank field would replace the entered zero with today's live price.
+
+        account_options = [
+            (f"{a.name}{' (archived)' if a.archived else ''}  ·  {a.type.label}", a.id) for a in self.accounts
+        ]
         with Vertical(classes="modal"):
             yield Label(title, classes="modal-title")
             with Horizontal(classes="field-row"):
@@ -206,8 +251,7 @@ class TransactionForm(BaseForm):
             with Horizontal(classes="field-row"):
                 yield Input(val(t.quantity) if t else "", placeholder="Quantity", id="f-quantity", classes="k-qty")
                 yield Input(
-                    # A zero-price transfer keeps its 0: blank would take today's live price.
-                    ("0" if t.type is TxnType.TRANSFER and not t.price else val(t.price)) if t else "",
+                    price,
                     placeholder="Price (blank = live)",
                     id="f-price",
                     classes="k-price",
@@ -238,6 +282,8 @@ class TransactionForm(BaseForm):
             self.query_one(focus, Input).focus()
         else:
             self.query_one("#f-symbol", Input).focus()
+        if self.error:
+            self.show_error(self.error)
 
     def _apply_kind(self) -> None:
         k = self.kind
@@ -278,7 +324,12 @@ class TransactionForm(BaseForm):
 
     @on(Input.Changed, "#f-symbol")
     def _symbol_changed(self, event: Input.Changed) -> None:
-        self.symbol = event.value.strip().upper()
+        symbol = event.value.strip().upper()
+        if symbol != self.symbol:
+            # The price and currency on show belong to the symbol that was here before.
+            self.live_price, self.live_currency = None, ""
+            self.query_one("#f-live", Static).update("")
+        self.symbol = symbol
         if self._lookup_timer is not None:
             self._lookup_timer.stop()
         self._lookup_timer = self.set_timer(0.45, self._lookup)
@@ -295,35 +346,43 @@ class TransactionForm(BaseForm):
             self._fetch_live(self.symbol, self.account_id)
 
     @work(thread=True, exclusive=True, group="form-lookup")
+    @reads
     def _fetch_live(self, symbol: str, account_id: int) -> None:
         tr = self.tracker
-        asset = tr.store.assets().get(symbol)
         hint = Text()
         price = None
         ccy = ""
-        if asset and asset.kind is not AssetKind.MARKET:
-            hint.append(f"{asset.name or symbol} · {asset.kind.value.replace('_', ' ')}", style="accent")
-        else:
-            try:
-                q = tr.market.quote(symbol)
-                price, ccy = q.price, q.currency
-                hint.append(f"{q.name}  ", style="bright")
-                hint.append(f"{fmt.price(q.price)} {q.currency} ", style="bright")
-                hint.append(f"{fmt.arrow(q.change)} {fmt.pct(q.change_pct)}", style=fmt.trend_style(q.change))
-            except MarketError as e:
-                hint.append(str(e), style="warn")
-        h = tr.store.ledger().holdings.get((account_id, symbol))
-        if h and h.quantity > 0 and not tr.config.privacy:
-            hint.append(f"   held {fmt.qty(h.quantity)} @ {fmt.price(h.avg_cost)}", style="muted")
-        self.app.call_from_thread(self._set_live, symbol, price, ccy, hint)
+        try:
+            asset = tr.store.assets().get(symbol)
+            if asset and asset.kind is not AssetKind.MARKET:
+                hint.append(f"{asset.name or symbol} · {asset.kind.value.replace('_', ' ')}", style="accent")
+            else:
+                try:
+                    q = tr.market.quote(symbol)
+                    price, ccy = q.price, q.currency
+                    hint.append(f"{q.name}  ", style="bright")
+                    hint.append(f"{fmt.price(q.price)} {q.currency} ", style="bright")
+                    hint.append(f"{fmt.arrow(q.change)} {fmt.pct(q.change_pct)}", style=fmt.trend_style(q.change))
+                except MarketError as e:
+                    hint.append(str(e), style="warn")
+            if not tr.config.privacy:
+                # A holding depends only on its own symbol's entries, so the rest needn't be replayed.
+                held = replay(tr.store.transactions(symbol=symbol), tr.store.account_map()).holdings
+                h = held.get((account_id, symbol))
+                if h and h.quantity > 0:
+                    hint.append(f"   held {fmt.qty(h.quantity)} @ {fmt.price(h.avg_cost)}", style="muted")
+        except Exception:  # the hint is a convenience: never close the app, and the form with it, over one
+            hint.append("live price unavailable", style="warn")
+        app: MarketPulseApp = self.app  # type: ignore[assignment]
+        app.on_ui(self._set_live, symbol, account_id, price, ccy, hint)
 
-    def _set_live(self, symbol: str, price: float | None, currency: str, hint: Text) -> None:
-        if symbol != self.symbol:
+    def _set_live(self, symbol: str, account_id: int, price: float | None, currency: str, hint: Text) -> None:
+        if (symbol, account_id) != (self.symbol, self.account_id) or not self.is_attached:
             return
         self.live_price, self.live_currency = price, currency
         self.query_one("#f-live", Static).update(hint)
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             k = self.kind
             symbol = (
@@ -409,7 +468,7 @@ class AccountForm(BaseForm):
     def on_mount(self) -> None:
         self.query_one("#a-name", Input).focus()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         name = self.query_one("#a-name", Input).value.strip()
         ccy = self.query_one("#a-currency", Input).value.strip().upper()
         if not name:
@@ -441,8 +500,15 @@ class AccountForm(BaseForm):
 class AssetForm(BaseForm):
     """Add a GIC/bond (accrual-priced) or a manually valued asset."""
 
-    def __init__(self, accounts: list[Account], kind: AssetKind = AssetKind.FIXED_INCOME):
+    def __init__(
+        self,
+        accounts: list[Account],
+        kind: AssetKind = AssetKind.FIXED_INCOME,
+        *,
+        save: Callable[[tuple[Asset, Transaction]], object] | None = None,
+    ):
         super().__init__()
+        self.save_result = save
         self.accounts = accounts
         self.kind = kind
 
@@ -506,7 +572,7 @@ class AssetForm(BaseForm):
             self.kind = event.value
             self._apply()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             symbol = self.query_one("#s-symbol", Input).value.strip().upper()
             if not symbol:
@@ -559,12 +625,13 @@ class AssetForm(BaseForm):
         except (FormError, ValueError, StopIteration) as e:
             self.show_error(str(e))
             return
-        self.dismiss((asset, txn))
+        self.finish((asset, txn))
 
 
 class AlertForm(BaseForm):
-    def __init__(self, symbol: str = ""):
+    def __init__(self, symbol: str = "", *, save: Callable[[Alert], object] | None = None):
         super().__init__()
+        self.save_result = save
         self.symbol = symbol
 
     def compose(self) -> ComposeResult:
@@ -589,7 +656,7 @@ class AlertForm(BaseForm):
     def on_mount(self) -> None:
         self.query_one("#l-threshold" if self.symbol else "#l-symbol", Input).focus()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             threshold = _num(self, "#l-threshold", "Threshold", None)
             if threshold is None:
@@ -605,10 +672,14 @@ class AlertForm(BaseForm):
         except (FormError, ValueError) as e:
             self.show_error(str(e))
             return
-        self.dismiss(alert)
+        self.finish(alert)
 
 
 class RoomForm(BaseForm):
+    def __init__(self, *, save: Callable[[tuple[str, int, float]], object] | None = None):
+        super().__init__()
+        self.save_result = save
+
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal"):
             yield Label("Contribution room", classes="modal-title")
@@ -625,7 +696,7 @@ class RoomForm(BaseForm):
                 yield Input(placeholder="Room as of Jan 1", id="r-amount")
             yield self.buttons()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             year = int(self.query_one("#r-year", Input).value)
             amount = _num(self, "#r-amount", "Room", None)
@@ -634,7 +705,7 @@ class RoomForm(BaseForm):
         except (FormError, ValueError) as e:
             self.show_error(str(e))
             return
-        self.dismiss((str(self.query_one("#r-type", Select).value), year, amount))
+        self.finish((str(self.query_one("#r-type", Select).value), year, amount))
 
 
 class PromptScreen(BaseForm):
@@ -657,7 +728,7 @@ class PromptScreen(BaseForm):
     def _submit(self) -> None:
         self.action_save()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         value = self.query_one("#p-input", Input).value.strip()
         self.dismiss(value or None)
 
@@ -736,16 +807,17 @@ class SearchScreen(ModalScreen[str | None]):
             self._timer = self.set_timer(0.35, lambda: self._search(event.value.strip()))
 
     @work(thread=True, exclusive=True, group="search")
+    @reads
     def _search(self, query: str) -> None:
         try:
             results = self.tracker.market.search(query, limit=10)
-        except MarketError:
-            self.app.call_from_thread(self._show_remote, query, None)
-            return
-        self.app.call_from_thread(self._show_remote, query, results)
+        except Exception:  # an answer it can't read is as unavailable as none
+            results = None
+        app: MarketPulseApp = self.app  # type: ignore[assignment]
+        app.on_ui(self._show_remote, query, results)
 
     def _show_remote(self, query: str, results) -> None:
-        if self.query_one("#q", Input).value.strip() != query:
+        if not self.is_attached or self.query_one("#q", Input).value.strip() != query:
             return
         ol = self.query_one("#results", OptionList)
         existing = {ol.get_option_at_index(i).id for i in range(ol.option_count)}

@@ -26,7 +26,7 @@ Limits must be positive and offsets nonnegative. Filters never delete backups.
 `show` reads file metadata only; it does not establish that the file is a valid
 backup. `verify` uses the restore integrity/schema preflight, opening the source
 read-only and making a disposable temporary copy. It checks SQLite integrity,
-core MarketPulse tables, and that the schema version is supported. It never
+foreign keys, core MarketPulse tables and the schema version. It never
 replaces the ledger, migrates the source, or establishes financial correctness.
 Verification JSON is `{"ok": true, "path": "/absolute/path", "error": null}`;
 invalid databases return `ok: false`, an error message and exit status 1.

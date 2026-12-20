@@ -568,23 +568,46 @@ struct QuoteProviderOption: Decodable, Identifiable, Equatable {
 /// Times the engine writes: local ISO times without a zone ("2026-11-05T14:02:11"), with or
 /// without fractional seconds, or full ISO 8601 with an offset.
 enum BridgeDate {
+  /// Making a formatter takes far longer than using one, and Automation reads the time of every
+  /// run and backup each time it redraws, so they're kept.
+  private static let lock = NSLock()
+  private static let isoFormatters: [ISO8601DateFormatter] = {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions.insert(.withFractionalSeconds)
+    return [ISO8601DateFormatter(), fractional]
+  }()
+  /// For times without a zone, with the time zone they were made for.
+  private static var localFormatters: (zone: TimeZone, formatters: [DateFormatter])?
+
   static func parse(_ raw: String) -> Date? {
     let text = raw.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return nil }
-    let iso = ISO8601DateFormatter()
-    if let date = iso.date(from: text) { return date }
-    iso.formatOptions.insert(.withFractionalSeconds)
-    if let date = iso.date(from: text) { return date }
-    let local = DateFormatter()
-    local.locale = Locale(identifier: "en_US_POSIX")
-    local.calendar = Calendar(identifier: .gregorian)
-    for format in [
-      "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss",
-    ] {
-      local.dateFormat = format
-      if let date = local.date(from: text) { return date }
+    lock.lock()
+    defer { lock.unlock() }
+    for formatter in isoFormatters {
+      if let date = formatter.date(from: text) { return date }
+    }
+    for formatter in formatters(in: .current) {
+      if let date = formatter.date(from: text) { return date }
     }
     return nil
+  }
+
+  private static func formatters(in zone: TimeZone) -> [DateFormatter] {
+    if let saved = localFormatters, saved.zone == zone { return saved.formatters }
+    let formats = [
+      "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss",
+    ]
+    let made = formats.map { format -> DateFormatter in
+      let formatter = DateFormatter()
+      formatter.locale = Locale(identifier: "en_US_POSIX")
+      formatter.calendar = Calendar(identifier: .gregorian)
+      formatter.timeZone = zone
+      formatter.dateFormat = format
+      return formatter
+    }
+    localFormatters = (zone, made)
+    return made
   }
 
   /// "5 minutes ago", for labels VoiceOver reads too.
@@ -644,13 +667,7 @@ struct BackupInfo: Decodable, Identifiable, Equatable {
   let takenAt: String?
   let size: Int
 
-  var date: Date? {
-    guard let takenAt else { return nil }
-    let parser = DateFormatter()
-    parser.locale = Locale(identifier: "en_US_POSIX")
-    parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-    return parser.date(from: takenAt)
-  }
+  var date: Date? { takenAt.flatMap(BridgeDate.parse) }
 
   var when: String { date?.formatted(date: .abbreviated, time: .shortened) ?? name }
 
@@ -1431,9 +1448,13 @@ enum NumberInput {
   static func parse(_ raw: String, locale: Locale = .current) -> Double? {
     let text = raw.trimmingCharacters(in: .whitespaces)
     guard !text.isEmpty else { return nil }
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .decimal
-    formatter.locale = locale
+    // Kept, since a form reads each of its numbers several times per keystroke. Named for its
+    // separators too: System Settings can change them without changing the locale.
+    let separators = (locale.decimalSeparator ?? "") + (locale.groupingSeparator ?? "")
+    let formatter = Format.formatter("input" + separators, locale: locale) {
+      $0.numberStyle = .decimal
+      $0.locale = locale
+    }
     // Locale first, so "1.000" is one thousand in German rather than 1.
     guard let value = formatter.number(from: text)?.doubleValue ?? Double(text), value.isFinite
     else { return nil }
@@ -1479,7 +1500,7 @@ enum LedgerDate {
     return f
   }
 
-  static func string(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
+  static func string(_ date: Date) -> String { Format.isoDay(date) }
   /// Noon on that day: midnight doesn't exist on some daylight-saving days.
   static func date(_ string: String) -> Date? { formatter("yyyy-MM-dd HH:mm").date(from: string + " 12:00") }
 }

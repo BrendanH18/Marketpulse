@@ -170,6 +170,7 @@ struct TaxWorkspace: View {
       missingFxLabel(year.missingFx, year.missing).font(.system(size: 11)).foregroundStyle(Studio.warn)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+    let sales = Dictionary(grouping: year.rows, by: \.symbol)
     Surface(
       String(localized: "Realized gains by security"),
       trailing: String(localized: "\(String(year.year)) · \(base) · POOLED COST BASE")
@@ -184,7 +185,7 @@ struct TaxWorkspace: View {
             })
         ) {
           VStack(spacing: 8) {
-            ForEach(year.rows.filter { $0.symbol == security.symbol }) { row in
+            ForEach(sales[security.symbol] ?? []) { row in
               dispositionRow(row, base)
             }
           }.padding(.top, 6)

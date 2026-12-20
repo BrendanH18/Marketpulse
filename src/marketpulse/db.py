@@ -9,17 +9,20 @@ import shutil
 import sqlite3
 import stat
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager, suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 from uuid import uuid4
 
 from .config import DEFAULT_WATCHLIST, data_dir
 from .ledger import LedgerState, replay
+from .market import epoch_seconds, finite, positive
 from .models import (
     EPSILON,
     Account,
@@ -156,6 +159,18 @@ class SchemaError(RuntimeError):
     """The database can't be opened safely by this version of MarketPulse."""
 
 
+BUSY_TIMEOUT = 10.0  # seconds a write waits for another process to finish writing
+BUSY_PAUSE = 60.0  # how long `Store.optional` writes stop waiting after one has waited in vain
+
+
+class LedgerOpenError(OSError):
+    """The ledger can't be opened now: the file is damaged, busy or can't be written. Left as it is."""
+
+
+class BackupError(OSError):
+    """The ledger is damaged, so a copy of it isn't a backup."""
+
+
 class RestoreError(RuntimeError):
     """A backup can't be restored. The ledger is left exactly as it was."""
 
@@ -175,6 +190,15 @@ def latest_version(migrations: dict[int, Migration] | None = None) -> int:
     return max(migrations, default=BASELINE_VERSION)
 
 
+def _statements(script: str) -> Iterator[str]:
+    statement = ""
+    for part in script.split(";"):
+        statement += part + ";"
+        if sqlite3.complete_statement(statement):
+            yield statement
+            statement = ""
+
+
 def _apply_migration(conn: sqlite3.Connection, version: int, step: Migration) -> None:
     """Run one migration step and stamp the new version, atomically.
 
@@ -184,21 +208,71 @@ def _apply_migration(conn: sqlite3.Connection, version: int, step: Migration) ->
     this covers CREATE/ALTER/DROP too. The one exception is PRAGMA
     foreign_keys, which is a no-op inside a transaction: don't toggle it in a
     migration.)
+
+    The version is read again once the transaction holds the write lock, and a
+    step another process has run since is skipped: running it twice fails, and
+    stamping its version would undo the later steps' and fail every open after.
     """
     try:
-        if isinstance(step, str):
-            # executescript() COMMITs any open transaction before it starts, so
-            # the BEGIN/COMMIT has to live inside the script itself.
-            conn.executescript(f"BEGIN;\n{step}\n;\nPRAGMA user_version = {int(version)};\nCOMMIT;")
-        else:
-            conn.execute("BEGIN")
-            step(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < version:
+            if isinstance(step, str):
+                # Not executescript(), which would COMMIT this transaction first.
+                for statement in _statements(step):
+                    conn.execute(statement)
+            else:
+                step(conn)
             conn.execute(f"PRAGMA user_version = {int(version)}")
-            conn.execute("COMMIT")
+        conn.execute("COMMIT")
     except Exception:
         if conn.in_transaction:
             conn.rollback()
         raise
+
+
+def _error_code(error: BaseException) -> int:
+    """SQLite's primary result code for `error`, or 0."""
+    return (getattr(error, "sqlite_errorcode", None) or 0) & 0xFF
+
+
+def _is_damage(error: BaseException) -> bool:
+    return _error_code(error) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def _recovery(path: Path) -> str:
+    """How to get a damaged ledger back. SQLite can't empty a damaged table, so not by restoring over it."""
+    return (
+        "To recover, quit the MarketPulse app and any other MarketPulse window, "
+        f"move {path} (and any {path.name}-wal beside it) to another folder, then run "
+        "`marketpulse backup restore --latest`."
+    )
+
+
+def open_error(path: Path, error: sqlite3.Error) -> LedgerOpenError | None:
+    """What stopped the ledger from opening and what to do about it, when that's the file rather than a bug."""
+    code = _error_code(error)
+    if _is_damage(error):
+        return LedgerOpenError(f"The ledger is damaged and can't be opened ({error}). {_recovery(path)}")
+    if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return LedgerOpenError(f"{path} is busy in another MarketPulse window ({error}). Try again in a moment.")
+    if code in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR):
+        return LedgerOpenError(
+            f"{path} can't be written ({error}). Check the folder's permissions and that the disk isn't full."
+        )
+    return None
+
+
+def _integrity_problem(conn: sqlite3.Connection) -> str | None:
+    try:
+        problems = [row[0] for row in conn.execute("PRAGMA integrity_check")]
+        if problems != ["ok"]:
+            return "; ".join(problems[:3])
+        # integrity_check skips foreign keys. A missing account would make the restore fail at commit.
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            return "a transaction refers to a missing account (FOREIGN KEY constraint failed)"
+    except sqlite3.DatabaseError as e:
+        return str(e)
+    return None
 
 
 def _stage_restore(source: Path, staged: Path) -> None:
@@ -213,13 +287,10 @@ def _stage_restore(source: Path, staged: Path) -> None:
         raise RestoreError(f"{name} can't be opened: {e}") from e
     try:
         try:
-            problems = [row[0] for row in conn.execute("PRAGMA integrity_check")]
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         except sqlite3.DatabaseError as e:
             raise RestoreError(f"{name} isn't a readable database: {e}") from e
-        if problems != ["ok"]:
-            raise RestoreError(f"{name} is damaged and can't be restored: {'; '.join(problems[:3])}")
         if not _CORE_TABLES <= tables:
             raise RestoreError(f"{name} isn't a MarketPulse database.")
         if version > latest_version():
@@ -227,6 +298,8 @@ def _stage_restore(source: Path, staged: Path) -> None:
                 f"{name} uses schema version {version}, but this MarketPulse only understands up to "
                 f"{latest_version()}. Upgrade MarketPulse to restore it."
             )
+        if problem := _integrity_problem(conn):
+            raise RestoreError(f"{name} is damaged and can't be restored: {problem}")
         copy = sqlite3.connect(staged)
         try:
             conn.backup(copy)
@@ -472,6 +545,51 @@ _SNAPSHOT_UPSERT = (
 )
 
 
+def _saved_json(text: str) -> Any:
+    """A saved JSON value, or None when it's damaged: the row it belongs to is still worth showing."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+def _json_object(text: str) -> dict:
+    """A saved JSON object, or an empty one when it's damaged or something else."""
+    saved = _saved_json(text)
+    return saved if isinstance(saved, dict) else {}
+
+
+_QUOTE_FIELDS = frozenset(f.name for f in fields(Quote))
+
+
+def _saved_quote(data: str) -> Quote | None:
+    """A `quote_cache` row marked stale, or None for one without a usable price: damaged, or saved
+    by an older version that didn't check. Fields a newer version added are ignored, and a fetch time
+    that can't be read is unknown (0)."""
+    saved = {k: v for k, v in _json_object(data).items() if k in _QUOTE_FIELDS}
+    price = positive(saved.get("price"))
+    if price is None or not saved.get("symbol"):
+        return None
+    for key in ("symbol", "name", "currency", "exchange", "instrument_type", "market_state", "source"):
+        if not isinstance(saved.get(key, ""), str):
+            return None
+    for key in ("day_high", "day_low", "volume", "week52_high", "week52_low"):
+        if isinstance(saved.get(key), str) or finite(saved.get(key)) is None:
+            saved[key] = None
+    intraday = saved.get("intraday")
+    return Quote(
+        **{
+            **saved,
+            "price": price,
+            "prev_close": positive(saved.get("prev_close")) or price,
+            "fetched_at": epoch_seconds(saved.get("fetched_at")) or 0.0,
+            "market_time": epoch_seconds(saved.get("market_time")),
+            "intraday": [n for v in intraday if (n := finite(v)) is not None] if isinstance(intraday, list) else [],
+            "stale": True,
+        }
+    )
+
+
 @dataclass
 class AutomationRun:
     """One recorded automation cycle. `report` is what `automation run --json` printed for it."""
@@ -531,13 +649,23 @@ class Store:
         self._lock = threading.RLock()
         self._in_transaction = False
         self._changes_at_begin = 0
-        self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
-        self._conn.row_factory = sqlite3.Row
-        with self._lock:
-            self._conn.execute("PRAGMA foreign_keys = ON")
-            self._conn.execute("PRAGMA journal_mode = WAL")
-            self._conn.executescript(SCHEMA)
-            self._migrate(backup_first=existed)
+        self._busy_until = 0.0  # see `optional`
+        try:
+            self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=BUSY_TIMEOUT)
+            try:
+                self._conn.row_factory = sqlite3.Row
+                with self._lock:
+                    self._conn.execute("PRAGMA foreign_keys = ON")
+                    self._conn.execute("PRAGMA journal_mode = WAL")
+                    self._conn.executescript(SCHEMA)
+                    self._migrate(backup_first=existed)
+            except BaseException:
+                self._conn.close()
+                raise
+        except sqlite3.Error as e:
+            if problem := open_error(self.path, e):
+                raise problem from e
+            raise
 
     @classmethod
     def open_default(cls, *, backup: bool = True) -> Store:
@@ -545,7 +673,11 @@ class Store:
         legacy JSON portfolios, then take the daily safety backup if one is due.
         `backup=False` leaves the backup to the next opener, for a quick read."""
         store = cls()
-        migrate_legacy_json(store, store.path.parent)
+        try:
+            migrate_legacy_json(store, store.path.parent)
+        except BaseException:
+            store.close()
+            raise
         if not backup:
             return store
         try:
@@ -601,7 +733,7 @@ class Store:
         """
         current = self.schema_version
         if current == 0:
-            self._conn.execute(f"PRAGMA user_version = {BASELINE_VERSION}")
+            _apply_migration(self._conn, BASELINE_VERSION, "SELECT 1;")
             current = BASELINE_VERSION
         target = latest_version()
         if current > target:
@@ -617,8 +749,11 @@ class Store:
             self.backup(reason=f"pre-v{target}")
         for version in pending:
             _apply_migration(self._conn, version, MIGRATIONS[version])
-        # Mirror the version into `meta` for humans poking at the file with the sqlite3 shell.
-        self.set_meta("schema_version", str(self.schema_version))
+        # Mirror the version into `meta` for humans poking at the file with the sqlite3 shell. Only
+        # when it changed: a write here would make every open wait for whoever is writing.
+        stamped = str(self.schema_version)
+        if self.get_meta("schema_version") != stamped:
+            self.set_meta("schema_version", stamped)
 
     # ── backups ───────────────────────────────────────────────────────────────
     #
@@ -635,7 +770,9 @@ class Store:
     #   import      taken right before a CSV import writes to the ledger
     #   pre-restore taken right before `restore` replaces the ledger — never deleted automatically
     # Automatic reasons (daily, import) are pruned to the newest
-    # AUTO_BACKUP_KEEP each; the others are yours to manage.
+    # AUTO_BACKUP_KEEP each; the others are yours to manage. SQLite copies a
+    # damaged page as it is, so each automatic copy is checked first: one that
+    # fails is refused and nothing is pruned, or the last good backups would go.
 
     _AUTO_REASONS = ("daily", "import")
 
@@ -720,6 +857,12 @@ class Store:
                             source.close()
                     else:
                         self._conn.backup(copy)
+                automatic = dest is None and reason in self._AUTO_REASONS
+                if automatic and (problem := _integrity_problem(copy)):
+                    raise BackupError(
+                        f"The ledger is damaged, so it wasn't backed up ({problem}). Earlier backups were kept. "
+                        f"{_recovery(self.path)}"
+                    )
             finally:
                 copy.close()
         except BaseException:
@@ -727,8 +870,8 @@ class Store:
             if not existed:
                 copy_path.unlink(missing_ok=True)
             raise
-        if dest is None and reason in self._AUTO_REASONS:
-            self.prune_backups(reason)
+        if automatic:
+            self.prune_backups(reason, taken=target)
         return target
 
     def backups(self) -> list[Path]:
@@ -742,24 +885,36 @@ class Store:
         head, _, tail = reason.rpartition("-")
         return head if tail.isdigit() and head else reason
 
-    def prune_backups(self, reason: str, keep: int = AUTO_BACKUP_KEEP) -> list[Path]:
-        """Delete all but the newest `keep` backups taken for `reason`; returns what was removed."""
+    def prune_backups(self, reason: str, keep: int = AUTO_BACKUP_KEEP, *, taken: Path | None = None) -> list[Path]:
+        """Delete all but the newest `keep` backups taken for `reason`; returns what was removed.
+        `taken`, the one just written, is always among those kept, even if a clock that was
+        ahead has left others with later names. One that can't be deleted is left."""
         same = [p for p in self.backups() if self.backup_reason(p) == reason]
-        removed = same[keep:]
-        for p in removed:
-            p.unlink(missing_ok=True)
+        if taken in same:
+            same.remove(taken)
+            same.insert(0, taken)
+        removed = []
+        for p in same[keep:]:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError as e:
+                logging.getLogger(__name__).warning("Could not delete old backup %s: %s", p, e)
+            else:
+                removed.append(p)
         return removed
 
     def auto_backup(self, max_age_hours: float = AUTO_BACKUP_MAX_AGE_HOURS) -> Path | None:
         """Take the daily backup if the newest backup of any kind is older than
-        `max_age_hours`. Skipped for an empty ledger (nothing to lose yet)."""
+        `max_age_hours`. Skipped for an empty ledger (nothing to lose yet). A backup dated
+        in the future was taken with a wrong clock, so it doesn't count as a recent one."""
         if not self._query("SELECT 1 FROM transactions LIMIT 1"):
             return None
         for newest in self.backups():
             taken = self.backup_time(newest)
-            if taken is None:
+            age = (datetime.now() - taken).total_seconds() if taken else -1
+            if age < 0:
                 continue
-            if (datetime.now() - taken).total_seconds() < max_age_hours * 3600:
+            if age < max_age_hours * 3600:
                 return None
             break
         return self.backup(reason="daily")
@@ -776,7 +931,7 @@ class Store:
         """Replace the ledger with the database at `source`; returns the pre-restore backup.
 
         The file must be an intact MarketPulse database this build can read: it passes
-        `PRAGMA integrity_check`, has the core tables, and its schema version is not newer
+        SQLite's integrity and foreign key checks, has the core tables, and its schema version is not newer
         than `latest_version()`. It is copied to a scratch directory and upgraded there, so
         the backup itself is never modified and a failed upgrade never reaches the ledger.
 
@@ -804,7 +959,7 @@ class Store:
     def _restore_staged(self, source: Path, staged: Path, live_revision: str | None = None) -> Path:
         try:
             Store(staged).close()  # brings the copy up to this build's schema
-        except (SchemaError, sqlite3.Error) as e:
+        except (SchemaError, LedgerOpenError, sqlite3.Error) as e:
             raise RestoreError(f"{source.name} couldn't be upgraded for this version of MarketPulse: {e}") from e
         with self._lock:
             if self._in_transaction:
@@ -826,6 +981,11 @@ class Store:
                 # Rolled back: the safety copy is of a ledger that didn't change.
                 if safety is not None:
                     safety.unlink(missing_ok=True)
+                if _is_damage(e):  # the ledger: the copy passed its own check
+                    raise RestoreError(
+                        f"The ledger is damaged, so {source.name} can't replace it in place ({e}). "
+                        f"{_recovery(self.path)}"
+                    ) from e
                 raise RestoreError(
                     {
                         "lock": f"The ledger is busy in another MarketPulse window, so {source.name} "
@@ -906,6 +1066,26 @@ class Store:
                     yield
 
     @contextmanager
+    def optional(self) -> Iterator[None]:
+        """Around a write a refresh can go without, such as the prices it keeps for later. A refresh
+        makes a dozen of them, and nothing else here can use the ledger while one waits. So once one
+        has waited in full for another process to finish writing, the next ones only try."""
+        with self._lock:
+            waits = time.monotonic() >= self._busy_until
+            if not waits:
+                self._conn.execute("PRAGMA busy_timeout = 0")
+            try:
+                yield
+                self._busy_until = 0.0
+            except sqlite3.Error as e:
+                if _error_code(e) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    self._busy_until = time.monotonic() + BUSY_PAUSE
+                raise
+            finally:
+                if not waits:
+                    self._conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT * 1000)}")
+
+    @contextmanager
     def _read_snapshot(self) -> Iterator[None]:
         """Keep related reads on the same SQLite snapshot without taking a write lock."""
         with self._lock:
@@ -983,7 +1163,12 @@ class Store:
     def latest_automation_failure(self) -> AutomationRun | None:
         """The newest failed automation run, even after it has been pruned from `automation_runs`."""
         raw = self.get_meta(AUTOMATION_LAST_FAILURE_KEY)
-        return AutomationRun(**json.loads(raw)) if raw else None
+        if not raw:
+            return None
+        match _json_object(raw):
+            case {"id": int(run_id), "ran_at": str(ran_at), "report": dict(report)}:
+                return AutomationRun(run_id, ran_at, True, report)
+        return next(iter(self.automation_runs(failures_only=True, limit=1)), None)  # damaged: the kept ones
 
     def automation_runs(self, *, failures_only: bool = False, limit: int | None = None) -> list[AutomationRun]:
         """Recorded automation runs, newest first."""
@@ -993,7 +1178,7 @@ class Store:
             sql += " LIMIT ?"
             params = (limit,)
         return [
-            AutomationRun(r["id"], r["ran_at"], bool(r["failed"]), json.loads(r["report"]))
+            AutomationRun(r["id"], r["ran_at"], bool(r["failed"]), _json_object(r["report"]))
             for r in self._query(sql, params)
         ]
 
@@ -1366,7 +1551,7 @@ class Store:
     @staticmethod
     def _snapshot(r: sqlite3.Row) -> Snapshot:
         return Snapshot(
-            r["date"], r["net_worth"], r["book"], r["contributions"], r["currency"], json.loads(r["detail"])
+            r["date"], r["net_worth"], r["book"], r["contributions"], r["currency"], _saved_json(r["detail"])
         )
 
     def upsert_snapshot(self, snap: Snapshot) -> None:
@@ -1433,23 +1618,13 @@ class Store:
         if not symbols:
             return {}
         marks = ",".join("?" * len(symbols))
-        out = {}
-        for r in self._query(
-            f"SELECT data FROM quote_cache WHERE symbol IN ({marks})", tuple(s.upper() for s in symbols)
-        ):
-            q = Quote(**json.loads(r["data"]))
-            q.stale = True
-            out[q.symbol] = q
-        return out
+        rows = self._query(f"SELECT data FROM quote_cache WHERE symbol IN ({marks})", tuple(s.upper() for s in symbols))
+        return {q.symbol: q for r in rows if (q := _saved_quote(r["data"]))}
 
     def all_cached_quotes(self) -> dict[str, Quote]:
         """Every cached quote by symbol (A–Z), marked stale; read-only."""
-        out = {}
-        for r in self._query("SELECT data FROM quote_cache ORDER BY symbol"):
-            q = Quote(**json.loads(r["data"]))
-            q.stale = True
-            out[q.symbol] = q
-        return out
+        rows = self._query("SELECT data FROM quote_cache ORDER BY symbol")
+        return {q.symbol: q for r in rows if (q := _saved_quote(r["data"]))}
 
 
 # ── Legacy JSON migration ─────────────────────────────────────────────────────
@@ -1461,8 +1636,31 @@ def _legacy_portfolios(directory: Path) -> Iterator[tuple[Path, dict]]:
             data = json.loads(path.read_text())
         except (OSError, UnicodeError, json.JSONDecodeError):
             continue
-        if isinstance(data, dict) and "positions" in data:
+        if isinstance(data, dict) and isinstance(data.get("positions"), dict):
             yield path, data
+
+
+def _legacy_txn(
+    row: dict, account_id: int, kind: str, day: str, quantity: str, price: str, note: str
+) -> Transaction | None:
+    """A saved transaction or position as a ledger entry, or None for one that can't be read."""
+    try:
+        sym = str(row["ticker"]).upper()
+        txn = Transaction(
+            account_id=account_id,
+            type=TxnType(kind),
+            date=parse_date(day[:10]),
+            symbol=sym,
+            quantity=float(row[quantity]),
+            price=float(row[price]),
+            fees=float(row.get("fees") or 0.0),
+            currency=(row.get("currency") or "").upper() or guess_currency(sym),
+            note=note,
+        )
+        txn.validate()  # as saving it will: one bad row mustn't keep the app from opening
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    return txn
 
 
 def migrate_legacy_json(store: Store, directory: Path) -> list[str]:
@@ -1470,10 +1668,19 @@ def migrate_legacy_json(store: Store, directory: Path) -> list[str]:
 
     The JSON files are left untouched. Positions the old app removed without a
     matching sell are closed with a zero-gain SELL at average cost, so the
-    replayed ledger matches what the old app showed.
+    replayed ledger matches what the old app showed. It's one transaction: a
+    failure leaves nothing half-imported to trip over on the next start, and two
+    processes starting at once don't both import.
     """
     if store.get_meta(LEGACY_JSON_MIGRATED_KEY) is not None:
         return []
+    with store.atomic():
+        return _import_legacy(store, directory)
+
+
+def _import_legacy(store: Store, directory: Path) -> list[str]:
+    if store.get_meta(LEGACY_JSON_MIGRATED_KEY) is not None:
+        return []  # another process got here first
     imported = []
     watch: list[str] = []
     for path, data in _legacy_portfolios(directory):
@@ -1484,45 +1691,26 @@ def migrate_legacy_json(store: Store, directory: Path) -> list[str]:
             name = f"{name} (imported)"
         acct = store.add_account(Account(name=name, type=AccountType.NONREG, currency=currency))
         created = str(data.get("created_at") or "")[:10] or datetime.now().date().isoformat()
-        positions = data.get("positions") or {}
+        positions = data["positions"]
         txns: list[Transaction] = []
         for raw in data.get("transactions") or []:
-            try:
-                sym = str(raw["ticker"]).upper()
-                txns.append(
-                    Transaction(
-                        account_id=acct.saved_id,
-                        type=TxnType(raw["action"]),
-                        date=parse_date(str(raw.get("date") or created)[:10]),
-                        symbol=sym,
-                        quantity=float(raw["shares"]),
-                        price=float(raw["price"]),
-                        fees=float(raw.get("fees") or 0.0),
-                        currency=(raw.get("currency") or "").upper() or guess_currency(sym),
-                        note=str(raw.get("note") or ""),
-                    )
-                )
-            except (KeyError, ValueError, TypeError):
-                continue
+            row = raw if isinstance(raw, dict) else {}
+            kind, day, note = str(row.get("action")), str(row.get("date") or created), str(row.get("note") or "")
+            if txn := _legacy_txn(row, acct.saved_id, kind, day, "shares", "price", note):
+                txns.append(txn)
         if not txns:
             for pos in positions.values():
-                sym = str(pos["ticker"]).upper()
-                txns.append(
-                    Transaction(
-                        account_id=acct.saved_id,
-                        type=TxnType.BUY,
-                        date=created,
-                        symbol=sym,
-                        quantity=float(pos["shares"]),
-                        price=float(pos["avg_cost"]),
-                        currency=(pos.get("currency") or "").upper() or guess_currency(sym),
-                        note="opening balance (migrated)",
-                    )
-                )
+                row = {**pos, "fees": 0} if isinstance(pos, dict) else {}
+                note = "opening balance (migrated)"
+                if txn := _legacy_txn(row, acct.saved_id, TxnType.BUY.value, created, "shares", "avg_cost", note):
+                    txns.append(txn)
         state = replay(txns, {acct.saved_id: acct})
         for h in state.open_holdings():
             pos = positions.get(h.symbol)
-            target = float(pos["shares"]) if pos else 0.0
+            try:
+                target = float(pos["shares"]) if pos else 0.0
+            except (KeyError, TypeError, ValueError):
+                continue  # how much is left isn't known, so keep what its transactions add up to
             if h.quantity - target > EPSILON:
                 txns.append(
                     Transaction(

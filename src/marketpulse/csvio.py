@@ -14,8 +14,9 @@ import hashlib
 import io
 import json
 import re
-from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -26,7 +27,7 @@ from typing import TYPE_CHECKING, Any, TextIO
 from . import brokers
 from .analytics import disposition_note
 from .brokers import RowError, map_headers, parse_number
-from .ledger import LedgerIssue, replay, sort_key
+from .ledger import LedgerIssue, LedgerState, _apply, replay, sort_key
 from .models import Account, AccountType, CodedError, MessageArgs, Transaction, TxnType, guess_currency, parse_date
 
 if TYPE_CHECKING:
@@ -313,14 +314,14 @@ def import_transactions(
     if not dry_run:
         # One transaction from the check to the last write: no other process can change the
         # ledger in between, and a failure leaves no half-import (or new accounts) behind.
-        with store.transaction():
+        with store.transaction(), _csv_reader(text) as reader:
             default_account = _reread(store, default_account)
             fingerprint = import_fingerprint(store, text, default_account, create_accounts, profile)
             if expect_fingerprint is not None and expect_fingerprint != fingerprint:
                 raise ValueError("The ledger or the file changed since the preview. Preview the import again.")
             result = _import(
                 store,
-                text,
+                reader,
                 default_account=default_account,
                 create_accounts=create_accounts,
                 profile=profile,
@@ -332,7 +333,7 @@ def import_transactions(
     # counts, new accounts and skipped lines are exactly what the import will produce.
     from .db import Store
 
-    with TemporaryDirectory(prefix="marketpulse-preview-") as tmp:
+    with TemporaryDirectory(prefix="marketpulse-preview-") as tmp, _csv_reader(text) as reader:
         scratch = Store(store.backup(dest=Path(tmp) / "preview.db"))
         try:
             # Use the exact copy the preview runs on, not the live ledger (or the caller's
@@ -341,7 +342,7 @@ def import_transactions(
             fingerprint = import_fingerprint(scratch, text, default_account, create_accounts, profile)
             result = _import(
                 scratch,
-                text,
+                reader,
                 default_account=default_account,
                 create_accounts=create_accounts,
                 profile=profile,
@@ -375,13 +376,30 @@ def import_fingerprint(
         "default_account": default_account.id if default_account else None,
         "create_accounts": create_accounts,
         "accounts": [asdict(a) for a in store.accounts(include_archived=True)],
-        "transactions": [asdict(t) for t in store.transactions()],
+        "transactions": [t.fields() for t in store.transactions()],
     }
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
 
 
+@contextmanager
+def _csv_reader(text: str) -> Iterator[csv.DictReader]:
+    """Report malformed records as ValueErrors for both header detection and import."""
+    # The default reader treats EOF as a closing quote, swallowing later rows into the field.
+    reader = csv.DictReader(io.StringIO(text), strict=True)
+    try:
+        yield reader
+    except csv.Error as e:
+        # DictReader counts physical lines through the last complete record, including multiline notes.
+        raise ValueError(
+            f"The CSV can't be read near line {reader.line_num + 1} ({e}). "
+            "Close each quoted field, double any quote mark inside it, "
+            "and remove text or spaces after the closing quote."
+        ) from e
+
+
 def read_headers(text: str) -> list[str]:
-    return next(csv.reader(io.StringIO(text)), [])
+    with _csv_reader(text) as reader:
+        return list(reader.fieldnames or [])
 
 
 def _row_reader(profile: brokers.BrokerProfile, headers: list[str]) -> Callable[[dict], dict[str, str]]:
@@ -409,9 +427,14 @@ def _summary(txn: Transaction, account: str) -> str:
 
 
 def _import(
-    store: Store, text: str, *, default_account: Account | None, create_accounts: bool, profile: str, backup: bool
+    store: Store,
+    reader: csv.DictReader,
+    *,
+    default_account: Account | None,
+    create_accounts: bool,
+    profile: str,
+    backup: bool,
 ) -> ImportResult:
-    reader = csv.DictReader(io.StringIO(text))
     if not reader.fieldnames:
         raise ValueError("CSV has no header row.")
     broker = brokers.resolve(profile, list(reader.fieldnames))
@@ -442,16 +465,22 @@ def _import(
     lines: list[int] = []  # each pending row's line in the file
     created: list[Account] = []
 
+    named: dict[str, Account | None] = {}  # accounts already looked up, by the name in the file
+
     def resolve_account(name: str) -> Account | None:
         if not name:
             return default_account
+        if name in named:
+            return named[name]
         acct = store.get_account(name)
         if acct is None and create_accounts:
+            named.clear()  # a new account can change what the other names find
             guessed = next((t for t in AccountType if t.value.lower() in name.lower()), AccountType.NONREG)
             acct = store.add_account(
                 Account(name=name, type=guessed, currency=default_account.currency if default_account else "CAD")
             )
             created.append(acct)
+        named[name] = acct
         return acct
 
     def magnitude(fields: dict[str, str], name: str) -> float:
@@ -641,9 +670,14 @@ def _short_rows(
         for _, t in probes
         if t.type in _CHECKED_TYPES or (t.type in (TxnType.BUY, TxnType.DRIP) and t.symbol in adjusted)
     }
+    stored_of: dict[str, list[Transaction]] = defaultdict(list)
+    for t in stored:
+        stored_of[t.symbol].append(t)
+    probes_of: dict[str, list[tuple[int, Transaction]]] = defaultdict(list)
+    for line, t in probes:
+        probes_of[t.symbol].append((line, t))
     for symbol in sorted(symbols):
-        mine = [t for t in stored if t.symbol == symbol]
-        rows_of = [(line, t) for line, t in probes if t.symbol == symbol]
+        mine, rows_of = stored_of[symbol], probes_of[symbol]
         group = _linked_accounts([*mine, *(t for _, t in rows_of)])
         for t in mine:
             groups.setdefault((symbol, group(t.account_id)), ([], []))[0].append(t)
@@ -688,52 +722,101 @@ def _short_rows_of(
 ) -> dict[int | None, RowIssue]:
     """`_short_rows` for one symbol's entries: the rows left out, by the id they'd have had."""
     known = {i.txn_id for i in replay(stored, accounts).issues}
-
-    def problems(entries: list[Transaction]) -> list[LedgerIssue]:
-        return [i for i in replay(entries, accounts).issues if i.txn_id not in known]
-
-    kept = list(probes)
-    new = problems([*stored, *(t for _, t in kept)])
-    if not new:
-        return {}  # the usual case: every row adds up
     lines = {t.id: line for line, t in probes}
     found: dict[int | None, LedgerIssue] = {}
-    left: list[tuple[int, Transaction]] = []
     # 1. With every other row in place, leave out the earliest row that falls short itself, until
     # none does. Rows that only add up together (a transfer out and back) are kept together.
-    while new and new[0].txn_id in lines:
-        row = next(r for r in kept if r[1].id == new[0].txn_id)
-        found[row[1].id] = new[0]
-        kept.remove(row)
-        left.append(row)
-        new = problems([*stored, *(t for _, t in kept)])
-    if new:
-        # 2. A saved entry no longer adds up. Judge the checked rows in date order,
-        # each with the rows accepted before it, as recording them by hand would.
-        accepted = [r for r in kept if r[1].type not in checked]
-        for row in sorted((r for r in kept if r[1].type in checked), key=lambda r: sort_key(r[1])):
-            if issues := problems([*stored, *(t for _, t in accepted), row[1]]):
-                found[row[1].id] = issues[0]
-                left.append(row)
-            else:
-                accepted.append(row)
-        kept = accepted
+    # Leaving a row out changes nothing before it, so one walk along the ledger finds them all.
+    state, broken = LedgerState(), False
+    for t in sorted([*stored, *(t for _, t in probes)], key=sort_key):
+        if issue := _new_issue(state, t, accounts, known):
+            if t.id not in lines:
+                broken = True  # a saved entry no longer adds up
+                break
+            found[t.id] = issue
+    if not found and not broken:
+        return {}  # the usual case: every row adds up
+    waiting = [r for r in probes if r[1].id in found]
+    kept = [r for r in probes if r[1].id not in found]
+    if broken:
+        # 2. Judge the checked rows in date order, each with the rows accepted before it, as
+        # recording them by hand would.
+        suspects = [r for r in kept if r[1].type in checked]
+        kept = [r for r in kept if r[1].type not in checked]
+        accepted, refused = _judge([*stored, *(t for _, t in kept)], suspects, accounts, known)
+        kept += accepted
+        waiting += [r for r in suspects if r[1].id in refused]
+        found |= refused
     # 3. Try the rows left out again, in date order, in case a row they waited on was left out
     # too; until a round accepts nothing. Each accepted row leaves every entry adding up, so the
     # import never adds a problem to the ledger.
-    waiting = sorted(left, key=lambda r: sort_key(r[1]))
     while waiting:
-        still: list[tuple[int, Transaction]] = []
-        for row in waiting:
-            if issues := problems([*stored, *(t for _, t in kept), row[1]]):
-                found[row[1].id] = issues[0]
-                still.append(row)
-            else:
-                kept.append(row)
-        if len(still) == len(waiting):
+        accepted, refused = _judge([*stored, *(t for _, t in kept)], waiting, accounts, known)
+        kept += accepted
+        waiting = [r for r in waiting if r[1].id in refused]
+        found |= refused
+        if not accepted:
             break
-        waiting = still
     return {probe.id: _short_row_issue(line, probe, found[probe.id], lines) for line, probe in waiting}
+
+
+def _judge(
+    entries: list[Transaction],
+    rows: list[tuple[int, Transaction]],
+    accounts: dict[int, Account],
+    known: set[int | None],
+) -> tuple[list[tuple[int, Transaction]], dict[int | None, LedgerIssue]]:
+    """Add `rows` to `entries` in date order, keeping each one that leaves everything adding up
+    with the rows kept before it. Returns those, and for each other row the earliest problem it
+    would leave, by its id.
+
+    The entries before a row are replayed once for all the rows. Only a row that adds up itself
+    needs the entries after it replayed, to see whether they still do."""
+    entries = sorted(entries, key=sort_key)
+    state, reached = LedgerState(), 0  # `entries[:reached]` and the rows accepted among them
+    earlier: LedgerIssue | None = None  # a problem in `entries` whatever the rows: it comes before any later row's
+    accepted: list[tuple[int, Transaction]] = []
+    refused: dict[int | None, LedgerIssue] = {}
+    for row in sorted(rows, key=lambda r: sort_key(r[1])):
+        probe = row[1]
+        while earlier is None and reached < len(entries) and sort_key(entries[reached]) < sort_key(probe):
+            earlier = _new_issue(state, entries[reached], accounts, known)
+            reached += 1
+        issue = earlier
+        if issue is None:
+            trial = LedgerState(holdings={k: replace(h) for k, h in state.holdings.items()})
+            issue = _new_issue(trial, probe, accounts, known)
+            if issue is None:
+                after = (_new_issue(trial, t, accounts, known) for t in entries[reached:])
+                issue = next((i for i in after if i), None)
+        if issue is None:
+            _apply(state, probe, accounts)
+            accepted.append(row)
+        else:
+            refused[probe.id] = issue
+    return accepted, refused
+
+
+def _new_issue(
+    state: LedgerState, txn: Transaction, accounts: dict[int, Account], known: set[int | None]
+) -> LedgerIssue | None:
+    """Apply an entry to `state`. If it has a problem that isn't in `known`, return that instead
+    and leave the holdings as they were."""
+    if txn.type not in _CHECKED_TYPES:
+        _apply(state, txn, accounts)  # never a problem
+        return None
+    touched = [(account, txn.symbol) for account in (txn.account_id, txn.target_account_id) if account is not None]
+    before = {k: replace(state.holdings[k]) for k in touched if k in state.holdings}
+    _apply(state, txn, accounts)
+    if not state.issues:
+        return None
+    issue = state.issues.pop()  # an entry has one at most
+    if issue.txn_id in known:
+        return None
+    for k in touched:
+        state.holdings.pop(k, None)
+    state.holdings.update(before)
+    return issue
 
 
 def _short_row_issue(line: int, probe: Transaction, issue: LedgerIssue, lines: dict[int | None, int]) -> RowIssue:

@@ -175,6 +175,20 @@ def test_alerts_fire_once_then_rearm(tracker, store, fake, notifications):
     assert len(tracker.check_alerts()) == 1
 
 
+@pytest.mark.parametrize("fresh", ["holding", "watchlist", None])
+def test_status_alert_prefers_a_fresh_price_for_a_watched_holding(tracker, store, monkeypatch, notifications, fresh):
+    account = store.add_account(Account(name="Fictional"))
+    add_txn(store, account, "BUY", "2024-01-02", "AAPL", 1, 100, ccy="USD")
+    store.add_alert(Alert("AAPL", "above", 150))
+    view = tracker.valuation(record=False)
+    quote = view.quotes["AAPL"]
+    view.quotes["AAPL"] = replace(quote, stale=fresh != "holding")
+    watch = {"AAPL": replace(quote, stale=fresh != "watchlist")}
+    monkeypatch.setattr(tracker, "watchlist_quotes", lambda: (["AAPL"], watch, {}))
+    payload = tracker.status_payload(view)
+    assert bool(payload["fired"]) == bool(notifications) == (fresh is not None)
+
+
 def test_alert_paused_during_quote_fetch_stays_paused(tracker, store, monkeypatch, notifications):
     """A concurrent CLI pause must win over the check's pre-fetch alert copy."""
     from marketpulse.db import Store
@@ -797,3 +811,11 @@ def test_drip_and_return_of_capital_must_be_in_the_holding_currency(tracker, sto
         )
     h = store.ledger().holdings[(acct.saved_id, "AAPL")]
     assert (h.quantity, h.book, h.currency) == (11, 1000, "USD")  # 1,000 + 140 DRIP − 140 ROC
+
+
+def test_a_refused_acb_increase_keeps_its_capitals(tracker, store):
+    acct = store.add_account(Account(name="Maple Margin"))
+    with pytest.raises(ValueError, match="^Not recorded: on 2026-01-05, ACB increase for XEQT.TO with nothing held"):
+        tracker.add_transaction(
+            Transaction(acct.saved_id, TxnType.ACB_INCREASE, "2026-01-05", "XEQT.TO", amount=25, currency="CAD")
+        )

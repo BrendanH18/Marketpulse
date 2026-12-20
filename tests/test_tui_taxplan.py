@@ -32,7 +32,6 @@ def tax_workspace(tracker, steps):
 
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
-        app._clear_flash = lambda: None  # its timer can fire after the screen is gone
         async with app.run_test(size=(180, 52)) as pilot:
 
             async def text():

@@ -285,3 +285,47 @@ which this benchmark doesn't measure.
 
 These are engine times on Linux. App decoding and drawing, and the Mac itself, weren't
 measured.
+
+## Tax and table work
+
+Measured 2026-12-20. For each loss it checked, the tax report went through the whole ledger and
+replayed that security's entries again, and Rich laid out every table cell as a document of its
+own. The report now replays each security once and looks each loss up by date, and a table
+asks Rich to lay out one row and fills in the rest.
+
+Both versions ran on the same 4-vCPU x86_64 Linux sandbox with Python 3.12.3. "Before" is
+`20ce825`. Each command ran nine times per version in a new process, alternating between the
+two, on fictional ledgers of 5,000 entries: an ordinary one, and one where most sales are losses.
+Every command's output was the same from both versions. Times are median milliseconds (observed
+min–max) for the whole command; all 30 cases are in the [raw samples](benchmarks/cli-overhaul-linux-x64.json).
+
+| Command | Before | After |
+| --- | ---: | ---: |
+| Tax report for the Mac app, many losses | 1,183 (1,136–1,343) | 145 (126–171) |
+| `tax plan`, many losses | 741 (654–1,459) | 161 (137–178) |
+| `tax`, many losses | 451 (431–463) | 159 (156–329) |
+| `tax foreign-property`, many losses | 398 (372–449) | 138 (128–148) |
+| Tax report for the Mac app | 410 (288–423) | 187 (155–267) |
+| `tax` | 227 (201–385) | 173 (148–232) |
+| `realized` | 711 (561–789) | 308 (243–363) |
+| `activity` | 348 (240–383) | 232 (155–288) |
+| `income` | 283 (211–433) | 191 (140–236) |
+| `holdings` | 240 (221–280) | 175 (150–223) |
+| `desktop snapshot --cached` | 210 (164–273) | 190 (158–231) |
+| `txn edit` | 147 (121–169) | 131 (119–160) |
+
+The desktop benchmark above changed much less, and most ranges overlap. It used 15 samples per
+case ([before](benchmarks/desktop-overhaul-before-linux-x64.json),
+[after](benchmarks/desktop-overhaul-after-linux-x64.json)). The median refresh is
+7–12% faster; an edit is about the same.
+
+| Case | Zero delay, before | Zero delay, after | 100 ms/request, before | 100 ms/request, after |
+| --- | ---: | ---: | ---: | ---: |
+| CLI readiness | 86 (76–99) | 79 (65–99) | 82 (75–106) | 81 (70–107) |
+| Refresh | 192 (166–271) | 169 (145–192) | 290 (273–322) | 269 (251–299) |
+| Saved prices only | 140 (123–166) | 131 (118–153) | 143 (131–168) | 132 (120–163) |
+| Edit | 134 (121–165) | 132 (108–200) | 141 (122–163) | 135 (116–181) |
+| Edit + refresh | 323 (288–392) | 298 (248–341) | 427 (410–506) | 410 (377–491) |
+| Edit + saved prices | 271 (249–299) | 260 (233–352) | 286 (255–312) | 278 (244–350) |
+
+These are engine and CLI times on Linux. The Mac app and the terminal app weren't timed.
