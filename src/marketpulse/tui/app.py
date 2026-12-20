@@ -15,6 +15,7 @@ from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.events import Key
 from textual.timer import Timer
 from textual.widgets import ContentSwitcher, DataTable, Input, Static
 from textual.worker import Worker, get_current_worker
@@ -40,6 +41,7 @@ from .background import BackgroundThreads, reads
 from .commands import PortfolioCommands
 from .constants import HINTS, HOLDING_COLUMNS
 from .ledger import ActivityRows, Ledger
+from .screens import BaseForm
 from .widgets import WORKSPACES, Canvas, ChartView, LiveTable, Tile, TopBar, pane
 
 AUTO_THEME = "marketpulse-auto"
@@ -259,6 +261,7 @@ class MarketPulseApp(App):
         self.activity_shown: tuple | None = None
         self._hints_shown = Text()
         self._import_path = ""  # of an import that failed, to try again
+        self._form_save_key_at: float | None = None
         self._unsaved: list[tuple[Transaction, str | None, str | None, str]] = []
         self.perf = None
         self.strip: list = []
@@ -445,6 +448,20 @@ class MarketPulseApp(App):
             self.query_one(TopBar).refresh()
             self._render_hints(self.workspace)
             self._reopen_unsaved()
+
+    def on_key(self, event: Key) -> None:
+        # Once a form closes, a repeated Ctrl+S would save the watchlist order underneath it.
+        if event.key != "ctrl+s":
+            self._form_save_key_at = None
+        elif isinstance(self.screen, BaseForm):
+            self._form_save_key_at = event.time
+        elif (
+            len(self.screen_stack) == 1
+            and self._form_save_key_at is not None
+            and event.time - self._form_save_key_at <= self.CLICK_CHAIN_TIME_THRESHOLD
+        ):
+            self._form_save_key_at = event.time
+            event.prevent_default()
 
     async def run_action(self, *args, **kwargs) -> bool:
         try:

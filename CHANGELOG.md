@@ -68,7 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing the symbol in the terminal app's transaction form and saving quickly could record
   the previous symbol's price and currency.
 - Pressing Save twice in a terminal form no longer repeats a write, closes the screen
-  underneath or crashes the app.
+  underneath or crashes the app. Repeating Ctrl+S as the form closes no longer saves
+  the watchlist's sort order by accident.
 - An entry the terminal app can't save comes back in its form. Retrying, editing or duplicating
   a trade keeps a price of zero even when a live quote is available. A locked database or an
   unexpected response no longer closes the app, and an entry in an archived account can be edited.

@@ -536,7 +536,7 @@ in ISO format.
 | Symbols | `/` search; `w` add to watchlist; `A` add alert |
 | Dashboard | `,` / `.` history range; `g` allocation grouping |
 | Holdings | `f` account filter |
-| Watchlist | `a` add; `x` remove; `J` / `K` reorder |
+| Watchlist | `a` add; `x` remove; `J` / `K` reorder; `o` sort; `ctrl+s` save the sorted order |
 | Chart | `[` / `]` period; `←` / `→` crosshair; `c` compare; `C` clear comparisons |
 | Activity | `i` import; `E` export |
 | Accounts | `R` contribution room; `G` new asset; `V` manual valuation |
@@ -544,7 +544,9 @@ in ISO format.
 | Forms | `ctrl+s` save; `escape` cancel |
 
 Actions depend on the active workspace and focused widget. The in-app help
-shows the available actions.
+shows the available actions. After you save a form with `Ctrl+S`, the app ignores
+rapid repeats so they don't reorder your watchlist. Pause for more than half a
+second before pressing `Ctrl+S` again to save the sorted order.
 
 ## Integrations
 

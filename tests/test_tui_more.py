@@ -12,7 +12,8 @@ import os
 from datetime import date
 from pathlib import Path
 
-from textual.widgets import DataTable, Static
+from textual.events import Key
+from textual.widgets import DataTable, Input, Static
 
 from marketpulse import fmt
 from marketpulse.models import Account, AccountType, Alert, Transaction, TxnType
@@ -531,6 +532,37 @@ def test_ctrl_s_saves_the_sorted_watchlist_order(tracker, store):
             assert store.watchlist() == ["AAPL", "XEQT.TO"]
             assert "watchlist" not in app.table_sort
             assert "Saved the watchlist order (2 symbols)" in messages(app)[-1]
+
+    run(scenario())
+
+
+def test_ctrl_s_repeated_after_a_form_save_leaves_the_watchlist_order_alone(tracker, store):
+    seed(store)
+
+    async def scenario():
+        app = new_app(tracker)
+        async with app.run_test(size=SIZE) as pilot:
+            await started(app, pilot)
+            await pilot.press("3", "o")  # sorted by symbol, not yet saved
+            app.action_trade("DEPOSIT")
+            await pilot.pause()
+            app.screen.query_one("#f-amount", Input).value = "75"
+
+            async def save_at(when: float) -> None:
+                key = Key("ctrl+s", None)
+                key.time = when  # Test fast and deliberate keypresses without depending on machine speed.
+                app.post_message(key)
+                await pilot.pause()
+                await started(app, pilot)
+
+            await save_at(1.0)
+            assert len(app.screen_stack) == 1
+            await save_at(1.3)
+            await save_at(1.6)  # A held key repeats beyond the initial half-second.
+            assert store.watchlist() == ["XEQT.TO", "AAPL"]
+            assert [t.amount for t in store.transactions() if t.type is TxnType.DEPOSIT] == [5000, 75]
+            await save_at(2.5)
+            assert store.watchlist() == ["AAPL", "XEQT.TO"]
 
     run(scenario())
 
