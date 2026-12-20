@@ -431,7 +431,7 @@ class MarketPulseApp(App):
         self.render_store_views()
         self.render_dashboard()
         self.set_interval(1.0, self._tick)
-        self._refresh_timer = self.set_interval(max(self.config.refresh_seconds, 5), self.load_data)
+        self._refresh_timer = self.set_interval(max(self.config.refresh_seconds, 5), self._timed_refresh)
         self.load_data(saved_first=True)
 
     def on_resize(self, event) -> None:
@@ -448,6 +448,10 @@ class MarketPulseApp(App):
             self.query_one(TopBar).refresh()
             self._render_hints(self.workspace)
             self._reopen_unsaved()
+
+    def _timed_refresh(self) -> None:
+        if self.is_running:
+            self.load_data()
 
     def on_key(self, event: Key) -> None:
         # Once a form closes, a repeated Ctrl+S would save the watchlist order underneath it.

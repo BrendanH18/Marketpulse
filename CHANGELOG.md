@@ -76,8 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The terminal app checks alerts on holdings and the watchlist before looking up symbols
   used only in alerts. It announces fired alerts even when another refresh has started.
   Quitting no longer waits for a dead network.
-- Closing the terminal app while a price change is highlighted no longer risks a
-  crash when the highlight expires.
+- Closing the terminal app no longer risks a crash when an automatic refresh starts
+  or a price highlight expires during shutdown.
 - A stale watchlist quote no longer masks a fresh holding price when the terminal app or
   `marketpulse status` checks alerts.
 - Tax reports can use saved exchange rates written as numeric text without crashing.

@@ -323,17 +323,27 @@ def test_a_refresh_keeps_the_selected_holding_and_its_detail(tracker, store, fak
     run(scenario())
 
 
-def test_a_price_flash_can_expire_after_the_tables_are_gone(tracker, main):
+def test_refresh_and_price_flash_timers_only_update_a_running_app(tracker, main):
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
         async with app.run_test() as pilot:
             await idle(app, pilot)
-            app.flash = {"AAPL": 1}
-            app._clear_flash()
-            assert not app.flash
+            with (
+                patch.object(app, "load_data") as load,
+                patch.object(app, "render_holdings", wraps=app.render_holdings) as holdings,
+                patch.object(app, "render_watchlist", wraps=app.render_watchlist) as watchlist,
+            ):
+                app._timed_refresh()
+                load.assert_called_once_with()
+                app.flash = {"AAPL": 1}
+                app._clear_flash()
+                assert not app.flash
+                holdings.assert_called_once_with()
+                watchlist.assert_called_once_with()
             app.flash = {"AAPL": -1}
-        # Textual can deliver a queued timer callback after it has removed the widgets.
+        # Textual can deliver queued timer callbacks after it has removed the widgets.
         app._clear_flash()
+        app._timed_refresh()
 
     run(scenario())
 
