@@ -13,17 +13,19 @@ cache marked stale. History, dividends and search are Yahoo only.
 from __future__ import annotations
 
 import json
+import math
+import sqlite3
 import threading
 import time
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import quote as urlquote
 
-from .models import Bar, FxRates, Quote
+from .models import Bar, FxRates, Quote, guess_currency
 
 if TYPE_CHECKING:
     from .db import Store
@@ -35,12 +37,20 @@ SPARK_LIMIT = 20
 QUOTE_TTL = 15.0
 PRIMARY = "yahoo"
 PRIMARY_LABEL = "Yahoo Finance"
+INVALID_REPLY = f"invalid response from {PRIMARY_LABEL}"
+NO_PRICE = f"no usable price from {PRIMARY_LABEL}"  # it answered, but not with a price
 # A cached price younger than this is good enough while Yahoo is down: the fallback's free
 # tier has few calls a day, so it's saved for prices that are missing or getting old.
 FALLBACK_AFTER = 3600.0
 # How old a saved price can be and still read as current in `CachedMarket`: twice the app's
 # longest refresh interval.
 SAVED_PRICE_CURRENT = 600.0
+# Seconds one request may take, its retries included. An unanswered one is remembered for
+# OUTAGE_MEMORY seconds, and until then each request gets one attempt of OUTAGE_TIMEOUT: a refresh
+# makes several, and would otherwise wait out the same outage in each.
+REQUEST_BUDGET = 15.0
+OUTAGE_MEMORY = 30.0
+OUTAGE_TIMEOUT = 3.0
 STATUS_META = "quote_provider_status"
 FALLBACK_META = "quote_fallback_last_attempt"
 
@@ -65,12 +75,58 @@ BARS_PER_YEAR = {"5m": 252 * 78, "30m": 252 * 13, "1h": 252 * 7, "1d": 252, "1wk
 _MINOR_UNITS = {"GBp": ("GBP", 100.0), "GBX": ("GBP", 100.0), "ZAc": ("ZAR", 100.0), "ILA": ("ILS", 100.0)}
 
 
+# Yahoo's JSON is read through these, so a missing or mistyped value is left out rather than raised.
+
+
+def _dict(v: Any) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _list(v: Any) -> list:
+    return v if isinstance(v, list) else []
+
+
+def _first(v: Any) -> dict:
+    return _dict(v[0]) if isinstance(v, list) and v else {}
+
+
+def _text(v: Any) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def finite(v: Any) -> float | None:
+    """`v` (a number, or text holding one) as a float, or None: NaN and infinity aren't numbers here."""
+    if isinstance(v, bool):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if math.isfinite(n) else None
+
+
+def positive(v: Any) -> float | None:
+    """`finite`, for a price or an exchange rate: zero or less would value a holding at nothing."""
+    n = finite(v)
+    return n if n is not None and n > 0 else None
+
+
+def epoch_seconds(v: Any) -> float | None:
+    """Epoch seconds, as sent, when they name a date Python can represent."""
+    return v if isinstance(v, int | float) and finite(v) is not None and abs(v) < 6e10 else None
+
+
 def _gmt_offset(meta: dict) -> int:
     """Exchange UTC offset in seconds from a chart/spark `meta` block (0 if absent)."""
-    try:
-        return int(meta.get("gmtoffset") or 0)
-    except (TypeError, ValueError):
-        return 0
+    offset = int(finite(meta.get("gmtoffset")) or 0)
+    return offset if abs(offset) < 86400 else 0
+
+
+def _listing_currency(meta: dict, symbol: str) -> tuple[str, float]:
+    """(currency, quoted units in one of it) for a listing, guessed from its symbol when Yahoo
+    leaves the currency out: taking a Toronto price for US dollars would overstate it by a third."""
+    currency = _text(meta.get("currency")) or guess_currency(symbol)
+    return _MINOR_UNITS.get(currency, (currency, 1.0))
 
 
 def _exchange_date(ts: float, offset: int) -> str:
@@ -107,6 +163,7 @@ class CurlTransport:
         self.service = service
         self.headers = dict(headers or {})
         self._local = threading.local()
+        self._outage_until = 0.0  # monotonic; see OUTAGE_MEMORY
 
     def _session(self):
         session = getattr(self._local, "session", None)
@@ -117,16 +174,26 @@ class CurlTransport:
         return session
 
     def get_json(self, url: str, params: dict[str, Any], *, timeout: float | None = None) -> dict:
-        # A caller with a wall-clock budget gets a single attempt within its remaining time.
-        attempts = self.attempts if timeout is None else 1
-        options = {} if timeout is None else {"timeout": timeout}
+        if timeout is not None:
+            # A caller with a wall-clock budget gets a single attempt within its remaining time.
+            attempts, left, longest = 1, timeout, timeout
+        elif time.monotonic() < self._outage_until:
+            attempts, left, longest = 1, OUTAGE_TIMEOUT, self.timeout
+        else:
+            attempts, left, longest = self.attempts, REQUEST_BUDGET, self.timeout
+        full = timeout is None and left == REQUEST_BUDGET
+        deadline = time.monotonic() + left
         last: Exception = MarketError("no attempts made")
         for attempt in range(attempts):
+            wait = self.backoff * (2**attempt)
+            answered = True
             try:
-                resp = self._session().get(url, params=params, headers=self.headers or None, **options)
+                resp = self._session().get(url, params=params, headers=self.headers or None, timeout=min(longest, left))
             except Exception as e:  # curl errors: DNS, timeouts, resets
                 last = MarketError(f"network error: {e}")
+                answered = False
             else:
+                self._outage_until = 0.0
                 if resp.status_code == 200:
                     try:
                         return resp.json()
@@ -134,14 +201,23 @@ class CurlTransport:
                         last = MarketError(f"invalid response from {self.service}")
                 elif resp.status_code in (429, 500, 502, 503, 504):
                     last = MarketError(f"{self.service} returned HTTP {resp.status_code}")
+                    asked = finite(resp.headers.get("Retry-After"))  # seconds; a date isn't worth parsing here
+                    wait = asked if asked is not None and asked >= 0 else wait
                 else:
-                    # 400/404 carry a JSON error body describing the problem
+                    # 400/404 carry a JSON error body describing the problem. Callers check for one.
                     try:
-                        return resp.json()
+                        body = resp.json()
                     except ValueError:
-                        raise MarketError(f"{self.service} returned HTTP {resp.status_code}") from None
-            if attempt < attempts - 1:
-                time.sleep(self.backoff * (2**attempt))
+                        body = None
+                    if isinstance(body, dict):
+                        return body
+                    raise MarketError(f"{self.service} returned HTTP {resp.status_code}")
+            left = deadline - time.monotonic() - wait
+            if attempt == attempts - 1 or left < 1:  # too little time for another attempt to succeed
+                break
+            time.sleep(wait)
+        if full and not answered:
+            self._outage_until = time.monotonic() + OUTAGE_MEMORY
         raise last
 
 
@@ -156,53 +232,57 @@ class SearchResult:
 def _market_state(meta: dict, now: float | None = None) -> str:
     if meta.get("instrumentType") == "CRYPTOCURRENCY":
         return "REGULAR"
-    periods = meta.get("currentTradingPeriod") or {}
+    periods = _dict(meta.get("currentTradingPeriod"))
     now = now if now is not None else time.time()
     for key, label in (("regular", "REGULAR"), ("pre", "PRE"), ("post", "POST")):
-        p = periods.get(key) or {}
-        if p.get("start", 0) <= now < p.get("end", 0):
+        p = _dict(periods.get(key))
+        if (finite(p.get("start")) or 0) <= now < (finite(p.get("end")) or 0):
             return label
     return "CLOSED" if periods else ""
 
 
 def quote_from_meta(meta: dict, closes: Iterable[float | None] = ()) -> Quote | None:
-    price = meta.get("regularMarketPrice")
+    """The quote in a spark or chart `meta` block, or None without a usable price. Everything
+    else is optional: a detail that can't be read is left out."""
+    price = positive(meta.get("regularMarketPrice"))
     if price is None:
         return None
-    prev = meta.get("previousClose") or meta.get("chartPreviousClose") or price
-    currency = meta.get("currency") or "USD"
-    scale = 1.0
-    if currency in _MINOR_UNITS:
-        currency, scale = _MINOR_UNITS[currency]
+    prev = positive(meta.get("previousClose")) or positive(meta.get("chartPreviousClose")) or price
+    symbol = _text(meta.get("symbol"))
+    currency, scale = _listing_currency(meta, symbol)
 
-    def s(v):
-        return None if v is None else float(v) / scale
+    def s(v: Any) -> float | None:
+        n = finite(v)
+        return None if n is None else n / scale
 
+    volume = finite(meta.get("regularMarketVolume"))
     return Quote(
-        symbol=str(meta.get("symbol", "")).upper(),
-        price=float(price) / scale,
-        prev_close=float(prev) / scale,
-        name=meta.get("longName") or meta.get("shortName") or meta.get("symbol", ""),
+        symbol=symbol.upper(),
+        price=price / scale,
+        prev_close=prev / scale,
+        name=_text(meta.get("longName")) or _text(meta.get("shortName")) or symbol,
         currency=currency,
-        exchange=meta.get("fullExchangeName") or meta.get("exchangeName") or "",
-        instrument_type=meta.get("instrumentType") or "",
+        exchange=_text(meta.get("fullExchangeName")) or _text(meta.get("exchangeName")),
+        instrument_type=_text(meta.get("instrumentType")),
         day_high=s(meta.get("regularMarketDayHigh")),
         day_low=s(meta.get("regularMarketDayLow")),
-        volume=int(meta["regularMarketVolume"]) if meta.get("regularMarketVolume") is not None else None,
+        volume=None if volume is None else int(volume),
         week52_high=s(meta.get("fiftyTwoWeekHigh")),
         week52_low=s(meta.get("fiftyTwoWeekLow")),
-        market_time=meta.get("regularMarketTime"),
+        market_time=epoch_seconds(meta.get("regularMarketTime")),
         market_state=_market_state(meta),
-        intraday=[float(c) / scale for c in closes if c is not None],
+        intraday=[c for v in closes if (c := s(v)) is not None],
         fetched_at=time.time(),
     )
 
 
-def _yahoo_error(payload: dict, root: str) -> str | None:
-    err = (payload.get(root) or {}).get("error")
-    if err:
-        return err.get("description") or err.get("code") or "unknown error"
-    return None
+def _yahoo_error(payload: dict, *roots: str) -> tuple[str, str]:
+    """(code, message) of the error under the first of `roots` that has one, or two empty strings."""
+    for root in roots:
+        if err := _dict(payload.get(root)).get("error"):
+            code = _text(_dict(err).get("code"))
+            return code, _text(_dict(err).get("description")) or code or _text(err) or "unknown error"
+    return "", ""
 
 
 class QuoteProvider(Protocol):
@@ -260,7 +340,7 @@ class MarketData:
         self._quote_cache: dict[str, tuple[Quote, float]] = {}
         self._history_cache: dict[tuple[str, str], tuple[list[Bar], float]] = {}
         self._fallback_attempt = 0.0  # epoch seconds, when no store keeps it
-        self._answers: dict[str, tuple[Quote | None, str | None]] = {}  # see `asked_once`
+        self._asked = threading.local()  # `answers`, per thread: see `asked_once`
 
     # ── provider status ───────────────────────────────────────────────────────
 
@@ -294,7 +374,7 @@ class MarketData:
         if self.store is None:
             return
         now = _now_iso()
-        with self._lock, self.store.atomic():
+        with suppress(sqlite3.Error), self._lock, self.store.optional(), self.store.atomic():  # see `_save_quotes`
             saved = self._saved_status()
             prior = saved.get(name)
             entry: dict[str, Any] = prior if isinstance(prior, dict) else {}
@@ -310,25 +390,27 @@ class MarketData:
         assert self.fallback is not None
         now = time.time()
         today = date.today().isoformat()
-        # BEGIN IMMEDIATE: another process can't read the same budget before this one spends it.
-        with self._lock, self.store.atomic() if self.store is not None else nullcontext():
-            state: dict[str, Any] = {"last": self._fallback_attempt}
-            if self.store is not None:
-                try:
-                    saved = json.loads(self.store.get_meta(FALLBACK_META) or "{}")
-                    if isinstance(saved, dict):
-                        state.update(saved, last=max(float(saved.get("last") or 0), self._fallback_attempt))
-                except (TypeError, ValueError):
-                    pass
-            used = int(state.get("used") or 0) if state.get("day") == today else 0
-            left = self.fallback.daily_limit - used
-            if now - float(state["last"] or 0) < self.fallback.min_interval or left <= 0:
-                return 0
-            n = min(wanted, self.fallback.batch_limit, left)
-            self._fallback_attempt = now
-            if self.store is not None:
-                self.store.set_meta(FALLBACK_META, json.dumps({"last": now, "day": today, "used": used + n}))
-            return n
+        try:
+            # BEGIN IMMEDIATE: another process can't read the same budget before this one spends it.
+            store = self.store
+            with self._lock, store.optional() if store else nullcontext(), store.atomic() if store else nullcontext():
+                saved: dict = {}
+                if self.store is not None:
+                    with suppress(ValueError):
+                        saved = _dict(json.loads(self.store.get_meta(FALLBACK_META) or "{}"))
+                last = max(finite(saved.get("last")) or 0.0, self._fallback_attempt)
+                used = max(int(finite(saved.get("used")) or 0), 0) if saved.get("day") == today else 0
+                left = self.fallback.daily_limit - used
+                # One recorded further ahead than that dates from a wrong clock, and says nothing.
+                if abs(now - last) < self.fallback.min_interval or left <= 0:
+                    return 0
+                n = min(wanted, self.fallback.batch_limit, left)
+                if self.store is not None:
+                    self.store.set_meta(FALLBACK_META, json.dumps({"last": now, "day": today, "used": used + n}))
+                self._fallback_attempt = now
+                return n
+        except sqlite3.Error:
+            return 0  # an attempt that can't be counted could overrun the daily limit
 
     def _from_fallback(self, symbols: list[str], cached: dict[str, Quote]) -> dict[str, Quote]:
         """Quotes from the fallback for symbols Yahoo couldn't supply.
@@ -376,58 +458,75 @@ class MarketData:
 
     # ── quotes ────────────────────────────────────────────────────────────────
 
-    def _spark(self, symbols: list[str]) -> dict[str, Quote]:
-        payload = self.transport.get_json(
+    def _request(self, url: str, params: dict[str, Any], *, timeout: float | None = None) -> dict:
+        if timeout is not None and isinstance(self.transport, CurlTransport):
+            payload = self.transport.get_json(url, params, timeout=timeout)
+        else:
+            payload = self.transport.get_json(url, params)
+        if not isinstance(payload, dict):
+            raise MarketError(INVALID_REPLY)
+        return payload
+
+    def _spark(self, symbols: list[str]) -> dict[str, tuple[Quote | None, str | None]]:
+        """Each symbol Yahoo answered for: its quote, or NO_PRICE. Raises when the reply isn't an
+        answer about the symbols at all, such as the error a refused request carries."""
+        payload = self._request(
             SPARK_URL, {"symbols": ",".join(symbols), "range": "1d", "interval": "5m", "includePrePost": "false"}
         )
-        out: dict[str, Quote] = {}
-        for item in (payload.get("spark") or {}).get("result") or []:
-            response = (item.get("response") or [None])[0]
-            if not response:
+        results = _dict(payload.get("spark")).get("result")
+        if not results or not isinstance(results, list):
+            code, message = _yahoo_error(payload, "spark")
+            if code.lower() == "not found" or (results == [] and not message):
+                return {}
+            raise MarketError(message or _yahoo_error(payload, "finance")[1] or INVALID_REPLY)
+        out: dict[str, tuple[Quote | None, str | None]] = {}
+        for item in map(_dict, results):
+            if not item.get("response"):
                 continue
-            closes = (((response.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
-            q = quote_from_meta(response.get("meta") or {}, closes)
-            if q is not None:
-                q.symbol = str(item.get("symbol") or q.symbol).upper()
-                out[q.symbol] = q
+            response = _first(item.get("response"))
+            meta = _dict(response.get("meta"))
+            symbol = (_text(item.get("symbol")) or _text(meta.get("symbol"))).upper()
+            closes = _first(_dict(response.get("indicators")).get("quote")).get("close")
+            q = quote_from_meta({**meta, "symbol": symbol}, _list(closes))
+            out[symbol] = (q, None if q else NO_PRICE)
         return out
 
     def _ask(self, symbols: list[str]) -> dict[str, tuple[Quote | None, str | None]]:
-        """Yahoo's answer for each symbol: its quote, or why the request failed. Neither means
-        Yahoo answered without it."""
+        """Yahoo's answer for each symbol: its quote, or why there's none (the request failed, or
+        NO_PRICE). Neither means Yahoo answered without it."""
         if not symbols:
             return {}
         chunks = [symbols[i : i + SPARK_LIMIT] for i in range(0, len(symbols), SPARK_LIMIT)]
 
-        def run(chunk: list[str]) -> tuple[dict[str, Quote], str | None]:
+        def run(chunk: list[str]) -> dict[str, tuple[Quote | None, str | None]]:
             try:
-                return self._spark(chunk), None
+                got = self._spark(chunk)
             except MarketError as e:
-                return {}, str(e)
+                return dict.fromkeys(chunk, (None, str(e)))
+            return {sym: got.get(sym, (None, None)) for sym in chunk}
 
         with ThreadPoolExecutor(max_workers=min(len(chunks), 4)) as pool:
-            results = list(pool.map(run, chunks))
-        return {sym: (got.get(sym), err) for chunk, (got, err) in zip(chunks, results, strict=True) for sym in chunk}
+            return {sym: answer for answers in pool.map(run, chunks) for sym, answer in answers.items()}
 
     @contextmanager
     def asked_once(self, symbols: Iterable[str], *, use_cache: bool = True) -> Iterator[None]:
-        """Ask Yahoo for every symbol a refresh needs together, and answer `quotes` from that
-        inside the block. Holdings, exchange rates, the watchlist and alerts each call `quotes`;
+        """Ask Yahoo for every symbol a refresh needs together, and answer this thread's `quotes`
+        from that inside the block. Holdings, exchange rates, the watchlist and alerts each call `quotes`;
         on their own they'd wait for one request after another, and repeat the symbols they share."""
         wanted = list(dict.fromkeys(s.upper() for s in symbols if s))
         if use_cache:
             now = time.monotonic()
             with self._lock:
                 wanted = [s for s in wanted if (entry := self._quote_cache.get(s)) is None or entry[1] <= now]
-        self._answers = {} if self.offline else self._ask(wanted)
+        self._asked.answers = {} if self.offline else self._ask(wanted)
         try:
             yield
         finally:
-            self._answers = {}
+            self._asked.answers = {}
 
     def quotes(self, symbols: Iterable[str], *, use_cache: bool = True) -> tuple[dict[str, Quote], dict[str, str]]:
-        """Batch quotes. Returns (quotes, errors). When the network is down,
-        last-known quotes come from the store with `stale=True`."""
+        """Batch quotes. Returns (quotes, errors). When the network is down, or a symbol comes back
+        without a usable price, last-known quotes come from the store with `stale=True`."""
         wanted = list(dict.fromkeys(s.upper() for s in symbols if s))
         out: dict[str, Quote] = {}
         errors: dict[str, str] = {}
@@ -443,14 +542,16 @@ class MarketData:
         if not need:
             return out, errors
 
-        answers = {s: self._answers[s] for s in need if s in self._answers}
+        asked = getattr(self._asked, "answers", {})
+        answers = {s: asked[s] for s in need if s in asked}
         answers.update(self._ask([s for s in need if s not in answers]))
         fresh: dict[str, Quote] = {}
         offline: list[str] = []
         failure: str | None = None
         for sym in need:
             quote, err = answers[sym]
-            failure = failure or err
+            if err != NO_PRICE:  # one symbol's bad data doesn't mean Yahoo is down
+                failure = failure or err
             if quote is not None:
                 fresh[sym] = quote
             elif err:
@@ -460,7 +561,7 @@ class MarketData:
                 errors[sym] = "symbol not found"
         self._record(PRIMARY, error=failure, served=len(fresh))
         cached = self.store.cached_quotes(offline) if self.store is not None and offline else {}
-        # Yahoo couldn't be reached for these: ask the fallback before the offline cache.
+        # Yahoo couldn't supply these: ask the fallback before the offline cache.
         for sym, q in self._from_fallback(offline, cached).items():
             fresh[sym] = q
             errors.pop(sym, None)
@@ -473,12 +574,20 @@ class MarketData:
                     self._quote_cache[sym] = (q, expiry)
         if self.store is not None:
             if fresh:
-                self.store.cache_quotes(list(fresh.values()))
+                self._save_quotes(list(fresh.values()))
             for sym in offline:
                 if sym in cached:
                     out[sym] = cached[sym]
                     errors.pop(sym, None)
         return out, errors
+
+    def _save_quotes(self, quotes: list[Quote]) -> None:
+        """Keep prices for when Yahoo is down. They're already in hand, so a ledger that can't be
+        written now (a full disk, or another process writing for longer than the lock wait) costs
+        the offline copy, not the refresh."""
+        assert self.store is not None
+        with suppress(sqlite3.Error), self.store.optional():
+            self.store.cache_quotes(quotes)
 
     def quote(self, symbol: str) -> Quote:
         quotes, errors = self.quotes([symbol])
@@ -510,34 +619,31 @@ class MarketData:
 
     def _chart(self, symbol: str, params: dict[str, Any], *, timeout: float | None = None) -> dict:
         url = CHART_URL.format(symbol=urlquote(symbol.upper(), safe=""))
-        if timeout is not None and isinstance(self.transport, CurlTransport):
-            payload = self.transport.get_json(url, params, timeout=timeout)
-        else:
-            payload = self.transport.get_json(url, params)
-        if err := _yahoo_error(payload, "chart"):
-            raise MarketError(f"{symbol.upper()}: {err}")
-        result = ((payload.get("chart") or {}).get("result") or [None])[0]
+        payload = self._request(url, params, timeout=timeout)
+        if message := _yahoo_error(payload, "chart", "finance")[1]:
+            raise MarketError(f"{symbol.upper()}: {message}")
+        result = _first(_dict(payload.get("chart")).get("result"))
         if not result:
             raise MarketError(f"{symbol.upper()}: no data")
         return result
 
     @staticmethod
     def _bars(result: dict) -> list[Bar]:
-        stamps = result.get("timestamp") or []
-        q = ((result.get("indicators") or {}).get("quote") or [{}])[0]
-        meta = result.get("meta") or {}
-        scale = _MINOR_UNITS.get(meta.get("currency") or "", ("", 1.0))[1]
+        """Bars with a time and a close, as traded: a future can settle at or below zero."""
+        q = _first(_dict(result.get("indicators")).get("quote"))
+        meta = _dict(result.get("meta"))
+        scale = _MINOR_UNITS.get(_text(meta.get("currency")), ("", 1.0))[1]
         offset = _gmt_offset(meta)
-        opens, highs, lows, closes, vols = (q.get(k) or [] for k in ("open", "high", "low", "close", "volume"))
+        opens, highs, lows, closes, vols = (_list(q.get(k)) for k in ("open", "high", "low", "close", "volume"))
 
         def pick(seq: list, i: int, default: float) -> float:
-            v = seq[i] if i < len(seq) else None
+            v = finite(seq[i]) if i < len(seq) else None
             return default if v is None else v
 
         bars = []
-        for i, ts in enumerate(stamps):
-            c = closes[i] if i < len(closes) else None
-            if c is None:
+        for i, (stamp, close) in enumerate(zip(_list(result.get("timestamp")), closes, strict=False)):
+            ts, c = epoch_seconds(stamp), finite(close)
+            if ts is None or c is None:
                 continue
             bars.append(
                 Bar(
@@ -546,7 +652,7 @@ class MarketData:
                     pick(highs, i, c) / scale,
                     pick(lows, i, c) / scale,
                     c / scale,
-                    int(pick(vols, i, 0) or 0),
+                    int(pick(vols, i, 0)),
                     offset,
                 )
             )
@@ -569,48 +675,48 @@ class MarketData:
         return bars
 
     def daily_closes(self, symbol: str, start: str, *, timeout: float | None = None) -> tuple[dict[str, float], str]:
-        """Daily closes keyed by ISO date from `start` to today, plus the currency."""
+        """Daily closes keyed by ISO date from `start` to today, plus the currency. They value
+        holdings and convert currencies, so a close that isn't above zero is left out."""
         # A day early, in UTC, so exchanges east of Greenwich keep their first session
         t0 = int(datetime.combine(date.fromisoformat(start), datetime.min.time(), tzinfo=UTC).timestamp())
         t0 -= 86400
         result = self._chart(
             symbol, {"period1": t0, "period2": int(time.time()) + 86400, "interval": "1d"}, timeout=timeout
         )
-        currency = (result.get("meta") or {}).get("currency") or "USD"
-        currency = _MINOR_UNITS.get(currency, (currency, 1.0))[0]
-        return {b.date: b.close for b in self._bars(result)}, currency
+        currency = _listing_currency(_dict(result.get("meta")), symbol)[0]
+        return {b.date: b.close for b in self._bars(result) if b.close > 0}, currency
 
     def dividends(self, symbol: str, period: str = "1y") -> list[tuple[str, float]]:
         """Per-share cash distributions within `period`, oldest first."""
         result = self._chart(symbol, {"range": period, "interval": "1d", "events": "div"})
-        meta = result.get("meta") or {}
-        scale = _MINOR_UNITS.get(meta.get("currency") or "", ("", 1.0))[1]
+        meta = _dict(result.get("meta"))
+        scale = _MINOR_UNITS.get(_text(meta.get("currency")), ("", 1.0))[1]
         offset = _gmt_offset(meta)
-        events = ((result.get("events") or {}).get("dividends") or {}).values()
-        return sorted(
-            (_exchange_date(e["date"], offset), float(e["amount"]) / scale)
-            for e in events
-            if "date" in e and "amount" in e
-        )
+        events = _dict(_dict(result.get("events")).get("dividends")).values()
+        paid = ((epoch_seconds(e.get("date")), positive(e.get("amount"))) for e in map(_dict, events))
+        return sorted((_exchange_date(ts, offset), a / scale) for ts, a in paid if ts is not None and a is not None)
 
     # ── search ────────────────────────────────────────────────────────────────
 
     def search(self, query: str, limit: int = 8) -> list[SearchResult]:
         if not query.strip():
             return []
-        payload = self.transport.get_json(
+        payload = self._request(
             SEARCH_URL,
             {"q": query.strip(), "quotesCount": limit, "newsCount": 0, "listsCount": 0, "enableFuzzyQuery": "true"},
         )
+        found = payload.get("quotes")
+        if not isinstance(found, list):  # a refusal, which isn't the same as no matches
+            raise MarketError(_yahoo_error(payload, "finance")[1] or INVALID_REPLY)
         return [
             SearchResult(
-                symbol=str(q["symbol"]).upper(),
-                name=q.get("longname") or q.get("shortname") or q["symbol"],
-                exchange=q.get("exchDisp") or q.get("exchange") or "",
-                type=q.get("typeDisp") or q.get("quoteType") or "",
+                symbol=symbol.upper(),
+                name=_text(q.get("longname")) or _text(q.get("shortname")) or symbol,
+                exchange=_text(q.get("exchDisp")) or _text(q.get("exchange")),
+                type=_text(q.get("typeDisp")) or _text(q.get("quoteType")),
             )
-            for q in payload.get("quotes") or []
-            if q.get("symbol")
+            for q in map(_dict, found)
+            if (symbol := _text(q.get("symbol")))
         ]
 
 

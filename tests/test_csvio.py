@@ -1,7 +1,9 @@
 import io
 
 import pytest
+from click.testing import CliRunner
 
+from marketpulse.cli import main
 from marketpulse.csvio import export_transactions, import_transactions, parse_type
 from marketpulse.db import Store
 from marketpulse.models import Account, AccountType, Transaction, TxnType
@@ -337,3 +339,17 @@ def test_preview_uses_the_default_account_as_it_is_now(store):
     result.backup = None
     assert preview == result  # the preview modelled the account as it is now
     assert result.added == 0 and result.skipped == [(2, "account 'TFSA' is archived")]
+
+
+def test_a_csv_with_a_stray_quote_is_refused_with_a_reason(store, tmp_path):
+    """An unclosed quote swallows the rest of the file into one field, which Python refuses past 128 KB."""
+    store.add_account(Account(name="Maple TFSA"))
+    path = tmp_path / "stray-quote.csv"
+    row = "2026-01-05,BUY,XEQT.TO,10,30\n"
+    path.write_text("date,type,symbol,quantity,price\n" + row + '2026-01-06,BUY,"XEQT.TO,10,30\n' + row * 6000)
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="The CSV can't be read .*quote mark"):
+            import_transactions(store, path, dry_run=dry_run)
+    assert store.transactions() == []
+    result = CliRunner().invoke(main, ["import", str(path)])
+    assert result.exit_code == 1 and "The CSV can't be read" in result.output

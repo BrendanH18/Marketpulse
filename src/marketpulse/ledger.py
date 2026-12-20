@@ -133,25 +133,27 @@ def transaction_currency(txn: Transaction, accounts: dict[int, Account]) -> str:
     return guess_currency(txn.symbol, account_ccy) if txn.symbol else account_ccy
 
 
+# Same-day ordering: money in, then buys/splits, then sells, then money out,
+# so a deposit-then-buy entered on one day never looks like an oversell.
+_SAME_DAY_ORDER = {
+    TxnType.DEPOSIT: 0,
+    TxnType.BUY: 1,
+    TxnType.DRIP: 1,
+    TxnType.SPLIT: 2,
+    TxnType.TRANSFER: 3,
+    TxnType.ACB_INCREASE: 4,
+    TxnType.ROC: 5,
+    TxnType.DIVIDEND: 6,
+    TxnType.INTEREST: 6,
+    TxnType.VALUATION: 6,
+    TxnType.SELL: 7,
+    TxnType.FEE: 8,
+    TxnType.WITHDRAWAL: 9,
+}
+
+
 def sort_key(txn: Transaction) -> tuple:
-    # Same-day ordering: money in, then buys/splits, then sells, then money out,
-    # so a deposit-then-buy entered on one day never looks like an oversell.
-    order = {
-        TxnType.DEPOSIT: 0,
-        TxnType.BUY: 1,
-        TxnType.DRIP: 1,
-        TxnType.SPLIT: 2,
-        TxnType.TRANSFER: 3,
-        TxnType.ACB_INCREASE: 4,
-        TxnType.ROC: 5,
-        TxnType.DIVIDEND: 6,
-        TxnType.INTEREST: 6,
-        TxnType.VALUATION: 6,
-        TxnType.SELL: 7,
-        TxnType.FEE: 8,
-        TxnType.WITHDRAWAL: 9,
-    }
-    return (txn.date, order[txn.type], txn.id or 0)
+    return (txn.date, _SAME_DAY_ORDER[txn.type], txn.id or 0)
 
 
 def _tracks_cash(accounts: dict[int, Account], account_id: int) -> bool:
@@ -349,6 +351,12 @@ def new_issues(
     Replay judges every entry at its own date, so this catches a backdated entry that falls
     short then, or that leaves a later sale short, which a check against today's holdings would
     miss. Problems `before` already had don't count, so they never block unrelated changes."""
+    # Every issue is about one symbol's units, so only the symbols of the entries that differ
+    # can have new ones: the rest of the ledger isn't replayed.
+    old, new = {id(t) for t in before}, {id(t) for t in after}
+    changed = {t.symbol for t in before if id(t) not in new} | {t.symbol for t in after if id(t) not in old}
+    before = [t for t in before if t.symbol in changed]
+    after = [t for t in after if t.symbol in changed]
     known = {i.txn_id for i in replay(before, accounts).issues}
     return [i for i in replay(after, accounts).issues if i.txn_id not in known]
 

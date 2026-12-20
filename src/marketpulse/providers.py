@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from .market import CurlTransport, MarketError, QuoteProvider, Transport
+from .market import CurlTransport, MarketError, QuoteProvider, Transport, finite, positive
 from .models import Quote
 
 if TYPE_CHECKING:
@@ -43,13 +43,6 @@ _FX = re.compile(r"^([A-Z]{3})([A-Z]{3})=X$")
 _CRYPTO = re.compile(r"^([A-Z0-9]{2,10})-([A-Z]{3})$")
 _PLAIN = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 _NEW_YORK = ZoneInfo("America/New_York")
-
-
-def _number(row: dict, key: str) -> float | None:
-    try:
-        return float(row[key])
-    except (KeyError, TypeError, ValueError):
-        return None
 
 
 class AlphaVantage:
@@ -79,6 +72,14 @@ class AlphaVantage:
                 raise MarketError(f"{self.label}: {redact(str(payload[key]), self._key)}")
         return payload
 
+    def _row(self, root: str, params: dict[str, Any]) -> dict:
+        """The object under `root`: empty for a symbol it doesn't know. A reply without one (a
+        proxy's error page, say) isn't an answer about the symbol."""
+        row = self._get(params).get(root)
+        if not isinstance(row, dict):
+            raise MarketError(f"invalid response from {self.label}")
+        return row
+
     @staticmethod
     def listing(symbol: str) -> tuple[str, str] | None:
         """(Alpha Vantage symbol, currency) for a Yahoo listing symbol it covers."""
@@ -90,26 +91,25 @@ class AlphaVantage:
         return None
 
     def _listing_quote(self, symbol: str, av: str, currency: str) -> Quote | None:
-        row = self._get({"function": "GLOBAL_QUOTE", "symbol": av}).get("Global Quote") or {}
-        price = _number(row, "05. price")
+        row = self._row("Global Quote", {"function": "GLOBAL_QUOTE", "symbol": av})
+        price = positive(row.get("05. price"))
         if price is None:
             return None
-        prev = _number(row, "08. previous close")
         market_time = None
         try:  # its "latest trading day": the price is that day's close
             day = datetime.strptime(str(row["07. latest trading day"]), "%Y-%m-%d")
             market_time = day.replace(hour=16, tzinfo=_NEW_YORK).timestamp()
         except (KeyError, ValueError):
             pass
-        volume = _number(row, "06. volume")
+        volume = finite(row.get("06. volume"))
         return Quote(
             symbol=symbol,
             price=price,
-            prev_close=prev if prev is not None else price,
+            prev_close=positive(row.get("08. previous close")) or price,
             name=symbol,
             currency=currency,
-            day_high=_number(row, "03. high"),
-            day_low=_number(row, "04. low"),
+            day_high=finite(row.get("03. high")),
+            day_low=finite(row.get("04. low")),
             volume=int(volume) if volume is not None else None,
             market_time=market_time,
             market_state="CLOSED",
@@ -117,13 +117,11 @@ class AlphaVantage:
         )
 
     def _rate_quote(self, symbol: str, base: str, quote: str) -> Quote | None:
-        row = (
-            self._get({"function": "CURRENCY_EXCHANGE_RATE", "from_currency": base, "to_currency": quote}).get(
-                "Realtime Currency Exchange Rate"
-            )
-            or {}
+        row = self._row(
+            "Realtime Currency Exchange Rate",
+            {"function": "CURRENCY_EXCHANGE_RATE", "from_currency": base, "to_currency": quote},
         )
-        rate = _number(row, "5. Exchange Rate")
+        rate = positive(row.get("5. Exchange Rate"))
         if rate is None:
             return None
         market_time = None

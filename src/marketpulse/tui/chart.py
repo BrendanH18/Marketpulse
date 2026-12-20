@@ -8,7 +8,7 @@ from rich.text import Text
 from textual.widgets import Input, Static
 
 from .. import fmt
-from ..market import PERIODS, MarketError
+from ..market import PERIODS
 from ..models import parse_symbols
 from . import extras
 from .screens import PromptScreen
@@ -57,12 +57,17 @@ def _load_chart(app: MarketPulseApp, view: ChartView) -> None:
         bars = market.history(sym, period)
         compare = {o: market.history(o, period) for o in others}
         quotes, _ = market.quotes([sym])
-    except MarketError as e:
+    except Exception as e:  # a malformed answer as much as no answer, or it would say "Loading" for good
 
         def failed(message: str) -> None:
-            if (sym, period, others) == (app.chart_symbol, app.chart_period, list(app.compare)):
-                view.set_message(message)
-                app.render_chart_info()
+            if (sym, period, others) != (app.chart_symbol, app.chart_period, list(app.compare)):
+                return
+            if view.bars and (view.symbol, view.period, list(view.compare)) == (sym, period, others):
+                # `r` on an open chart: keep it on screen, like the other workspaces do
+                app.notify(message, title="Refresh failed", severity="error")
+                return
+            view.set_message(message)
+            app.render_chart_info()
 
         app._publish_load(failed, str(e))
         return

@@ -735,6 +735,8 @@
 "Unsupported tax report version. Reinstall the app." = "Version du rapport fiscal non prise en charge. Réinstallez l’application.";
 "Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
 "Ledger exported" = "Registre exporté";
+"Couldn't open the terminal app: %@" = "Impossible d’ouvrir l’app de terminal : %@";
+"MarketPulse took more than 2 minutes, so it was stopped. Check whether your change was saved before trying again." = "MarketPulse a mis plus de 2 minutes et a été arrêté. Vérifiez si votre modification a été enregistrée avant de réessayer.";
 
 /* Studio.swift */
 "System" = "Système";
@@ -747,7 +749,8 @@
 "Bundled with the app" = "Fourni avec l’application";
 "Installed CLI" = "CLI installé";
 "marketpulse on PATH" = "marketpulse dans le PATH";
-"MarketPulse exited with status %lld. If a refresh timed out, try again." = "MarketPulse s’est arrêté avec le code %lld. Si une actualisation a expiré, réessayez.";
+"MarketPulse exited with status %lld." = "MarketPulse s’est arrêté avec le code %lld.";
+"MarketPulse took more than 2 minutes to answer, so it was stopped. Try again." = "MarketPulse a mis plus de 2 minutes à répondre et a été arrêté. Réessayez.";
 
 /* Accessibility.swift */
 "up %@" = "en hausse de %@";

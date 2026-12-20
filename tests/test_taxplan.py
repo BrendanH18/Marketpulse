@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 import pytest
 from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse.cli import main
 from marketpulse.models import Account, AccountType, Asset, AssetClass, AssetKind, Transaction, TxnType
@@ -205,6 +206,29 @@ def test_a_sale_after_the_last_day_counts_toward_next_year():
     assert (p.year, p.last_sale_day, p.realized.net_gain, p.sales) == (2027, "2027-12-30", 0, [])
 
 
+def test_a_report_already_made_is_reused_only_when_it_knew_every_rate():
+    txns = [
+        txn(TxnType.BUY, "2026-01-05", 10, 100, symbol="X", ccy="USD"),
+        txn(TxnType.BUY, TODAY, 10, 80, symbol="X", ccy="USD"),
+    ]
+    held = position(20, 50, symbol="X", ccy="USD", fx=1.5)
+
+    def rates(today_rate):
+        return lambda day, ccy: 1.0 if ccy == "CAD" else today_rate if day == TODAY else 1.3
+
+    # No rate yet for today's purchase: the report doesn't know its cost, and the plan takes it at
+    # today's spot rate, 10 × 80 × 1.5, with the earlier 10 × 100 × 1.3.
+    report = compute(txns, ACCOUNTS, rates(None), today=TODAY, fx_currency="CAD")
+    assert report.rate_unknown and report.pools["X"].incomplete
+    found = planned(txns, held, fx=rates(None), known=report)
+    assert found.sales[0].acb == pytest.approx(2500) and found == planned(txns, held, fx=rates(None))
+    # With every rate known, the report is the one the plan would have made.
+    report = compute(txns, ACCOUNTS, rates(1.4), today=TODAY, fx_currency="CAD")
+    assert not report.rate_unknown
+    found = planned(txns, held, fx=rates(1.4), known=report)
+    assert found.sales[0].acb == pytest.approx(2420) and found == planned(txns, held, fx=rates(1.4))
+
+
 # ── Buying back after a loss ──────────────────────────────────────────────────
 
 
@@ -287,3 +311,22 @@ def test_cli_plan(cli, margin, store):
     assert len(store.transactions()) == 2 and store.snapshots() == []  # planning records nothing
     text = cli("tax", "plan").output
     assert "XEQT.TO" in text and "Last day to sell for" in text and sale["clear_date"] in text
+
+
+def test_plan_keeps_the_reports_rates_when_they_cannot_be_fetched_again(tracker, store, fake):
+    """Saved rates expire. If that happens between the report and the plan while offline, the plan
+    must not compare a report with rates against one without: that invents a denied loss."""
+    today = date.today()
+    acct = store.add_account(Account(name="Margin", type=AccountType.NONREG, currency="USD"))
+    start = (today - timedelta(days=400)).isoformat()
+    fake.set_history("USDCAD=X", {(today - timedelta(days=d)).isoformat(): 1.30 for d in range(420)}, "CAD")
+    fake.set_quote("AAPL", 80.0, 80.0, "USD")
+    add_txn(store, acct, "BUY", start, "AAPL", 10, 100.0, ccy="USD")
+    ledger = tracker.read_ledger()
+    _, report = tracker.tax_years(ledger=ledger)
+    expected = tracker.tax_plan(ledger=ledger, report=report)
+    assert [(s.symbol, s.acb, s.denied) for s in expected.sales] == [("AAPL", pytest.approx(1300.0), 0.0)]
+
+    store.set_meta("fx_history:USDCAD=X", json.dumps({"start": start, "fetched_at": 0, "closes": {}}))
+    fake.history.clear()
+    assert tracker.tax_plan(ledger=ledger, report=report).sales == expected.sales

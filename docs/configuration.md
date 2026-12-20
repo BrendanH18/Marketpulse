@@ -43,7 +43,10 @@ See [Configuration productivity](cli-config-productivity.md) for redacted JSON,
 individual setting inspection, defaults, reset, and read-only validation commands.
 
 Unknown TOML keys and values of an incompatible type are ignored. Malformed
-TOML produces a warning and falls back to defaults for that process.
+TOML produces a warning and falls back to defaults for that process. The next
+setting saved keeps the unreadable file beside the new one as `config.toml.invalid`,
+so nothing in it is lost. Saving changes only the settings you changed, and keeps
+what another MarketPulse window saved meanwhile.
 
 ## Separate portfolios
 

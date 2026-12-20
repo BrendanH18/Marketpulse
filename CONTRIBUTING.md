@@ -55,7 +55,7 @@ Run these before submitting code changes:
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked mypy
-uv run --locked pytest -q --cov
+uv run --locked pytest -q -n auto --cov
 uv run --locked python scripts/check_coverage.py
 uv build --no-sources
 ```

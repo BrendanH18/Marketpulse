@@ -28,14 +28,21 @@ from .market import CachedMarket, MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
 from .providers import PROVIDERS
 from .services import LedgerRead, Tracker
-from .tax import T1135_NOT_REQUIRED, Disposition, ForeignPropertyYear, MissingInput, is_foreign_property
+from .tax import (
+    T1135_NOT_REQUIRED,
+    Disposition,
+    ForeignPropertyYear,
+    MissingInput,
+    TaxReport,
+    is_foreign_property,
+)
 from .taxplan import TaxPlan
 from .valuation import PortfolioView
 
 # Keep optional room lookups short relative to the Mac's 120-second bridge watchdog.
 ROOM_FX_BUDGET_SECONDS = 5.0
-# The tax report has already fetched (and cached) the same rates, so the plan needs this only
-# when those lookups failed; it then shows costs it couldn't convert as unknown.
+# The plan uses the tax report's own rates, so it needs this only when one of those was missing;
+# it then shows costs it couldn't convert as unknown.
 PLAN_FX_BUDGET_SECONDS = 5.0
 # The plan is optional, so it only gets what the rest of the report leaves of that watchdog:
 # the report is returned without it once this many seconds have passed since the report began.
@@ -556,7 +563,7 @@ def tax_plan_row(plan: TaxPlan) -> dict:
     }
 
 
-def _tax_plan(tracker: Tracker, started: float) -> dict | None:
+def _tax_plan(tracker: Tracker, started: float, ledger: LedgerRead, report: TaxReport) -> dict | None:
     """The plan, or None when it can't be built in time. It needs today's quotes, unlike the
     rest of the report, so a failure or a slow provider must not cost the user their capital gains.
 
@@ -569,7 +576,8 @@ def _tax_plan(tracker: Tracker, started: float) -> dict | None:
 
     def build() -> None:
         try:
-            result.append(tax_plan_row(tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS)))
+            plan = tracker.tax_plan(fx_budget=PLAN_FX_BUDGET_SECONDS, ledger=ledger, report=report)
+            result.append(tax_plan_row(plan))
         except Exception:  # offline with nothing cached, a provider's error, an unexpected ledger
             pass
 
@@ -587,8 +595,10 @@ def tax_report(tracker: Tracker) -> dict:
     archived ones included, because CRA does; archived accounts are named only as archived.
     """
     started = monotonic()
-    years, report = tracker.tax_years()
-    accounts = tracker.store.account_map()
+    # Every part comes from this one read, so they agree with each other whatever is saved meanwhile.
+    ledger = tracker.read_ledger()
+    years, report, foreign = tracker.tax_years_and_foreign_property(ledger)
+    accounts = ledger.accounts
     payload: dict = {
         "version": 2,
         "demo": False,
@@ -628,13 +638,13 @@ def tax_report(tracker: Tracker) -> dict:
             for y in years
         ],
         "issues": [issue_row(i) for i in report.issues],
-        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS)],
+        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=ledger.state)],
         "notes": TAX_NOTES,
         # Specified foreign property cost (form T1135), newest year first, always in CAD.
-        "foreign_property": [foreign_property_row(y) for y in tracker.foreign_property()],
+        "foreign_property": [foreign_property_row(y) for y in foreign],
     }
     # Selling before year end: built last, from today's quotes (a cached quote is marked stale).
-    plan = _tax_plan(tracker, started)
+    plan = _tax_plan(tracker, started, ledger, report)
     payload["plan"] = plan
     # True when `plan` failed, so the app can say so; an older engine sends neither field.
     payload["plan_unavailable"] = plan is None

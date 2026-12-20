@@ -385,7 +385,8 @@ def _normalize(app: App, txn: Transaction) -> None:
 
 
 # Describes a saved (or tried) entry: its confirmation line and any follow-up warnings.
-Describe = Callable[[Transaction], tuple[str, list[str]]]
+# The second argument reads and replays the ledger with the entry in it, for those that need it.
+Describe = Callable[[Transaction, Callable[[], LedgerState]], tuple[str, list[str]]]
 
 
 @dataclass
@@ -421,7 +422,9 @@ def _cash(state: LedgerState, acct: Account) -> dict[str, float] | None:
     return {ccy: bal for (_, ccy), bal in sorted(state.cash_balances(acct.saved_id).items())}
 
 
-def _warnings(app: App, txn: Transaction, accounts: list[Account], state: LedgerState) -> list[Caution]:
+def _warnings(
+    app: App, txn: Transaction, accounts: list[Account], txns: list[Transaction], state: LedgerState
+) -> list[Caution]:
     """Checks that don't block an entry but often mean a typo (items 13–17)."""
     out: list[Caution] = []
     for acct in accounts:
@@ -429,7 +432,7 @@ def _warnings(app: App, txn: Transaction, accounts: list[Account], state: Ledger
             out.append(Caution("archived_account", f"{acct.name} is archived, so this entry stays out of sight"))
     similar = [
         t.saved_id
-        for t in app.store.transactions()
+        for t in txns
         if t.id != txn.id
         and (t.account_id, t.type, t.date, t.symbol, t.target_account_id)
         == (txn.account_id, txn.type, txn.date, txn.symbol, txn.target_account_id)
@@ -470,8 +473,9 @@ def _warnings(app: App, txn: Transaction, accounts: list[Account], state: Ledger
 
 
 def _outcome(app: App, txn: Transaction, accounts: list[Account], describe: Describe) -> Outcome:
-    message, notes = describe(txn)
-    state = app.store.ledger()
+    txns = app.store.transactions()
+    state = replay(txns, app.store.account_map())
+    message, notes = describe(txn, lambda: state)
     realized = [r.gain for r in state.realized if r.txn_id is not None and r.txn_id == txn.id]
     after: dict[str, Any] = {
         "position": _position(state, txn.account_id, txn.symbol) if txn.symbol else None,
@@ -481,7 +485,7 @@ def _outcome(app: App, txn: Transaction, accounts: list[Account], describe: Desc
     if txn.target_account_id is not None:
         after["target_position"] = _position(state, txn.target_account_id, txn.symbol)
     cash = [(a, _cash(state, a)) for a in accounts]
-    return Outcome(txn, message, notes, after, _warnings(app, txn, accounts, state), cash)
+    return Outcome(txn, message, notes, after, _warnings(app, txn, accounts, txns, state), cash)
 
 
 def _probe(app: App, txn: Transaction, accounts: list[Account], describe: Describe) -> Outcome:
@@ -600,7 +604,7 @@ def _finish(app: App, txn: Transaction, accounts: list[Account], describe: Descr
     ex = _extras()
     if ex.plain:
         saved = record(app, txn)
-        message, notes = describe(saved)
+        message, notes = describe(saved, app.store.ledger)
         app.ok(message)
         for note in notes:
             app.warn(note)
@@ -777,8 +781,8 @@ def _trade(
         )
     traded = quantity
 
-    def describe(txn: Transaction) -> tuple[str, list[str]]:
-        state = app.store.ledger()
+    def describe(txn: Transaction, ledger: Callable[[], LedgerState]) -> tuple[str, list[str]]:
+        state = ledger()
         h = state.holdings.get((acct.saved_id, sym))
         verb = "Bought" if kind is TxnType.BUY else "Sold"
         msg = f"{verb} {fmt.qty(traded)} {sym} @ {fmt.price(txn.price)} {ccy} in {acct.name}{fee_detail}"
@@ -906,7 +910,7 @@ def _cash_event(
     )
     paid = amount
 
-    def describe(saved: Transaction) -> tuple[str, list[str]]:
+    def describe(saved: Transaction, _: Callable[[], LedgerState]) -> tuple[str, list[str]]:
         target = f" from {saved.symbol}" if saved.symbol else ""
         return f"{kind.value.title()} {fmt.money(paid)} {saved.currency}{target} → {acct.name} on {day}{detail}", []
 
@@ -961,7 +965,7 @@ def drip(app: App, symbol, quantity, price, currency, fx_rate, account, when, no
         fx_rate=fx_rate,
     )
     message = f"DRIP {fmt.qty(quantity)} {symbol.upper()} @ {fmt.price(price)} {ccy} in {acct.name}"
-    _finish(app, txn, [acct], lambda saved: (message, _loss_notes(app, saved)))
+    _finish(app, txn, [acct], lambda saved, _: (message, _loss_notes(app, saved)))
 
 
 @main.command()
@@ -1040,7 +1044,7 @@ def split(app: App, symbol, ratio, account, when, note) -> None:
         account_id=acct.saved_id, type=TxnType.SPLIT, date=parse_date(when), symbol=symbol, ratio=ratio, note=note
     )
     message = f"Split {symbol.upper()} ×{ratio:g} in {acct.name}"
-    _finish(app, txn, [acct], lambda _: (message, []))
+    _finish(app, txn, [acct], lambda *_: (message, []))
 
 
 def _roc_gain_note(app: App, txn: Transaction, sym: str, *, account_book_exceeded: bool) -> str | None:
@@ -1107,8 +1111,8 @@ def roc(app: App, symbol, amount, currency, fx_rate, account, when, note) -> Non
         amount = round(amount * units, 2)
     paid = amount
 
-    def describe(saved: Transaction) -> tuple[str, list[str]]:
-        state = app.store.ledger()
+    def describe(saved: Transaction, ledger: Callable[[], LedgerState]) -> tuple[str, list[str]]:
+        state = ledger()
         msg = f"Return of capital {fmt.money(paid)} {saved.currency} on {sym} in {acct.name} on {day}{detail}"
         notes: list[str] = []
         h = state.holdings.get((acct.saved_id, sym))
@@ -1159,7 +1163,7 @@ def acb_increase(app: App, symbol, amount, currency, fx_rate, account, when, not
         fx_rate=fx_rate,
     )
 
-    def describe(saved: Transaction) -> tuple[str, list[str]]:
+    def describe(saved: Transaction, _: Callable[[], LedgerState]) -> tuple[str, list[str]]:
         return (
             f"ACB increase of {fmt.money(saved.amount)} {saved.currency} "
             f"for {saved.symbol} in {acct.name} on {saved.date}",
@@ -1231,4 +1235,4 @@ def transfer(app: App, symbol, quantity, source, target, price, currency, when, 
         fx_rate=fx_rate,
     )
     message = f"Transferred {fmt.qty(quantity)} {symbol.upper()} {src.name} → {dst.name}"
-    _finish(app, txn, [src, dst], lambda _: (message, []))
+    _finish(app, txn, [src, dst], lambda *_: (message, []))

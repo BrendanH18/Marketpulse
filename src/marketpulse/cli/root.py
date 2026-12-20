@@ -3,55 +3,55 @@
 from __future__ import annotations
 
 from collections.abc import MutableMapping
-from dataclasses import replace
+from dataclasses import asdict
 from importlib import import_module
+from pathlib import Path
+from typing import Any
 
 import click
 
 from .. import __version__
-from .base import App, pass_app, theme_slug
+from ..config import Config
+from .base import App, explain, pass_app, theme_slug
 
-# Importing one of these adds its commands to `main`.
-MODULES = (
-    "accounts",
-    "allocation",
-    "assets",
-    "data",
-    "discovery",
-    "doctor",
-    "history",
-    "native",
-    "overview",
-    "positions",
-    "provider",
-    "quotes",
-    "realized",
-    "recording",
-    "reports",
-    "settings",
-    "snapshots",
-    "summaries",
-    "tax_links",
-    "taxes",
-    "watchlist",
-)
-# The module behind each command the Mac app runs, so each of its one-shot calls loads one module, not all.
-APP_COMMANDS = {
-    "accounts": "accounts",
-    "alerts": "watchlist",
-    "asset": "assets",
-    "backup": "data",
-    "config": "settings",
-    "desktop": "native",
-    "export": "data",
-    "provider": "provider",
-    "status": "overview",
-    "txn": "history",
-    "watch": "watchlist",
-    **dict.fromkeys(
-        ("buy", "sell", "deposit", "withdraw", "dividend", "interest", "fee", "transfer", "split", "drip", "roc"),
-        "recording",
+# The commands each module adds to `main`, which it does when it's imported. Running a command loads only
+# the modules that name it here, so `tax` gets the subcommands that tax_links attaches to it.
+MODULES = {
+    "accounts": ("accounts",),
+    "allocation": ("allocation", "targets"),
+    "assets": ("asset",),
+    "data": ("backfill", "backup", "export", "import"),
+    "discovery": ("commands",),
+    "doctor": ("doctor",),
+    "history": ("activity", "txn", "undo"),
+    "native": ("automation", "desktop", "menubar"),
+    "overview": ("holdings", "income", "perf", "status", "summary"),
+    "positions": ("cash", "positions"),
+    "provider": ("provider",),
+    "quotes": ("chart", "compare", "quote", "search"),
+    "realized": ("payouts", "realized"),
+    "recording": (
+        "acb-increase",
+        "buy",
+        "deposit",
+        "dividend",
+        "drip",
+        "fee",
+        "interest",
+        "roc",
+        "sell",
+        "split",
+        "transfer",
+        "withdraw",
     ),
+    "reports": ("report",),
+    "root": ("tui",),
+    "settings": ("config", "theme"),
+    "snapshots": ("snapshots",),
+    "summaries": ("summarize",),
+    "tax_links": ("tax",),
+    "taxes": ("tax",),
+    "watchlist": ("alerts", "watch"),
 }
 
 
@@ -77,9 +77,19 @@ class Root(click.Group):
         self._commands[name or cmd.name or ""] = cmd
 
     def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
-        if not self._loaded and cmd_name in APP_COMMANDS:
-            import_module(f".{APP_COMMANDS[cmd_name]}", __package__)
-        return self._commands.get(cmd_name) or self.commands.get(cmd_name)
+        modules = [module for module, names in MODULES.items() if cmd_name in names]
+        for module in modules:
+            import_module(f".{module}", __package__)
+        found = self._commands.get(cmd_name) if modules else None
+        return found or self.commands.get(cmd_name)
+
+    def invoke(self, ctx: click.Context) -> Any:
+        try:
+            return super().invoke(ctx)
+        except Exception as e:
+            if message := explain(e):
+                raise click.ClickException(message) from e
+            raise
 
 
 @click.group(
@@ -108,6 +118,26 @@ def main(ctx: click.Context) -> None:
         ctx.invoke(tui)
 
 
+class SessionConfig(Config):
+    """Settings with some replaced for this session. `save` writes those as they were, unless they were set since."""
+
+    def __init__(self, saved: Config, **session: Any) -> None:
+        super().__init__(**asdict(saved) | session)
+        self._kept = {name: getattr(saved, name) for name in session}
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        self.__dict__.get("_kept", {}).pop(name, None)
+        super().__setattr__(name, value)
+
+    def save(self, path: Path | None = None) -> Path:
+        session = {name: getattr(self, name) for name in self._kept}
+        self.__dict__.update(self._kept)
+        try:
+            return super().save(path)
+        finally:
+            self.__dict__.update(session)
+
+
 @main.command()
 @click.option("-r", "--refresh", type=int, default=None, help="Quote refresh interval in seconds.")
 @click.option("-t", "--theme", default=None, help="Theme for this session (see `marketpulse theme`).")
@@ -116,9 +146,9 @@ def tui(app: App, refresh: int | None, theme: str | None) -> None:
     """Open the interactive TUI (default command)."""
     from ..tui import run
 
-    cfg = app.config
+    session: dict[str, Any] = {}
     if refresh is not None:
-        cfg = replace(cfg, refresh_seconds=max(refresh, 5))
+        session["refresh_seconds"] = max(refresh, 5)
     if theme:
-        cfg = replace(cfg, theme=theme_slug(theme))
-    run(cfg)
+        session["theme"] = theme_slug(theme)
+    run(SessionConfig(app.config, **session) if session else app.config)

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import cache, cached_property
@@ -23,6 +26,7 @@ from .config import Config
 from .db import Snapshot, Store
 from .ledger import (
     CashFlow,
+    Holding,
     InKindContribution,
     LedgerState,
     RoomFlow,
@@ -36,7 +40,7 @@ from .ledger import (
     sort_key,
     transaction_currency,
 )
-from .market import MarketData, MarketError
+from .market import MarketData, MarketError, epoch_seconds, positive
 from .models import (
     Account,
     AccountType,
@@ -59,6 +63,7 @@ from .valuation import PortfolioView, build_view, market_symbols
 
 LOSS_CHECK_FX_BUDGET = 3.0  # seconds; recording a purchase shouldn't wait long for exchange rates
 FX_HISTORY_TTL = 600  # Mac refreshes use a new backend process each time.
+SNAPSHOT_UNSAVED = "snapshot"  # the key in `PortfolioView.errors` when today's snapshot couldn't be saved
 
 
 @dataclass(frozen=True)
@@ -71,7 +76,11 @@ class LedgerRead:
     restore_id: str
     transactions: list[Transaction]
     accounts: dict[int, Account]
-    state: LedgerState
+    identical: dict[str, str]  # linked symbols (`Store.identical_property`)
+
+    @cached_property
+    def state(self) -> LedgerState:
+        return replay(self.transactions, self.accounts)
 
     @cached_property
     def flows(self) -> list[tuple[str, float, str]]:
@@ -108,6 +117,19 @@ STRIP_LABELS = {
     "GC=F": "Gold",
     "CL=F": "Oil",
 }
+
+
+def _saved_rates(raw: str | None) -> tuple[str, float, dict[str, float]] | None:
+    """A saved exchange-rate history: its first day, when it was fetched, and the rates by day. None
+    when there's none, or any of it is damaged: it's fetched again rather than converting at a guess."""
+    try:
+        saved = json.loads(raw or "null")
+        start, fetched_at, rates = saved["start"], epoch_seconds(saved["fetched_at"]), saved["closes"]
+        if isinstance(start, str) and fetched_at is not None and all(positive(r) for r in rates.values()):
+            return start, fetched_at, rates
+    except (AttributeError, KeyError, TypeError, ValueError):
+        pass
+    return None
 
 
 class Tracker:
@@ -173,21 +195,19 @@ class Tracker:
         # window) can land between them.
         with self.store.atomic():
             self._refuse_if_restored(restore_id)
-            before: list[Transaction] | None = None
-            if txn.type in (TxnType.SELL, TxnType.TRANSFER, TxnType.SPLIT, TxnType.ACB_INCREASE):
-                before = self.store.transactions()
-            elif txn.type in (TxnType.BUY, TxnType.DRIP):
-                history = self.store.transactions(symbol=txn.symbol)
-                if any(t.type is TxnType.ACB_INCREASE and t.date >= txn.date for t in history):
-                    before = history
-            if before is not None:
+            # Holdings, and whether an entry adds up, depend only on the entries for its own symbol.
+            history = self.store.transactions(symbol=txn.symbol) if txn.symbol else []
+            if txn.type in (TxnType.SELL, TxnType.TRANSFER, TxnType.SPLIT, TxnType.ACB_INCREASE) or (
+                txn.type in (TxnType.BUY, TxnType.DRIP)
+                and any(t.type is TxnType.ACB_INCREASE and t.date >= txn.date for t in history)
+            ):
                 # Replay checks holdings at the entry's own date and reports any later entry
                 # that would stop adding up. Give the probe the same relative order as the saved row.
-                probe_id = max((t.id or 0 for t in before), default=0) + 1
-                self._refuse_new_issues(before, [*before, replace(txn, id=probe_id)], probe_id, "recorded")
+                probe_id = max((t.id or 0 for t in history), default=0) + 1
+                self._refuse_new_issues(history, [*history, replace(txn, id=probe_id)], probe_id, "recorded")
             if txn.type in (TxnType.DRIP, TxnType.ROC):
                 # Both change the cost base, which is kept in the holding's own currency.
-                h = self.store.ledger().holdings.get((txn.account_id, txn.symbol))
+                h = replay(history, self.store.account_map()).holdings.get((txn.account_id, txn.symbol))
                 if h and h.currency and h.currency != txn.currency:
                     raise ValueError(
                         f"{txn.symbol} is held in {h.currency} in this account, so enter this "
@@ -305,7 +325,10 @@ class Tracker:
                 f"only {fmt.qty(held)} held in this account on {issue.date}."
             )
         if issue.txn_id == changed_id:
-            raise ValueError(f"Not {verb}: on {issue.date}, {issue.message[0].lower()}{issue.message[1:]}.")
+            message = issue.message
+            if not message[:2].isupper():  # "ACB increase…" keeps its capitals
+                message = message[0].lower() + message[1:]
+            raise ValueError(f"Not {verb}: on {issue.date}, {message}.")
         raise ValueError(
             f"Not {verb}: transaction #{issue.txn_id} on {issue.date} would no longer add up "
             f"({issue.message}). Change or delete that one first."
@@ -315,8 +338,9 @@ class Tracker:
 
     def read_ledger(self) -> LedgerRead:
         restore_id = self.store.restore_id
-        txns, accounts = self.store.transactions(), self.store.account_map()
-        return LedgerRead(restore_id, txns, accounts, replay(txns, accounts))
+        return LedgerRead(
+            restore_id, self.store.transactions(), self.store.account_map(), self.store.identical_property()
+        )
 
     @staticmethod
     def _currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
@@ -348,7 +372,9 @@ class Tracker:
         account_id: int | None = None,
         ledger: LedgerRead | None = None,
     ) -> PortfolioView:
-        """Today's portfolio. `ledger` reuses a read the caller already made."""
+        """Today's portfolio. `ledger` reuses a read the caller already made. A snapshot that can't
+        be saved (a full disk, or another process holding the ledger) is an error on the view, which
+        is worth showing all the same."""
         ledger = ledger or self.read_ledger()
         state, accounts = ledger.state, ledger.accounts
         assets = self.store.assets()
@@ -358,24 +384,31 @@ class Tracker:
         fx, fx_errors = self.market.fx_rates(currencies, self.base)
         errors.update({f"FX {k}": v for k, v in fx_errors.items()})
         view = build_view(state, accounts, assets, quotes, fx, errors=errors, account_id=account_id)
+        view.flows = ledger.flows
         # Leaving out an archived account's holdings would record a fake drop in value.
         complete = not view.stale and not view.excluded and not view.archived_with_value
         if record and account_id is None and view.positions and complete:
-            with self.store.transaction():
-                # A restore while quotes loaded replaced the ledger this view describes; recording
-                # it would also carry its contributions into later snapshots.
-                if not self.store.restored_since(ledger.restore_id):
-                    self.record_snapshot(view, fx, ledger.flows)
+            try:
+                with self.store.optional(), self.store.transaction():
+                    # A restore while quotes loaded replaced the ledger this view describes; recording
+                    # it would also carry its contributions into later snapshots.
+                    if not self.store.restored_since(ledger.restore_id):
+                        self.record_snapshot(view, fx, ledger.flows)
+            except sqlite3.Error as e:
+                view.errors[SNAPSHOT_UNSAVED] = f"Today's snapshot wasn't saved: {e}"
         return view
 
-    def flows_base(self, fx: FxRates) -> list[tuple[str, float]]:
+    def flows_base(self, fx: FxRates, flows: list[tuple[str, float, str]] | None = None) -> list[tuple[str, float]]:
         """External flows converted at today's spot rate (a constant-FX view, used for XIRR).
 
         Snapshot `contributions` convert each flow at the rate on its own date instead,
         so `Performance.net_contributions` can differ slightly from the latest snapshot.
+        `flows` reuses the ones the caller already has.
         """
+        if flows is None:
+            flows = external_flows(self.store.transactions(), self.store.account_map())
         out = []
-        for d, amount, ccy in external_flows(self.store.transactions(), self.store.account_map()):
+        for d, amount, ccy in flows:
             v = fx.convert(amount, ccy)
             if v is not None:
                 out.append((d, v))
@@ -405,7 +438,7 @@ class Tracker:
             # (the `is not None` filter is a no-op after the check above; it tells the type checker)
             contributions = prev.contributions + sum(v for v in converted if v is not None)
         else:
-            contributions = sum(a for _, a in self.flows_base(fx))
+            contributions = sum(a for _, a in self.flows_base(fx, flows))
         detail = {
             "accounts": {b.label: round(b.value, 2) for b in view.by_account},
             "classes": {b.key: round(b.value, 2) for b in view.by_class},
@@ -423,7 +456,7 @@ class Tracker:
 
     def performance(self, view: PortfolioView) -> Performance:
         snaps = [(s.date, s.net_worth, s.contributions) for s in self.store.snapshots() if s.currency == view.base]
-        return performance(view, self.flows_base(view.fx), snaps)
+        return performance(view, self.flows_base(view.fx, view.flows), snaps)
 
     # ── quotes for watchlist & market strip ───────────────────────────────────
 
@@ -448,7 +481,7 @@ class Tracker:
             quotes = {**(quotes or {}), **fetched}
         # A pause/edit may land while prices are fetched. Evaluate current rows
         # under the write lock so a stale copy cannot reactivate or overwrite it.
-        with self.store.atomic():
+        with self.store.optional(), self.store.atomic():
             active = self.store.alerts(active_only=True)
             fired, changed = alerts_mod.evaluate(active, quotes)
             for a in changed:
@@ -529,8 +562,16 @@ class Tracker:
         snaps: list[Snapshot] = []
         contributions = 0.0
         pending = 0  # index of the first flow not yet converted
+        entry_days = sorted(t.date for t in txns)
+        entered = 0  # how many entries the day being rebuilt already includes
+        holdings: list[Holding] = []
+        balances: dict[tuple[int, str], float] = {}
         say("replaying ledger")
         for iso, state in replay_by_day(txns, accounts, start, date.today().isoformat()):
+            if entered < len(entry_days) and entry_days[entered] <= iso:
+                # What's held only changes on a day with entries; most days have none.
+                entered = bisect_right(entry_days, iso, lo=entered)
+                holdings, balances = state.open_holdings(), state.cash_balances()
             for sym, series in closes.items():
                 if iso in series:
                     last_px[sym] = series[iso]
@@ -554,7 +595,7 @@ class Tracker:
                     break
                 contributions += amount * rate
                 pending += 1
-            for h in state.open_holdings():
+            for h in holdings:
                 rate = last_fx.get(h.currency)
                 asset = assets.get(h.symbol)
                 kind = asset.kind if asset else AssetKind.MARKET
@@ -587,7 +628,7 @@ class Tracker:
                     continue
                 value += h.quantity * px * rate
                 book += h.book * rate
-            for (acct_id, ccy), amount in state.cash_balances().items():
+            for (acct_id, ccy), amount in balances.items():
                 acct = accounts.get(acct_id)
                 if not acct or not acct.track_cash:
                     continue
@@ -637,51 +678,75 @@ class Tracker:
         )
         return income_forecast(view, self.trailing_dividends(syms))
 
-    def tax_years(self) -> tuple[list[TaxYear], TaxReport]:
-        """Capital gains by year, plus the full report (issues, open pools)."""
-        txns = self.store.transactions()
-        accounts = self.store.account_map()
+    def tax_years(self, *, ledger: LedgerRead | None = None) -> tuple[list[TaxYear], TaxReport]:
+        """Capital gains by year, plus the full report (issues, open pools). `ledger` reuses a
+        read the caller already made, here and in the reports below."""
+        ledger = ledger or self.read_ledger()
+        txns, accounts = ledger.transactions, ledger.accounts
         fx = self._tax_fx(txns, accounts, self.base)
-        report = tax.compute(txns, accounts, fx, identical=self.store.identical_property(), fx_currency=self.base)
-        return capital_gains(report, inclusion_rate=self.config.capital_gains_inclusion), report
+        report = tax.compute(txns, accounts, fx, identical=ledger.identical, fx_currency=self.base)
+        return self._by_year(report), report
 
-    def foreign_property(self, year: int | None = None) -> list[tax.ForeignPropertyYear]:
+    def _by_year(self, report: TaxReport) -> list[TaxYear]:
+        return capital_gains(report, inclusion_rate=self.config.capital_gains_inclusion)
+
+    def tax_years_and_foreign_property(
+        self, ledger: LedgerRead
+    ) -> tuple[list[TaxYear], TaxReport, list[tax.ForeignPropertyYear]]:
+        """`tax_years` and every year of `foreign_property`. With a CAD base currency both are in
+        CAD, so one look at the exchange rates and one replay give them together."""
+        if self.base != "CAD":
+            return *self.tax_years(ledger=ledger), self.foreign_property(ledger=ledger)
+        txns, accounts = ledger.transactions, ledger.accounts
+        fx = self._tax_fx(txns, accounts, "CAD")
+        report, foreign = tax.compute_with_foreign_property(
+            txns, accounts, self.store.assets(), fx, identical=ledger.identical
+        )
+        return self._by_year(report), report, foreign
+
+    def foreign_property(
+        self, year: int | None = None, *, ledger: LedgerRead | None = None
+    ) -> list[tax.ForeignPropertyYear]:
         """Specified foreign property cost for form T1135: `year`'s, or every year's, newest first.
 
         Always in CAD, whatever the base currency, because the T1135 thresholds are.
         """
-        txns = self.store.transactions()
-        accounts = self.store.account_map()
+        ledger = ledger or self.read_ledger()
+        txns, accounts, identical = ledger.transactions, ledger.accounts, ledger.identical
         fx = self._tax_fx(txns, accounts, "CAD")
         assets = self.store.assets()
-        identical = self.store.identical_property()
         if year is not None:
             return [tax.foreign_property(txns, accounts, assets, fx, year, identical=identical)]
         return tax.foreign_property_years(txns, accounts, assets, fx, identical=identical)
 
-    def tax_plan(self, *, fx_budget: float | None = None) -> taxplan.TaxPlan:
+    def tax_plan(
+        self, *, fx_budget: float | None = None, ledger: LedgerRead | None = None, report: TaxReport | None = None
+    ) -> taxplan.TaxPlan:
         """What selling each taxable holding today would do to this year's gains. Records nothing.
 
         `fx_budget` caps the seconds spent fetching historical rates; a cost whose rate it
-        didn't reach is unknown."""
-        view = self.valuation(record=False)
-        txns = self.store.transactions()
-        accounts = self.store.account_map()
+        didn't reach is unknown. `report` is `tax_years`' own on `ledger`, if the caller has it."""
+        ledger = ledger or self.read_ledger()
+        view = self.valuation(record=False, ledger=ledger)
+        txns, accounts = ledger.transactions, ledger.accounts
+        # A report that knew every rate lends its own. Looked up again, one could be missing now (the
+        # saved ones expire), and the plan would set a report with rates against one without.
+        known = report.fx_on if report is not None and not report.rate_unknown else None
         return taxplan.plan(
             txns,
             accounts,
             view.positions,
-            self._tax_fx(txns, accounts, self.base, budget=fx_budget),
+            known or self._tax_fx(txns, accounts, self.base, budget=fx_budget),
             base=self.base,
             today=date.today().isoformat(),
-            identical=self.store.identical_property(),
+            identical=ledger.identical,
+            known=report,
         )
 
     def losses_cancelled(self, purchase: Transaction) -> list[tax.Disposition]:
         """Recent losses the saved `purchase` makes superficial."""
-        txns = self.store.transactions()
-        accounts = self.store.account_map()
-        identical = self.store.identical_property()
+        ledger = self.read_ledger()
+        txns, accounts, identical = ledger.transactions, ledger.accounts, ledger.identical
         pool = tax.pool_symbol(purchase.symbol, identical)
         same = [t for t in txns if tax.pool_symbol(t.symbol, identical) == pool]
         rates = cache(lambda: self._tax_fx(same, accounts, self.base, budget=LOSS_CHECK_FX_BUDGET))
@@ -735,14 +800,14 @@ class Tracker:
             start = date.fromordinal(max(date.min.toordinal(), date.fromisoformat(first).toordinal() - 7)).isoformat()
             symbol = f"{ccy}{base}=X"
             cache_key = f"fx_history:{symbol}"
-            if raw := self.store.get_meta(cache_key):
-                cached = json.loads(raw)
-                current = 0 <= time() - cached["fetched_at"] < FX_HISTORY_TTL
+            if saved := _saved_rates(self.store.get_meta(cache_key)):
+                saved_from, fetched_at, rates = saved
+                current = 0 <= time() - fetched_at < FX_HISTORY_TTL
                 if self.market.offline:
                     # Any age will do for the days it was fetched for; a later one would get an older rate.
-                    current = last_seen[ccy] <= date.fromtimestamp(cached["fetched_at"]).isoformat()
-                if cached["start"] <= start and current:
-                    series[ccy] = cached["closes"]
+                    current = last_seen[ccy] <= date.fromtimestamp(fetched_at).isoformat()
+                if saved_from <= start and current:
+                    series[ccy] = rates
                     continue
             timeout = None if deadline is None else deadline - monotonic()
             if timeout is not None and timeout < 0.001:
@@ -759,7 +824,9 @@ class Tracker:
                 continue
             series[ccy] = closes
             if closes:
-                self.store.set_meta(cache_key, json.dumps({"start": start, "fetched_at": time(), "closes": closes}))
+                # The rates are in hand; saving them only spares the next report the request.
+                with suppress(sqlite3.Error), self.store.optional():
+                    self.store.set_meta(cache_key, json.dumps({"start": start, "fetched_at": time(), "closes": closes}))
         return tax.fx_lookup(series, base)
 
     def room(

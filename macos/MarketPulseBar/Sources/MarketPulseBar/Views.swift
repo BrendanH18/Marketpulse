@@ -131,6 +131,18 @@ struct PopoverView: View {
           } else if model.refreshError == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(32)
           }
+          // A change made from here (the eye button) can fail with the portfolio window closed.
+          if let error = model.operationError {
+            HStack(alignment: .top, spacing: 8) {
+              Text(error).fixedSize(horizontal: false, vertical: true)
+              Spacer(minLength: 0)
+              Button {
+                model.operationError = nil
+              } label: {
+                Image(systemName: "xmark")
+              }.buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss message")
+            }.foregroundStyle(p.down).padding(16)
+          }
           if let error = model.refreshError {
             VStack(alignment: .leading, spacing: 6) {
               Text(error).foregroundStyle(p.down).fixedSize(horizontal: false, vertical: true)

@@ -273,9 +273,10 @@ def activity(
     needle = search.casefold()
     note_needle = note.casefold() if note is not None else None
     excluded = {value.strip().upper() for value in excluded_symbols}
+    read = app.store.transactions(account_id=acct.id if acct else None, symbol=symbol)
     txns = [
         t
-        for t in app.store.transactions(account_id=acct.id if acct else None, symbol=symbol)
+        for t in read
         if _visible(t, accounts)
         and (min_quantity is None or t.quantity >= min_quantity)
         and (max_quantity is None or t.quantity <= max_quantity)
@@ -388,8 +389,8 @@ def activity(
         table.add_row(*render.activity_cells(t, accounts, privacy=app.privacy))
     app.console.print(table)
     shown = {t.id for t in txns}
-    issues = app.store.ledger().issues
-    for issue in issues:
+    ledger = app.store.transactions() if acct or symbol else read  # a filtered read can't be replayed
+    for issue in replay(ledger, accounts).issues:
         if issue.txn_id in shown:
             message = "Ledger issue (details hidden in privacy mode)." if app.privacy else issue.message
             app.warn(f"#{issue.txn_id} {issue.date}: {message}")
@@ -784,7 +785,7 @@ def txn_check(app: App, as_json: bool, codes: tuple[str, ...], account: str | No
             "code": "hidden_account_issue",
             "args": {},
         }
-        for issue in app.store.ledger().issues
+        for issue in replay(list(txns.values()), accounts).issues
     ]
     filtered = bool(wanted) or acct is not None
     if wanted:

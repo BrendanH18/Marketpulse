@@ -19,6 +19,7 @@ from rich.text import Text
 from .. import __version__
 from ..config import config_path, data_dir
 from ..db import BACKUP_DIRNAME, AutomationRun, backup_verification_error, list_backups
+from ..ledger import replay
 from ..market import PRIMARY
 from ..providers import provider_label
 from ..themes import omarchy_active, pretty_name
@@ -331,15 +332,16 @@ def _collect(app: App, *, offline: bool, selected: set[str] | None = None, verif
     if want("automation"):
         runs, pruned = app.store.automation_status()
         checks.append(_automation_check(runs, pruned_failure=pruned))
+    txns = app.store.transactions() if want("ledger") or want("ledger checks") else []
     if want("ledger"):
         row(
             "ledger",
-            f"{len(app.tracker.store.accounts())} accounts · {len(app.tracker.store.transactions())} transactions"
+            f"{len(app.tracker.store.accounts())} accounts · {len(txns)} transactions"
             f" · {len(app.tracker.store.snapshots())} snapshots",
             None,
         )
     if want("ledger checks"):
-        issues = app.tracker.store.ledger().issues
+        issues = replay(txns, app.store.account_map()).issues
         row("ledger checks", f"{len(issues)} issue(s)" if issues else "consistent", not issues)
     if want("market data"):
         if offline:

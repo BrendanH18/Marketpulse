@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 import click
-from rich.text import Text
 
 from ..automation import history_summary
 from ..brokers import PROFILE_NAMES
@@ -30,6 +29,8 @@ def menubar() -> None:
 def menubar_install(app: App) -> None:
     """Build the native Swift app into ~/Applications and launch it."""
     import subprocess
+
+    from rich.text import Text
 
     from ..menubar import build_and_install
 
@@ -83,9 +84,10 @@ def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
             payload = cached_snapshot(Tracker.open(app.config, backup=False))
         else:
             payload = snapshot(app.tracker, fresh=fresh)
-        click.echo(json.dumps(payload, allow_nan=False))
+        output = json.dumps(payload, allow_nan=False)
     except (ValueError, OSError) as e:
         fail(str(e))
+    click.echo(output)
 
 
 @desktop.command("restore-preview")
@@ -128,10 +130,10 @@ def desktop_tax(app: App, demo: bool) -> None:
     from ..desktop import demo_tax, plan_still_running, tax_report
 
     try:
-        payload = demo_tax() if demo else tax_report(app.tracker)
-        click.echo(json.dumps(payload, allow_nan=False))
+        output = json.dumps(demo_tax() if demo else tax_report(app.tracker), allow_nan=False)
     except (ValueError, OSError) as e:
         fail(str(e))
+    click.echo(output)
     if plan_still_running():
         # The app waits for the process to end, and exit would wait for the abandoned plan's quote
         # lookups. The report is out and the plan only reads, so end now.
@@ -148,9 +150,10 @@ def desktop_tax_csv(app: App, year: int | None, path: Path) -> None:
     from ..desktop import write_tax_csv
 
     try:
-        click.echo(json.dumps(write_tax_csv(app.tracker, path, year), allow_nan=False))
+        output = json.dumps(write_tax_csv(app.tracker, path, year), allow_nan=False)
     except (ValueError, OSError) as e:
         fail(str(e))
+    click.echo(output)
 
 
 @desktop.command("install")
@@ -206,9 +209,10 @@ def desktop_import(
         )
         if result["backup"] is not None:
             result["backup"] = str(result["backup"])
-        click.echo(json.dumps(result, allow_nan=False))
+        output = json.dumps(result, allow_nan=False)
     except (ValueError, OSError) as e:
         fail(str(e))
+    click.echo(output)
 
 
 @main.group()
@@ -286,6 +290,8 @@ HISTORY_CSV_FIELDS = ["id", "ran_at", "failed", "errors", "quote_error_count", "
 
 
 def _show_history_summary(app: App, summary: dict) -> None:
+    from rich.text import Text
+
     app.title("Automation runs")
     if not summary["runs"]:
         app.console.print(Text("No automation runs match.", style="muted"))
@@ -428,6 +434,8 @@ def _print_history(
         else:
             app.warn("No failed automation runs recorded." if failures_only else "No automation runs recorded yet.")
         return
+    from rich.text import Text
+
     from .. import render  # tables and charts, which the Mac app's calls never draw
 
     narrow = app.console.width < render.NARROW_WIDTH

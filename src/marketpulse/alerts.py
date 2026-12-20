@@ -6,8 +6,13 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime
+from time import monotonic
 
 from .models import Alert, Quote
+
+NOTIFY_TIMEOUT = 5  # seconds
+HUNG_FOR = 60.0  # how long a notifier that timed out isn't tried again
+_hung_until = 0.0
 
 
 def evaluate(alerts: list[Alert], quotes: dict[str, Quote], now: str | None = None) -> tuple[list[Alert], list[Alert]]:
@@ -38,8 +43,11 @@ def _applescript_string(s: str) -> str:
 
 
 def notify(title: str, message: str, subtitle: str = "") -> bool:
-    """Best-effort macOS/Linux notification; Windows currently has no notification backend."""
-    if sys.platform == "win32":
+    """Best-effort macOS/Linux notification; Windows currently has no notification backend.
+
+    A refresh waits for this, once per alert fired, so after a timeout the others are skipped."""
+    global _hung_until
+    if sys.platform == "win32" or monotonic() < _hung_until:
         return False
     try:
         if sys.platform == "darwin":
@@ -47,11 +55,15 @@ def notify(title: str, message: str, subtitle: str = "") -> bool:
             if subtitle:
                 script += f" subtitle {_applescript_string(subtitle)}"
             script += ' sound name "Glass"'
-            subprocess.run(["osascript", "-e", script], check=False, capture_output=True, timeout=5)
+            subprocess.run(["osascript", "-e", script], check=False, capture_output=True, timeout=NOTIFY_TIMEOUT)
             return True
         if shutil.which("notify-send"):
-            subprocess.run(["notify-send", title, f"{subtitle}\n{message}".strip()], check=False, timeout=5)
+            # "--": an alert's note can start with a dash ("-5%: buy more").
+            text = f"{subtitle}\n{message}".strip()
+            subprocess.run(["notify-send", "--", title, text], check=False, timeout=NOTIFY_TIMEOUT)
             return True
+    except subprocess.TimeoutExpired:
+        _hung_until = monotonic() + HUNG_FOR
     except (OSError, subprocess.SubprocessError):
         pass
     return False

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 
@@ -19,9 +21,10 @@ from textual.worker import Worker, get_current_worker
 
 from .. import render
 from ..config import Config
-from ..market import PERIODS
-from ..models import AssetKind, Transaction
-from ..services import Tracker
+from ..db import Snapshot
+from ..market import PERIODS, CachedMarket
+from ..models import Alert, AssetKind, Transaction
+from ..services import LedgerRead, Tracker
 from ..themes import (
     OMARCHY_PALETTES,
     palette_from_colors,
@@ -31,13 +34,16 @@ from ..themes import (
     textual_theme,
     theme_names,
 )
-from ..valuation import PortfolioView
+from ..valuation import PortfolioView, PositionView
 from . import actions, chart, extras, navigation, records, workspaces
+from .background import BackgroundThreads, reads
 from .commands import PortfolioCommands
 from .constants import HINTS, HOLDING_COLUMNS
-from .widgets import WORKSPACES, Canvas, ChartView, Tile, TopBar, pane
+from .ledger import ActivityRows, Ledger
+from .widgets import WORKSPACES, Canvas, ChartView, LiveTable, Tile, TopBar, pane
 
 AUTO_THEME = "marketpulse-auto"
+DETAIL_REQUESTS = 2  # price history for the side panes: holdings and watchlist can each be waiting for one
 
 
 class MarketPulseApp(App):
@@ -239,10 +245,21 @@ class MarketPulseApp(App):
         self.palette = resolve_palette(config.theme)
         super().__init__()
         self.tracker = tracker or Tracker.open(config)
+        self.threads = BackgroundThreads()
+        self.exit_messages: list[str] = []  # what there was no app left to show, printed after it closes
         self._auto_theme = config.theme in ("auto", "omarchy", "")
         self._rich_theme_pushed = False
         self._mp_ready = False
         self.view: PortfolioView | None = None
+        self.saved_prices = False  # `view` was built from the prices saved last, and a refresh is on its way
+        self.snapshots: list[Snapshot] | None = None
+        self._ledger: Ledger | None = None
+        self.activity_rows = ActivityRows()
+        self.activity_order: tuple[Ledger, tuple[str, bool], list[Transaction]] | None = None
+        self.activity_shown: tuple | None = None
+        self._hints_shown = Text()
+        self._import_path = ""  # of an import that failed, to try again
+        self._unsaved: list[tuple[Transaction, str | None, str | None, str]] = []
         self.perf = None
         self.strip: list = []
         self.watch_symbols: list[str] = []
@@ -257,6 +274,8 @@ class MarketPulseApp(App):
         self.flash: dict[str, int] = {}
         self._prev_prices: dict[str, float] = {}
         self._detail_bars: dict[str, list] = {}
+        self._detail_requests = 0
+        self._detail_skipped: set[str] = set()
         self._detail_key: str | None = None
         self._watch_key: str | None = None
         self._income_forecast: list | None = None
@@ -323,7 +342,7 @@ class MarketPulseApp(App):
             if self._auto_theme:
                 self.unregister_theme(AUTO_THEME)
             self._auto_theme = False
-            self.config.save()
+            self.save_settings()
         self.refresh_all_views()
 
     # ── layout ────────────────────────────────────────────────────────────────
@@ -350,14 +369,14 @@ class MarketPulseApp(App):
             with Horizontal(id="holdings"):
                 yield pane(
                     Input(placeholder="filter holdings by symbol, name or account…", id="holdings-filter"),
-                    DataTable(id="holdings-table"),
+                    LiveTable(id="holdings-table"),
                     title="holdings",
                     id="pane-holdings",
                     classes="col-main",
                 )
                 yield pane(VerticalScroll(Static(id="holding-detail")), title="position", classes="col-side detail")
             with Horizontal(id="watchlist"):
-                yield pane(DataTable(id="watch-table"), title="watchlist", id="pane-watch", classes="col-main")
+                yield pane(LiveTable(id="watch-table"), title="watchlist", id="pane-watch", classes="col-main")
                 yield pane(VerticalScroll(Static(id="watch-detail")), title="quote", classes="col-side detail")
             with Vertical(id="chart"):
                 with Horizontal(id="chart-head"):
@@ -367,17 +386,18 @@ class MarketPulseApp(App):
                 yield Static(id="chart-info")
             with Vertical(id="activity"):
                 yield Input(placeholder="filter by symbol, account, type or note…", id="activity-filter")
-                yield pane(DataTable(id="activity-table"), title="activity", id="pane-activity")
+                yield pane(LiveTable(id="activity-table"), title="activity", id="pane-activity")
             with VerticalScroll(id="income"):
                 yield pane(Static(id="income-hint"), Static(id="income-view"), title="income", id="pane-income")
             with Horizontal(id="tax"):
-                yield pane(DataTable(id="accounts-table"), title="accounts", id="pane-accts", classes="col-side")
+                yield pane(LiveTable(id="accounts-table"), title="accounts", id="pane-accts", classes="col-side")
                 yield pane(VerticalScroll(Static(id="tax-view")), title="tax & contribution room", classes="col-main")
             with Vertical(id="alerts"):
-                yield pane(DataTable(id="alerts-table"), title="alerts", id="pane-alerts")
+                yield pane(LiveTable(id="alerts-table"), title="alerts", id="pane-alerts")
         yield Static(id="hints")
 
     def on_mount(self) -> None:
+        asyncio.get_running_loop().set_default_executor(self.threads)
         try:
             self.theme = AUTO_THEME if self._auto_theme else self.palette.name
         except Exception:  # pragma: no cover - theme registry failure falls back to Textual default
@@ -409,7 +429,7 @@ class MarketPulseApp(App):
         self.render_dashboard()
         self.set_interval(1.0, self._tick)
         self._refresh_timer = self.set_interval(max(self.config.refresh_seconds, 5), self.load_data)
-        self.load_data()
+        self.load_data(saved_first=True)
 
     def on_resize(self, event) -> None:
         self.set_class(event.size.width < 130, "-narrow")
@@ -424,6 +444,21 @@ class MarketPulseApp(App):
         if self.is_running:
             self.query_one(TopBar).refresh()
             self._render_hints(self.workspace)
+            self._reopen_unsaved()
+
+    async def run_action(self, *args, **kwargs) -> bool:
+        try:
+            return await super().run_action(*args, **kwargs)
+        except (sqlite3.Error, OSError) as e:  # a key that needs the database says so, and the app stays open
+            self.notify(str(e), title="Database unavailable", severity="error")
+            return True
+
+    def save_settings(self) -> None:
+        """Keep a changed setting. It applies to this session even when the file can't be written."""
+        try:
+            self.config.save()
+        except OSError as e:
+            self.notify(str(e), title="Setting not saved", severity="error")
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -435,8 +470,15 @@ class MarketPulseApp(App):
     def privacy(self) -> bool:
         return self.config.privacy
 
+    @property
+    def ledger(self) -> Ledger:
+        """The ledger as the views show it, read once until something changes it."""
+        if self._ledger is None:
+            self._ledger = Ledger(self.tracker.read_ledger())
+        return self._ledger
+
     def known_symbols(self) -> list[str]:
-        held = {p.symbol for p in self.view.positions} if self.view else set(self.tracker.store.ledger().symbols())
+        held = {p.symbol for p in self.view.positions} if self.view else set(self.ledger.state.symbols())
         return sorted(held | set(self.tracker.store.watchlist()))
 
     @staticmethod
@@ -447,15 +489,6 @@ class MarketPulseApp(App):
             return table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
         except Exception:
             return None
-
-    @staticmethod
-    def _restore_cursor(table: DataTable, key: str | None) -> None:
-        if key is None:
-            return
-        try:
-            table.move_cursor(row=table.get_row_index(key), animate=False)
-        except Exception:
-            pass
 
     @staticmethod
     def _justify(cells: list[Text], indexes) -> list[Text]:
@@ -478,8 +511,7 @@ class MarketPulseApp(App):
         if ws == "chart":
             return self.chart_symbol
         if ws == "activity":
-            key = self._selected_key(self.query_one("#activity-table", DataTable))
-            txn = next((t for t in self.tracker.store.transactions() if str(t.id) == key), None)
+            txn = records.selected_transaction(self)
             return txn.symbol if txn else ""
         if ws == "alerts":
             key = self._selected_key(self.query_one("#alerts-table", DataTable))
@@ -508,6 +540,8 @@ class MarketPulseApp(App):
         if current and current != name:
             self.last_workspace = current
         self.query_one("#workspaces", ContentSwitcher).current = name
+        if name == "activity":
+            self.render_activity()  # it isn't kept up to date while another workspace is open
         bar = self.query_one(TopBar)
         bar.active = name
         bar.refresh()
@@ -559,7 +593,9 @@ class MarketPulseApp(App):
         if gap > 1:
             t.append(" " * gap)
             t.append_text(tail)
-        self.query_one("#hints", Static).update(t)
+        if t != self._hints_shown:  # every second, and for every row moved over
+            self.query_one("#hints", Static).update(t, layout=t.cell_len != self._hints_shown.cell_len)
+            self._hints_shown = t
 
     # ── data loading ──────────────────────────────────────────────────────────
 
@@ -577,6 +613,28 @@ class MarketPulseApp(App):
         if self.workspace == "chart" and self.chart_symbol:
             self.load_chart()
 
+    def on_ui(self, callback: Callable[..., object], *args, **kwargs) -> bool:
+        """From a worker thread: run `callback` on the UI thread and wait for it. False once the app has
+        closed, when there is nothing left to update."""
+        shown = False
+
+        def call() -> None:
+            nonlocal shown
+            if self.is_running:
+                shown = True
+                try:
+                    callback(*args, **kwargs)
+                except (sqlite3.Error, OSError) as e:  # views read accounts and alerts as they draw
+                    self.notify(str(e), title="Display not updated", severity="error")
+
+        if self.is_running:
+            try:
+                self.call_from_thread(call)
+            except RuntimeError:
+                if self.is_running:
+                    raise
+        return shown
+
     def _publish_load(self, callback, *args) -> None:
         """An exclusive worker can finish in its thread after a retry cancelled it."""
         worker = get_current_worker()
@@ -585,26 +643,76 @@ class MarketPulseApp(App):
             if not worker.is_cancelled:
                 callback(*args)
 
-        self.call_from_thread(publish)
+        self.on_ui(publish)
 
-    def load_data(self, force: bool = False) -> Worker:
+    def load_data(self, force: bool = False, *, saved_first: bool = False) -> Worker:
+        """Refresh in the background. `saved_first` shows the ledger at the prices saved last while it runs."""
         self._set_loading(True)
-        return self._load_data(force)
+        return self._load_data(force, saved_first)
 
     @work(thread=True, exclusive=True, group="data")
-    def _load_data(self, force: bool) -> None:
-        tr = self.tracker
+    def _load_data(self, force: bool, saved_first: bool) -> None:
+        tr, worker = self.tracker, get_current_worker()
         try:
-            view = tr.valuation(use_cache=not force)
-            perf = tr.performance(view)
-            strip = tr.market_strip(use_cache=not force)
-            watch = tr.watchlist_quotes(use_cache=not force)
-            fired = tr.check_alerts({**view.quotes, **watch[1]}, notify=True)
+            with self.threads.reading():
+                read = tr.read_ledger()
+                shown = self._ledger
+                ledger = shown if shown is not None and shown.matches(read) else Ledger(read)
+                if saved_first:
+                    self._load_saved(read, ledger)
+                view = tr.valuation(use_cache=not force, ledger=read)
+                perf = tr.performance(view)
+                strip = tr.market_strip(use_cache=not force)
+                watch = tr.watchlist_quotes(use_cache=not force)
+                snapshots = tr.store.snapshots()
         except Exception as e:  # keep the UI alive on any provider/database hiccup
             self._publish_load(self._load_failed, "portfolio", str(e))
             self._publish_load(self._set_loading, False)
             return
-        self._publish_load(self._apply_data, view, perf, strip, watch, fired)
+        self._publish_load(self._apply_data, ledger, view, perf, strip, watch, snapshots)
+        if worker.is_cancelled:
+            return  # the refresh that replaced this one checks the alerts; a closed app can't show them
+        try:
+            fired = tr.check_alerts({**view.quotes, **watch[1]}, notify=True)
+        except Exception as e:
+            self.on_ui(self.notify, str(e), title="Alerts not checked", severity="error")
+            return
+        if fired:  # even if a newer refresh has started: an alert fires once, so nothing else will show it
+            self.on_ui(self._alerts_fired, fired)
+
+    def _load_saved(self, read: LedgerRead, ledger: Ledger) -> None:
+        """From the refresh worker, before it asks the network: show the ledger with the prices on this
+        computer. They must not fire an alert or record a snapshot, so neither is asked for here."""
+        tr = self.tracker
+        try:
+            saved = Tracker(tr.store, CachedMarket(store=tr.store), self.config)
+            view = saved.valuation(record=False, ledger=read)
+            # With no price at all the total would read as zero, so that waits for the refresh.
+            known = bool(view.cash) or any(p.value_base is not None for p in view.positions)
+            perf = saved.performance(view) if known else None
+            snapshots = tr.store.snapshots()
+            strip = saved.market_strip()
+            symbols, quotes, _ = saved.watchlist_quotes()
+        except Exception:  # the refresh that follows reports what's wrong
+            return
+        self._publish_load(self._apply_saved, ledger, view if known else None, perf, strip, symbols, quotes, snapshots)
+
+    def _apply_saved(self, ledger: Ledger, view, perf, strip, symbols, quotes, snapshots) -> None:
+        self._use_ledger(ledger)
+        # Not yet asked for, so a symbol without a saved price reads "loading…" until the refresh answers.
+        self.watch_symbols, self.watch_quotes, self.watch_errors = symbols, quotes, {}
+        if view is None:
+            self.render_watchlist()
+            self.render_alerts()
+            return
+        self.view, self.perf, self.strip, self.snapshots = view, perf, strip, snapshots
+        self.saved_prices = True
+        self._income_ledger_changed = False
+        self.render_market_views()
+
+    def _use_ledger(self, ledger: Ledger) -> None:
+        self._ledger = ledger
+        self.render_activity()  # returns at once if neither the ledger nor the dates it covers have changed
 
     def _load_failed(self, section: str, reason: str) -> None:
         self.load_errors[section] = (
@@ -612,6 +720,14 @@ class MarketPulseApp(App):
         )
         self.notify(self.load_errors[section] if self.privacy else reason, title="Refresh failed", severity="error")
         if section == "portfolio":
+            if self.saved_prices and self.view is not None:  # these totals are the ones that stay on screen
+                self._warn(self._totals_problems(self.view))
+            self.saved_prices = False
+            self._render_topbar_status()
+            for symbol in self.watch_symbols:
+                if symbol not in self.watch_quotes:
+                    self.watch_errors.setdefault(symbol, "unavailable")
+            self.render_watchlist()
             if self.view is None:
                 self.render_dashboard()
             if self._income_forecast is None:
@@ -626,8 +742,32 @@ class MarketPulseApp(App):
         bar.loading = loading
         bar.refresh()
 
-    def _apply_data(self, view: PortfolioView, perf, strip, watch, fired) -> None:
+    @staticmethod
+    def _totals_problems(view: PortfolioView) -> list[str]:
+        """What net worth leaves out, most important first."""
+        problems = []
+        if view.archived_with_value:
+            names = ", ".join(view.archived_with_value)
+            problems.append(f"Net worth excludes archived {names}, which still holds value; snapshots paused")
+        if view.excluded:
+            problems.append(f"Net worth excludes {len(view.excluded)} position(s) without a price or FX rate")
+        return problems
+
+    def _warn(self, problems: list[str]) -> None:
+        if problems and problems[0] != self._last_error:
+            self.notify(problems[0], title="Market data", severity="warning")
+        self._last_error = problems[0] if problems else ""
+
+    def _alerts_fired(self, fired: list[Alert]) -> None:
+        for alert in fired:
+            self.notify(alert.note or alert.describe(), title=f"Alert · {alert.symbol}", severity="warning", timeout=12)
+        self.render_alerts()
+
+    def _apply_data(self, ledger: Ledger, view: PortfolioView, perf, strip, watch, snapshots) -> None:
         self.load_errors.pop("portfolio", None)
+        self._set_loading(False)
+        self.saved_prices = False
+        self._use_ledger(ledger)
         symbols, quotes, errors = watch
         prices = {s: q.price for s, q in {**view.quotes, **quotes}.items()}
         self.flash = {
@@ -637,20 +777,9 @@ class MarketPulseApp(App):
         }
         self._prev_prices = prices
         self.refreshed_at = time.monotonic()
-        self.view, self.perf, self.strip = view, perf, strip
+        self.view, self.perf, self.strip, self.snapshots = view, perf, strip, snapshots
         self.watch_symbols, self.watch_quotes, self.watch_errors = symbols, quotes, errors
-        for alert in fired:
-            self.notify(alert.note or alert.describe(), title=f"Alert · {alert.symbol}", severity="warning", timeout=12)
-        problems = sorted(set(view.errors.values()))
-        if view.excluded:
-            problems.insert(0, f"Net worth excludes {len(view.excluded)} position(s) without a price or FX rate")
-        if view.archived_with_value:
-            names = ", ".join(view.archived_with_value)
-            problems.insert(0, f"Net worth excludes archived {names}, which still holds value; snapshots paused")
-        if problems and problems[0] != self._last_error:
-            self.notify(problems[0], title="Market data", severity="warning")
-        self._last_error = problems[0] if problems else ""
-        self._set_loading(False)
+        self._warn([*self._totals_problems(view), *sorted(set(view.errors.values()))])
         self._income_ledger_changed = False
         self.render_market_views()
         if self.workspace == "income" and self._income_forecast is None:
@@ -665,15 +794,17 @@ class MarketPulseApp(App):
         self.render_holdings()
         self.render_watchlist()
 
-    def after_change(self, message: str | None = None) -> None:
+    def after_change(self, message: str | None = None, ledger: Ledger | None = None) -> None:
+        """Show the ledger after a write. A worker that has read it again since passes it."""
         if message:
             self.notify(message)
+        self._ledger = ledger
         self.workers.cancel_group(self, "tax")
         self._tax = None
         self._income_ledger_changed = True
         self._invalidate_income()
         self.render_store_views()
-        self.load_data()
+        self.load_data(saved_first=True)
         if self.workspace == "tax":
             self.load_tax()
 
@@ -731,6 +862,7 @@ class MarketPulseApp(App):
     # ── lazy workers ──────────────────────────────────────────────────────────
 
     @work(thread=True, exclusive=True, group="income")
+    @reads
     def load_income(self) -> None:
         view = self.view
         if view is None:
@@ -748,16 +880,17 @@ class MarketPulseApp(App):
         self.render_income()
 
     @work(thread=True, exclusive=True, group="tax")
+    @reads
     def load_tax(self) -> None:
         try:
-            years, report = self.tracker.tax_years()
-            rooms = self.tracker.room()
-            foreign = self.tracker.foreign_property()
+            ledger = self.tracker.read_ledger()
+            years, report, foreign = self.tracker.tax_years_and_foreign_property(ledger)
+            rooms = self.tracker.room(state=ledger.state)
         except Exception as e:
             self._publish_load(self._load_failed, "tax", str(e))
             return
         try:
-            plan = self.tracker.tax_plan()
+            plan = self.tracker.tax_plan(ledger=ledger, report=report)
         except Exception:  # the report doesn't need prices; show it without the plan
             plan = None
         self._publish_load(self._tax_loaded, (years, report, rooms, foreign, plan))
@@ -769,34 +902,56 @@ class MarketPulseApp(App):
 
     def load_detail_bars(self, symbol: str) -> None:
         # Holdings and Watchlist share this cache. Each symbol needs only one request.
-        if symbol not in self._detail_bars:
-            self._detail_bars[symbol] = []
-            self._fetch_detail_bars(symbol)
+        if symbol in self._detail_bars:
+            return
+        if self._detail_requests >= DETAIL_REQUESTS:
+            # Moving down a long list passes over many symbols. Ask only for the one still selected then.
+            self._detail_skipped.add(symbol)
+            return
+        self._detail_bars[symbol] = []
+        self._detail_requests += 1
+        self._fetch_detail_bars(symbol)
 
     @work(thread=True, group="detail")
+    @reads
     def _fetch_detail_bars(self, symbol: str) -> None:
+        bars: list | None
         try:
             bars = self.tracker.market.history(symbol, "3mo")
         except Exception:
-            # Discard the in-flight placeholder so selecting this symbol again can retry.
-            self.call_from_thread(lambda: self._detail_bars.pop(symbol, None))
-            return
-        self.call_from_thread(self._detail_loaded, symbol, bars)
+            bars = None
+        self.on_ui(self._detail_loaded, symbol, bars)
 
-    def _detail_loaded(self, symbol: str, bars: list) -> None:
-        self._detail_bars[symbol] = bars
-        self.render_position_detail()
-        self.render_watch_detail()
+    def _detail_loaded(self, symbol: str, bars: list | None) -> None:
+        self._detail_requests -= 1
+        position = self._detail_key.split(":", 1)[1] if self._detail_key else None
+        if bars is None:
+            del self._detail_bars[symbol]  # selecting this symbol again retries
+        else:
+            self._detail_bars[symbol] = bars
+            if symbol == position:
+                self.render_position_detail()
+            if symbol == self._watch_key:
+                self.render_watch_detail()
+        skipped, self._detail_skipped = self._detail_skipped, set()
+        for selected in (position, self._watch_key):
+            if selected in skipped:
+                self.load_detail_bars(selected)
 
     # ── selection events ──────────────────────────────────────────────────────
+
+    def position(self, key: str) -> PositionView | None:
+        """The holding a row key (account id:symbol) names."""
+        acct_id, symbol = key.split(":", 1)
+        positions = self.view.positions if self.view else []
+        return next((p for p in positions if p.symbol == symbol and str(p.account.id) == acct_id), None)
 
     def _show_position(self, key: str) -> None:
         self._detail_key = key
         self.render_position_detail()
-        sym = key.split(":", 1)[1]
-        assets = self.tracker.store.assets()
-        if sym not in assets or assets[sym].kind is AssetKind.MARKET:
-            self.load_detail_bars(sym)
+        pos = self.position(key)
+        if pos is not None and pos.kind is AssetKind.MARKET:
+            self.load_detail_bars(pos.symbol)
 
     def _show_watch(self, symbol: str) -> None:
         self._watch_key = symbol
@@ -806,13 +961,16 @@ class MarketPulseApp(App):
     @on(DataTable.RowHighlighted, "#holdings-table")
     def _holding_highlighted(self, event: DataTable.RowHighlighted) -> None:
         key = event.row_key.value
+        if key != self._selected_key(event.data_table):
+            return  # the cursor has moved on, or the table was filled again and it's back where it was
         if key and not key.startswith("cash:") and key != self._detail_key:
             self._show_position(key)
 
     @on(DataTable.RowHighlighted, "#watch-table")
     def _watch_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        if event.row_key.value and event.row_key.value != self._watch_key:
-            self._show_watch(event.row_key.value)
+        key = event.row_key.value
+        if key and key != self._watch_key and key == self._selected_key(event.data_table):
+            self._show_watch(key)
 
     @on(DataTable.RowSelected)
     def _row_selected(self, event: DataTable.RowSelected) -> None:
@@ -865,6 +1023,7 @@ class MarketPulseApp(App):
         chart.load_chart(self)
 
     @work(thread=True, exclusive=True, group="chart")
+    @reads
     def _load_chart(self, view: ChartView) -> None:
         chart._load_chart(self, view)
 
@@ -900,6 +1059,12 @@ class MarketPulseApp(App):
     @work(thread=True, group="write")
     def save_txn(self, txn: Transaction, restore_id: str | None = None, revision: str | None = None) -> None:
         records.save_txn(self, txn, restore_id, revision)
+
+    def _save_failed(self, txn: Transaction, restore_id: str | None, revision: str | None, message: str) -> None:
+        records.save_failed(self, txn, restore_id, revision, message)
+
+    def _reopen_unsaved(self) -> None:
+        records.reopen_unsaved(self)
 
     def action_edit(self) -> None:
         records.action_edit(self)
@@ -966,6 +1131,7 @@ class MarketPulseApp(App):
         actions.action_export_csv(self)
 
     @work(thread=True, exclusive=True, group="backfill")
+    @reads  # years of prices, then one transaction: quitting abandons all of it or none
     def action_backfill(self) -> None:
         actions.action_backfill(self)
 
@@ -1087,23 +1253,23 @@ class MarketPulseApp(App):
         try:
             message = navigation.update_alert_batch(self, active, rearm=rearm)
         except (OSError, sqlite3.Error) as e:
-            self.call_from_thread(self.notify, str(e), title="Alert update failed", severity="error")
+            self.on_ui(self.notify, str(e), title="Alert update failed", severity="error")
             return
-        self.call_from_thread(self.render_alerts)
-        self.call_from_thread(self.notify, message, timeout=2)
+        self.on_ui(self.render_alerts)
+        self.on_ui(self.notify, message, timeout=2)
 
     @work(thread=True, group="write")
     def action_create_backup(self) -> None:
         try:
             path = self.tracker.store.backup(reason="manual")
         except (OSError, sqlite3.Error) as e:
-            self.call_from_thread(self.notify, str(e), title="Backup failed", severity="error")
+            self.on_ui(self.notify, str(e), title="Backup failed", severity="error")
             return
-        self.call_from_thread(self.notify, f"Backup saved: {path.name}", timeout=3)
+        self.on_ui(self.notify, f"Backup saved: {path.name}", timeout=3)
 
     def action_restore_auto_theme(self) -> None:
         self.config.theme = "auto"
-        self.config.save()
+        self.save_settings()
         self._auto_theme = True
         self.palette = resolve_palette("auto")
         self.register_theme(replace(textual_theme(self.palette), name=AUTO_THEME))
@@ -1179,6 +1345,6 @@ class MarketPulseApp(App):
         try:
             extras.save_watch_order(self, symbols)
         except (OSError, sqlite3.Error) as e:
-            self.call_from_thread(self.notify, str(e), title="Watchlist not saved", severity="error")
+            self.on_ui(self.notify, str(e), title="Watchlist not saved", severity="error")
             return
-        self.call_from_thread(extras.watch_order_saved, self, len(symbols))
+        self.on_ui(extras.watch_order_saved, self, len(symbols))

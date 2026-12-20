@@ -1,16 +1,19 @@
 import AppKit
 import Carbon.HIToolbox
-import Darwin
 import Foundation
 import ServiceManagement
 
 enum CLIError: LocalizedError {
   case failed(String)
   case launch(String)
+  /// Stopped at the time limit. A command that changes the ledger may or may not have done so.
+  case timedOut
 
   var errorDescription: String? {
     switch self {
     case .failed(let message): return message.trimmingCharacters(in: .whitespacesAndNewlines)
+    case .timedOut:
+      return String(localized: "MarketPulse took more than 2 minutes to answer, so it was stopped. Try again.")
     case .launch(let message):
       let reason = String(localized: "Couldn't run marketpulse: \(message)")
       switch CLI.resolved.source {
@@ -63,86 +66,46 @@ enum CLI {
 
   static var path: String { resolved.path }
 
+  /// Seconds a command may run. The slowest are the ones that wait for the network.
+  private static let limit: TimeInterval = 120
+
   /// `input`, when given, is written to the command's stdin, which is then closed. Use it for
   /// secrets such as API keys: arguments are visible to every user in `ps`, stdin isn't.
   static func run(_ args: [String], input: Data? = nil) async throws -> Data {
-    try await withCheckedThrowingContinuation { continuation in
-      DispatchQueue.global(qos: .userInitiated).async {
-        let process = Process()
-        let exe = path
-        if exe.hasPrefix("/") {
-          process.executableURL = URL(fileURLWithPath: exe)
-          process.arguments = args
-        } else {
-          process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-          process.arguments = [exe] + args
-        }
-        var env = ProcessInfo.processInfo.environment
-        let extra = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]
-        env["PATH"] = (extra + [env["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
-        env["NO_COLOR"] = "1"
-        if env["MARKETPULSE_DATA"] == nil, let dir = UserDefaults.standard.string(forKey: "dataDir") {
-          env["MARKETPULSE_DATA"] = dir
-        }
-        if env["MARKETPULSE_CONFIG"] == nil, let config = UserDefaults.standard.string(forKey: "configPath") {
-          env["MARKETPULSE_CONFIG"] = config
-        }
-        process.environment = env
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-        let stdin = input.map { _ in Pipe() }
-        if let stdin { process.standardInput = stdin }
-        var errData = Data()
-        let errGroup = DispatchGroup()
-        errGroup.enter()
-        DispatchQueue.global().async {
-          errData = stderr.fileHandleForReading.readDataToEndOfFile()
-          errGroup.leave()
-        }
-        do {
-          try process.run()
-        } catch {
-          continuation.resume(throwing: CLIError.launch(error.localizedDescription))
-          return
-        }
-        if let stdin, let input {
-          let writer = stdin.fileHandleForWriting
-          // A command that exits without reading must not kill the app with SIGPIPE.
-          _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-          DispatchQueue.global().async {
-            try? writer.write(contentsOf: input)
-            try? writer.close()
-          }
-        }
-        let watchdog = DispatchSource.makeTimerSource(queue: .global())
-        watchdog.schedule(deadline: .now() + 120)
-        watchdog.setEventHandler {
-          if process.isRunning {
-            process.terminate()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-              if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            }
-          }
-        }
-        watchdog.resume()
-        defer { watchdog.cancel() }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        errGroup.wait()
-        if process.terminationStatus == 0 {
-          continuation.resume(returning: data)
-        } else {
-          let stderrText = String(data: errData, encoding: .utf8) ?? ""
-          let status = Int(process.terminationStatus)
-          let message =
-            stderrText.isEmpty
-            ? String(localized: "MarketPulse exited with status \(status). If a refresh timed out, try again.")
-            : stderrText
-          continuation.resume(throwing: CLIError.failed(message))
-        }
-      }
+    let process = Process()
+    let exe = path
+    if exe.hasPrefix("/") {
+      process.executableURL = URL(fileURLWithPath: exe)
+      process.arguments = args
+    } else {
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+      process.arguments = [exe] + args
+    }
+    var env = ProcessInfo.processInfo.environment
+    let extra = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]
+    env["PATH"] = (extra + [env["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
+    env["NO_COLOR"] = "1"
+    if env["MARKETPULSE_DATA"] == nil, let dir = UserDefaults.standard.string(forKey: "dataDir") {
+      env["MARKETPULSE_DATA"] = dir
+    }
+    if env["MARKETPULSE_CONFIG"] == nil, let config = UserDefaults.standard.string(forKey: "configPath") {
+      env["MARKETPULSE_CONFIG"] = config
+    }
+    process.environment = env
+    let outcome: CommandOutcome
+    do {
+      outcome = try await CommandRunner.run(process, input: input, limit: limit)
+    } catch {
+      throw CLIError.launch(error.localizedDescription)
+    }
+    switch outcome {
+    case .timedOut:
+      throw CLIError.timedOut
+    case .exited(let status, let output, let errors):
+      if status == 0 { return output }
+      let message = String(data: errors, encoding: .utf8) ?? ""
+      throw CLIError.failed(
+        message.isEmpty ? String(localized: "MarketPulse exited with status \(status).") : message)
     }
   }
 }
@@ -151,17 +114,20 @@ enum CLI {
 enum TerminalLauncher {
   static let choices = ["auto", "ghostty", "iterm", "kitty", "wezterm", "terminal"]
 
-  static func open(command: String) {
+  /// Throws what macOS says when the terminal can't be opened: it isn't installed, say, or
+  /// MarketPulse isn't allowed to control it.
+  @MainActor
+  static func open(command: String) async throws {
     let choice = UserDefaults.standard.string(forKey: "terminal") ?? "auto"
     switch choice == "auto" ? detect() : choice {
     case "ghostty":
-      launch("/usr/bin/open", ["-na", "Ghostty", "--args", "-e", command])
+      try await launch("/usr/bin/open", ["-na", "Ghostty", "--args", "-e", command])
     case "kitty":
-      launch("/usr/bin/open", ["-na", "kitty", "--args", command])
+      try await launch("/usr/bin/open", ["-na", "kitty", "--args", command])
     case "wezterm":
-      launch("/usr/bin/open", ["-na", "WezTerm", "--args", "start", "--", command])
+      try await launch("/usr/bin/open", ["-na", "WezTerm", "--args", "start", "--", command])
     case "iterm":
-      appleScript(
+      try await appleScript(
         """
         tell application "iTerm"
             activate
@@ -169,7 +135,7 @@ enum TerminalLauncher {
         end tell
         """)
     default:
-      appleScript(
+      try await appleScript(
         """
         tell application "Terminal"
             activate
@@ -202,15 +168,19 @@ enum TerminalLauncher {
     s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
   }
 
-  private static func launch(_ exe: String, _ args: [String]) {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: exe)
-    p.arguments = args
-    try? p.run()
+  private static func launch(_ exe: String, _ args: [String]) async throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: exe)
+    process.arguments = args
+    // The limit leaves time to answer when macOS asks whether MarketPulse may control the terminal.
+    let outcome = try await CommandRunner.run(process, limit: 120)
+    if case .exited(let status, _, let errors) = outcome, status != 0 {
+      throw CLIError.failed(String(decoding: errors, as: UTF8.self))
+    }
   }
 
-  private static func appleScript(_ source: String) {
-    launch("/usr/bin/osascript", ["-e", source])
+  private static func appleScript(_ source: String) async throws {
+    try await launch("/usr/bin/osascript", ["-e", source])
   }
 }
 

@@ -404,7 +404,10 @@ def test_a_failed_plan_leaves_the_rest_of_the_report(tracker, ledger, holdings, 
     assert [y["year"] for y in payload["years"]] == [2025, 2024] and payload["room"] and payload["notes"]
 
 
-def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatch):
+@pytest.mark.parametrize("rates_known", [True, False])
+def test_the_plan_limits_its_exchange_rate_lookups(tracker, store, holdings, fake, monkeypatch, rates_known):
+    from marketpulse.desktop import PLAN_FX_BUDGET_SECONDS
+
     budgets = []
     real = tracker._tax_fx
 
@@ -413,10 +416,13 @@ def test_the_plan_limits_its_exchange_rate_lookups(tracker, holdings, monkeypatc
         return real(*args, budget=budget, **kwargs)
 
     monkeypatch.setattr(tracker, "_tax_fx", spy)
+    add_txn(store, holdings, TxnType.BUY, "2025-03-03", "AAPL", 5, 100, ccy="USD")
+    if rates_known:
+        fake.set_history("USDCAD=X", {"2025-03-03": 1.4}, "CAD")
     assert tax_report(tracker)["plan"] is not None
-    from marketpulse.desktop import PLAN_FX_BUDGET_SECONDS
-
-    assert budgets[-1] == PLAN_FX_BUDGET_SECONDS  # the plan is built last
+    # The report's own lookup, which has no limit. The plan shares its rates, and looks again, for
+    # a few seconds at most, only when one was missing.
+    assert budgets == ([None] if rates_known else [None, PLAN_FX_BUDGET_SECONDS])
 
 
 def test_a_slow_report_skips_the_plan(tracker, ledger, holdings, monkeypatch):

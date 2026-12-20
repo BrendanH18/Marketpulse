@@ -21,7 +21,9 @@ from textual.widgets import DataTable, Input
 from .. import fmt
 from ..market import PERIODS
 from ..models import Transaction
+from ..services import SNAPSHOT_UNSAVED
 from ..valuation import PositionView
+from . import extras
 from .constants import (
     ACTIVITY_FILTER_MODES,
     ALERT_FILTER_MODES,
@@ -556,8 +558,7 @@ def step_year(app: MarketPulseApp, delta: int) -> None:
         app.render_tax()
         app.notify(f"Tax year: {app.tax_year or 'all'}", timeout=2)
     elif app.workspace == "income":
-        state = app.tracker.store.ledger()
-        years = sorted({int(e.date[:4]) for e in state.income})
+        years = extras.income_years(app)
         if not years:
             app.notify("No income years to select", timeout=2)
             return
@@ -630,15 +631,17 @@ def problems(app: MarketPulseApp) -> list[tuple[str, list[str]]]:
 
     issues = [
         "  ".join(part for part in (i.date, f"#{i.txn_id}" if i.txn_id is not None else "", shown(i.message)) if part)
-        for i in app.tracker.store.ledger().issues
+        for i in app.ledger.state.issues
     ]
     v = app.view
     left_out = [shown(text) for text in v.excluded] if v else []
     if v is not None:
         left_out += [f"Archived {name} still holds value" for name in v.archived_with_value]
     errors = {**(v.errors if v else {}), **app.watch_errors}
+    unsaved = errors.pop(SNAPSHOT_UNSAVED, None)
     quotes = [f"{symbol}: {message}" for symbol, message in sorted(errors.items())]
-    return [("Ledger issues", issues), ("Left out of net worth", left_out), ("Quotes unavailable", quotes)]
+    sections = [("Ledger issues", issues), ("Left out of net worth", left_out), ("Quotes unavailable", quotes)]
+    return [*sections, ("Not saved", [unsaved])] if unsaved else sections
 
 
 def show_problems(app: MarketPulseApp) -> None:

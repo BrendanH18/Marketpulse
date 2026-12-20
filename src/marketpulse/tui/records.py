@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
@@ -10,8 +9,9 @@ from typing import TYPE_CHECKING
 from textual.widgets import DataTable
 
 from .. import fmt, render
-from ..market import MarketError
 from ..models import AssetKind, Transaction, TxnType, parse_date, today
+from .background import SAVE_ERRORS, reporting
+from .ledger import Ledger
 from .screens import AccountForm, AssetForm, ConfirmScreen, PromptScreen, RoomForm, TransactionForm, input_number
 
 if TYPE_CHECKING:
@@ -56,6 +56,7 @@ def _txn_done(
 
 def save_txn(app: MarketPulseApp, txn: Transaction, restore_id: str | None = None, revision: str | None = None) -> None:
     tr = app.tracker
+    entered = replace(txn)  # saving works out a blank currency
     try:
         if txn.id is not None:
             tr.update_transaction(txn, restore_id=restore_id, revision=revision)
@@ -71,21 +72,52 @@ def save_txn(app: MarketPulseApp, txn: Transaction, restore_id: str | None = Non
                 else f"{fmt.money(saved.gross_value, privacy=private)} {saved.symbol}".strip()
             )
             message = f"{saved.type.value.title()} {what} {saved.currency} → {acct.name if acct else ''}"
-    except (ValueError, MarketError, sqlite3.Error, OSError) as e:
-        app.call_from_thread(
-            app.notify, "Check the entry or try again." if app.privacy else str(e), title="Not saved", severity="error"
-        )
+    except Exception as e:  # whatever went wrong, what was typed isn't lost
+        reason = "Check the entry or try again." if app.privacy else str(e)
+        if not app.on_ui(app._save_failed, entered, restore_id, revision, reason):
+            app._unsaved.append((entered, restore_id, revision, reason))  # `tui.run` prints it
         return
-    app.call_from_thread(app.after_change, message)
+    app.on_ui(app.after_change, message, reread(app))
     if txn.type in (TxnType.BUY, TxnType.DRIP):
         try:
             sales = tr.losses_cancelled(txn)
         except Exception:  # the entry is already saved, so a failed check mustn't look like a failed save
             return
         if sales:
-            app.call_from_thread(
+            app.on_ui(
                 app.notify, render.loss_cancelled_text(sales, privacy=app.privacy), severity="warning", timeout=10
             )
+
+
+def reread(app: MarketPulseApp) -> Ledger | None:
+    """In a worker that has just written: the ledger as it is now, so the UI thread needn't read or replay it."""
+    try:
+        return Ledger(app.tracker.read_ledger())
+    except Exception:  # the write is done; whatever shows it next reads again
+        return None
+
+
+def save_failed(
+    app: MarketPulseApp, txn: Transaction, restore_id: str | None, revision: str | None, reason: str
+) -> None:
+    app.notify(reason, title="Not saved", severity="error")
+    if revision is not None:
+        reason += " If the ledger changed, close this and edit the entry again to review its current details."
+    app._unsaved.append((txn, restore_id, revision, reason))
+    reopen_unsaved(app)
+
+
+def reopen_unsaved(app: MarketPulseApp) -> None:
+    """Bring back the form of an entry that couldn't be saved, once no other form or menu is open."""
+    if not app._unsaved or len(app.screen_stack) > 1:
+        return
+    txn, restore_id, revision, reason = app._unsaved[0]
+    try:
+        form = TransactionForm(app.tracker, txn=txn, symbols=app.known_symbols(), error=reason)
+    except SAVE_ERRORS:
+        return  # the database still can't be read; the clock tick tries again
+    del app._unsaved[0]
+    app.push_screen(form, lambda edited: app._txn_done(edited, restore_id, revision))
 
 
 def action_edit(app: MarketPulseApp) -> None:
@@ -116,7 +148,7 @@ def selected_transaction(app: MarketPulseApp) -> Transaction | None:
     if app.workspace != "activity":
         return None
     key = app._selected_key(app.query_one("#activity-table", DataTable))
-    return next((t for t in app.tracker.store.transactions() if str(t.id) == key), None)
+    return app.ledger.by_id.get(key) if key else None
 
 
 def action_duplicate(app: MarketPulseApp) -> None:
@@ -165,11 +197,12 @@ def action_delete(app: MarketPulseApp) -> None:
 
         def unwatch(yes: bool | None) -> None:
             if yes:
-                store.remove_watch([sym])
-                app._watch_key = None
-                app.watch_symbols = [s for s in app.watch_symbols if s != sym]
-                app.render_watchlist()
-                app.notify(f"Removed {sym} from watchlist")
+                with reporting(app, "Watchlist not saved"):
+                    store.remove_watch([sym])
+                    app._watch_key = None
+                    app.watch_symbols = [s for s in app.watch_symbols if s != sym]
+                    app.render_watchlist()
+                    app.notify(f"Removed {sym} from watchlist")
 
         app.push_screen(ConfirmScreen(f"Remove {sym} from the watchlist?"), unwatch)
     elif ws == "alerts":
@@ -180,9 +213,10 @@ def action_delete(app: MarketPulseApp) -> None:
 
         def remove(yes: bool | None) -> None:
             if yes:
-                store.delete_alert(alert.saved_id)
-                app.render_alerts()
-                app.notify("Alert removed")
+                with reporting(app, "Not deleted"):
+                    store.delete_alert(alert.saved_id)
+                    app.render_alerts()
+                    app.notify("Alert removed")
 
         app.push_screen(ConfirmScreen(f"Delete alert #{alert.id}?", alert.describe()), remove)
     elif ws == "tax":
@@ -194,8 +228,9 @@ def action_delete(app: MarketPulseApp) -> None:
 
         def confirmed(yes: bool | None) -> None:
             if yes:
-                store.delete_account(acct.saved_id)
-                app.after_change(f"Deleted {acct.name}")
+                with reporting(app, "Not deleted"):
+                    store.delete_account(acct.saved_id)
+                    app.after_change(f"Deleted {acct.name}")
 
         app.push_screen(
             ConfirmScreen(
@@ -227,7 +262,7 @@ def action_undo(app: MarketPulseApp) -> None:
 def _delete_txn(app: MarketPulseApp, txn_id: int, restore_id: str, revision: str) -> bool:
     try:
         app.tracker.delete_transaction(txn_id, restore_id=restore_id, revision=revision)
-    except ValueError as e:
+    except SAVE_ERRORS as e:
         app.notify(str(e), title="Not deleted", severity="error")
         return False
     return True
@@ -239,24 +274,25 @@ def action_new_account(app: MarketPulseApp) -> None:
 
 
 def action_add_asset(app: MarketPulseApp) -> None:
-    accounts = app.tracker.store.accounts() or [app.tracker.store.ensure_default_account(app.tracker.base)]
+    store = app.tracker.store
+    accounts = store.accounts() or [store.ensure_default_account(app.tracker.base)]
 
-    def done(result) -> None:
-        if result is None:
-            return
+    def save(result) -> None:
         asset, txn = result
-        existed = asset.symbol in app.tracker.store.assets()
-        app.tracker.store.upsert_asset(asset)
+        existed = asset.symbol in store.assets()
+        store.upsert_asset(asset)
         try:
             app.tracker.add_transaction(txn)
-        except ValueError as e:
+        except Exception:
             if not existed:
-                app.tracker.store.delete_asset(asset.symbol)  # don't leave an asset row with no holding
-            app.notify(str(e), severity="error")
-            return
-        app.after_change(f"Added {asset.name}")
+                store.delete_asset(asset.symbol)  # don't leave an asset row with no holding
+            raise
 
-    app.push_screen(AssetForm(accounts), done)
+    def done(result) -> None:
+        if result is not None:
+            app.after_change(f"Added {result[0].name}")
+
+    app.push_screen(AssetForm(accounts, save=save), done)
 
 
 def action_value_asset(app: MarketPulseApp) -> None:
@@ -280,7 +316,7 @@ def action_value_asset(app: MarketPulseApp) -> None:
         if sym not in manual:
             app.notify(f"{sym} is not a manual asset.", severity="error")
             return
-        holders = [h for h in app.tracker.store.ledger().open_holdings() if h.symbol == sym]
+        holders = [h for h in app.ledger.state.open_holdings() if h.symbol == sym]
         if not holders:
             app.notify(f"No holding of {sym}.", severity="error")
             return
@@ -298,25 +334,23 @@ def action_value_asset(app: MarketPulseApp) -> None:
         except ValueError as e:
             app.notify(str(e), severity="error")
             return
+        except SAVE_ERRORS as e:
+            app.notify(str(e), title="Not saved", severity="error")
+            ask(value)
+            return
         app.after_change(f"{sym} valued at {fmt.money(amount, privacy=app.privacy)}")
 
+    def ask(value: str) -> None:
+        hint = f"Manual assets: {', '.join(manual)}"
+        app.push_screen(PromptScreen("Update manual asset value", "SYMBOL VALUE [DATE]", value, hint=hint), done)
+
     ctx_sym = app.context_symbol()
-    initial_sym = ctx_sym if ctx_sym in manual else manual[0]
-    app.push_screen(
-        PromptScreen(
-            "Update manual asset value",
-            "SYMBOL VALUE [DATE]",
-            initial_sym + " ",
-            hint=f"Manual assets: {', '.join(manual)}",
-        ),
-        done,
-    )
+    ask((ctx_sym if ctx_sym in manual else manual[0]) + " ")
 
 
 def action_room(app: MarketPulseApp) -> None:
     def done(result) -> None:
         if result:
-            app.tracker.store.set_room(*result)
             app.after_change(f"{result[0]} room saved")
 
-    app.push_screen(RoomForm(), done)
+    app.push_screen(RoomForm(save=lambda room: app.tracker.store.set_room(*room)), done)

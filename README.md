@@ -280,7 +280,7 @@ uv sync --locked --dev --python 3.11
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked mypy
-uv run --locked pytest -q
+uv run --locked pytest -q -n auto
 ```
 
 The test suite uses a fake market transport and isolated data paths. CI checks

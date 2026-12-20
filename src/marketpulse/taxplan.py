@@ -117,8 +117,11 @@ def plan(
     base: str,
     today: str,
     identical: IdenticalProperty | None = None,
+    known: TaxReport | None = None,
 ) -> TaxPlan:
-    """What selling each market-priced holding in an active taxable account today would report."""
+    """What selling each market-priced holding in an active taxable account today would report.
+
+    `known` is the caller's report on the same transactions, rates and `today`, if it has one."""
     day = date.fromisoformat(today)
     window = timedelta(days=SUPERFICIAL_WINDOW_DAYS)
     lots = [p for p in positions if p.kind is AssetKind.MARKET and is_taxable(p.account)]
@@ -138,7 +141,8 @@ def plan(
     def report_for(txns: Sequence[Transaction]) -> TaxReport:
         return compute(txns, accounts, fx, today=today, identical=identical, fx_currency=base)
 
-    report = report_for(transactions)
+    # Today's spot rates only stand in for unknown ones, so without any the report is the same.
+    report = known if known is not None and not known.rate_unknown else report_for(transactions)
     sales: dict[str, PlannedSale] = {}
     sells: list[Transaction] = []
     # IDs after every saved one, so these sales come last today, after any already recorded.
@@ -180,7 +184,7 @@ def plan(
     released: dict[str, float] = defaultdict(float)  # earlier sales' denied losses that selling releases
     for d in report.dispositions:
         released[d.pool] += d.denied
-    for d in report_for([*transactions, *sells]).dispositions:
+    for d in report_for([*transactions, *sells]).dispositions if sells else ():
         if d.txn_id in planned:
             allowed[d.pool] += d.allowed_gain
         else:

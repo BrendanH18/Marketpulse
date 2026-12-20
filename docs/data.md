@@ -185,6 +185,14 @@ configuration file isn't part of a backup and doesn't change. `--latest` skips
 are copies of the ledger you're replacing. The CLI asks for confirmation; `--yes` skips
 it. Use the overridden data directory if `MARKETPULSE_DATA` is set.
 
+### Recover a damaged ledger
+
+If the database file itself is damaged (a failing disk, or a copy made while it was in
+use), MarketPulse says so and leaves the file as it is. SQLite can't write to a damaged
+database, so move `marketpulse.db`, and any `marketpulse.db-wal` beside it, to another
+folder first, then run `marketpulse backup restore --latest`. MarketPulse doesn't take a
+backup of a damaged ledger, so your last good backups aren't pushed out by bad ones.
+
 ## Upgrades and legacy portfolios
 
 Database migrations are versioned and transactional, with a backup before a

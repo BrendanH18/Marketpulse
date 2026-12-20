@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,6 +12,8 @@ from textual.widgets import DataTable, Input
 from ..alerts import notify as desktop_notify
 from ..files import open_private_text
 from ..themes import pretty_name, theme_names
+from . import records
+from .background import reporting
 from .constants import ALLOC_MODES, NW_RANGES, SORT_MODES
 from .screens import AlertForm, HelpScreen, PromptScreen, SearchScreen
 from .widgets import ChartView
@@ -22,11 +25,10 @@ if TYPE_CHECKING:
 def action_alert(app: MarketPulseApp) -> None:
     def done(alert) -> None:
         if alert is not None:
-            app.tracker.store.add_alert(alert)
             app.render_alerts()
             app.notify(f"Alert set: {alert.describe()}")
 
-    app.push_screen(AlertForm(app.context_symbol()), done)
+    app.push_screen(AlertForm(app.context_symbol(), save=app.tracker.store.add_alert), done)
 
 
 def action_toggle_alert(app: MarketPulseApp) -> None:
@@ -37,8 +39,9 @@ def action_toggle_alert(app: MarketPulseApp) -> None:
     if alert:
         alert.active = not alert.active
         alert.triggered_at = ""
-        app.tracker.store.update_alert(alert)
-        app.render_alerts()
+        with reporting(app, "Alert update failed"):
+            app.tracker.store.update_alert(alert)
+            app.render_alerts()
 
 
 def action_watch_add(app: MarketPulseApp, prompt: bool = False) -> None:
@@ -47,12 +50,13 @@ def action_watch_add(app: MarketPulseApp, prompt: bool = False) -> None:
     def add(symbol: str | None) -> None:
         if not symbol:
             return
-        added = app.tracker.store.add_watch([symbol])
-        app.notify(f"Watching {symbol}" if added else f"{symbol} is already on the watchlist")
-        if added:
-            app.watch_symbols = app.tracker.store.watchlist()
-            app.render_watchlist()
-            app.load_data()
+        with reporting(app, "Watchlist not saved"):
+            added = app.tracker.store.add_watch([symbol])
+            app.notify(f"Watching {symbol}" if added else f"{symbol} is already on the watchlist")
+            if added:
+                app.watch_symbols = app.tracker.store.watchlist()
+                app.render_watchlist()
+                app.load_data()
 
     if sym:
         add(sym)
@@ -68,9 +72,10 @@ def action_move_watch(app: MarketPulseApp, delta: int) -> None:
         return
     sym = app.context_symbol()
     if sym:
-        app.tracker.store.move_watch(sym, delta)
-        app.watch_symbols = app.tracker.store.watchlist()
-        app.render_watchlist()
+        with reporting(app, "Watchlist not saved"):
+            app.tracker.store.move_watch(sym, delta)
+            app.watch_symbols = app.tracker.store.watchlist()
+            app.render_watchlist()
 
 
 def action_search(app: MarketPulseApp) -> None:
@@ -115,6 +120,7 @@ def action_import_csv(app: MarketPulseApp) -> None:
         PromptScreen(
             "Import transactions from CSV",
             "~/Downloads/activities.csv",
+            app._import_path,
             hint="Detects Questrade and Wealthsimple exports and common columns; duplicates are skipped.",
         ),
         done,
@@ -127,16 +133,19 @@ def import_csv(app: MarketPulseApp, path: str) -> None:
     store = app.tracker.store
     try:
         result = import_transactions(store, Path(path).expanduser(), default_account=next(iter(store.accounts()), None))
-    except (OSError, ValueError) as e:
-        app.call_from_thread(app.notify, str(e), title="Import failed", severity="error")
+    except Exception as e:  # a locked database or a malformed file: nothing was imported
+        app._import_path = path
+        if not app.on_ui(app.notify, str(e), title="Import failed", severity="error"):
+            app.exit_messages.append(f"Import failed: {e}")
         return
+    app._import_path = ""
     message = f"Imported {result.added} · {result.duplicates} duplicates · {len(result.skipped)} skipped"
     if result.profile != "generic":
         message = f"{result.profile_label}: {message}"
     if result.backup is not None:
         # Same safety net as the CLI: name the file that undoes this import.
         message += f"\nbackup: {result.backup.name}"
-    app.call_from_thread(app.after_change, message)
+    app.on_ui(app.after_change, message, records.reread(app))
 
 
 def action_export_csv(app: MarketPulseApp) -> None:
@@ -151,7 +160,7 @@ def action_export_csv(app: MarketPulseApp) -> None:
         try:
             with open_private_text(target) as f:
                 n = export_transactions(app.tracker.store, f)
-        except OSError as e:
+        except (OSError, sqlite3.Error) as e:
             app.notify(str(e), severity="error")
             return
         app.notify(f"Exported {n} transactions → {target}")
@@ -160,18 +169,18 @@ def action_export_csv(app: MarketPulseApp) -> None:
 
 
 def action_backfill(app: MarketPulseApp) -> None:
-    app.call_from_thread(app.notify, "Rebuilding history from your ledger…", title="Backfill")
+    app.on_ui(app.notify, "Rebuilding history from your ledger…", title="Backfill")
     try:
         n = app.tracker.backfill()
     except Exception as e:
-        app.call_from_thread(app.notify, str(e), title="Backfill failed", severity="error")
+        app.on_ui(app.notify, str(e), title="Backfill failed", severity="error")
         return
-    app.call_from_thread(app.after_change, f"Rebuilt {n:,} daily snapshots")
+    app.on_ui(app.after_change, f"Rebuilt {n:,} daily snapshots")
 
 
 def action_privacy(app: MarketPulseApp) -> None:
     app.config.privacy = not app.config.privacy
-    app.config.save()
+    app.save_settings()
     app.refresh_all_views()
     if app.chart_symbol:  # the chart's quote line shows the held quantity and gain, so redraw it with the new masks
         view = app.query_one(ChartView)

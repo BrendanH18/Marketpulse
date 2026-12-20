@@ -29,7 +29,8 @@ struct TransactionSheet: View {
   }
   /// What the chosen account holds of the symbol now, for share entries.
   private var held: DesktopPosition? {
-    model.desktop?.positions.first { String($0.accountId) == draft.account && $0.symbol == entry.symbolCode }
+    let symbol = entry.symbolCode
+    return model.desktop?.positions.first { String($0.accountId) == draft.account && $0.symbol == symbol }
   }
   var body: some View {
     SheetLayout(

@@ -797,3 +797,11 @@ def test_drip_and_return_of_capital_must_be_in_the_holding_currency(tracker, sto
         )
     h = store.ledger().holdings[(acct.saved_id, "AAPL")]
     assert (h.quantity, h.book, h.currency) == (11, 1000, "USD")  # 1,000 + 140 DRIP − 140 ROC
+
+
+def test_a_refused_acb_increase_keeps_its_capitals(tracker, store):
+    acct = store.add_account(Account(name="Maple Margin"))
+    with pytest.raises(ValueError, match="^Not recorded: on 2026-01-05, ACB increase for XEQT.TO with nothing held"):
+        tracker.add_transaction(
+            Transaction(acct.saved_id, TxnType.ACB_INCREASE, "2026-01-05", "XEQT.TO", amount=25, currency="CAD")
+        )

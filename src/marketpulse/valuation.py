@@ -132,6 +132,9 @@ class PortfolioView:
     by_class: list[Breakdown] = field(default_factory=list)
     by_currency: list[Breakdown] = field(default_factory=list)
     as_of: datetime = field(default_factory=datetime.now)
+    # Money in and out (`analytics.external_flows`) of the ledger this was valued from, when the
+    # Tracker built it, so returns compare the value with that ledger's own contributions.
+    flows: list[tuple[str, float, str]] | None = field(default=None, repr=False, compare=False)
 
     def exclude(self, text: str, code: str, **args: str) -> None:
         """Leave something out of the totals, saying what (`text`, English) and why (`code`)."""

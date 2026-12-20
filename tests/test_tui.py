@@ -456,7 +456,7 @@ def test_failed_workspace_loads_offer_a_retry(tracker):
             await app.workers.wait_for_complete()
             for key, section, method, selector in [
                 ("6", "income", "income_forecast", "#income-hint"),
-                ("7", "tax", "tax_years", "#tax-view"),
+                ("7", "tax", "tax_years_and_foreign_property", "#tax-view"),
             ]:
                 with patch.object(tracker, method, side_effect=OSError("Fictional read failure")):
                     await pilot.press(key)
@@ -497,7 +497,10 @@ def test_terminal_save_confirmation_lookup_failure_is_safe_to_retry(tracker, sto
     run(scenario())
 
 
-@pytest.mark.parametrize("section, key, method", [("tax", "7", "tax_years"), ("income", "6", "income_forecast")])
+@pytest.mark.parametrize(
+    "section, key, method",
+    [("tax", "7", "tax_years_and_foreign_property"), ("income", "6", "income_forecast")],
+)
 def test_workspace_retry_ignores_late_failure(tracker, section, key, method):
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
