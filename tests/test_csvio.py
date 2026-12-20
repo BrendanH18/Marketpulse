@@ -4,7 +4,7 @@ import pytest
 from click.testing import CliRunner
 
 from marketpulse.cli import main
-from marketpulse.csvio import export_transactions, import_transactions, parse_type
+from marketpulse.csvio import export_transactions, import_transactions, parse_type, read_headers
 from marketpulse.db import Store
 from marketpulse.models import Account, AccountType, Transaction, TxnType
 
@@ -341,15 +341,37 @@ def test_preview_uses_the_default_account_as_it_is_now(store):
     assert result.added == 0 and result.skipped == [(2, "account 'TFSA' is archived")]
 
 
-def test_a_csv_with_a_stray_quote_is_refused_with_a_reason(store, tmp_path):
-    """An unclosed quote swallows the rest of the file into one field, which Python refuses past 128 KB."""
-    store.add_account(Account(name="Maple TFSA"))
+@pytest.mark.parametrize("later_rows", [1, 6000])
+def test_a_csv_with_a_stray_quote_is_refused_with_a_reason(store, tmp_path, later_rows):
+    """An unclosed note can swallow a later trade even when the field fits in 128 KB."""
     path = tmp_path / "stray-quote.csv"
-    row = "2026-01-05,BUY,XEQT.TO,10,30\n"
-    path.write_text("date,type,symbol,quantity,price\n" + row + '2026-01-06,BUY,"XEQT.TO,10,30\n' + row * 6000)
+    row = "2026-01-05,Maple,BUY,XEQT.TO,10,30,ok\n"
+    path.write_text(
+        "date,account,type,symbol,quantity,price,note\n"
+        + row
+        + '2026-01-06,Maple,BUY,XEQT.TO,10,30,"unfinished\n'
+        + row * later_rows
+    )
     for dry_run in (True, False):
         with pytest.raises(ValueError, match="The CSV can't be read .*quote mark"):
             import_transactions(store, path, dry_run=dry_run)
-    assert store.transactions() == []
+    assert store.transactions() == [] and store.accounts() == []
     result = CliRunner().invoke(main, ["import", str(path)])
     assert result.exit_code == 1 and "The CSV can't be read" in result.output
+
+
+def test_a_stray_quote_in_the_header_is_reported():
+    with pytest.raises(ValueError, match="The CSV can't be read .*quote mark"):
+        read_headers('date,type,"note\n2026-01-05,DEPOSIT,ok\n')
+
+
+def test_quoted_multiline_notes_still_import(store):
+    text = (
+        "date,account,type,amount,note\n"
+        '2026-01-05,Maple,DEPOSIT,100,"first, ""quoted""\nsecond"\n'
+        "2026-01-06,Maple,DEPOSIT,20,after\n"
+    )
+    preview = import_transactions(store, io.StringIO(text), dry_run=True)
+    result = import_transactions(store, io.StringIO(text), expect_fingerprint=preview.fingerprint)
+    assert preview.added == result.added == 2
+    assert [t.note for t in store.transactions()] == ['first, "quoted"\nsecond', "after"]

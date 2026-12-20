@@ -597,14 +597,17 @@ def test_editing_an_entry_of_an_archived_account_works(tracker, store, main):
 # ── input that used to be lost ────────────────────────────────────────────────
 
 
-def test_a_failed_save_reopens_the_form_with_what_was_typed(tracker, store, main):
+@pytest.mark.parametrize(("kind", "price"), [("BUY", "151.25"), ("BUY", "0"), ("SELL", "0")])
+def test_a_failed_save_reopens_the_form_with_what_was_typed(tracker, store, main, kind, price):
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
         async with app.run_test(size=(140, 50)) as pilot:
             await idle(app, pilot)
-            await pilot.press("1", "b")
+            app.action_trade(kind)
+            await pilot.pause()
             form = app.screen
-            for field, value in [("symbol", "AAPL"), ("quantity", "3"), ("price", "151.25"), ("note", "typed")]:
+            fields = {"symbol": "AAPL", "quantity": "1", "price": price, "note": "typed"}
+            for field, value in fields.items():
                 form.query_one(f"#f-{field}", Input).value = value
             await pilot.pause()
             with patch.object(store, "_write", side_effect=LOCKED):
@@ -613,15 +616,15 @@ def test_a_failed_save_reopens_the_form_with_what_was_typed(tracker, store, main
             reopened = app.screen
             assert isinstance(reopened, TransactionForm) and reopened is not form
             assert "database is locked" in str(reopened.query_one("#form-error", Static).content)
-            typed = {f: reopened.query_one(f"#f-{f}", Input).value for f in ("symbol", "quantity", "price", "note")}
-            assert typed == {"symbol": "AAPL", "quantity": "3", "price": "151.25", "note": "typed"}
+            await until(pilot, lambda: reopened.live_price == 200)
+            assert {f: reopened.query_one(f"#f-{f}", Input).value for f in fields} == fields
             reopened.action_save()
             await idle(app, pilot)
             assert len(app.screen_stack) == 1
 
     run(scenario())
     added = [t for t in store.transactions() if t.note == "typed"]
-    assert len(added) == 1 and (added[0].quantity, added[0].price) == (3, 151.25)
+    assert len(added) == 1 and (added[0].type, added[0].quantity, added[0].price) == (kind, 1, float(price))
 
 
 def test_an_entry_comes_back_when_another_window_deleted_its_accounts(tracker, store, main):
@@ -704,16 +707,20 @@ alerts.notify = lambda *a, **k: True
 from marketpulse.config import Config
 from marketpulse.db import Store
 from marketpulse.market import CurlTransport
-from marketpulse.models import Account, Transaction, TxnType
+from marketpulse.models import Account, Alert, Transaction, TxnType
 from marketpulse.tui import app as tui_app, run
 
 store = Store()
 account = store.add_account(Account(name="Fictional"))
 store.add_transaction(Transaction(account.id, TxnType.BUY, "2024-01-02", "XEQT.TO", 1, 30, currency="CAD"))
+if sys.argv[1] == "alert":
+    store.add_alert(Alert("ONLY", "above", 10))
 store.close()
 asked = threading.Event()
 
 def never_answers(self, url, params, **kwargs):
+    if sys.argv[1] == "alert" and "ONLY" not in params.get("symbols", "").split(","):
+        return {"spark": {"result": []}}
     asked.set()
     threading.Event().wait()
 
@@ -744,13 +751,14 @@ print("closed")
 """
 
 
-def test_quitting_finishes_saves_but_never_waits_for_the_network(tmp_path):
+@pytest.mark.parametrize("blocked", ["holding", "alert"])
+def test_quitting_finishes_saves_but_never_waits_for_the_network(tmp_path, blocked):
     env = {
         **os.environ,
         "MARKETPULSE_DATA": str(tmp_path / "quit"),
         "MARKETPULSE_CONFIG": str(tmp_path / "quit" / "config.toml"),
     }
-    done = subprocess.run([sys.executable, "-c", QUIT], env=env, capture_output=True, text=True, timeout=45)
+    done = subprocess.run([sys.executable, "-c", QUIT, blocked], env=env, capture_output=True, text=True, timeout=45)
     assert done.returncode == 0, done.stderr
     assert "Not saved" in done.stderr and "Fictional refusal" in done.stderr
     store = Store(tmp_path / "quit" / "marketpulse.db")
@@ -797,6 +805,49 @@ def test_a_failed_alert_check_still_shows_the_new_prices(tracker, store, main):
         assert app.view is not None and app.view.net_worth > 0 and "portfolio" not in app.load_errors
         assert "database is locked" in messages(app)
         assert not app.query_one(TopBar).loading
+
+    run(scenario())
+
+
+def test_an_unavailable_alert_quote_is_not_retried_during_the_write(tracker, store, main, fake, notifications):
+    store.add_alert(Alert("ONLY", "above", 10))
+    store.add_alert(Alert("AAPL", "above", 150))
+
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test() as pilot:
+            await idle(app, pilot)
+            assert app.view is not None and not app.load_errors
+
+    run(scenario())
+    requests = [params.get("symbols", "").split(",") for _, params in fake.calls]
+    assert [symbols for symbols in requests if "ONLY" in symbols] == [["ONLY"]]
+    assert [a.symbol for a in store.alerts() if a.triggered_at] == ["AAPL"]
+    assert len(notifications) == 1
+
+
+def test_cancelling_during_an_alert_lookup_leaves_it_for_the_next_refresh(tracker, store, fake, notifications):
+    tracker.config.market_strip = []  # The only network request is the alert lookup.
+    fake.set_quote("ONLY", 20)
+    gate = Gate(fake.get_json)
+
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test() as pilot:
+            await idle(app, pilot)
+            store.add_alert(Alert("ONLY", "above", 10))
+            with patch.object(fake, "get_json", gate):
+                try:
+                    worker = app.load_data()
+                    await arrived(gate.started)
+                    worker.cancel()
+                finally:
+                    gate.release.set()
+                await threads_done(app, pilot)
+            assert not store.alerts()[0].triggered_at and notifications == []
+            app.load_data()
+            await idle(app, pilot)
+            assert store.alerts()[0].triggered_at and len(notifications) == 1
 
     run(scenario())
 

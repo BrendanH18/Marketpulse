@@ -103,6 +103,8 @@ as `XEQT.TO` for a Toronto listing and `BTC-USD` for Bitcoin. Omit a buy or
 sell price to use the current quote; for historical records, provide the actual
 execution price and date. `--fees` records commissions. `marketpulse undo`
 deletes the latest transaction after confirmation.
+In the terminal app, entering `0` keeps the price at zero when you retry a failed
+save, edit the trade or duplicate it. Leave the price blank to use today's quote.
 
 #### The FX rate your broker charged
 
@@ -440,6 +442,10 @@ institutions, currency conversions, corporate actions, withholding tax, and any
 amount with the wrong sign for its type (a reversal or correction). Record those
 by hand. Broker formats change; if rows you expected are skipped, preview with
 `--profile generic` or rename the columns to MarketPulse's own.
+
+Quoted fields can span several lines. If a field's closing quote is missing,
+preview and import stop with an error. Fix the quote and preview again before
+importing. No transactions from the malformed file are saved.
 
 Every skipped row is listed with its line, the field at fault, its value, and
 what was expected (`line 4, date '2024-13-01': Invalid date…`). Sales, transfers

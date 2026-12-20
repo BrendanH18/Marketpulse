@@ -673,7 +673,12 @@ class MarketPulseApp(App):
         if worker.is_cancelled:
             return  # the refresh that replaced this one checks the alerts; a closed app can't show them
         try:
-            fired = tr.check_alerts({**view.quotes, **watch[1]}, notify=True)
+            # Quitting can abandon a slow quote lookup, but must finish recording and announcing a fired alert.
+            with self.threads.reading():
+                quotes = tr.alert_quotes({**view.quotes, **watch[1]})
+            if worker.is_cancelled:
+                return
+            fired = tr.check_alerts(quotes, notify=True, fetch_missing=False)
         except Exception as e:
             self.on_ui(self.notify, str(e), title="Alerts not checked", severity="error")
             return

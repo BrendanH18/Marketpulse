@@ -125,11 +125,17 @@ def _saved_rates(raw: str | None) -> tuple[str, float, dict[str, float]] | None:
     try:
         saved = json.loads(raw or "null")
         start, fetched_at, rates = saved["start"], epoch_seconds(saved["fetched_at"]), saved["closes"]
-        if isinstance(start, str) and fetched_at is not None and all(positive(r) for r in rates.values()):
-            return start, fetched_at, rates
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
-    return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(start, str) or fetched_at is None or not isinstance(rates, dict):
+        return None
+    closes = {}
+    for day, value in rates.items():
+        rate = positive(value)
+        if rate is None:
+            return None
+        closes[day] = rate
+    return start, fetched_at, closes
 
 
 class Tracker:
@@ -472,13 +478,26 @@ class Tracker:
 
     # ── alerts ────────────────────────────────────────────────────────────────
 
-    def check_alerts(self, quotes: dict[str, Quote] | None = None, *, notify: bool = True) -> list[Alert]:
+    def alert_quotes(self, quotes: dict[str, Quote] | None = None) -> dict[str, Quote]:
+        """Fetch prices for active alerts that the portfolio and watchlist haven't supplied."""
         active = self.store.alerts(active_only=True)
         if not active:
+            return {}
+        quotes = quotes or {}
+        missing = sorted({a.symbol for a in active} - quotes.keys())
+        if not missing:
+            return quotes
+        fetched, _ = self.market.quotes(missing)
+        return {**quotes, **fetched}
+
+    def check_alerts(
+        self, quotes: dict[str, Quote] | None = None, *, notify: bool = True, fetch_missing: bool = True
+    ) -> list[Alert]:
+        """With fetch_missing=False, evaluate only the supplied quotes, even if a lookup failed."""
+        if fetch_missing:
+            quotes = self.alert_quotes(quotes)
+        if not quotes:
             return []
-        if quotes is None or any(a.symbol not in quotes for a in active):
-            fetched, _ = self.market.quotes([a.symbol for a in active])
-            quotes = {**(quotes or {}), **fetched}
         # A pause/edit may land while prices are fetched. Evaluate current rows
         # under the write lock so a stale copy cannot reactivate or overwrite it.
         with self.store.optional(), self.store.atomic():

@@ -215,6 +215,10 @@ class TransactionForm(BaseForm):
             # repr round-trips exactly: saving an untouched field keeps every digit (`:g` kept six).
             return repr(v).removesuffix(".0") if v else ""
 
+        price = val(t.price) if t else ""
+        if t and not price and t.type in (TxnType.BUY, TxnType.SELL, TxnType.TRANSFER):
+            price = "0"  # A blank field would replace the entered zero with today's live price.
+
         account_options = [
             (f"{a.name}{' (archived)' if a.archived else ''}  ·  {a.type.label}", a.id) for a in self.accounts
         ]
@@ -243,8 +247,7 @@ class TransactionForm(BaseForm):
             with Horizontal(classes="field-row"):
                 yield Input(val(t.quantity) if t else "", placeholder="Quantity", id="f-quantity", classes="k-qty")
                 yield Input(
-                    # A zero-price transfer keeps its 0: blank would take today's live price.
-                    ("0" if t.type is TxnType.TRANSFER and not t.price else val(t.price)) if t else "",
+                    price,
                     placeholder="Price (blank = live)",
                     id="f-price",
                     classes="k-price",

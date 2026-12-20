@@ -392,7 +392,7 @@ def _csv_errors() -> Iterator[None]:
 
 @_csv_errors()
 def read_headers(text: str) -> list[str]:
-    return next(csv.reader(io.StringIO(text)), [])
+    return next(csv.reader(io.StringIO(text), strict=True), [])
 
 
 def _row_reader(profile: brokers.BrokerProfile, headers: list[str]) -> Callable[[dict], dict[str, str]]:
@@ -423,7 +423,8 @@ def _summary(txn: Transaction, account: str) -> str:
 def _import(
     store: Store, text: str, *, default_account: Account | None, create_accounts: bool, profile: str, backup: bool
 ) -> ImportResult:
-    reader = csv.DictReader(io.StringIO(text))
+    # The default reader treats EOF as a closing quote, swallowing later rows into the field.
+    reader = csv.DictReader(io.StringIO(text), strict=True)
     if not reader.fieldnames:
         raise ValueError("CSV has no header row.")
     broker = brokers.resolve(profile, list(reader.fieldnames))

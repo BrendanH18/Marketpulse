@@ -157,7 +157,7 @@ To compare before restoring, run `marketpulse backup restore PATH --dry-run` or
 file and compares the total account count (including archived accounts), transaction
 count, and latest transaction date with your current ledger. A dash means there
 are no transactions. If there is no current database, the current counts are zero.
-The preview runs the backup integrity and version checks and skips startup
+The preview runs the backup integrity, foreign key and version checks and skips startup
 maintenance, so it creates no daily or pre-restore backup.
 The interactive CLI shows the comparison and checks for changes while its confirmation
 prompt is open. If it asks you to upgrade the ledger or import a legacy portfolio,
@@ -165,16 +165,15 @@ open MarketPulse with the current version before retrying the restore.
 
 A restore:
 
-1. Checks the backup first. It must pass SQLite's integrity check, be a MarketPulse
-   database, and use a schema version this build understands. A damaged file, an
-   unrelated database, or a backup from a newer MarketPulse is refused, and nothing
-   changes. An older backup is upgraded on a scratch copy; the backup file itself
-   is never modified.
+1. Checks that the backup is a MarketPulse database with a supported schema and that
+   it passes SQLite's integrity and foreign key checks. If a transaction refers to a
+   missing account, the restore stops here. MarketPulse upgrades older backups on a
+   scratch copy and leaves the original file untouched.
 2. Saves the current ledger as a `pre-restore` backup, so you can undo the restore by
    restoring that file.
 3. Replaces the ledger with the backup in one transaction, holding the ledger's write
    lock from the `pre-restore` backup to the end, so nothing written in between is lost.
-   A backup whose tables don't match (a missing column, an entry whose account is gone)
+   A backup whose tables don't match (for example, a missing column)
    fails here and is rolled back. You don't need to quit the TUI, the app, or scheduled
    jobs: they see the restored ledger on their next read, and a refresh that was already
    running when the restore landed saves no snapshot from the ledger it replaced.
@@ -198,8 +197,9 @@ database, so restoring over it fails. Instead:
    `marketpulse backup list` and restore an earlier one by its file name:
    `marketpulse backup restore FILE`.
 
-The automatic backups (daily, and before an import) don't keep a copy of a damaged
-ledger, so they don't push out your last good ones.
+MarketPulse checks each daily and pre-import backup for SQLite integrity and broken
+foreign keys before deleting older copies. If either check fails, it discards the
+new copy and keeps the earlier backups.
 
 ## Upgrades and legacy portfolios
 

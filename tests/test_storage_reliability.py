@@ -361,6 +361,24 @@ def test_a_damaged_ledger_never_replaces_a_good_backup(damaged):
     assert all(db.backup_verification_error(p) is None for p in good[:1])
 
 
+@pytest.mark.parametrize("reason", ["daily", "import"])
+def test_a_missing_account_cannot_push_out_a_restorable_backup(store, reason):
+    buy(store)
+    for _ in range(db.AUTO_BACKUP_KEEP):
+        store.backup(reason=reason)
+    good = store.backups()
+    with closing(sqlite3.connect(store.path)) as other:
+        other.execute("PRAGMA foreign_keys = OFF")
+        other.execute("DELETE FROM accounts")
+        other.commit()
+        assert other.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    with pytest.raises(BackupError, match="FOREIGN KEY.*Earlier backups were kept"):
+        store.backup(reason=reason)
+    assert store.backups() == good
+    store.restore(good[-1])
+    assert store.transactions()[0].account_id == store.accounts()[0].id
+
+
 def test_restoring_over_a_damaged_ledger_says_to_move_it_aside_which_works(damaged, tmp_path):
     store, good = damaged
     with pytest.raises(RestoreError, match="ledger is damaged.*move .*ledger.db .*backup restore"):
@@ -470,6 +488,7 @@ def test_a_valuation_is_shown_when_its_snapshot_cannot_be_saved(tracker, store, 
         '{"start": "2020-01-01", "fetched_at": "soon", "closes": {"2025-03-03": 1.4}}',
         '{"start": "2020-01-01", "fetched_at": NOW, "closes": {"2025-03-03": null}}',
         '{"start": "2020-01-01", "fetched_at": NOW, "closes": {"2025-03-03": -1.4}}',
+        '{"start": "2020-01-01", "fetched_at": NOW, "closes": {"2025-03-03": "1.2", "2025-03-04": "NaN"}}',
     ],
 )
 def test_damaged_saved_exchange_rates_are_fetched_again(tracker, store, fake, damaged):
@@ -481,6 +500,18 @@ def test_damaged_saved_exchange_rates_are_fetched_again(tracker, store, fake, da
     years, report = tracker.tax_years()
     assert [(y.year, y.net_gain) for y in years] == [(2025, pytest.approx(10 * 110 * 1.5 - 10 * 100 * 1.4))]
     assert not report.rate_unknown
+
+
+def test_saved_exchange_rates_written_as_text_are_numbers_in_the_tax_report(tracker, store, fake):
+    acct = store.add_account(Account(name="Birch Margin", currency="USD"))
+    add_txn(store, acct, "BUY", "2025-03-03", "AAPL", 10, 100, ccy="USD")
+    add_txn(store, acct, "SELL", "2025-03-04", "AAPL", 10, 110, ccy="USD")
+    closes = {"2025-03-03": "1.4", "2025-03-04": 1.5}
+    saved = {"start": "2025-02-24", "fetched_at": time.time(), "closes": closes}
+    store.set_meta("fx_history:USDCAD=X", json.dumps(saved))
+    years, report = tracker.tax_years()
+    assert not fake.calls and not report.rate_unknown
+    assert years[0].net_gain == pytest.approx(10 * 110 * 1.5 - 10 * 100 * 1.4)
 
 
 def test_a_refresh_waits_for_a_locked_ledger_only_once(tmp_path, fake, monkeypatch):

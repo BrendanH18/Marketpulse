@@ -265,9 +265,14 @@ def open_error(path: Path, error: sqlite3.Error) -> LedgerOpenError | None:
 def _integrity_problem(conn: sqlite3.Connection) -> str | None:
     try:
         problems = [row[0] for row in conn.execute("PRAGMA integrity_check")]
+        if problems != ["ok"]:
+            return "; ".join(problems[:3])
+        # integrity_check skips foreign keys. A missing account would make the restore fail at commit.
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            return "a transaction refers to a missing account (FOREIGN KEY constraint failed)"
     except sqlite3.DatabaseError as e:
         return str(e)
-    return None if problems == ["ok"] else "; ".join(problems[:3])
+    return None
 
 
 def _stage_restore(source: Path, staged: Path) -> None:
@@ -282,13 +287,10 @@ def _stage_restore(source: Path, staged: Path) -> None:
         raise RestoreError(f"{name} can't be opened: {e}") from e
     try:
         try:
-            problems = [row[0] for row in conn.execute("PRAGMA integrity_check")]
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         except sqlite3.DatabaseError as e:
             raise RestoreError(f"{name} isn't a readable database: {e}") from e
-        if problems != ["ok"]:
-            raise RestoreError(f"{name} is damaged and can't be restored: {'; '.join(problems[:3])}")
         if not _CORE_TABLES <= tables:
             raise RestoreError(f"{name} isn't a MarketPulse database.")
         if version > latest_version():
@@ -296,6 +298,8 @@ def _stage_restore(source: Path, staged: Path) -> None:
                 f"{name} uses schema version {version}, but this MarketPulse only understands up to "
                 f"{latest_version()}. Upgrade MarketPulse to restore it."
             )
+        if problem := _integrity_problem(conn):
+            raise RestoreError(f"{name} is damaged and can't be restored: {problem}")
         copy = sqlite3.connect(staged)
         try:
             conn.backup(copy)
@@ -927,7 +931,7 @@ class Store:
         """Replace the ledger with the database at `source`; returns the pre-restore backup.
 
         The file must be an intact MarketPulse database this build can read: it passes
-        `PRAGMA integrity_check`, has the core tables, and its schema version is not newer
+        SQLite's integrity and foreign key checks, has the core tables, and its schema version is not newer
         than `latest_version()`. It is copied to a scratch directory and upgraded there, so
         the backup itself is never modified and a failed upgrade never reaches the ledger.
 

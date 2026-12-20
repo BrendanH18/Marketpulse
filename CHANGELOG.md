@@ -67,12 +67,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown as stale instead.
 - Changing the symbol in the terminal app's transaction form and saving quickly could record
   the previous symbol's price and currency.
-- An entry the terminal app can't save comes back in its form instead of being lost. A locked
-  database or an unexpected response no longer closes the app, an entry in an archived account
-  can be edited, an alert is announced even when another refresh has started, and quitting no
-  longer waits for a dead network.
+- An entry the terminal app can't save comes back in its form. Retrying, editing or duplicating
+  a trade keeps a price of zero even when a live quote is available. A locked database or an
+  unexpected response no longer closes the app, and an entry in an archived account can be edited.
+- The terminal app announces fired alerts even when another refresh has started. Quitting no
+  longer waits for a dead network, including a price lookup for a symbol used only in an alert.
+- Tax reports can use saved exchange rates written as numeric text without crashing.
 - A damaged, busy or newer ledger, a full disk or an unusable folder gives one clear error
-  instead of a traceback, and so does a CSV with a quote mark that is never closed.
+  instead of a traceback. CSV preview and import reject an unclosed quote even in a small
+  file, where it could silently swallow later trades.
 - `marketpulse tui --theme` and `--refresh` no longer become permanent when another setting is
   saved, and an unreadable Omarchy theme file no longer stops commands from running.
 - A full disk or a busy ledger no longer stops a refresh: the portfolio is shown, with a
@@ -83,7 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening MarketPulse no longer waits for another window that is saving, and two windows
   upgrading a ledger at once can no longer leave it unopenable.
 - A damaged ledger is reported with the steps to
-  [recover it](docs/data.md#recover-a-damaged-ledger), and never replaces good backups.
+  [recover it](docs/data.md#recover-a-damaged-ledger). Automatic backups, verification and
+  restore now check for transactions with missing accounts before an older backup can be
+  pruned or the ledger replaced.
 - Changing a setting no longer undoes settings saved in another window, and an unreadable
   settings file is kept as `config.toml.invalid`.
 - An entry saved while the portfolio was refreshing could briefly count as a gain or loss in

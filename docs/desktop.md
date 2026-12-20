@@ -406,7 +406,7 @@ with each refresh.
 
 **Automation › Backup check › Verify backups** checks every backup in the backups
 folder, newest first, the way `marketpulse backup verify --all` does: it runs the
-restore preflight (integrity, MarketPulse tables, a schema this version can read) on a
+restore preflight (integrity, foreign keys, MarketPulse tables and schema version) on a
 temporary copy of each file. It shows a result for each backup (**Can be restored**, or
 **Can't be restored** with the reason) and an overall result. The check runs in the
 background, so the window stays usable, and it never changes the ledger or the backups.
