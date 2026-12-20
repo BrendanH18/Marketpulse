@@ -314,14 +314,14 @@ def import_transactions(
     if not dry_run:
         # One transaction from the check to the last write: no other process can change the
         # ledger in between, and a failure leaves no half-import (or new accounts) behind.
-        with store.transaction():
+        with store.transaction(), _csv_reader(text) as reader:
             default_account = _reread(store, default_account)
             fingerprint = import_fingerprint(store, text, default_account, create_accounts, profile)
             if expect_fingerprint is not None and expect_fingerprint != fingerprint:
                 raise ValueError("The ledger or the file changed since the preview. Preview the import again.")
             result = _import(
                 store,
-                text,
+                reader,
                 default_account=default_account,
                 create_accounts=create_accounts,
                 profile=profile,
@@ -333,7 +333,7 @@ def import_transactions(
     # counts, new accounts and skipped lines are exactly what the import will produce.
     from .db import Store
 
-    with TemporaryDirectory(prefix="marketpulse-preview-") as tmp:
+    with TemporaryDirectory(prefix="marketpulse-preview-") as tmp, _csv_reader(text) as reader:
         scratch = Store(store.backup(dest=Path(tmp) / "preview.db"))
         try:
             # Use the exact copy the preview runs on, not the live ledger (or the caller's
@@ -342,7 +342,7 @@ def import_transactions(
             fingerprint = import_fingerprint(scratch, text, default_account, create_accounts, profile)
             result = _import(
                 scratch,
-                text,
+                reader,
                 default_account=default_account,
                 create_accounts=create_accounts,
                 profile=profile,
@@ -382,17 +382,24 @@ def import_fingerprint(
 
 
 @contextmanager
-def _csv_errors() -> Iterator[None]:
-    """Python's CSV errors aren't `ValueError`s, which is what callers report."""
+def _csv_reader(text: str) -> Iterator[csv.DictReader]:
+    """Report malformed records as ValueErrors for both header detection and import."""
+    # The default reader treats EOF as a closing quote, swallowing later rows into the field.
+    reader = csv.DictReader(io.StringIO(text), strict=True)
     try:
-        yield
+        yield reader
     except csv.Error as e:
-        raise ValueError(f"The CSV can't be read ({e}). Look for a quote mark that is never closed.") from e
+        # DictReader counts physical lines through the last complete record, including multiline notes.
+        raise ValueError(
+            f"The CSV can't be read near line {reader.line_num + 1} ({e}). "
+            "Close each quoted field, double any quote mark inside it, "
+            "and remove text or spaces after the closing quote."
+        ) from e
 
 
-@_csv_errors()
 def read_headers(text: str) -> list[str]:
-    return next(csv.reader(io.StringIO(text), strict=True), [])
+    with _csv_reader(text) as reader:
+        return list(reader.fieldnames or [])
 
 
 def _row_reader(profile: brokers.BrokerProfile, headers: list[str]) -> Callable[[dict], dict[str, str]]:
@@ -419,12 +426,15 @@ def _summary(txn: Transaction, account: str) -> str:
     return f"{txn.date} {txn.type.value} {what} {txn.currency} · {account}"
 
 
-@_csv_errors()
 def _import(
-    store: Store, text: str, *, default_account: Account | None, create_accounts: bool, profile: str, backup: bool
+    store: Store,
+    reader: csv.DictReader,
+    *,
+    default_account: Account | None,
+    create_accounts: bool,
+    profile: str,
+    backup: bool,
 ) -> ImportResult:
-    # The default reader treats EOF as a closing quote, swallowing later rows into the field.
-    reader = csv.DictReader(io.StringIO(text), strict=True)
     if not reader.fieldnames:
         raise ValueError("CSV has no header row.")
     broker = brokers.resolve(profile, list(reader.fieldnames))

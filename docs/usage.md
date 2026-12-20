@@ -443,9 +443,12 @@ amount with the wrong sign for its type (a reversal or correction). Record those
 by hand. Broker formats change; if rows you expected are skipped, preview with
 `--profile generic` or rename the columns to MarketPulse's own.
 
-Quoted fields can span several lines. If a field's closing quote is missing,
-preview and import stop with an error. Fix the quote and preview again before
-importing. No transactions from the malformed file are saved.
+Quoted fields can span several lines. Double any quote inside a quoted field,
+as in `"Bought ""Maple"" shares"`. Put the comma or end of the line immediately
+after the closing quote, with no extra spaces or text. If a closing quote is
+missing or followed by other text, preview and import stop and point you to
+the affected record. Fix the file and preview again. No transactions from the
+malformed file are saved.
 
 Every skipped row is listed with its line, the field at fault, its value, and
 what was expected (`line 4, date '2024-13-01': Invalid date…`). Sales, transfers

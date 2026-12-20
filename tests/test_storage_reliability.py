@@ -362,21 +362,25 @@ def test_a_damaged_ledger_never_replaces_a_good_backup(damaged):
 
 
 @pytest.mark.parametrize("reason", ["daily", "import"])
-def test_a_missing_account_cannot_push_out_a_restorable_backup(store, reason):
-    buy(store)
+@pytest.mark.parametrize("missing", ["source", "destination"])
+def test_a_missing_account_cannot_push_out_a_restorable_backup(store, reason, missing):
+    source = buy(store)
+    target = store.add_account(Account(name="Destination"))
+    add_txn(store, source, "TRANSFER", "2025-01-03", "AAPL", 1, 150, ccy="USD", target_account_id=target.id)
     for _ in range(db.AUTO_BACKUP_KEEP):
         store.backup(reason=reason)
     good = store.backups()
     with closing(sqlite3.connect(store.path)) as other:
         other.execute("PRAGMA foreign_keys = OFF")
-        other.execute("DELETE FROM accounts")
+        other.execute("DELETE FROM accounts WHERE id = ?", (source.id if missing == "source" else target.id,))
         other.commit()
         assert other.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     with pytest.raises(BackupError, match="FOREIGN KEY.*Earlier backups were kept"):
         store.backup(reason=reason)
     assert store.backups() == good
     store.restore(good[-1])
-    assert store.transactions()[0].account_id == store.accounts()[0].id
+    assert {a.id for a in store.accounts()} == {source.id, target.id}
+    assert store.transactions()[-1].target_account_id == target.id
 
 
 def test_restoring_over_a_damaged_ledger_says_to_move_it_aside_which_works(damaged, tmp_path):

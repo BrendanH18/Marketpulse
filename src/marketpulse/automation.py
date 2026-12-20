@@ -75,9 +75,7 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
         _, watch, watch_errors = tracker.watchlist_quotes(use_cache=not fresh)
         # Include alert-only symbols, even when neither held nor watched.
         active = tracker.store.alerts(active_only=True)
-        quotes = dict(view.quotes)
-        # A failed watchlist refresh must not replace a fresh holding quote with stale fallback data.
-        quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
+        quotes = view.quotes_with_watchlist(watch)
         missing = sorted({a.symbol for a in active} - quotes.keys())
         extra, alert_errors = tracker.market.quotes(missing, use_cache=not fresh) if missing else ({}, {})
         quotes.update(extra)

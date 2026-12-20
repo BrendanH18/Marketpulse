@@ -57,6 +57,8 @@ ago" tooltip in the Mac app's Holdings. A stale price is exactly what it says: a
 price that may be hours or days old. Don't make trading or rebalancing decisions on it.
 
 - Alerts don't fire from a stale price. Alerts on symbols with fresh prices still do.
+  If a watchlist lookup fails, alerts still use a fresh price from your holdings.
+  The terminal app checks these prices before looking up symbols used only in alerts.
 - While any holding's price or exchange rate is stale, no performance snapshot is recorded for that day, so returns and drawdown aren't
   computed from old prices.
 - Positions with no price at all, cached or fresh, are listed as excluded and left out of

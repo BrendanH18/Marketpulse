@@ -478,24 +478,20 @@ class Tracker:
 
     # ── alerts ────────────────────────────────────────────────────────────────
 
-    def alert_quotes(self, quotes: dict[str, Quote] | None = None) -> dict[str, Quote]:
-        """Fetch prices for active alerts that the portfolio and watchlist haven't supplied."""
-        active = self.store.alerts(active_only=True)
-        if not active:
-            return {}
-        quotes = quotes or {}
-        missing = sorted({a.symbol for a in active} - quotes.keys())
-        if not missing:
-            return quotes
-        fetched, _ = self.market.quotes(missing)
-        return {**quotes, **fetched}
+    def split_alert_quotes(self, quotes: dict[str, Quote]) -> tuple[dict[str, Quote], list[str]]:
+        """Prices already available for active alerts, and the symbols still to fetch."""
+        symbols = {a.symbol for a in self.store.alerts(active_only=True)}
+        return {s: quotes[s] for s in symbols if s in quotes}, sorted(symbols - quotes.keys())
 
     def check_alerts(
         self, quotes: dict[str, Quote] | None = None, *, notify: bool = True, fetch_missing: bool = True
     ) -> list[Alert]:
         """With fetch_missing=False, evaluate only the supplied quotes, even if a lookup failed."""
         if fetch_missing:
-            quotes = self.alert_quotes(quotes)
+            quotes, missing = self.split_alert_quotes(quotes or {})
+            if missing:
+                fetched, _ = self.market.quotes(missing)
+                quotes.update(fetched)
         if not quotes:
             return []
         # A pause/edit may land while prices are fetched. Evaluate current rows
@@ -911,7 +907,7 @@ class Tracker:
         privacy = self.config.privacy
         watch_syms, wq, _ = self.watchlist_quotes()
         active_alerts = self.store.alerts()
-        fired = self.check_alerts({**view.quotes, **wq}, notify=True) if evaluate_alerts else []
+        fired = self.check_alerts(view.quotes_with_watchlist(wq), notify=True) if evaluate_alerts else []
         palette = resolve_palette(self.config.theme)
 
         display = self.config.menubar_display

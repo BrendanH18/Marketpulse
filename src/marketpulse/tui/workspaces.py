@@ -483,7 +483,7 @@ def render_accounts(app: MarketPulseApp) -> None:
 
 def render_alerts(app: MarketPulseApp) -> None:
     rows: list[tuple[str, list[Text]]] = []
-    quotes = {**(app.view.quotes if app.view else {}), **app.watch_quotes}
+    quotes = app.view.quotes_with_watchlist(app.watch_quotes) if app.view else app.watch_quotes
     alerts = app.tracker.store.alerts()  # by symbol, then id
     if app.alerts_filter_mode == "armed":
         filtered_alerts = [a for a in alerts if a.active and not a.triggered_at]

@@ -173,6 +173,12 @@ class PortfolioView:
         """Holding quotes served from the offline cache (FX staleness is in `fx.stale`)."""
         return [q for q in self.quotes.values() if q.stale]
 
+    def quotes_with_watchlist(self, watch: dict[str, Quote]) -> dict[str, Quote]:
+        """Keep a fresh holding price if a second request for the watchlist returned a stale one."""
+        quotes = dict(self.quotes)
+        quotes.update({s: q for s, q in watch.items() if s not in quotes or not q.stale})
+        return quotes
+
     @property
     def stale_since(self) -> float | None:
         """When the oldest cached holding price was fetched (epoch seconds), if any is stale."""

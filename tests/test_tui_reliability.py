@@ -19,7 +19,7 @@ from textual.widgets import DataTable, Input, Select, Static
 
 from marketpulse.db import Store
 from marketpulse.market import MarketData, MarketError
-from marketpulse.models import Account, Alert, Transaction, TxnType, today
+from marketpulse.models import Account, Alert, Quote, Transaction, TxnType, today
 from marketpulse.tui.app import MarketPulseApp
 from marketpulse.tui.screens import AlertForm, RoomForm, SearchScreen, TransactionForm
 from marketpulse.tui.widgets import ChartView, TopBar
@@ -627,6 +627,32 @@ def test_a_failed_save_reopens_the_form_with_what_was_typed(tracker, store, main
     assert len(added) == 1 and (added[0].type, added[0].quantity, added[0].price) == (kind, 1, float(price))
 
 
+@pytest.mark.parametrize("kind", ["BUY", "SELL"])
+def test_edit_and_duplicate_keep_a_zero_price_with_a_live_quote(tracker, store, main, kind):
+    entry = add_txn(store, main, kind, today(), "AAPL", 1, 0, ccy="USD", note="zero")
+
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test(size=(140, 50)) as pilot:
+            await idle(app, pilot)
+            await pilot.press("5")
+            for key in ("e", "d"):
+                activity = table(app, "#activity-table")
+                activity.move_cursor(row=activity.get_row_index(str(entry.id)), animate=False)
+                await pilot.press(key)
+                await pilot.pause()
+                form = app.screen
+                assert isinstance(form, TransactionForm)
+                await until(pilot, lambda form=form: form.live_price == 200)
+                assert form.query_one("#f-price", Input).value == "0"
+                form.action_save()
+                await idle(app, pilot)
+                assert len(app.screen_stack) == 1
+
+    run(scenario())
+    assert [t.price for t in store.transactions() if t.note == "zero"] == [0, 0]
+
+
 def test_an_entry_comes_back_when_another_window_deleted_its_accounts(tracker, store, main):
     gone, other = store.add_account(Account(name="Gone")), store.add_account(Account(name="Other"))
 
@@ -809,6 +835,23 @@ def test_a_failed_alert_check_still_shows_the_new_prices(tracker, store, main):
     run(scenario())
 
 
+def test_a_stale_watchlist_quote_cannot_hide_the_price_that_triggered_an_alert(tracker, store, main, notifications):
+    store.add_alert(Alert("AAPL", "above", 150))
+    watch = (["AAPL"], {"AAPL": Quote("AAPL", 120, 115, currency="USD", stale=True)}, {})
+
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        with patch.object(tracker, "watchlist_quotes", return_value=watch):
+            async with app.run_test() as pilot:
+                await idle(app, pilot)
+                await pilot.press("8")
+                row = table(app, "#alerts-table").get_row_at(0)
+                assert "triggered" in str(row[2]) and "200.00" in str(row[3])
+                assert len(notifications) == 1
+
+    run(scenario())
+
+
 def test_an_unavailable_alert_quote_is_not_retried_during_the_write(tracker, store, main, fake, notifications):
     store.add_alert(Alert("ONLY", "above", 10))
     store.add_alert(Alert("AAPL", "above", 150))
@@ -826,28 +869,43 @@ def test_an_unavailable_alert_quote_is_not_retried_during_the_write(tracker, sto
     assert len(notifications) == 1
 
 
-def test_cancelling_during_an_alert_lookup_leaves_it_for_the_next_refresh(tracker, store, fake, notifications):
-    tracker.config.market_strip = []  # The only network request is the alert lookup.
+def test_cancelling_an_alert_lookup_only_defers_alerts_still_waiting_for_a_price(
+    tracker, store, fake, main, notifications
+):
+    tracker.config.market_strip = []
+    fake.set_quote("WATCH", 30)
+    store.add_watch(["WATCH"])
     fake.set_quote("ONLY", 20)
-    gate = Gate(fake.get_json)
+    get_json = fake.get_json
+    gate = Gate(get_json)
+
+    def wait_for_alert_only(url, params):
+        if "ONLY" in params.get("symbols", "").split(","):
+            return gate(url, params)
+        return get_json(url, params)
 
     async def scenario():
         app = MarketPulseApp(tracker.config, tracker=tracker)
         async with app.run_test() as pilot:
             await idle(app, pilot)
+            store.add_alert(Alert("AAPL", "above", 150))
+            store.add_alert(Alert("WATCH", "above", 20))
             store.add_alert(Alert("ONLY", "above", 10))
-            with patch.object(fake, "get_json", gate):
+            with patch.object(fake, "get_json", wait_for_alert_only):
                 try:
-                    worker = app.load_data()
+                    worker = app.load_data(force=True)
                     await arrived(gate.started)
+                    assert {a.symbol for a in store.alerts() if a.triggered_at} == {"AAPL", "WATCH"}
+                    assert len(notifications) == 2
                     worker.cancel()
                 finally:
                     gate.release.set()
                 await threads_done(app, pilot)
-            assert not store.alerts()[0].triggered_at and notifications == []
+            assert {a.symbol for a in store.alerts() if a.triggered_at} == {"AAPL", "WATCH"}
+            assert len(notifications) == 2
             app.load_data()
             await idle(app, pilot)
-            assert store.alerts()[0].triggered_at and len(notifications) == 1
+            assert all(a.triggered_at for a in store.alerts()) and len(notifications) == 3
 
     run(scenario())
 

@@ -23,7 +23,7 @@ from .. import render
 from ..config import Config
 from ..db import Snapshot
 from ..market import PERIODS, CachedMarket
-from ..models import Alert, AssetKind, Transaction
+from ..models import Alert, AssetKind, Quote, Transaction
 from ..services import LedgerRead, Tracker
 from ..themes import (
     OMARCHY_PALETTES,
@@ -673,15 +673,21 @@ class MarketPulseApp(App):
         if worker.is_cancelled:
             return  # the refresh that replaced this one checks the alerts; a closed app can't show them
         try:
-            # Quitting can abandon a slow quote lookup, but must finish recording and announcing a fired alert.
-            with self.threads.reading():
-                quotes = tr.alert_quotes({**view.quotes, **watch[1]})
-            if worker.is_cancelled:
+            # A slow alert-only lookup may outlast the refresh. Act on prices we already have first.
+            ready, missing = tr.split_alert_quotes(view.quotes_with_watchlist(watch[1]))
+            if ready:
+                self._check_alerts(ready)
+            if not missing or worker.is_cancelled:
                 return
-            fired = tr.check_alerts(quotes, notify=True, fetch_missing=False)
+            with self.threads.reading():
+                extra, _ = tr.market.quotes(missing)
+            if extra and not worker.is_cancelled:
+                self._check_alerts(extra)
         except Exception as e:
             self.on_ui(self.notify, str(e), title="Alerts not checked", severity="error")
-            return
+
+    def _check_alerts(self, quotes: dict[str, Quote]) -> None:
+        fired = self.tracker.check_alerts(quotes, fetch_missing=False)
         if fired:  # even if a newer refresh has started: an alert fires once, so nothing else will show it
             self.on_ui(self._alerts_fired, fired)
 
@@ -774,7 +780,7 @@ class MarketPulseApp(App):
         self.saved_prices = False
         self._use_ledger(ledger)
         symbols, quotes, errors = watch
-        prices = {s: q.price for s, q in {**view.quotes, **quotes}.items()}
+        prices = {s: q.price for s, q in view.quotes_with_watchlist(quotes).items()}
         self.flash = {
             s: (1 if price > self._prev_prices[s] else -1)
             for s, price in prices.items()

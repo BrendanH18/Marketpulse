@@ -70,12 +70,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An entry the terminal app can't save comes back in its form. Retrying, editing or duplicating
   a trade keeps a price of zero even when a live quote is available. A locked database or an
   unexpected response no longer closes the app, and an entry in an archived account can be edited.
-- The terminal app announces fired alerts even when another refresh has started. Quitting no
-  longer waits for a dead network, including a price lookup for a symbol used only in an alert.
+- The terminal app checks alerts on holdings and the watchlist before looking up symbols
+  used only in alerts. It announces fired alerts even when another refresh has started.
+  Quitting no longer waits for a dead network.
+- A stale watchlist quote no longer masks a fresh holding price when the terminal app or
+  `marketpulse status` checks alerts.
 - Tax reports can use saved exchange rates written as numeric text without crashing.
 - A damaged, busy or newer ledger, a full disk or an unusable folder gives one clear error
-  instead of a traceback. CSV preview and import reject an unclosed quote even in a small
-  file, where it could silently swallow later trades.
+  instead of a traceback.
+- CSV preview and import now reject quoted fields that reach the end of the file without
+  a closing quote. Errors point to the affected record. Remove any spaces or text after
+  a closing quote and double quotes within quoted fields.
 - `marketpulse tui --theme` and `--refresh` no longer become permanent when another setting is
   saved, and an unreadable Omarchy theme file no longer stops commands from running.
 - A full disk or a busy ledger no longer stops a refresh: the portfolio is shown, with a

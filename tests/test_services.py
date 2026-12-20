@@ -175,6 +175,20 @@ def test_alerts_fire_once_then_rearm(tracker, store, fake, notifications):
     assert len(tracker.check_alerts()) == 1
 
 
+@pytest.mark.parametrize("fresh", ["holding", "watchlist", None])
+def test_status_alert_prefers_a_fresh_price_for_a_watched_holding(tracker, store, monkeypatch, notifications, fresh):
+    account = store.add_account(Account(name="Fictional"))
+    add_txn(store, account, "BUY", "2024-01-02", "AAPL", 1, 100, ccy="USD")
+    store.add_alert(Alert("AAPL", "above", 150))
+    view = tracker.valuation(record=False)
+    quote = view.quotes["AAPL"]
+    view.quotes["AAPL"] = replace(quote, stale=fresh != "holding")
+    watch = {"AAPL": replace(quote, stale=fresh != "watchlist")}
+    monkeypatch.setattr(tracker, "watchlist_quotes", lambda: (["AAPL"], watch, {}))
+    payload = tracker.status_payload(view)
+    assert bool(payload["fired"]) == bool(notifications) == (fresh is not None)
+
+
 def test_alert_paused_during_quote_fetch_stays_paused(tracker, store, monkeypatch, notifications):
     """A concurrent CLI pause must win over the check's pre-fetch alert copy."""
     from marketpulse.db import Store

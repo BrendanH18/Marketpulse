@@ -361,8 +361,23 @@ def test_a_csv_with_a_stray_quote_is_refused_with_a_reason(store, tmp_path, late
 
 
 def test_a_stray_quote_in_the_header_is_reported():
-    with pytest.raises(ValueError, match="The CSV can't be read .*quote mark"):
+    with pytest.raises(ValueError, match="The CSV can't be read .*line 1 .*quote mark"):
         read_headers('date,type,"note\n2026-01-05,DEPOSIT,ok\n')
+
+
+@pytest.mark.parametrize("note", ['"first buy" ', '"bought" on dip', '"Fictional "Maple" fund"', '"unfinished'])
+def test_a_csv_quote_error_locates_the_bad_record_and_explains_the_quoting_rules(store, note):
+    text = (
+        "date,account,type,amount,note\n"
+        '2026-01-05,Maple,DEPOSIT,100,"first\nline"\n'
+        f"2026-01-06,Maple,DEPOSIT,20,{note}\n"
+        '2026-01-07,Maple,DEPOSIT,30,"next"\n'
+    )
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="line 4") as problem:
+            import_transactions(store, io.StringIO(text), dry_run=dry_run)
+        assert "double" in str(problem.value) and "after the closing quote" in str(problem.value)
+    assert store.accounts() == [] and store.transactions() == []
 
 
 def test_quoted_multiline_notes_still_import(store):
