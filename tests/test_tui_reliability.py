@@ -11,7 +11,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 from conftest import add_txn
@@ -50,6 +50,13 @@ async def threads_done(app, pilot) -> None:
     """Also the threads of cancelled workers, which `idle` doesn't wait for."""
     await waited(app.threads.wait_until_free, 10)
     await pilot.pause()
+
+
+async def until(pilot, condition) -> None:
+    """For a form's own lookup, which starts after a delay: starting another here would cancel it."""
+    async with asyncio.timeout(10):
+        while not condition():
+            await pilot.pause(0.01)
 
 
 def messages(app) -> list[str]:
@@ -206,10 +213,7 @@ def test_a_new_symbol_never_saves_at_the_previous_symbols_live_price(tracker, st
             form = app.screen
             assert isinstance(form, TransactionForm)
             form.query_one("#f-symbol", Input).value = "AAPL"
-            await pilot.pause()
-            form._lookup()
-            await idle(app, pilot)
-            assert form.live_price == 200
+            await until(pilot, lambda: form.live_price == 200)
             form.query_one("#f-quantity", Input).value = "3"
             gate = Gate(tracker.market.quote)
             with patch.object(tracker.market, "quote", gate):
@@ -375,11 +379,11 @@ def test_an_unexpected_lookup_error_keeps_the_form_and_its_values(tracker, main)
             form = app.screen
             form.query_one("#f-quantity", Input).value = "3"
             for failure in (KeyError("meta"), LOCKED):
-                with patch.object(tracker.market, "quote", side_effect=failure):
-                    form.query_one("#f-symbol", Input).value = f"AAPL{failure.args[0][0].upper()}"
-                    await pilot.pause()
-                    form._lookup()
-                    await idle(app, pilot)
+                symbol = f"AAPL{failure.args[0][0].upper()}"
+                with patch.object(tracker.market, "quote", side_effect=failure) as quote:
+                    form.query_one("#f-symbol", Input).value = symbol
+                    await until(pilot, lambda quote=quote, symbol=symbol: call(symbol) in quote.mock_calls)
+                    await threads_done(app, pilot)
             assert app.is_running and app.screen is form
             assert form.query_one("#f-quantity", Input).value == "3"
 
