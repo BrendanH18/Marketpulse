@@ -21,7 +21,7 @@ from marketpulse.db import Store
 from marketpulse.market import MarketData, MarketError
 from marketpulse.models import Account, Alert, Quote, Transaction, TxnType, today
 from marketpulse.tui.app import MarketPulseApp
-from marketpulse.tui.screens import AlertForm, RoomForm, SearchScreen, TransactionForm
+from marketpulse.tui.screens import AccountForm, AlertForm, RoomForm, SearchScreen, TransactionForm
 from marketpulse.tui.widgets import ChartView, TopBar
 
 LOCKED = sqlite3.OperationalError("database is locked")
@@ -993,6 +993,47 @@ def test_privacy_hides_amounts_even_when_the_setting_cannot_be_saved(tracker, ma
             assert app.privacy and "+200.00" in before and "+200.00" not in after
             [problem] = [n for n in app._notifications if n.severity == "error"]
             assert problem.title == "Setting not saved" and "No space left on device" in problem.message
+
+    run(scenario())
+
+
+def test_a_second_transaction_save_cannot_pop_the_base_screen(tracker, store, main):
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test() as pilot:
+            await idle(app, pilot)
+            app.action_trade("DEPOSIT")
+            await pilot.pause()
+            form = app.screen
+            assert isinstance(form, TransactionForm)
+            form.query_one("#f-amount", Input).value = "75"
+            form.action_save()
+            form.action_save()
+            await pilot.pause()
+            await idle(app, pilot)
+            assert len(app.screen_stack) == 1
+
+    run(scenario())
+    assert [t.amount for t in store.transactions() if t.type is TxnType.DEPOSIT] == [75]
+
+
+def test_stale_account_actions_cannot_save_again_or_close_another_form(tracker, main):
+    async def scenario():
+        app = MarketPulseApp(tracker.config, tracker=tracker)
+        async with app.run_test() as pilot:
+            await idle(app, pilot)
+            underneath = RoomForm()
+            await app.push_screen(underneath)
+            saved: list[Account] = []
+            form = AccountForm(tracker.base, saved.append)
+            await app.push_screen(form)
+            form.query_one("#a-name", Input).value = "Fictional"
+            form.action_save()
+            form.action_save()
+            assert [a.name for a in saved] == ["Fictional"]
+            form.action_cancel()
+            await pilot.pause()
+            assert app.screen is underneath
 
     run(scenario())
 

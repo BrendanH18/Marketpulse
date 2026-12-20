@@ -101,8 +101,6 @@ class BaseForm(ModalScreen):
 
     def finish(self, result: object) -> None:
         """Save `result` and close. If it can't be saved, the form stays open with everything typed."""
-        if not self.is_current:
-            return  # a second Save that was already waiting when the first one closed the form
         if self.save_result is not None:
             try:
                 self.save_result(result)
@@ -115,9 +113,15 @@ class BaseForm(ModalScreen):
         self.dismiss(result)
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if self.is_active:
+            self.dismiss(None)
 
-    def action_save(self) -> None:  # pragma: no cover - overridden
+    def action_save(self) -> None:
+        # A queued second Save can run after the first popped this form. Check before any write.
+        if self.is_active:
+            self._save()
+
+    def _save(self) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
 
     @on(Button.Pressed, "#cancel")
@@ -378,7 +382,7 @@ class TransactionForm(BaseForm):
         self.live_price, self.live_currency = price, currency
         self.query_one("#f-live", Static).update(hint)
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             k = self.kind
             symbol = (
@@ -464,7 +468,7 @@ class AccountForm(BaseForm):
     def on_mount(self) -> None:
         self.query_one("#a-name", Input).focus()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         name = self.query_one("#a-name", Input).value.strip()
         ccy = self.query_one("#a-currency", Input).value.strip().upper()
         if not name:
@@ -568,7 +572,7 @@ class AssetForm(BaseForm):
             self.kind = event.value
             self._apply()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             symbol = self.query_one("#s-symbol", Input).value.strip().upper()
             if not symbol:
@@ -652,7 +656,7 @@ class AlertForm(BaseForm):
     def on_mount(self) -> None:
         self.query_one("#l-threshold" if self.symbol else "#l-symbol", Input).focus()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             threshold = _num(self, "#l-threshold", "Threshold", None)
             if threshold is None:
@@ -692,7 +696,7 @@ class RoomForm(BaseForm):
                 yield Input(placeholder="Room as of Jan 1", id="r-amount")
             yield self.buttons()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         try:
             year = int(self.query_one("#r-year", Input).value)
             amount = _num(self, "#r-amount", "Room", None)
@@ -724,7 +728,7 @@ class PromptScreen(BaseForm):
     def _submit(self) -> None:
         self.action_save()
 
-    def action_save(self) -> None:
+    def _save(self) -> None:
         value = self.query_one("#p-input", Input).value.strip()
         self.dismiss(value or None)
 
