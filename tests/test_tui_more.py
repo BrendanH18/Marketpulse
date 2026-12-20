@@ -11,7 +11,9 @@ import json
 import os
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
 from textual.events import Key
 from textual.widgets import DataTable, Input, Static
 
@@ -536,7 +538,12 @@ def test_ctrl_s_saves_the_sorted_watchlist_order(tracker, store):
     run(scenario())
 
 
-def test_ctrl_s_repeated_after_a_form_save_leaves_the_watchlist_order_alone(tracker, store):
+@pytest.mark.parametrize(
+    ("closed_at", "repeats"),
+    [(1.0, (1.3, 1.6)), (1.0, (1.7, 2.1)), (3.0, (1.3, 2.0, 3.7, 4.1))],
+    ids=["quick", "delayed-first-repeat", "queued-during-slow-save"],
+)
+def test_ctrl_s_repeated_after_a_form_save_leaves_the_watchlist_order_alone(tracker, store, closed_at, repeats):
     seed(store)
 
     async def scenario():
@@ -555,13 +562,15 @@ def test_ctrl_s_repeated_after_a_form_save_leaves_the_watchlist_order_alone(trac
                 await pilot.pause()
                 await started(app, pilot)
 
-            await save_at(1.0)
+            with patch("marketpulse.tui.app.time") as clock:
+                clock.monotonic.return_value = closed_at
+                await save_at(1.0)
             assert len(app.screen_stack) == 1
-            await save_at(1.3)
-            await save_at(1.6)  # A held key repeats beyond the initial half-second.
+            for when in repeats:
+                await save_at(when)
             assert store.watchlist() == ["XEQT.TO", "AAPL"]
             assert [t.amount for t in store.transactions() if t.type is TxnType.DEPOSIT] == [5000, 75]
-            await save_at(2.5)
+            await save_at(repeats[-1] + 0.75)
             assert store.watchlist() == ["AAPL", "XEQT.TO"]
 
     run(scenario())

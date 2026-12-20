@@ -544,9 +544,9 @@ in ISO format.
 | Forms | `ctrl+s` save; `escape` cancel |
 
 Actions depend on the active workspace and focused widget. The in-app help
-shows the available actions. After you save a form with `Ctrl+S`, the app ignores
-rapid repeats so they don't reorder your watchlist. Pause for more than half a
-second before pressing `Ctrl+S` again to save the sorted order.
+shows the available actions. After `Ctrl+S` closes a form, the app ignores repeats
+for one second and while the key keeps repeating rapidly. To save the sorted
+watchlist order, release the keys and wait a second before pressing `Ctrl+S` again.
 
 ## Integrations
 

@@ -261,7 +261,7 @@ class MarketPulseApp(App):
         self.activity_shown: tuple | None = None
         self._hints_shown = Text()
         self._import_path = ""  # of an import that failed, to try again
-        self._form_save_key_at: float | None = None
+        self._ignore_watch_save_until = 0.0
         self._unsaved: list[tuple[Transaction, str | None, str | None, str]] = []
         self.perf = None
         self.strip: list = []
@@ -452,16 +452,20 @@ class MarketPulseApp(App):
     def on_key(self, event: Key) -> None:
         # Once a form closes, a repeated Ctrl+S would save the watchlist order underneath it.
         if event.key != "ctrl+s":
-            self._form_save_key_at = None
+            self._ignore_watch_save_until = 0.0
         elif isinstance(self.screen, BaseForm):
-            self._form_save_key_at = event.time
-        elif (
-            len(self.screen_stack) == 1
-            and self._form_save_key_at is not None
-            and event.time - self._form_save_key_at <= self.CLICK_CHAIN_TIME_THRESHOLD
-        ):
-            self._form_save_key_at = event.time
+            self.call_next(self._after_form_save_key)
+        elif len(self.screen_stack) == 1 and event.time <= self._ignore_watch_save_until:
+            # An earlier key queued during a slow write mustn't shorten the delay.
+            self._ignore_watch_save_until = max(
+                self._ignore_watch_save_until, event.time + self.CLICK_CHAIN_TIME_THRESHOLD
+            )
             event.prevent_default()
+
+    def _after_form_save_key(self) -> None:
+        # Start after the save finishes. The first auto-repeat can take longer than subsequent ones.
+        if len(self.screen_stack) == 1:
+            self._ignore_watch_save_until = time.monotonic() + 1.0
 
     async def run_action(self, *args, **kwargs) -> bool:
         try:
