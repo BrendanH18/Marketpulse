@@ -920,3 +920,7 @@
 "%@ now, target %@" = "%@ actuellement, cible %@";
 "%@ now, no target" = "%@ actuellement, aucune cible";
 "%@ against its target" = "%@ par rapport à sa cible";
+"1 SYMBOL" = "1 SYMBOLE";
+"%lld SYMBOLS" = "%lld SYMBOLES";
+"Create Alert…" = "Créer une alerte…";
+"Remove from Watchlist" = "Retirer de la liste de suivi";
