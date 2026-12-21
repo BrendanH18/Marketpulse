@@ -2,12 +2,15 @@
 
     uv run --locked python scripts/screenshot_app.py --app path/to/MarketPulse.app --out shots
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
 
 For each appearance (light, dark) the app is launched once; at each window size (800x680 and
 1440x900 points) it is shown every workspace, and the portfolio window alone is saved as
 `<appearance>-<width>-<workspace>.png`, e.g. `light-800-overview.png`. At the widest size the Record
 Transaction sheet is saved too. `index.md` in --out lists the files, with the size each window
-actually got: the app keeps its own minimum width, and a window can't grow past the screen.
+actually got: the app keeps its own minimum size, and a window can't grow past the screen. On a
+small screen (a CI runner's is 1024x768), --display switches the main display to a bigger mode for
+the run and back afterwards.
 
 The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
 a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
@@ -44,6 +47,7 @@ import tempfile
 import time
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import accumulate
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -152,10 +156,10 @@ class FakeYahoo:
             "regularMarketVolume": 1_250_000,
             "regularMarketTime": int(time.time()) - 600,
         }
-        # A day's five-minute closes for the sparkline, from the previous close to today's.
+        # A day's five-minute closes for the sparkline: a walk from the previous close to today's.
         rng = random.Random(f"marketpulse-screenshots:intraday:{symbol}")
-        intraday = [prev + (price - prev) * i / 77 + prev * rng.gauss(0, 0.0015) for i in range(78)]
-        intraday[-1] = price
+        walk = list(accumulate((rng.gauss(0, 0.0012) for _ in range(77)), initial=0.0))
+        intraday = [(prev + (price - prev) * i / 77) * math.exp(walk[i] - walk[-1] * i / 77) for i in range(78)]
         return {"symbol": symbol, "response": [{"meta": meta, "indicators": {"quote": [{"close": intraday}]}}]}
 
     def _chart(self, symbol: str) -> dict:
@@ -349,10 +353,11 @@ class Shooter:
     def settle(self) -> str:
         settled = self.drive("settle", check=False)
         time.sleep(0.6)  # charts animate in after the accessibility tree is complete
-        return "" if settled.endswith("Settled") else "still changing or loading after 30 s"
+        return "" if settled.endswith("Settled") else settled.splitlines()[-1].removeprefix("WARNING: ")
 
     def capture(self, name: str, target: str, note: str, **row: str) -> None:
         path = self.out / f"{name}.png"
+        path.unlink(missing_ok=True)  # from an earlier run into the same folder
         try:
             number = self.drive("window-id", *([target] if target else [])).splitlines()[-1]
             run("screencapture", "-x", "-o", f"-l{number}", path, capture_output=True, timeout=30)
@@ -364,7 +369,9 @@ class Shooter:
         self.rows.append({"file": path.name if path.exists() else "", "note": note, **row})
 
 
-def shoot(app: Path, out: Path, appearances: list[str], sizes: list[str], debug: bool) -> list[dict[str, str]]:
+def shoot(
+    app: Path, out: Path, appearances: list[str], sizes: list[str], display: str | None, debug: bool
+) -> list[dict[str, str]]:
     binary = app / "Contents" / "MacOS" / "MarketPulseBar"
     cli = app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse"
     rows: list[dict[str, str]] = []
@@ -403,22 +410,29 @@ def shoot(app: Path, out: Path, appearances: list[str], sizes: list[str], debug:
         had_defaults = BUNDLE_ID in domains
         if had_defaults:
             run("defaults", "export", BUNDLE_ID, saved)  # stops here, before launch, if it can't be saved
+        screen = Shooter(driver, 0, out, debug)  # `display` and `screen` need no app
+        before = ""
         try:
+            if display:  # at the screen's own size if it can't switch
+                switched = screen.drive("display", *display.split("x"), check=False)
+                before = m.group(1) if (m := re.search(r"was (\d+x\d+)", switched)) else ""
+                print(switched, flush=True)
+            print(screen.drive("screen", check=False), flush=True)
             for appearance in appearances:
                 # A clean slate each launch: no remembered window frame, this appearance, no update check.
                 run("defaults", "delete", BUNDLE_ID, check=False, capture_output=True)
                 run("defaults", "write", BUNDLE_ID, "appearance", "-string", appearance)
                 run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
-                run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "3600")
+                run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
                 restamp(data)
-                # English, with Canadian number formats, for this process only.
+                # English, with Canadian number formats, and scroll bars that show only while scrolling, as
+                # on a Mac with a trackpad, for this process only.
                 command = [str(binary), "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
+                command += ["-AppleShowScrollBars", "WhenScrolling"]
                 process = subprocess.Popen(command, env=env, cwd="/")
                 shooter = Shooter(driver, process.pid, out, debug)
                 try:
-                    if appearance == appearances[0]:
-                        print(shooter.drive("screen"), flush=True)
                     shooter.settle()  # the window is up
                     wait_for_backend(quiet=1.0)  # and has shown the ledger, then refreshed
                     for size in sizes:
@@ -452,6 +466,8 @@ def shoot(app: Path, out: Path, appearances: list[str], sizes: list[str], debug:
                         process.kill()
                     wait_for_backend()
         finally:
+            if before and before != display:
+                print(screen.drive("display", *before.split("x"), check=False), flush=True)
             if had_defaults:
                 run("defaults", "import", BUNDLE_ID, saved)
             else:
@@ -483,6 +499,12 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="Where to save the PNGs and index.md (created if missing).")
     parser.add_argument("--appearance", nargs="+", choices=APPEARANCES, default=APPEARANCES)
     parser.add_argument("--size", nargs="+", type=size_arg, default=SIZES, help="Window sizes in points.")
+    parser.add_argument(
+        "--display",
+        type=size_arg,
+        metavar="WxH",
+        help="Switch the main display to this mode for the run, and back afterwards. CI's screen is 1024x768.",
+    )
     parser.add_argument("--debug", action="store_true", help="Also save the whole screen, and log every step.")
     parser.add_argument("--seed-only", type=Path, metavar="DIR", help="Only seed a scratch ledger in DIR.")
     args = parser.parse_args()
@@ -504,7 +526,7 @@ def main() -> None:
     out: Path = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    rows = shoot(app, out, args.appearance, args.size, args.debug)
+    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug)
     seconds = time.monotonic() - started
     write_index(out, rows, seconds)
     saved = len([r for r in rows if r["file"]])
