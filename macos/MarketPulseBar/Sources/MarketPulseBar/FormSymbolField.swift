@@ -129,7 +129,7 @@ struct FormSymbolField: View {
             Spacer(minLength: 0)
           }
           .padding(.horizontal, 6).padding(.vertical, 3)
-          .background(chosen ? Studio.mint.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+          .background(chosen ? Studio.mint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

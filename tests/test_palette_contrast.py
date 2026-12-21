@@ -65,8 +65,8 @@ def tint(colour: str, surface: str, alpha: float) -> str:
 @pytest.mark.parametrize("surface", ["background", "panel"])
 @pytest.mark.parametrize("ink", ["mint", "red", "warn"])
 def test_banners_stay_legible_on_their_own_tint(mode, surface, ink):
-    # Notices and banners draw a colour's text on up to 10% of the same colour (`notice` in
-    # DesktopViews.swift), and the dismissible message draws text and muted text on mint.
+    # Notices and banners draw a colour's text on up to 10% of the same colour (`ShellBanner` in
+    # ShellBanner.swift), and the dismissible message draws text and muted text on mint.
     named, _ = palette()
     banner = tint(named[ink][mode], named[surface][mode], 0.1)
     for fg in (ink, "text", "muted"):

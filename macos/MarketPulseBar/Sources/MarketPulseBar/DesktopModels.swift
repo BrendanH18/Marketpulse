@@ -89,6 +89,7 @@ struct TransactionEntry {
     case "SPLIT": return String(localized: "Split")
     case "ROC": return String(localized: "ROC")
     case "VALUATION": return String(localized: "Valuation")
+    case "ACB_INCREASE": return String(localized: "Cost base increase")
     default: return type.capitalized
     }
   }

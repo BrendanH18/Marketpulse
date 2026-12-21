@@ -84,7 +84,7 @@ struct WatchlistWorkspace: View {
               Spacer()
               Text(state.label).font(.system(size: 10, weight: .semibold)).foregroundStyle(state.color)
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(state.color.opacity(state == .triggered ? 0.2 : 0.12), in: Capsule())
+                .background(state.color.opacity(0.1), in: Capsule())
                 .fixedSize()
               Button {
                 Task {
