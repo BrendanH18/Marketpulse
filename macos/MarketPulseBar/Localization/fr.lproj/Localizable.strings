@@ -924,3 +924,7 @@
 "%lld SYMBOLS" = "%lld SYMBOLES";
 "Create Alert…" = "Créer une alerte…";
 "Remove from Watchlist" = "Retirer de la liste de suivi";
+"%@ of net worth" = "%@ de la valeur nette";
+"Over-contributed by %@" = "Cotisation excédentaire de %@";
+"%@ of %@ used" = "%@ utilisés sur %@";
+"%@ room used" = "Droits %@ utilisés";
