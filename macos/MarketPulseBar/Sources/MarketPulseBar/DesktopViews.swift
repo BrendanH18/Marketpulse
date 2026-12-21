@@ -138,7 +138,8 @@ struct PortfolioWindow: View {
     }
     .tint(Studio.mint)
     .foregroundStyle(Studio.text)
-    .frame(minWidth: 980, minHeight: 680)
+    // Every workspace lays out in a 560-point detail column: 800 less the widest sidebar.
+    .frame(minWidth: 800, minHeight: 680)
     .toolbar {
       ToolbarItemGroup {
         Button {
@@ -277,8 +278,10 @@ struct PortfolioWindow: View {
 
   private var header: some View {
     HStack(alignment: .center) {
-      Text(section.title).font(.system(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
-      Spacer()
+      // In a narrow window the search field shrinks first, then the title shortens: they never overlap.
+      Text(section.title).font(.system(size: 22, weight: .semibold)).lineLimit(1).layoutPriority(2)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 16)
       if section == .holdings || section == .activity {
         HStack {
           let search = section == .activity ? $draft.activitySearch : $draft.holdingsSearch
@@ -301,8 +304,9 @@ struct PortfolioWindow: View {
               Image(systemName: "xmark.circle.fill")
             }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
           }
-        }.padding(.horizontal, 10).padding(.vertical, 7).frame(width: 210).background(
-          Studio.panel, in: RoundedRectangle(cornerRadius: 8))
+        }.padding(.horizontal, 10).padding(.vertical, 7).frame(minWidth: 140, maxWidth: 210).background(
+          Studio.panel, in: RoundedRectangle(cornerRadius: 8)
+        ).layoutPriority(1)
       }
       // The search field's height, so the title stays put from one workspace to the next.
     }.frame(height: 32).padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 16)
