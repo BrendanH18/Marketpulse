@@ -393,21 +393,24 @@ struct PortfolioWindow: View {
     HStack(spacing: 8) {
       Circle().fill(model.errorMessage != nil ? Studio.red : Studio.mint).frame(width: 5, height: 5)
         .accessibilityHidden(true)
-      Text(
-        model.loading
-          ? String(localized: "Refreshing portfolio…")
-          : model.saving
-            ? String(localized: "Saving…")
-            : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger")
-      ).layoutPriority(2)
-      if let date = model.lastUpdated {
-        // "Updated 3 minutes ago", kept current; the exact time in the tooltip.
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-          Text(verbatim: "· " + String(localized: "Updated \(BridgeDate.relative(date, now: context.date))"))
+      // A word space apart, as one line of text would be.
+      HStack(spacing: 3) {
+        Text(
+          model.loading
+            ? String(localized: "Refreshing portfolio…")
+            : model.saving
+              ? String(localized: "Saving…")
+              : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger")
+        ).layoutPriority(2)
+        if let date = model.lastUpdated {
+          // "Updated 3 minutes ago", kept current; the exact time in the tooltip.
+          TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(verbatim: "· " + String(localized: "Updated \(BridgeDate.relative(date, now: context.date))"))
+          }
+          .help(String(localized: "Updated on \(date.formatted(date: .abbreviated, time: .standard))"))
+          .layoutPriority(2)
         }
-        .help(String(localized: "Updated on \(date.formatted(date: .abbreviated, time: .standard))"))
-        .layoutPriority(2)
-      }
+      }.layoutPriority(2)
       Spacer(minLength: 12)
       // The first to shorten in a narrow window.
       Text("\(model.status?.base ?? "CAD") · Quotes may be delayed").layoutPriority(1)

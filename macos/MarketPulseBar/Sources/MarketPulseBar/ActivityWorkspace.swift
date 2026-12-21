@@ -56,6 +56,7 @@ struct ActivityWorkspace: View {
     let count = Text(described).font(.system(size: 11)).foregroundStyle(Studio.muted)
     VStack(alignment: .leading, spacing: 16) {
       // On one line where it fits; in a narrow window the filters wrap and the count goes under them.
+      // The count wraps without `fixedSize`, for the reason given in `ShellBanner`.
       ViewThatFits(in: .horizontal) {
         HStack {
           filters(selected)
@@ -64,7 +65,7 @@ struct ActivityWorkspace: View {
         }
         VStack(alignment: .leading, spacing: 8) {
           HStack { filters(selected) }
-          count.fixedSize(horizontal: false, vertical: true)
+          count
         }
         VStack(alignment: .leading, spacing: 8) {
           AccountFilter(accounts: payload.accounts, selected: $accountFilter)
@@ -72,31 +73,10 @@ struct ActivityWorkspace: View {
             typeFilter
             editButton(selected)
           }
-          count.fixedSize(horizontal: false, vertical: true)
+          count
         }
       }.padding(.horizontal, 30)
-      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
-        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in
-          Text(shownDay(t.date))
-        }.width(min: 85, ideal: 100)
-        TableColumn("Type", sortUsing: ActivityOrder(.type)) { t in
-          Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
-        }.width(min: 90, ideal: 115)
-        TableColumn("Symbol", sortUsing: ActivityOrder(.symbol)) { t in Text(t.symbol) }.width(min: 65, ideal: 85)
-        TableColumn("Account", sortUsing: ActivityOrder(.account)) { t in
-          let source = accountName(t.accountId, payload)
-          let account = t.targetAccount.isEmpty ? source : "\(source) → \(t.targetAccount)"
-          Text(verbatim: account)
-        }.width(min: 160, ideal: 235)
-        // Amounts are in each entry's own currency, so they don't sort against each other.
-        TableColumn("Amount") { t in
-          Text(activityAmount(t, privacy: payload.status.privacy)).monospacedDigit()
-            .modifier(RowTint(activityColor(t)))
-        }.width(min: 105, ideal: 120)
-        // The rate the broker charged, on the entries that have one.
-        TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 90, ideal: 130)
-        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 160)
-      }.scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
+      table(rows).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
           if let t = only(ids, in: rows) {
             Button("Edit…") { edit(t) }.disabled(!editable(t))
@@ -149,6 +129,70 @@ struct ActivityWorkspace: View {
         "\(describe(t)). Holdings, cost base, and gains are worked out again without it. This can't be undone."
       )
     }
+    .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
+  }
+
+  /// Below this width the full table's columns don't all fit, so the compact one takes its place.
+  /// The window opens wide enough for the full table: 1,200 points with the sidebar showing.
+  static let compactBelow: CGFloat = 930
+
+  /// Every column in a wide window. In a narrow one, the date, the entry with its account and note
+  /// under it, and the amount with its FX rate: the amount stays in sight.
+  @ViewBuilder private func table(_ rows: [DesktopTransaction]) -> some View {
+    if draft.compact {
+      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
+        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in Text(shownDay(t.date)) }
+          .width(min: 80, ideal: 90)
+        TableColumn("Entry", sortUsing: ActivityOrder(.type)) { t in entryCell(t) }.width(min: 150, ideal: 220)
+        // Amounts are in each entry's own currency, so they don't sort against each other.
+        TableColumn("Amount") { t in
+          VStack(alignment: .leading, spacing: 3) {
+            amountText(t)
+            if let rate = t.fxRateLabel {
+              Text(rate).font(.system(size: 10)).modifier(RowTint(Studio.muted)).lineLimit(1)
+            }
+          }.accessibilityElement(children: .combine)
+        }.width(min: 105, ideal: 130)
+      }
+    } else {
+      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
+        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in Text(shownDay(t.date)) }
+          .width(min: 85, ideal: 95)
+        TableColumn("Type", sortUsing: ActivityOrder(.type)) { t in
+          Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
+        }.width(min: 90, ideal: 105)
+        TableColumn("Symbol", sortUsing: ActivityOrder(.symbol)) { t in Text(t.symbol) }.width(min: 65, ideal: 80)
+        TableColumn("Account", sortUsing: ActivityOrder(.account)) { t in Text(verbatim: account(t)) }
+          .width(min: 150, ideal: 195)
+        // Amounts are in each entry's own currency, so they don't sort against each other.
+        TableColumn("Amount") { t in amountText(t) }.width(min: 105, ideal: 115)
+        // The rate the broker charged, on the entries that have one.
+        TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 80, ideal: 100)
+        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 120)
+      }
+    }
+  }
+
+  /// The account, and for a transfer the one it went to.
+  private func account(_ t: DesktopTransaction) -> String {
+    let source = accountName(t.accountId, payload)
+    return t.targetAccount.isEmpty ? source : "\(source) → \(t.targetAccount)"
+  }
+
+  private func amountText(_ t: DesktopTransaction) -> some View {
+    Text(activityAmount(t, privacy: payload.status.privacy)).monospacedDigit().modifier(RowTint(activityColor(t)))
+  }
+
+  /// The compact table's entry: its type and symbol, with the account and note underneath.
+  private func entryCell(_ t: DesktopTransaction) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 6) {
+        Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
+        if !t.symbol.isEmpty { Text(t.symbol).fontWeight(.medium) }
+      }
+      Text(verbatim: [account(t), t.note].filter { !$0.isEmpty }.joined(separator: " · "))
+        .font(.system(size: 10)).modifier(RowTint(Studio.muted)).lineLimit(1)
+    }.padding(.vertical, 4).accessibilityElement(children: .combine)
   }
 
   private func only(_ ids: Set<Int>, in rows: [DesktopTransaction]) -> DesktopTransaction? {
@@ -171,6 +215,8 @@ private final class ActivityWorkspaceDraft: ObservableObject {
   /// Newest first until a column header is clicked. The table keeps only the column clicked last.
   @Published var order = ActivityOrder.standard
   @Published var kind = ActivityKind.all
+  /// The window is narrower than `ActivityWorkspace.compactBelow`.
+  @Published var compact = false
   var sortOrder: [ActivityOrder] {
     get { [order] }
     set { order = newValue.first ?? .standard }

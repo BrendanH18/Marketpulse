@@ -124,8 +124,8 @@ table for the items you ran. If you couldn't run an item, say so. Never report a
 item as passing that you didn't see.
 
 Without a Mac, look at the app through CI: the `menubar` job uploads an `app-screenshots`
-artifact with every workspace of the packaged app, light and dark, at 800×680 and
-1440×900, on a fictional offline ledger (`scripts/screenshot_app.py`; see
+artifact with every workspace of the packaged app, light and dark, at 800×680, 1200×850
+(the size the window opens at) and 1440×900, on a fictional offline ledger (`scripts/screenshot_app.py`; see
 [docs/qa.md](docs/qa.md#screenshots-from-ci)). A dispatched run
 (`gh workflow run ci.yml --ref <branch>`) makes them without a pull request. They show only
 the top of each workspace and no interaction, so they count as seeing only what they show.

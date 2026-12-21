@@ -208,7 +208,7 @@ jobs:
         run: uv run --locked python scripts/smoke_restore_app.py --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app"
       - name: Screenshot every workspace of the packaged app on a fictional ledger
         # For reviewing UI changes, not a gate: it never fails the job, and runs whenever the app
-        # built. Light and dark, at 800x680 and 1440x900 points, offline; needs the Screen Recording
+        # built. Light and dark, at 800x680, 1200x850 and 1440x900 points, offline; needs the Screen Recording
         # permission as well as Accessibility. The runner's 1024x768 screen is switched to 1920x1080 so
         # the wide window fits. The PNGs and index.md go to the app-screenshots artifact.
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}

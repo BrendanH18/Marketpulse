@@ -4,13 +4,13 @@
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
 
-For each appearance (light, dark) the app is launched once; at each window size (800x680 and
-1440x900 points) it is shown every workspace, and the portfolio window alone is saved as
-`<appearance>-<width>-<workspace>.png`, e.g. `light-800-overview.png`. At the widest size the Record
-Transaction sheet is saved too. `index.md` in --out lists the files, with the size each window
-actually got: the app keeps its own minimum size, and a window can't grow past the screen. On a
-small screen (a CI runner's is 1024x768), --display switches the main display to a bigger mode for
-the run and back afterwards.
+For each appearance (light, dark) the app is launched once; at each window size (800x680, the
+smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
+the portfolio window alone is saved as `<appearance>-<width>-<workspace>.png`, e.g.
+`light-800-overview.png`. At the widest size the Record Transaction sheet is saved too.
+`index.md` in --out lists the files, with the size each window actually got: the app keeps its
+own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
+1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
 
 The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
 a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
@@ -73,7 +73,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ID = "dev.marketpulse.app"
 WORKSPACES = ["Overview", "Holdings", "Allocation", "Activity", "Accounts", "Watchlist", "Income", "Tax", "Automation"]
 APPEARANCES = ["light", "dark"]
-SIZES = ["800x680", "1440x900"]
+SIZES = ["800x680", "1200x850", "1440x900"]
 DAYS = 400  # of price history; the first trade is a little after its start
 NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
 PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these

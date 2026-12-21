@@ -154,7 +154,9 @@ v99.0.0.
   is each position's share of your net worth, also with an account filter on; when net
   worth is zero or negative, weights show "—". A line
   above the table totals the value and gain of the positions shown, and says how many
-  have no value and aren't counted. Privacy mode masks weights and totals. Holdings and Activity each remember their own search while the window is open.
+  have no value and aren't counted. Privacy mode masks weights and totals. In a narrow
+  window the table keeps Asset, Value, Weight, Gain and Today, with the account under the
+  asset and the quantity and price under the value. Holdings and Activity each remember their own search while the window is open.
   Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear search** keeps the selected account. **Clear filters**
   on an empty result returns to all accounts and clears the current search.
   Missing prices remain unavailable rather than becoming zero.
@@ -179,7 +181,9 @@ v99.0.0.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
   Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
   adjustments), and click the Date, Type, Symbol or Account header to sort. **Clear
-  filters** on an empty result also resets the type.
+  filters** on an empty result also resets the type. In a narrow window the table keeps
+  Date, Entry (the type and symbol, with the account and note under them) and Amount (with
+  the FX rate under it); Entry sorts by type.
   Amounts appear in the original currency,
   signed from the account's point of view: **+** money in (sells, deposits,
   income), **−** money out (buys, withdrawals, fees). DRIPs and transfers move

@@ -43,7 +43,9 @@ struct ShellBanner: View {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         symbol
         VStack(alignment: .leading, spacing: 8) {
-          message.fixedSize(horizontal: false, vertical: true)
+          // Wraps without `fixedSize`: measured at no width for the window's smallest size, a
+          // fixed-size text stands a word to a line and pushes the window's content past its edges.
+          message
           if !actions.isEmpty {
             HStack(spacing: 8) { buttons }
           }

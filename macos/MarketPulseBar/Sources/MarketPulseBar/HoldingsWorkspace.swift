@@ -138,7 +138,8 @@ struct HoldingsWorkspace: View {
     let totals = summary(rows, filtered: !query.isEmpty || accountFilter != 0)
     let weighted = self.weighted
     VStack(alignment: .leading, spacing: 16) {
-      // On one line where it fits, the totals under the controls in a narrow window.
+      // On one line where it fits, the totals under the controls in a narrow window. They wrap
+      // without `fixedSize`, for the reason given in `ShellBanner`.
       ViewThatFits(in: .horizontal) {
         HStack {
           controls(selected)
@@ -146,57 +147,10 @@ struct HoldingsWorkspace: View {
         }
         VStack(alignment: .leading, spacing: 8) {
           HStack { controls(selected) }
-          totals.foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+          totals.foregroundStyle(Studio.muted)
         }
       }.font(.system(size: 11)).padding(.horizontal, 30)
-      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
-        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in
-          VStack(alignment: .leading, spacing: 3) {
-            Text(p.symbol).fontWeight(.medium)
-            Text(p.name).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
-            if let summary = asset(p.symbol)?.summary {
-              Text(summary).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
-            }
-          }.padding(.vertical, 6).accessibilityElement(children: .combine)
-        }.width(min: 140, ideal: 190)
-        TableColumn("Account", sortUsing: HoldingsOrder(.account)) { p in Text(p.account) }.width(min: 100, ideal: 140)
-        TableColumn("Quantity") { p in
-          Text(
-            payload.status.privacy
-              ? Format.mask : p.quantity.formatted(.number.precision(.fractionLength(0...4)))
-          ).monospacedDigit()
-        }.width(min: 70, ideal: 80)
-        TableColumn("Price") { p in
-          // A manual price or accrued GIC price can be the entire asset value.
-          let shown = payload.masksPrice(of: p) ? Format.mask : "\(Format.price(p.price)) \(p.currency)"
-          let note = quoteNote(p)
-          Text(p.stale ? String(localized: "\(shown) · cached") : shown)
-            .modifier(RowTint(Studio.muted)).monospacedDigit()
-            .help(note ?? "")
-            // Spoken in words, so a cached price never depends on the muted tint or the dot.
-            .accessibilityLabel(note.map { "\(shown). \($0)" } ?? shown)
-        }.width(min: 110, ideal: 125)
-        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
-          Text(Format.money(p.value, payload.status.base, privacy: payload.status.privacy))
-            .monospacedDigit()
-        }.width(min: 105, ideal: 120)
-        // Of the whole portfolio, whatever the filter: a position's weight doesn't change with it.
-        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in
-          let known = weighted && p.value != nil
-          let shown = !known ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
-          Text(shown).monospacedDigit()
-            .accessibilityLabel(known ? String(localized: "\(shown) of portfolio") : shown)
-        }.width(min: 60, ideal: 70)
-        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in
-          Text(
-            Format.money(p.gain, payload.status.base, privacy: payload.status.privacy, sign: true)
-          ).modifier(RowTint(Studio.trend(p.gain))).monospacedDigit()
-        }.width(min: 95, ideal: 110)
-        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in
-          Text(p.dayChangePct.map(Format.pct) ?? "—").modifier(RowTint(Studio.trend(p.dayChangePct)))
-            .monospacedDigit()
-        }.width(min: 65, ideal: 75)
-      }.scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
+      table(rows, weighted: weighted).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopPosition.ID.self) { ids in
           if ids.count == 1, let p = rows.first(where: { ids.contains($0.id) }) {
             positionActions(p)
@@ -215,9 +169,119 @@ struct HoldingsWorkspace: View {
           }
         }
     }
+    .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
+  }
+
+  /// Below this width the full table's columns don't all fit, so the compact one takes its place.
+  /// The window opens wide enough for the full table: 1,200 points with the sidebar showing.
+  static let compactBelow: CGFloat = 980
+
+  /// Every column in a wide window. In a narrow one, the asset with its account, the value with
+  /// the quantity and price under it, then weight, gain and today: what matters most stays in sight.
+  @ViewBuilder private func table(_ rows: [DesktopPosition], weighted: Bool) -> some View {
+    if draft.compact {
+      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
+        // Fits the narrowest window: 800 points less the sidebar leaves about 600 for the table.
+        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in assetCell(p, account: true) }
+          .width(min: 120, ideal: 150)
+        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
+          valueCell(p)
+        }.width(min: 110, ideal: 125)
+        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in weightCell(p, weighted) }
+          .width(min: 50, ideal: 55)
+        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in gainCell(p) }.width(min: 85, ideal: 95)
+        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in todayCell(p) }
+          .width(min: 55, ideal: 60)
+      }
+    } else {
+      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
+        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in assetCell(p, account: false) }
+          .width(min: 140, ideal: 170)
+        TableColumn("Account", sortUsing: HoldingsOrder(.account)) { p in Text(p.account) }.width(min: 100, ideal: 120)
+        TableColumn("Quantity") { p in Text(quantity(p)).monospacedDigit() }.width(min: 70, ideal: 80)
+        TableColumn("Price") { p in
+          let shown = shownPrice(p)
+          let note = quoteNote(p)
+          Text(p.stale ? String(localized: "\(shown) · cached") : shown)
+            .modifier(RowTint(Studio.muted)).monospacedDigit()
+            .help(note ?? "")
+            // Spoken in words, so a cached price never depends on the muted tint or the dot.
+            .accessibilityLabel(note.map { "\(shown). \($0)" } ?? shown)
+        }.width(min: 110, ideal: 115)
+        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
+          valueText(p)
+        }.width(min: 105, ideal: 115)
+        // Of the whole portfolio, whatever the filter: a position's weight doesn't change with it.
+        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in weightCell(p, weighted) }
+          .width(min: 60, ideal: 70)
+        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in gainCell(p) }.width(min: 95, ideal: 100)
+        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in todayCell(p) }
+          .width(min: 65, ideal: 75)
+      }
+    }
+  }
+
+  private func assetCell(_ p: DesktopPosition, account: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(p.symbol).fontWeight(.medium)
+      Text(p.name).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
+      let summary = asset(p.symbol)?.summary
+      // The compact table has no Account column, so the account goes on the summary's line.
+      let detail = [account ? p.account : nil, summary].compactMap { $0 }.joined(separator: " · ")
+      if !detail.isEmpty {
+        Text(detail).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
+      }
+    }.padding(.vertical, 6).accessibilityElement(children: .combine)
+  }
+
+  private func quantity(_ p: DesktopPosition) -> String {
+    payload.status.privacy ? Format.mask : p.quantity.formatted(.number.precision(.fractionLength(0...4)))
+  }
+
+  /// The price with its currency. A manual price or accrued GIC price can be the entire asset
+  /// value, so those are masked in privacy mode.
+  private func shownPrice(_ p: DesktopPosition) -> String {
+    payload.masksPrice(of: p) ? Format.mask : "\(Format.price(p.price)) \(p.currency)"
+  }
+
+  private func valueText(_ p: DesktopPosition) -> Text {
+    Text(Format.money(p.value, payload.status.base, privacy: payload.status.privacy)).monospacedDigit()
+  }
+
+  /// The compact table's value, with the quantity and price it comes from underneath.
+  private func valueCell(_ p: DesktopPosition) -> some View {
+    let holding = "\(quantity(p)) × \(shownPrice(p))"
+    let note = quoteNote(p)
+    return VStack(alignment: .leading, spacing: 3) {
+      valueText(p)
+      Text(p.stale ? String(localized: "\(holding) · cached") : holding)
+        .font(.system(size: 10)).modifier(RowTint(Studio.muted)).monospacedDigit().lineLimit(1)
+    }
+    .help(note ?? "")
+    .accessibilityElement(children: .combine)
+    // Spoken in words, as in the Price column.
+    .accessibilityHint(note ?? "")
+  }
+
+  private func weightCell(_ p: DesktopPosition, _ weighted: Bool) -> some View {
+    let known = weighted && p.value != nil
+    let shown = !known ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
+    return Text(shown).monospacedDigit()
+      .accessibilityLabel(known ? String(localized: "\(shown) of portfolio") : shown)
+  }
+
+  private func gainCell(_ p: DesktopPosition) -> some View {
+    Text(Format.money(p.gain, payload.status.base, privacy: payload.status.privacy, sign: true))
+      .modifier(RowTint(Studio.trend(p.gain))).monospacedDigit()
+  }
+
+  private func todayCell(_ p: DesktopPosition) -> some View {
+    Text(p.dayChangePct.map(Format.pct) ?? "—").modifier(RowTint(Studio.trend(p.dayChangePct))).monospacedDigit()
   }
 }
 
 private final class HoldingsWorkspaceDraft: ObservableObject {
   @Published var selection: String?
+  /// The window is narrower than `HoldingsWorkspace.compactBelow`.
+  @Published var compact = false
 }

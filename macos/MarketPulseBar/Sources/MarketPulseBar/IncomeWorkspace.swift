@@ -1,9 +1,13 @@
 import Charts
 import SwiftUI
 
-private func monthLabel(_ raw: String) -> String {
+/// The month under its bar: the year only at the first bar and at January, so twelve labels fit
+/// under the bars in an 800-point window. `raw` is the engine's month, such as 2026-05.
+private func monthLabel(_ raw: String, first: Bool) -> String {
   guard let date = Format.noon(raw + "-15") else { return raw }
-  return date.formatted(.dateTime.month(.abbreviated).year(.twoDigits))
+  return first || raw.hasSuffix("-01")
+    ? date.formatted(.dateTime.month(.abbreviated).year(.twoDigits))
+    : date.formatted(.dateTime.month(.abbreviated))
 }
 
 struct IncomeWorkspace: View {
@@ -74,7 +78,7 @@ private struct IncomeChart: View {
   var body: some View {
     // The engine's months end with this one; an older payload's may not reach it.
     let current = String(Format.isoDay(.now).prefix(7))
-    let focus = draft.label.flatMap { label in months.first { monthLabel($0.date) == label } }
+    let focus = draft.month.flatMap { raw in months.first { $0.date == raw } }
     Chart(months) { month in
       if month.id == focus?.id {
         bar(month, current: current, dimmed: false)
@@ -90,6 +94,15 @@ private struct IncomeChart: View {
       }
     }
     .chartXSelection(value: draft.selection)
+    .chartXAxis {
+      AxisMarks { value in
+        AxisGridLine()
+        AxisTick()
+        AxisValueLabel {
+          if let raw = value.as(String.self) { Text(monthLabel(raw, first: raw == months.first?.date)) }
+        }
+      }
+    }
     .accessibilityLabel("Monthly income chart")
     .accessibilityValue(Spoken.income(months, base: base))
     .frame(height: 230)
@@ -97,7 +110,7 @@ private struct IncomeChart: View {
 
   private func bar(_ month: HistoryPoint, current: String, dimmed: Bool) -> some ChartContent {
     let partial = month.date == current
-    return BarMark(x: .value("Month", monthLabel(month.date)), y: .value("Income", month.value))
+    return BarMark(x: .value("Month", month.date), y: .value("Income", month.value))
       .foregroundStyle((partial ? Studio.mint.opacity(0.45) : Studio.mint).gradient).cornerRadius(5)
       .opacity(dimmed ? 0.4 : 1)
       .accessibilityLabel(
@@ -108,14 +121,14 @@ private struct IncomeChart: View {
 }
 
 private final class IncomeChartDraft: ObservableObject {
-  /// The month under the pointer, by its label on the chart's axis.
-  @Published private(set) var label: String?
+  /// The month under the pointer, as the engine writes it (2026-05).
+  @Published private(set) var month: String?
 
   var selection: Binding<String?> {
     Binding(
-      get: { self.label },
+      get: { self.month },
       set: { value in
-        if value != self.label { self.label = value }
+        if value != self.month { self.month = value }
       })
   }
 }

@@ -948,6 +948,7 @@
 "Transfers and adjustments" = "Transferts et ajustements";
 "Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations." = "Les revenus comprennent les dividendes réinvestis. Les ajustements sont les fractionnements, les remboursements de capital, les augmentations du PBR et les évaluations.";
 "Try another search, account or type." = "Essayez une autre recherche, un autre compte ou un autre type.";
+"Entry" = "Opération";
 
 /* ==== WatchlistWorkspace.swift, AllocationWorkspace.swift, AccountsWorkspace.swift ==== */
 "Now and target" = "Actuel et cible";
