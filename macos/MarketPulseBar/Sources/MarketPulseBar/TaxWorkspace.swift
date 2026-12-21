@@ -8,6 +8,10 @@ struct TaxWorkspace: View {
   let edit: (DesktopTransaction) -> Void
   @StateObject private var draft = TaxWorkspaceDraft()
   private var privacy: Bool { model.status?.privacy ?? false }
+  /// Below this detail-column width the tables stack each row's amounts under its name instead of
+  /// in columns: the columns need about 660 points inside a card (490 of figures, their spacing, the
+  /// disclosure triangle and a name), plus the card's and the workspace's padding.
+  static let compactBelow: CGFloat = 764
 
   var body: some View {
     ScrollView {
@@ -27,6 +31,7 @@ struct TaxWorkspace: View {
         }
       }.padding(.horizontal, 30).padding(.bottom, 24)
     }
+    .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
     .onAppear { model.loadTax() }
     .onChange(of: model.taxKey) { _, _ in model.loadTax() }
   }
@@ -36,30 +41,11 @@ struct TaxWorkspace: View {
     let years = Set(tax.years.map(\.year) + foreignProperty.map(\.year)).sorted(by: >)
     let selectedYear = years.first { $0 == draft.year } ?? tax.years.first?.year ?? years.first
     let year = tax.years.first { $0.year == selectedYear }
-    HStack(spacing: 12) {
-      if let selectedYear {
-        Picker("Tax year", selection: Binding(get: { selectedYear }, set: { draft.year = $0 })) {
-          ForEach(years, id: \.self) { Text(String($0)).tag($0) }
-        }.frame(width: 170)
-      }
-      Spacer()
-      if model.taxLoading { ProgressView().controlSize(.small) }
-      if let error = model.taxError {
-        Label("Not updated", systemImage: "exclamationmark.triangle").foregroundStyle(Studio.warn)
-          .help(error)
-      }
-      Button("Recalculate", systemImage: "arrow.clockwise") { model.loadTax(force: true) }
-        .disabled(model.taxLoading)
-        .help("Work the figures out again, with fresh exchange rates")
-      if let year {
-        Button("Export CSV…", systemImage: "square.and.arrow.up") { model.exportTax(year: year.year) }
-          .disabled(model.demo || model.desktop == nil)
-          .help(
-            model.demo
-              ? String(localized: "Export is available for your own portfolio.")
-              : String(localized: "Save \(String(year.year))'s sales as a spreadsheet for your accountant"))
-      }
-    }.font(.system(size: 11))
+    // In a narrow window the buttons show only their icons; VoiceOver still reads their names.
+    ViewThatFits(in: .horizontal) {
+      controls(years: years, selectedYear: selectedYear, year: year)
+      controls(years: years, selectedYear: selectedYear, year: year).labelStyle(.iconOnly)
+    }
     if let property = foreignProperty.first(where: { $0.year == selectedYear }) {
       foreignPropertyReport(property)
     }
@@ -108,6 +94,33 @@ struct TaxWorkspace: View {
       }
     }.font(.system(size: 11)).foregroundStyle(Studio.muted).frame(maxWidth: .infinity, alignment: .leading)
       .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func controls(years: [Int], selectedYear: Int?, year: TaxYearReport?) -> some View {
+    HStack(spacing: 12) {
+      if let selectedYear {
+        Picker("Tax year", selection: Binding(get: { selectedYear }, set: { draft.year = $0 })) {
+          ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+        }.frame(width: 170)
+      }
+      Spacer()
+      if model.taxLoading { ProgressView().controlSize(.small) }
+      if let error = model.taxError {
+        Label("Not updated", systemImage: "exclamationmark.triangle").foregroundStyle(Studio.warn)
+          .help(error)
+      }
+      Button("Recalculate", systemImage: "arrow.clockwise") { model.loadTax(force: true) }
+        .disabled(model.taxLoading)
+        .help("Work the figures out again, with fresh exchange rates")
+      if let year {
+        Button("Export CSV…", systemImage: "square.and.arrow.up") { model.exportTax(year: year.year) }
+          .disabled(model.demo || model.desktop == nil)
+          .help(
+            model.demo
+              ? String(localized: "Export is available for your own portfolio.")
+              : String(localized: "Save \(String(year.year))'s sales as a spreadsheet for your accountant"))
+      }
+    }.font(.system(size: 11))
   }
 
   private func foreignPropertyReport(_ year: ForeignPropertyYear) -> some View {
@@ -175,7 +188,7 @@ struct TaxWorkspace: View {
       String(localized: "Realized gains by security"),
       trailing: String(localized: "\(String(year.year)) · \(base) · POOLED COST BASE")
     ) {
-      securityHeader
+      if !draft.compact { securityHeader }
       ForEach(year.securities) { security in
         DisclosureGroup(
           isExpanded: Binding(
@@ -232,24 +245,7 @@ struct TaxWorkspace: View {
   }
 
   private func securityRow(_ s: TaxSecurity, _ base: String) -> some View {
-    HStack {
-      HStack(spacing: 6) {
-        Text(s.symbol).font(.system(size: 13, weight: .medium))
-        if s.missingFx > 0 {
-          Image(systemName: "exclamationmark.triangle").foregroundStyle(Studio.warn)
-            .help(s.missing.help)
-            .accessibilityLabel(s.missing.title)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading)
-      Text("\(s.dispositions)").foregroundStyle(Studio.muted).frame(width: 50, alignment: .trailing)
-      Text(Format.money(s.proceeds, base, privacy: privacy)).frame(width: 115, alignment: .trailing)
-      Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
-        .frame(width: 115, alignment: .trailing)
-      Text(s.denied > 0 ? Format.money(s.denied, base, privacy: privacy) : "—")
-        .foregroundStyle(s.denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
-      Text(Format.money(s.netGain, base, privacy: privacy, sign: true)).foregroundStyle(Studio.trend(s.netGain))
-        .frame(width: 115, alignment: .trailing)
-    }.font(.system(size: 12)).monospacedDigit().padding(.vertical, 4)
+    securityCells(s, base).font(.system(size: 12)).monospacedDigit().padding(.vertical, 4)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         [
@@ -259,6 +255,48 @@ struct TaxWorkspace: View {
           s.denied > 0 ? spokenDenied(s.denied, base) : nil,
           spokenGain(s.netGain, base),
         ].compactMap { $0 }.joined(separator: ", "))
+  }
+
+  @ViewBuilder private func securityCells(_ s: TaxSecurity, _ base: String) -> some View {
+    let name = HStack(spacing: 6) {
+      Text(s.symbol).font(.system(size: 13, weight: .medium))
+      if s.missingFx > 0 {
+        Image(systemName: "exclamationmark.triangle").foregroundStyle(Studio.warn)
+          .help(s.missing.help)
+          .accessibilityLabel(s.missing.title)
+      }
+    }
+    let gain = Text(Format.money(s.netGain, base, privacy: privacy, sign: true))
+      .foregroundStyle(Studio.trend(s.netGain))
+    if draft.compact {
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline) {
+          name.layoutPriority(1)
+          Spacer(minLength: 8)
+          gain.layoutPriority(2)
+        }
+        let sales = s.dispositions == 1 ? String(localized: "1 sale") : String(localized: "\(s.dispositions) sales")
+        let proceeds = Format.money(s.proceeds, base, privacy: privacy)
+        let cost = Format.money(s.acb, base, privacy: privacy)
+        Text(verbatim: sales + " · " + String(localized: "Proceeds \(proceeds) · Cost \(cost)"))
+          .font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+        if s.denied > 0 {
+          Text("Denied \(Format.money(s.denied, base, privacy: privacy))").font(.system(size: 11))
+            .foregroundStyle(Studio.warn)
+        }
+      }
+    } else {
+      HStack {
+        name.frame(maxWidth: .infinity, alignment: .leading)
+        Text("\(s.dispositions)").foregroundStyle(Studio.muted).frame(width: 50, alignment: .trailing)
+        Text(Format.money(s.proceeds, base, privacy: privacy)).frame(width: 115, alignment: .trailing)
+        Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
+          .frame(width: 115, alignment: .trailing)
+        Text(s.denied > 0 ? Format.money(s.denied, base, privacy: privacy) : "—")
+          .foregroundStyle(s.denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
+        gain.frame(width: 115, alignment: .trailing)
+      }
+    }
   }
 
   private func dispositionRow(_ r: TaxDisposition, _ base: String) -> some View {
@@ -293,20 +331,7 @@ struct TaxWorkspace: View {
   }
 
   private func dispositionAmounts(_ r: TaxDisposition, _ base: String, missing: [String]) -> some View {
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 3) {
-        Text("\(shownDay(r.date)) · \(r.accountLabel)").font(.system(size: 11, weight: .medium))
-        Text(detail(r)).font(.system(size: 10)).foregroundStyle(Studio.muted)
-      }.frame(maxWidth: .infinity, alignment: .leading)
-      Text(Format.money(r.proceeds, base, privacy: privacy)).frame(width: 115, alignment: .trailing)
-      Text(Format.money(r.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
-        .frame(width: 115, alignment: .trailing)
-      Text((r.denied ?? 0) > 0 ? Format.money(r.denied, base, privacy: privacy) : "—")
-        .foregroundStyle((r.denied ?? 0) > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
-      Text(Format.money(r.allowedGain, base, privacy: privacy, sign: true))
-        .foregroundStyle(r.complete ? Studio.trend(r.allowedGain) : Studio.muted)
-        .frame(width: 115, alignment: .trailing)
-    }.font(.system(size: 11)).monospacedDigit().padding(.leading, 20)
+    dispositionCells(r, base).font(.system(size: 11)).monospacedDigit().padding(.leading, 20)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         [
@@ -315,6 +340,43 @@ struct TaxWorkspace: View {
           (r.denied ?? 0) > 0 ? spokenDenied(r.denied, base) : nil,
           spokenGain(r.allowedGain, base),
         ].compactMap { $0 }.joined(separator: ", ") + missing.map { ". " + $0 }.joined())
+  }
+
+  @ViewBuilder private func dispositionCells(_ r: TaxDisposition, _ base: String) -> some View {
+    let sale = VStack(alignment: .leading, spacing: 3) {
+      Text("\(shownDay(r.date)) · \(r.accountLabel)").font(.system(size: 11, weight: .medium))
+      Text(detail(r)).font(.system(size: 10)).foregroundStyle(Studio.muted)
+    }
+    let gain = Text(Format.money(r.allowedGain, base, privacy: privacy, sign: true))
+      .foregroundStyle(r.complete ? Studio.trend(r.allowedGain) : Studio.muted)
+    let denied = r.denied ?? 0
+    if draft.compact {
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline) {
+          sale.layoutPriority(1)
+          Spacer(minLength: 8)
+          gain.layoutPriority(2)
+        }
+        let proceeds = Format.money(r.proceeds, base, privacy: privacy)
+        let cost = Format.money(r.acb, base, privacy: privacy)
+        Text("Proceeds \(proceeds) · Cost \(cost)").font(.system(size: 10)).foregroundStyle(Studio.muted)
+          .fixedSize(horizontal: false, vertical: true)
+        if denied > 0 {
+          Text("Denied \(Format.money(r.denied, base, privacy: privacy))").font(.system(size: 10))
+            .foregroundStyle(Studio.warn)
+        }
+      }
+    } else {
+      HStack(alignment: .firstTextBaseline) {
+        sale.frame(maxWidth: .infinity, alignment: .leading)
+        Text(Format.money(r.proceeds, base, privacy: privacy)).frame(width: 115, alignment: .trailing)
+        Text(Format.money(r.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
+          .frame(width: 115, alignment: .trailing)
+        Text(denied > 0 ? Format.money(r.denied, base, privacy: privacy) : "—")
+          .foregroundStyle(denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
+        gain.frame(width: 115, alignment: .trailing)
+      }
+    }
   }
 
   // What VoiceOver reads for each amount in a security or sale row.
@@ -397,7 +459,7 @@ struct TaxWorkspace: View {
         Text("No market-priced holdings in taxable accounts.").font(.system(size: 12)).foregroundStyle(Studio.muted)
       } else {
         VStack(spacing: 0) {
-          planHeader
+          if !draft.compact { planHeader }
           ForEach(plan.sales) { sale in
             planRow(sale, base)
             Divider().overlay(Studio.line)
@@ -432,27 +494,7 @@ struct TaxWorkspace: View {
 
   private func planRow(_ s: PlannedSale, _ base: String) -> some View {
     let quantity = unitCount(s.quantity, units(s.quantity), privacy: privacy)
-    return HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
-          Text(s.label).font(.system(size: 13, weight: .medium))
-          if s.stale {
-            Image(systemName: "clock").foregroundStyle(Studio.warn)
-              .help("Priced from a cached quote, so this may be out of date")
-              .accessibilityHidden(true)
-          }
-        }
-        Text(quantity).font(.system(size: 10)).foregroundStyle(Studio.muted)
-      }.frame(maxWidth: .infinity, alignment: .leading)
-      Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
-        .frame(width: 115, alignment: .trailing)
-      Text(plannedGain(s, base)).foregroundStyle(s.gain == nil ? Studio.warn : Studio.trend(s.gain))
-        .frame(width: 115, alignment: .trailing)
-      Text(s.denied > 0 ? Format.money(s.denied, base, privacy: privacy) : "—")
-        .foregroundStyle(s.denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
-      Text(s.clearDate.map(shownDay) ?? "—")
-        .foregroundStyle(s.clearDate == nil ? Studio.muted : Studio.warn).frame(width: 115, alignment: .trailing)
-    }.font(.system(size: 12)).monospacedDigit().padding(.vertical, 6)
+    return planCells(s, base, quantity: quantity).font(.system(size: 12)).monospacedDigit().padding(.vertical, 6)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         [
@@ -461,6 +503,52 @@ struct TaxWorkspace: View {
           s.denied > 0 ? spokenDenied(s.denied, base) : nil,
           s.clearDate.map { String(localized: "full loss from \(shownDay($0))") },
         ].compactMap { $0 }.joined(separator: ", "))
+  }
+
+  @ViewBuilder private func planCells(_ s: PlannedSale, _ base: String, quantity: String) -> some View {
+    let name = HStack(spacing: 6) {
+      Text(s.label).font(.system(size: 13, weight: .medium))
+      if s.stale {
+        Image(systemName: "clock").foregroundStyle(Studio.warn)
+          .help("Priced from a cached quote, so this may be out of date")
+          .accessibilityHidden(true)
+      }
+    }
+    let gain = Text(plannedGain(s, base)).foregroundStyle(s.gain == nil ? Studio.warn : Studio.trend(s.gain))
+    if draft.compact {
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline) {
+          name.layoutPriority(1)
+          Spacer(minLength: 8)
+          gain.layoutPriority(2)
+        }
+        let cost = String(localized: "Cost base \(Format.money(s.acb, base, privacy: privacy))")
+        Text(verbatim: quantity + " · " + cost)
+          .font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+        let caution = [
+          s.denied > 0 ? String(localized: "Denied \(Format.money(s.denied, base, privacy: privacy))") : nil,
+          s.clearDate.map { String(localized: "Full loss from \(shownDay($0))") },
+        ].compactMap { $0 }
+        if !caution.isEmpty {
+          Text(verbatim: caution.joined(separator: " · ")).font(.system(size: 11)).foregroundStyle(Studio.warn)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    } else {
+      HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 3) {
+          name
+          Text(quantity).font(.system(size: 10)).foregroundStyle(Studio.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        Text(Format.money(s.acb, base, privacy: privacy)).foregroundStyle(Studio.muted)
+          .frame(width: 115, alignment: .trailing)
+        gain.frame(width: 115, alignment: .trailing)
+        Text(s.denied > 0 ? Format.money(s.denied, base, privacy: privacy) : "—")
+          .foregroundStyle(s.denied > 0 ? Studio.warn : Studio.muted).frame(width: 95, alignment: .trailing)
+        Text(s.clearDate.map(shownDay) ?? "—")
+          .foregroundStyle(s.clearDate == nil ? Studio.muted : Studio.warn).frame(width: 115, alignment: .trailing)
+      }
+    }
   }
 
   /// The gain or loss selling today would bring, or why it isn't known.
@@ -514,4 +602,6 @@ private final class TaxWorkspaceDraft: ObservableObject {
   /// nil shows the newest year.
   @Published var year: Int?
   @Published var expanded: Set<String> = []
+  /// The window is narrower than `TaxWorkspace.compactBelow`.
+  @Published var compact = false
 }

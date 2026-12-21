@@ -25,9 +25,13 @@ struct Surface<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       HStack {
-        Text(title).font(.system(size: 14, weight: .semibold))
-        Spacer()
-        Text(trailing).font(.system(size: 10)).foregroundStyle(Studio.muted)
+        // The title keeps its room in a narrow column; the caption shortens instead.
+        Text(title).font(.system(size: 14, weight: .semibold)).layoutPriority(2)
+        Spacer(minLength: 12)
+        if !trailing.isEmpty {
+          Text(trailing).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1).truncationMode(.tail)
+            .layoutPriority(1).help(trailing)
+        }
       }
       content
     }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
@@ -47,7 +51,9 @@ struct Metric: View {
     VStack(alignment: .leading, spacing: 10) {
       Text(title.localizedUppercase).font(.system(size: 9, weight: .medium)).tracking(1.3)
         .foregroundStyle(Studio.muted)
+      // Scaled down rather than cut off when the column is narrow.
       Text(value).font(.system(size: 25, weight: .medium)).monospacedDigit().foregroundStyle(color)
+        .lineLimit(1).minimumScaleFactor(0.5)
       Text(detail).font(.system(size: 10)).foregroundStyle(Studio.muted)
     }.frame(maxWidth: .infinity, alignment: .leading).padding(20).background(
       Studio.panel, in: RoundedRectangle(cornerRadius: 10)
@@ -98,7 +104,9 @@ struct AccountFilter: View {
     Picker("Account", selection: $selected) {
       Text("All accounts").tag(0)
       ForEach(accounts) { Text($0.name).tag($0.id) }
-    }.frame(width: 240)
+    }
+    // As wide as before when there's room; narrower beside a search field in a 560-point column.
+    .frame(minWidth: 160, idealWidth: 240, maxWidth: 240).layoutPriority(1)
   }
 }
 

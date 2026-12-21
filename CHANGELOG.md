@@ -20,6 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   price was found for, so a mistyped symbol can be removed.
 - `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
   requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
+- Point at the Mac app's charts for details: the value chart shows a day's date and value,
+  the allocation chart a class's share, and the income chart a month's amount. Above the
+  value chart, the change in net worth over the chosen range (deposits and withdrawals
+  included, so it isn't a return). Income adds the 12-month total and monthly average, with
+  the current month drawn lighter as month to date.
+- Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
+  your choice. Holdings gains a **Weight** column (share of net worth) and a line totalling
+  the value and gain of the positions shown. Activity filters by type: buys and sells,
+  income, deposits, withdrawals and fees, or transfers and adjustments.
+- Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
+  XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
+  price alert forms suggest symbols you hold, watch or have traded as you type, without going
+  online.
+- Allocation in the Mac app shows each class as a bar against its target, and Accounts shows
+  the contribution room used against the room available, and each account's share of net
+  worth.
+- The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
+  last run failed or any price or exchange rate came from the offline cache.
 
 ### Changed
 
@@ -38,6 +56,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A refresh during an outage gives up sooner and shows the saved prices.
 - Commands start with less work, and long tables such as `activity --all` and `realized`
   take far less work to print. Their output is unchanged.
+- The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
+  cards, panels and filter bars rearrange instead of clipping, and Tax's tables show each
+  row's amounts under the security's name. In a narrow window Holdings and Activity show
+  fewer columns, so value, gain and amount stay in sight: Holdings puts the account under the
+  asset and the quantity and price under the value; Activity puts the account and note under
+  the entry and the FX rate under the amount. Income's month labels name the year only at
+  January.
+- The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
+  fills in the symbol, and alerts show their status as a coloured label. Every notice above a
+  workspace has the same look, and long ones wrap.
+- Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
+  few seconds and are read out by VoiceOver; errors stay until you close them. The footer
+  says how long ago the portfolio was updated.
+- The Mac app's forms open with the cursor in the first field you need, and the price alert
+  and account forms say what's missing before you can save.
 - The terminal app opens on your saved ledger and prices straight away, then refreshes in the
   background. Filtering, refreshing and saving no longer rebuild the whole activity list, and
   a refresh keeps your scroll position, selected holding and open chart.
@@ -48,6 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Mac app's Activity names cost base increases "Cost base increase" instead of
+  "Acb_Increase".
 - The Mac app's Tax workspace now says whether an excluded sale is missing an
   exchange rate, a transfer's unit price, or both, and suggests recalculating online
   only when a rate is all that's missing. Each excluded sale lists the transactions to

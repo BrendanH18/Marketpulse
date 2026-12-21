@@ -55,7 +55,6 @@
 "Saving…" = "Enregistrement…";
 "Demo portfolio" = "Portefeuille de démonstration";
 "Local ledger" = "Registre local";
-"· Updated %@" = "· Mis à jour à %@";
 "%@ · Quotes may be delayed" = "%@ · Les cours peuvent être différés";
 "Make room for your first investment" = "Faites place à votre premier placement";
 "Create an account, then record a transaction or import your broker's CSV." = "Créez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
@@ -71,7 +70,6 @@
 "Portfolio value" = "Valeur du portefeuille";
 "%@ · DAILY SNAPSHOTS" = "%@ · INSTANTANÉS QUOTIDIENS";
 "Values hidden" = "Valeurs masquées";
-"The bigger picture" = "Vue d’ensemble";
 "History range" = "Période";
 "1M" = "1M";
 "3M" = "3M";
@@ -106,8 +104,6 @@
 "Property or other asset…" = "Immeuble ou autre actif…";
 "Add asset" = "Ajouter un actif";
 "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself." = "Ajoutez ce que le marché ne peut pas évaluer : un CPG ou une obligation évalués selon leurs intérêts, ou un actif que vous évaluez vous-même.";
-"Sort: value ↓" = "Tri : valeur ↓";
-"Sort: symbol A–Z" = "Tri : symbole A–Z";
 "%lld positions" = "%lld positions";
 "Asset" = "Actif";
 "Quantity" = "Quantité";
@@ -805,6 +801,7 @@
 "Split" = "Fractionnement";
 "ROC" = "Remb. cap.";
 "Valuation" = "Évaluation";
+"Cost base increase" = "Augmentation du PBR";
 "Reinvested dividend (DRIP)" = "Réinvestissement des dividendes";
 "Transfer in kind" = "Transfert en nature";
 "Stock split" = "Fractionnement d’actions";
@@ -911,6 +908,84 @@
 "Wealthsimple transaction code '%@' isn't supported" = "code d’opération Wealthsimple « %@ » non pris en charge";
 "couldn't read the symbol from the description" = "impossible de lire le symbole dans la description";
 "couldn't read the share count from the description" = "impossible de lire le nombre d’actions dans la description";
+
+/* ==== ShellBanner.swift, ShellSidebar.swift, DesktopViews.swift, StatusModel.swift (window shell) ==== */
+"Updated %@" = "Mis à jour %@";
+"Updated on %@" = "Mis à jour le %@";
+"The last automation run failed." = "La dernière exécution de l’automatisation a échoué.";
+/* TaxWorkspace.swift, rows in a narrow window */
+"Denied %@" = "Refusé %@";
+"Cost base %@" = "PBR %@";
+"Full loss from %@" = "Perte entière dès le %@";
+
+/* ==== OverviewValueChart.swift, OverviewAllocation.swift, ChartCallout.swift, IncomeWorkspace.swift ==== */
+"Up %@" = "En hausse de %@";
+"Down %@" = "En baisse de %@";
+"Up %@ (%@)" = "En hausse de %@ (%@)";
+"Down %@ (%@)" = "En baisse de %@ (%@)";
+"No change" = "Aucune variation";
+"over 1 month" = "sur 1 mois";
+"over %lld months" = "sur %lld mois";
+"over 1 year" = "sur 1 an";
+"since %@" = "depuis le %@";
+"from %@ to %@" = "du %@ au %@";
+"Start of the range" = "Début de la période";
+"%lld-month total" = "Total sur %lld mois";
+"Monthly average" = "Moyenne mensuelle";
+"Month to date" = "Depuis le début du mois";
+"%@, month to date" = "%@, depuis le début du mois";
+
+/* ==== TableSorting.swift, HoldingsWorkspace.swift, ActivityWorkspace.swift ==== */
+"Weight" = "Poids";
+"%@ of portfolio" = "%@ du portefeuille";
+"Value %@" = "Valeur %@";
+"Gain %@" = "Gain %@";
+"1 without a value, not counted" = "1 sans valeur, non comptée";
+"%lld without a value, not counted" = "%lld sans valeur, non comptées";
+"All types" = "Tous les types";
+"Buys and sells" = "Achats et ventes";
+"Deposits, withdrawals and fees" = "Dépôts, retraits et frais";
+"Transfers and adjustments" = "Transferts et ajustements";
+"Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations." = "Les revenus comprennent les dividendes réinvestis. Les ajustements sont les fractionnements, les remboursements de capital, les augmentations du PBR et les évaluations.";
+"Try another search, account or type." = "Essayez une autre recherche, un autre compte ou un autre type.";
+"Entry" = "Opération";
+
+/* ==== WatchlistWorkspace.swift, AllocationWorkspace.swift, AccountsWorkspace.swift ==== */
+"Now and target" = "Actuel et cible";
+"%@ now, target %@" = "%@ actuellement, cible %@";
+"%@ now, no target" = "%@ actuellement, aucune cible";
+"%@ against its target" = "%@ par rapport à sa cible";
+"1 SYMBOL" = "1 SYMBOLE";
+"%lld SYMBOLS" = "%lld SYMBOLES";
+"Create Alert…" = "Créer une alerte…";
+"Remove from Watchlist" = "Retirer de la liste de suivi";
+"%@ of net worth" = "%@ de la valeur nette";
+"Over-contributed by %@" = "Cotisation excédentaire de %@";
+"%@ of %@ used" = "%@ utilisés sur %@";
+"%@ room used" = "Droits %@ utilisés";
+"Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio." = "Les barres sont omises tant qu’un solde négatif, comme une encaisse à découvert, rend la part d’une catégorie négative ou supérieure au portefeuille entier.";
+
+/* ==== FormSummary.swift, FormSymbolField.swift, DesktopForms.swift ==== */
+"Buy %@ %@ at %@ = %@ in %@" = "Achat de %@ %@ à %@ = %@ dans %@";
+"Buy %@ %@ at %@ + %@ fee = %@ in %@" = "Achat de %@ %@ à %@ + %@ de frais = %@ dans %@";
+"Sell %@ %@ at %@ = %@ from %@" = "Vente de %@ %@ à %@ = %@ du compte %@";
+"Sell %@ %@ at %@ − %@ fee = %@ from %@" = "Vente de %@ %@ à %@ − %@ de frais = %@ du compte %@";
+"Reinvested dividend: %@ %@ at %@ = %@ in %@" = "Dividende réinvesti : %@ %@ à %@ = %@ dans %@";
+"Transfer %@ %@ from %@ to %@ at their cost base" = "Transfert de %@ %@ du compte %@ au compte %@ à leur PBR";
+"Split %@ in %@: %@ for %@" = "Fractionnement de %@ dans %@ : %@ pour %@";
+"Return of capital of %@ on %@ in %@" = "Remboursement de capital de %@ sur %@ dans %@";
+"Dividend of %@ from %@ in %@" = "Dividende de %@ versé par %@ dans %@";
+"Deposit %@ into %@" = "Dépôt de %@ dans %@";
+"Withdraw %@ from %@" = "Retrait de %@ du compte %@";
+"Interest of %@ in %@" = "Intérêts de %@ dans %@";
+"Fee of %@ charged to %@" = "Frais de %@ imputés au compte %@";
+"Matching symbols" = "Symboles correspondants";
+"Fills in the symbol" = "Remplit le champ Symbole";
+"Enter the symbol to watch." = "Saisissez le symbole à surveiller.";
+"Enter a percentage greater than zero." = "Saisissez un pourcentage supérieur à zéro.";
+"Enter a price greater than zero." = "Saisissez un cours supérieur à zéro.";
+"Enter a three-letter currency code, like CAD." = "Saisissez un code de devise à trois lettres, p. ex. CAD.";
+"Transfer %@ %@ from %@ to %@ at a market price of %@ = %@" = "Transfert de %@ %@ du compte %@ au compte %@ à un cours de %@ = %@";
 
 
 /* ==== end ==== */

@@ -6,6 +6,7 @@ struct TransactionSheet: View {
   /// An existing entry to change with `marketpulse txn edit`, instead of recording a new one.
   var editing: DesktopTransaction? = nil
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var symbolFocused: Bool
   private var entry: TransactionEntry {
     TransactionEntry(
       type: draft.type, account: draft.account, target: draft.target, date: LedgerDate.string(draft.date),
@@ -65,7 +66,10 @@ struct TransactionSheet: View {
         }
         DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).disabled(priceOnly)
         if entry.needsSymbol {
-          TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO")).disabled(priceOnly)
+          FormSymbolField(
+            text: $draft.symbol, highlight: $draft.suggestion, focus: $symbolFocused, desktop: model.desktop,
+            account: draft.account
+          ).disabled(priceOnly)
           if let note = holdingNote { caption(note) }
         }
         fields
@@ -100,6 +104,10 @@ struct TransactionSheet: View {
             // Settings › Portfolio › Default account, when it's one of the accounts listed.
             draft.account = String(id)
           }
+          // A new entry starts at the symbol, the first field to type in; an edit leaves focus alone.
+          if editing == nil && entry.needsSymbol {
+            DispatchQueue.main.async { symbolFocused = true }
+          }
         }
         .onChange(of: draft.symbol) { _, _ in
           // The original currency belongs to the original symbol: work it out again for a new
@@ -113,6 +121,8 @@ struct TransactionSheet: View {
         }
       if draft.request == nil, let reason = entry.validationMessage() {
         caption(reason)
+      } else if let summary {
+        Text(summary).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
@@ -150,8 +160,10 @@ struct TransactionSheet: View {
             }
           }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-          !entry.isValid() || !model.canEdit)
+        .buttonStyle(.borderedProminent)
+        // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
+        .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
+        .disabled(!entry.isValid() || !model.canEdit)
       }
     }.interactiveDismissDisabled(model.saving || draft.request != nil)
   }
@@ -197,6 +209,13 @@ struct TransactionSheet: View {
     default:
       NumberField(title: String(localized: "Amount"), text: $draft.amount)
     }
+  }
+
+  /// What Save records, in plain words, once the entry can be saved.
+  private var summary: String? {
+    FormSummary.transaction(
+      entry, accounts: accounts, assets: model.desktop?.assets, privacy: model.status?.privacy == true,
+      storedSymbol: editing?.symbol ?? "")
   }
 
   /// For entries that act on shares already held: how many there are now. Not for a transfer's
@@ -254,6 +273,7 @@ struct AccountSheet: View {
   /// An existing account to change with `marketpulse accounts edit`, instead of creating one.
   var editing: DesktopAccount? = nil
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var nameFocused: Bool
   private var name: String { draft.name.trimmingCharacters(in: .whitespaces) }
   private var currency: String { CurrencyInput.normalize(draft.currency) }
   var body: some View {
@@ -265,7 +285,7 @@ struct AccountSheet: View {
       model: model
     ) {
       Form {
-        TextField("Account name", text: $draft.name, prompt: Text("My TFSA"))
+        TextField("Account name", text: $draft.name, prompt: Text("My TFSA")).focused($nameFocused)
         Picker("Type", selection: $draft.type) {
           ForEach(DesktopAccount.types, id: \.self) { Text(DesktopAccount.typeLabel($0)).tag($0) }
         }
@@ -277,7 +297,9 @@ struct AccountSheet: View {
             ))
         }
         TextField("Currency", text: $draft.currency)
-        if let editing, currency != editing.currency, hasActivity(editing) {
+        if !CurrencyInput.isValid(currency) {
+          caution(String(localized: "Enter a three-letter currency code, like CAD."))
+        } else if let editing, currency != editing.currency, hasActivity(editing) {
           caution(
             String(
               localized:
@@ -290,7 +312,14 @@ struct AccountSheet: View {
           "When enabled, record deposits and withdrawals so purchases and sales are reflected in cash. Otherwise, only holdings are included."
         ).font(.caption).foregroundStyle(.secondary)
       }.formStyle(.grouped).disabled(model.saving)
-        .onAppear { if let editing, !draft.loaded { draft.load(editing) } }
+        .onAppear {
+          if let editing, !draft.loaded {
+            draft.load(editing)
+          } else if editing == nil {
+            // A new account starts at its name; an edit leaves focus alone.
+            DispatchQueue.main.async { nameFocused = true }
+          }
+        }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         if editing != nil {
@@ -455,14 +484,32 @@ struct RoomSheet: View {
 struct AlertSheet: View {
   @StateObject private var draft = AlertSheetDraft()
   @ObservedObject var model: StatusModel
+  /// A symbol to start with (from the Watchlist, say), filled in once when the sheet opens.
+  var symbol = ""
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var symbolFocused: Bool
+  @FocusState private var thresholdFocused: Bool
+  /// Why the alert can't be created yet, shown instead of leaving Create alert disabled unexplained.
+  private var problem: String? {
+    if draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty {
+      return String(localized: "Enter the symbol to watch.")
+    }
+    guard positive(draft.threshold) else {
+      return draft.condition.contains("pct")
+        ? String(localized: "Enter a percentage greater than zero.")
+        : String(localized: "Enter a price greater than zero.")
+    }
+    return nil
+  }
   var body: some View {
     SheetLayout(
       title: String(localized: "Keep an eye on a price"),
       subtitle: String(localized: "Alerts are checked while the app or automation runner is active."), model: model
     ) {
       Form {
-        TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO"))
+        FormSymbolField(
+          text: $draft.symbol, highlight: $draft.suggestion, focus: $symbolFocused, desktop: model.desktop,
+          priced: true)
         Picker("Condition", selection: $draft.condition) {
           Text("Price at or above").tag("above")
           Text("Price at or below").tag("below")
@@ -472,12 +519,30 @@ struct AlertSheet: View {
         NumberField(
           title: draft.condition.contains("pct")
             ? String(localized: "Percentage") : String(localized: "Price in listing currency"),
-          text: $draft.threshold)
+          text: $draft.threshold, focus: $thresholdFocused)
         TextField("Note (optional)", text: $draft.note)
-      }.formStyle(.grouped)
+      }.formStyle(.grouped).disabled(model.saving)
+        .onAppear {
+          guard !draft.loaded else { return }
+          draft.loaded = true
+          draft.symbol = symbol
+          // Start where there's something to type: the threshold when the symbol came filled in.
+          let prefilled = !symbol.trimmingCharacters(in: .whitespaces).isEmpty
+          DispatchQueue.main.async {
+            if prefilled {
+              thresholdFocused = true
+            } else {
+              symbolFocused = true
+            }
+          }
+        }
+      if let problem {
+        Text(problem).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         Spacer()
+        if model.saving { ProgressView().controlSize(.small) }
         Button("Create alert") {
           Task {
             if await model.perform(
@@ -490,10 +555,10 @@ struct AlertSheet: View {
               dismiss()
             }
           }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-          .disabled(
-            !model.canEdit || draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty
-              || !positive(draft.threshold))
+        }.buttonStyle(.borderedProminent)
+          // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
+          .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
+          .disabled(!model.canEdit || problem != nil)
       }
     }
   }
@@ -1191,8 +1256,14 @@ private func nonnegative(_ value: String) -> Bool { (NumberInput.parse(value) ??
 private struct NumberField: View {
   let title: String
   @Binding var text: String
+  /// For the field a form puts the cursor in when it opens.
+  var focus: FocusState<Bool>.Binding? = nil
   var body: some View {
-    TextField(title, text: $text)
+    if let focus {
+      TextField(title, text: $text).focused(focus)
+    } else {
+      TextField(title, text: $text)
+    }
     if let hint = NumberInput.hint(text) {
       Text(hint).font(.caption).foregroundStyle(
         NumberInput.parse(text) == nil ? AnyShapeStyle(Studio.warn) : AnyShapeStyle(.secondary))
@@ -1202,6 +1273,8 @@ private struct NumberField: View {
 
 private final class TransactionSheetDraft: ObservableObject {
   @Published var request: TransactionSaveRequest?
+  /// The symbol of the suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: String?
   /// Whether `load` has filled in the entry being edited (only once, so edits aren't reset).
   var loaded = false
   @Published var type = "BUY"
@@ -1265,6 +1338,10 @@ private final class RoomSheetDraft: ObservableObject {
 }
 
 private final class AlertSheetDraft: ObservableObject {
+  /// Whether the symbol passed in has been filled in (only once, so typing isn't reset).
+  var loaded = false
+  /// The symbol of the suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: String?
   @Published var symbol = ""
   @Published var condition = "above"
   @Published var threshold = ""

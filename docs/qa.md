@@ -30,7 +30,8 @@ bar mode always tests the new build. It refuses an `--out` folder that overlaps 
 settings, one it didn't create itself, one owned by another user, or one containing symbolic
 links, so it can never touch a real portfolio. It builds a separate app (`dev.marketpulse.qa`) with its own data in
 `$TMPDIR/marketpulse-qa` (your per-user temp folder), so your installed app, its settings, and `~/.marketpulse`
-are untouched. Wait about 5 seconds for the first refresh (it fetches live quotes).
+are untouched. The fictional ledger comes with 60 days of daily net worth up to yesterday, so
+Overview's value chart has a line. Wait about 5 seconds for the first refresh (it fetches live quotes).
 
 The seeded ledger has two active accounts (**Everyday TFSA**, **Cash Account**), an
 archived **Old RRSP** that still holds MSFT, buys, a sell, a deposit, a fee, a
@@ -70,20 +71,46 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 2. **Overview.** Metrics show values. "Your accounts" lists only Everyday TFSA and
    Cash Account. Recent activity shows + / − signs. A warning says "Archived account
    Old RRSP still holds investments or cash…". Charts or their empty states render
-   without clipping.
+   without clipping. Above the value chart, "Up …" or "Down …" with a percentage and
+   "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest snapshot
+   is days old), in green or red. Moving the pointer across the chart
+   shows a line, a dot and a callout with that day's date and value that stays inside the
+   chart at both ends, and the line above changes to "… from <date> to <date>"; moving off
+   clears it. With the pointer resting on the chart, changing the range with the keyboard
+   hides the line, dot and callout until the pointer moves. Pointing at an allocation slice or its legend row dims the other classes and
+   shows the class's share in the middle.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
-   and choose **Clear filters** to restore all rows and accounts. The sort toggle reorders rows. No striped empty rows below the data.
+   and choose **Clear filters** to restore all rows and accounts. No striped empty rows below the data.
+   Value is sorted largest first, with an arrow on its header. Clicking Asset sorts A–Z, a
+   second click Z–A; Weight, Gain and Today sort largest first, and a position with no price
+   stays at the bottom both ways. Quit and reopen: the last sort is kept. The line above the
+   table reads "N positions · Value … · Gain …"; with the account filter on, it adds "…% of
+   portfolio". Privacy mode masks Weight and the totals.
 4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
    the split shows "×2". No Old RRSP rows. The header reads "+ money in, − money out".
+   Clicking Date sorts oldest first, a second click back to newest first; Type, Symbol and
+   Account sort too, with entries that have no symbol last. Type › Income leaves only the
+   dividend (and any interest or DRIP), and the count follows. With a type chosen, search
+   `no-such-entry`: **Clear filters** resets the search, the account and the type.
 5. **Accounts.** Exactly the two active accounts, and a "1 archived" link (no names).
+   Each shows "…% of net worth" under its value (masked in privacy mode). A contribution
+   room row with room entered shows a bar and "… of … used"; privacy mode hides the bar.
 6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
    "Getting its price…" until the refresh ends; a made-up symbol then says "No price yet"
    and can be removed. In Create alert, threshold
    `12,5` shows "Enter a number, like 12.5." (on an English system) and disables
    Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
-7. **Income.** Month labels read like "Nov 25".
+   Watched symbols are rows in one panel; right-click one for **Create Alert…** (the form
+   opens with that symbol filled in and the cursor in the threshold) and **Remove from
+   Watchlist**. Each alert shows Watching, Triggered or Disabled as a coloured
+   label, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
+   form opens with the cursor in Symbol and says "Enter the symbol to watch." until there is
+   one.
+7. **Income.** Month labels read like "Nov 25". A line above the chart gives the 12-month
+   total and the monthly average (masked in privacy mode). Pointing at a bar shows its month
+   and amount; the current month is lighter and its callout says "Month to date".
 8. **Automation.** "Back up now" shows "Safety backup created". **About MarketPulse**
    shows the app version, "MarketPulse <version> · Python <version>" for the backend,
    and Runs: "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override".
@@ -98,7 +125,11 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    restored." for one) and a row per backup with its date, reason, file name and "Can be restored".
 9. **Record a transaction (⌘N).** The account picker has no Old RRSP. Record a BUY
    of AAPL in Everyday TFSA with the currency left blank ("Automatic"); Activity
-   shows it in US dollars, negative. The sheet closes as soon as the entry is saved, even
+   shows it in US dollars, negative. The sheet opens with the cursor in Symbol. Typing `aa`
+   suggests AAPL under the field: click it, or press ↓ then Return, and the field reads AAPL
+   without saving. Once the entry can be saved, the line above **Save** reads like "Buy 1
+   AAPL at 230.00 = 230.00 in Everyday TFSA" (no currency code while it's blank; with USD
+   typed, "… USD"), and privacy mode masks its amounts. The sheet closes as soon as the entry is saved, even
    with Wi-Fi off or a refresh running. **File › Record Transaction…** opens the same sheet,
    also with the window closed.
 10. **Import (⌘I).** Choose the sample CSV path the script printed (⌘⇧G to type
@@ -131,7 +162,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     returns. Minimize (⌘M) and click the Dock icon: it restores. **File › Open
     Portfolio** (⌘0) also brings it back.
 14. **General.** No crash, hang, endless spinner, clipped or overlapping text, or
-    unreadable contrast. Note anything that looks unfinished.
+    unreadable contrast. Note anything that looks unfinished. Confirmations such as
+    "Transaction recorded" close by themselves after about 5 seconds, but not while the
+    pointer is over them; errors stay until you close them. Every banner (error,
+    confirmation, update, demo, cached quotes, ledger warning) lines up with the title. The
+    footer reads "Updated just now", then "Updated 1 minute ago" without a refresh, with the
+    exact time in its tooltip.
 15. **Failed transaction save.** With a QA-only CLI wrapper, let a transaction
     command finish successfully, then return an error. Save a fictional deposit:
     the sheet closes, the message reads "Transaction recorded. Its confirmation
@@ -350,7 +386,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Market price per share** and explains the tax effect; **Save transaction** stays
     disabled until it has a price. Enter Quantity 99 and price 230, then save: the sheet
     says "Not recorded: on <date>, transfer of 99.0000 AAPL exceeds … held." Set Quantity
-    to 1 and save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
+    to 1: before saving, the line above **Save** reads "Transfer 1 AAPL from Spending to
+    Everyday TFSA at a market price of 230.00 … = 230.00 …" (between two non-registered
+    accounts it would say "… at their cost base"). Save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
     230.00 USD" with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
     Spending back to Cash Account and check that "Cash Account → Everyday TFSA" fits at
     the default window size. Check that a populated FX rate and a short note are readable
@@ -382,7 +420,11 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
     ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
     target, the drift, and "Add …" or "Reduce by …", and the note says these are
-    suggestions only. Privacy mode hides the table. **Clear all** and save: the workspace
+    suggestions only. Each class has a bar with a mark at its target, in the caution colour
+    when the drift is 5 points or more, like the Drift column. Privacy mode hides the table.
+    Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
+    disappear, a note says why, the numbers and the drift colouring stay, and no account in
+    **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
@@ -412,7 +454,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 28. **French.** Quit the QA app, then run `"$TMPDIR/marketpulse-qa/launch.sh" -AppleLanguages
     '(fr)' -AppleLocale fr_CA` (or set the system language to Français). Walk through
-    items 2–11, 17–25 and 27. Every label, button, menu, tooltip, sheet, alert and
+    items 2–11, 17–25, 27 and 29. Every label, button, menu, tooltip, sheet, alert and
     VoiceOver name reads in French, with no English left and no text truncated or
     overlapping. Amounts read like `1 234,56 $`, percentages like `5,25 %`, and dates are
     French. Account types show as CELI, REER, CELIAPP. A Tax note and an archived-account
@@ -420,7 +462,34 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     with `-NSShowNonLocalizedStrings YES` added: no text appears in capitals (a capitalized
     string is a key missing from the French table).
 
+29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
+    sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
+    the footer stays at the bottom. Overview's cards and panels stack, the Holdings and
+    Activity filter bars wrap, Allocation lists each class as a block, and the Holdings and
+    Activity title never collides with the search field. Holdings shows Asset, Value, Weight,
+    Gain and Today, with the account under the asset and the quantity and price under the
+    value; Activity shows Date, Entry and Amount, with the account and note under the entry
+    and the FX rate under the amount. Both still sort by their headers, and selecting a row
+    doesn't move the table. At the size the window opens at (1,200 points) both tables show
+    every column without scrolling sideways. Income's month labels fit under the bars. In Tax, the realized-gains and **Before year end** tables
+    show each row's amounts on lines under its name, with no column headers, and the year
+    row's buttons show only their icons. Then make the window 1400 points or wider: Overview has
+    three cards across and its panels side by side, accounts sit two to a row, and each
+    filter bar is one line.
+
 Quit the QA app with ⌘Q when done.
+
+## Screenshots from CI
+
+CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
+packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
+1440×900, plus the Record Transaction sheet, on
+a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
+the size the window actually got. Download them with
+`gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
+`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
+terminal needs the Screen Recording and Accessibility permissions). They show only the top of
+each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds
 
@@ -437,6 +506,6 @@ menu bar. Then:
 
 ## Reporting
 
-Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–28 for a release) with
+Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–29 for a release) with
 PASS / FAIL / UNVERIFIED and evidence, then any bugs with exact steps to reproduce.
 Clean up with `rm -rf "$TMPDIR/marketpulse-qa"`.

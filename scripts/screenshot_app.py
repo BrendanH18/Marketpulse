@@ -1,0 +1,564 @@
+"""Screenshot every workspace of a packaged MarketPulse.app on a fictional ledger, offline.
+
+    uv run --locked python scripts/screenshot_app.py --app path/to/MarketPulse.app --out shots
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
+
+For each appearance (light, dark) the app is launched once; at each window size (800x680, the
+smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
+the portfolio window alone is saved as `<appearance>-<width>-<workspace>.png`, e.g.
+`light-800-overview.png`. At the widest size the Record Transaction sheet is saved too.
+`index.md` in --out lists the files, with the size each window actually got: the app keeps its
+own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
+1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
+
+The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
+a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
+allocation targets, a watchlist and alerts (one fired). It is seeded through an in-process fake
+of Yahoo, so nothing is fetched, and the prices it saves are stamped as just fetched before each
+launch. The app itself must not reach the network either:
+
+- `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
+  refresh (`desktop snapshot --fresh`) into `desktop snapshot --cached`, the saved prices;
+- the proxy variables name a port nothing listens on, so any other request (the Tax workspace's
+  quotes, for one) fails at once and the engine falls back to the saved prices, marked cached;
+- the update check reads a local feed that names this version.
+
+macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
+windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
+Recording permissions. It takes about three minutes, and puts back the app's own defaults
+(dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
+`app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
+new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
+MARKETPULSE_CONFIG=DIR/config.toml.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import random
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from itertools import accumulate
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+from marketpulse import __version__
+from marketpulse.automation import TRIGGER_APP, TRIGGER_RUNNER, run_cycle
+from marketpulse.config import Config
+from marketpulse.db import Store
+from marketpulse.market import CHART_URL, SEARCH_URL, SPARK_URL, STATUS_META, MarketData, MarketError
+from marketpulse.models import (
+    Account,
+    AccountType,
+    Alert,
+    Asset,
+    AssetClass,
+    AssetKind,
+    Transaction,
+    TxnType,
+)
+from marketpulse.services import Tracker
+
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLE_ID = "dev.marketpulse.app"
+WORKSPACES = ["Overview", "Holdings", "Allocation", "Activity", "Accounts", "Watchlist", "Income", "Tax", "Automation"]
+APPEARANCES = ["light", "dark"]
+SIZES = ["800x680", "1200x850", "1440x900"]
+DAYS = 400  # of price history; the first trade is a little after its start
+NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
+PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these
+CHART_PREFIX = CHART_URL.split("{symbol}")[0]
+
+# symbol: (name, Yahoo instrument type, exchange, currency, price DAYS ago, price today, daily volatility)
+LISTINGS: dict[str, tuple[str, str, str, str, float, float, float]] = {
+    "XEQT.TO": ("iShares Core Equity ETF Portfolio", "ETF", "Toronto", "CAD", 29.40, 35.10, 0.007),
+    "VFV.TO": ("Vanguard S&P 500 Index ETF", "ETF", "Toronto", "CAD", 128.0, 151.3, 0.008),
+    "ZAG.TO": ("BMO Aggregate Bond Index ETF", "ETF", "Toronto", "CAD", 13.62, 13.95, 0.002),
+    "XIC.TO": ("iShares Core S&P/TSX Capped Composite Index ETF", "ETF", "Toronto", "CAD", 36.1, 42.6, 0.007),
+    "ENB.TO": ("Enbridge Inc.", "EQUITY", "Toronto", "CAD", 55.2, 63.4, 0.009),
+    "RY.TO": ("Royal Bank of Canada", "EQUITY", "Toronto", "CAD", 150.5, 178.2, 0.009),
+    "SHOP.TO": ("Shopify Inc.", "EQUITY", "Toronto", "CAD", 98.0, 142.5, 0.022),
+    "MSFT": ("Microsoft Corporation", "EQUITY", "NasdaqGS", "USD", 410.0, 455.2, 0.012),
+    "AAPL": ("Apple Inc.", "EQUITY", "NasdaqGS", "USD", 215.0, 248.6, 0.013),
+    "NVDA": ("NVIDIA Corporation", "EQUITY", "NasdaqGS", "USD", 118.0, 172.4, 0.025),
+    "INTC": ("Intel Corporation", "EQUITY", "NasdaqGS", "USD", 31.0, 21.8, 0.02),
+    "VOO": ("Vanguard S&P 500 ETF", "ETF", "NYSEArca", "USD", 505.0, 586.0, 0.008),
+    "GOOGL": ("Alphabet Inc.", "EQUITY", "NasdaqGS", "USD", 165.0, 198.4, 0.015),
+    "COST": ("Costco Wholesale Corporation", "EQUITY", "NasdaqGS", "USD", 880.0, 951.0, 0.011),
+    "USDCAD=X": ("USD/CAD", "CURRENCY", "CCY", "CAD", 1.358, 1.384, 0.003),
+}
+
+
+def trading_days(today: date) -> list[date]:
+    return [d for n in range(DAYS, -1, -1) if (d := today - timedelta(days=n)).weekday() < 5]
+
+
+def price_history(today: date) -> dict[str, dict[str, float]]:
+    """Fictional daily closes: from the first price to the last along a random walk pinned at both
+    ends, the same every run."""
+    days = trading_days(today)
+    history = {}
+    for symbol, (*_, first, last, volatility) in LISTINGS.items():
+        rng = random.Random(f"marketpulse-screenshots:{symbol}")
+        walk = [0.0]
+        for _ in days[1:]:
+            walk.append(walk[-1] + rng.gauss(0, volatility))
+        n = len(days) - 1
+        history[symbol] = {
+            d.isoformat(): round(first * (last / first) ** (i / n) * math.exp(walk[i] - walk[-1] * i / n), 4)
+            for i, d in enumerate(days)
+        }
+    return history
+
+
+class FakeYahoo:
+    """Answers the engine's quote, history and search requests from `price_history`, in process."""
+
+    def __init__(self, history: dict[str, dict[str, float]]):
+        self.history = history
+
+    def get_json(self, url: str, params: dict[str, Any]) -> dict:
+        if url == SPARK_URL:
+            return {"spark": {"result": [self._spark(s) for s in params["symbols"].split(",") if s in LISTINGS]}}
+        if url.startswith(CHART_PREFIX):
+            return self._chart(unquote(url[len(CHART_PREFIX) :]))
+        if url == SEARCH_URL:
+            return {"quotes": []}
+        raise MarketError(f"no fake for {url}")
+
+    def _spark(self, symbol: str) -> dict:
+        name, kind, exchange, currency, *_ = LISTINGS[symbol]
+        closes = list(self.history[symbol].values())
+        price, prev = closes[-1], closes[-2]
+        year = closes[-252:]
+        meta = {
+            "symbol": symbol,
+            "regularMarketPrice": price,
+            "previousClose": prev,
+            "currency": currency,
+            "longName": name,
+            "instrumentType": kind,
+            "fullExchangeName": exchange,
+            "fiftyTwoWeekHigh": max(year),
+            "fiftyTwoWeekLow": min(year),
+            "regularMarketDayHigh": max(price, prev) * 1.004,
+            "regularMarketDayLow": min(price, prev) * 0.996,
+            "regularMarketVolume": 1_250_000,
+            "regularMarketTime": int(time.time()) - 600,
+        }
+        # A day's five-minute closes for the sparkline: a walk from the previous close to today's.
+        rng = random.Random(f"marketpulse-screenshots:intraday:{symbol}")
+        walk = list(accumulate((rng.gauss(0, 0.0012) for _ in range(77)), initial=0.0))
+        intraday = [(prev + (price - prev) * i / 77) * math.exp(walk[i] - walk[-1] * i / 77) for i in range(78)]
+        return {"symbol": symbol, "response": [{"meta": meta, "indicators": {"quote": [{"close": intraday}]}}]}
+
+    def _chart(self, symbol: str) -> dict:
+        if symbol not in LISTINGS:
+            return {"chart": {"result": None, "error": {"code": "Not Found", "description": "No data found"}}}
+        closes = self.history[symbol]
+        noon = [int(datetime.fromisoformat(d).replace(hour=12, tzinfo=UTC).timestamp()) for d in closes]
+        values = list(closes.values())
+        quote = {"open": values, "high": values, "low": values, "close": values, "volume": [1000] * len(values)}
+        meta = {"symbol": symbol, "currency": LISTINGS[symbol][3], "gmtoffset": 0}
+        result = {"meta": meta, "timestamp": noon, "indicators": {"quote": [quote]}, "events": {}}
+        return {"chart": {"result": [result], "error": None}}
+
+
+def seed(data: Path, config_path: Path) -> None:
+    """The fictional ledger, its history and two refreshes, all through the fake Yahoo."""
+    today = date.today()
+    history = price_history(today)
+
+    def day(ago: int) -> str:
+        """The weekday `ago` days back, or the Friday before it."""
+        d = today - timedelta(days=ago)
+        return (d - timedelta(days=max(0, d.weekday() - 4))).isoformat()
+
+    def close(symbol: str, ago: int) -> float:
+        return round(history[symbol][day(ago)], 2)
+
+    def fx(ago: int) -> float:
+        return round(history["USDCAD=X"][day(ago)], 4)
+
+    data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    config = Config(market_strip=[], benchmark="XEQT.TO")
+    config.save(config_path)
+    store = Store(data / "marketpulse.db")
+    try:
+        tfsa = store.add_account(
+            Account(name="Everyday TFSA", type=AccountType.TFSA, institution="Wealthsimple", track_cash=True)
+        ).saved_id
+        rrsp = store.add_account(
+            Account(name="Retirement RRSP", type=AccountType.RRSP, institution="Questrade")
+        ).saved_id
+        usd = store.add_account(
+            Account(name="US Investing", currency="USD", institution="Interactive Brokers", track_cash=True)
+        ).saved_id
+        gic_start = today - timedelta(days=250)
+        store.upsert_asset(
+            Asset(
+                symbol="GIC-3Y",
+                kind=AssetKind.FIXED_INCOME,
+                name="Fictional 3-year GIC",
+                asset_class=AssetClass.FIXED_INCOME,
+                currency="CAD",
+                rate=4.2,
+                start_date=gic_start.isoformat(),
+                maturity_date=(gic_start + timedelta(days=3 * 365)).isoformat(),
+            )
+        )
+        txns: list[Transaction] = []
+
+        # USD entries carry the broker's rate, so tax and contribution room need no rate lookups.
+        def trade(account: int, kind: TxnType, ago: int, symbol: str, quantity: float) -> None:
+            ccy = LISTINGS[symbol][3]
+            price, fee, rate = close(symbol, ago), 4.95 if account == usd else 0.0, fx(ago) if ccy == "USD" else None
+            txns.append(
+                Transaction(account, kind, day(ago), symbol, quantity, price, fees=fee, currency=ccy, fx_rate=rate)
+            )
+
+        def cash(account: int, kind: TxnType, ago: int, amount: float, ccy: str, symbol: str = "") -> None:
+            rate = fx(ago) if ccy == "USD" and kind.uses_fx_rate else None
+            txns.append(
+                Transaction(account, kind, day(ago), symbol, amount=round(amount, 2), currency=ccy, fx_rate=rate)
+            )
+
+        # Everyday TFSA: contributions, three ETFs, their distributions.
+        cash(tfsa, TxnType.DEPOSIT, 395, 7000, "CAD")
+        trade(tfsa, TxnType.BUY, 394, "XEQT.TO", 180)
+        cash(tfsa, TxnType.DEPOSIT, 345, 7000, "CAD")
+        trade(tfsa, TxnType.BUY, 344, "VFV.TO", 30)
+        trade(tfsa, TxnType.BUY, 300, "ZAG.TO", 120)
+        cash(tfsa, TxnType.DEPOSIT, 180, 3500, "CAD")
+        trade(tfsa, TxnType.BUY, 178, "XEQT.TO", 90)
+        trade(tfsa, TxnType.BUY, 90, "VFV.TO", 10)
+        for ago in (330, 240, 150, 60):
+            cash(tfsa, TxnType.DIVIDEND, ago, (180 if ago > 178 else 270) * 0.19, "CAD", "XEQT.TO")
+        for ago in (310, 220, 130, 40):
+            cash(tfsa, TxnType.DIVIDEND, ago, (30 if ago > 90 else 40) * 0.52, "CAD", "VFV.TO")
+        for ago in range(285, 0, -30):
+            cash(tfsa, TxnType.DIVIDEND, ago, 120 * 0.041, "CAD", "ZAG.TO")
+        # Retirement RRSP, fully invested: Canadian ETF and stock, a US stock and a GIC.
+        trade(rrsp, TxnType.BUY, 390, "XIC.TO", 200)
+        trade(rrsp, TxnType.BUY, 380, "ENB.TO", 80)
+        trade(rrsp, TxnType.BUY, 370, "MSFT", 12)
+        txns.append(Transaction(rrsp, TxnType.BUY, gic_start.isoformat(), "GIC-3Y", 1, 10000, currency="CAD"))
+        for ago in (320, 230, 140, 50):
+            cash(rrsp, TxnType.DIVIDEND, ago, 80 * 0.9425, "CAD", "ENB.TO")
+            cash(rrsp, TxnType.DIVIDEND, ago + 25, 12 * 0.83, "USD", "MSFT")
+        # US Investing, non-registered in USD: a sale at a gain and one at a loss for the Tax workspace.
+        cash(usd, TxnType.DEPOSIT, 385, 24000, "USD")
+        trade(usd, TxnType.BUY, 384, "AAPL", 30)
+        trade(usd, TxnType.BUY, 383, "NVDA", 60)
+        trade(usd, TxnType.BUY, 360, "VOO", 15)
+        trade(usd, TxnType.BUY, 250, "INTC", 120)
+        trade(usd, TxnType.SELL, 120, "NVDA", 20)
+        trade(usd, TxnType.SELL, 45, "INTC", 120)
+        for ago in (340, 250, 160, 70):
+            cash(usd, TxnType.DIVIDEND, ago, 30 * 0.25, "USD", "AAPL")
+        for ago in (280, 190, 100, 10):
+            cash(usd, TxnType.DIVIDEND, ago, 15 * 1.74, "USD", "VOO")
+        for ago in range(355, 0, -30):
+            cash(usd, TxnType.INTEREST, ago, 9 + (ago % 7), "USD")
+        cash(usd, TxnType.FEE, 200, 10, "USD")
+        store.add_transactions(sorted(txns, key=lambda t: t.date))
+
+        store.set_targets({"etf": 55, "equity": 27, "fixed_income": 13, "cash": 5})
+        store.set_room("TFSA", today.year - 1, 14000)
+        store.set_room("RRSP", today.year, 18500)
+        store.add_watch(["SHOP.TO", "RY.TO", "GOOGL", "COST", "NVDA"])
+        nvda = history["NVDA"][day(0)]
+        store.add_alert(Alert(symbol="NVDA", condition="above", threshold=round(nvda * 0.95), note="Trim to target?"))
+        shop = history["SHOP.TO"][day(0)]
+        store.add_alert(
+            Alert(symbol="SHOP.TO", condition="below", threshold=round(shop * 0.85), note="Start a position")
+        )
+        store.add_alert(Alert(symbol="VOO", condition="down_pct", threshold=3))
+
+        tracker = Tracker(store, MarketData(transport=FakeYahoo(history), store=store), config)
+        tracker.backfill()
+        # Two refreshes, as the app and a scheduled run would make them: saved prices, provider
+        # status, today's snapshot, the daily backup, and the NVDA alert fired.
+        run_cycle(tracker, fresh=True, notify=False, trigger=TRIGGER_RUNNER)
+        run_cycle(tracker, fresh=True, notify=False, trigger=TRIGGER_APP)
+    finally:
+        store.close()
+
+
+def restamp(data: Path, providers: str) -> None:
+    """Mark the saved prices as just fetched, so the app shows them as current, not cached, and put
+    back the quote provider's status from the seeding (`providers`), as of now. A Tax report on the
+    last launch asked for quotes through the dead proxy, and its failure would show in Automation."""
+    store = Store(data / "marketpulse.db")
+    try:
+        now = time.time()
+        store.cache_quotes([replace(q, fetched_at=now) for q in store.all_cached_quotes().values()])
+        stamp = datetime.fromtimestamp(now).isoformat(timespec="seconds")
+        status = {
+            name: {**fields, "last_attempt": stamp, "last_success": stamp}
+            for name, fields in json.loads(providers).items()
+        }
+        store.set_meta(STATUS_META, json.dumps(status))
+    finally:
+        store.close()
+
+
+def provider_status(data: Path) -> str:
+    store = Store(data / "marketpulse.db")
+    try:
+        return store.get_meta(STATUS_META) or "{}"
+    finally:
+        store.close()
+
+
+def run(*args: str | Path, **kwargs: Any) -> subprocess.CompletedProcess:
+    kwargs.setdefault("check", True)
+    kwargs.setdefault("capture_output", not kwargs["check"])  # a check's output only matters when it fails
+    return subprocess.run([str(a) for a in args], **kwargs)
+
+
+def backend_running() -> bool:
+    return run("pgrep", "-f", "MarketPulse.app/Contents/Resources/backend/bin", check=False).returncode == 0
+
+
+def wait_for_backend(timeout: float = 60, quiet: float = 0.0) -> None:
+    """Until no CLI the app started is running, and none has for `quiet` seconds: at launch the app
+    reads the ledger, then refreshes; after it quits, one may still be writing to the scratch folder."""
+    deadline = time.monotonic() + timeout
+    idle = time.monotonic()
+    while time.monotonic() < deadline:
+        if backend_running():
+            idle = time.monotonic()
+        elif time.monotonic() - idle >= quiet:
+            return
+        time.sleep(0.1)
+
+
+def size_arg(text: str) -> str:
+    if not re.fullmatch(r"\d{3,4}x\d{3,4}", text):
+        raise argparse.ArgumentTypeError(f"{text!r} isn't WIDTHxHEIGHT in points, e.g. 1440x900")
+    return text
+
+
+class Shooter:
+    """Drives one running copy of the app and saves its window."""
+
+    def __init__(self, driver: Path, pid: int, out: Path, debug: bool):
+        self.driver, self.pid, self.out, self.debug = driver, pid, out, debug
+        self.rows: list[dict[str, str]] = []
+
+    def drive(self, *args: str, check: bool = True) -> str:
+        done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
+        output = done.stdout.strip()
+        if done.returncode != 0 and check:
+            raise RuntimeError(f"drive_app {' '.join(args)} failed ({done.returncode}): {output[-3000:]}")
+        if self.debug or done.returncode != 0:
+            print(f"  drive_app {' '.join(args)}: {output.splitlines()[-1] if output else '(no output)'}", flush=True)
+        return output
+
+    def settle(self) -> str:
+        settled = self.drive("settle", check=False)
+        time.sleep(0.6)  # charts animate in after the accessibility tree is complete
+        return "" if settled.endswith("Settled") else settled.splitlines()[-1].removeprefix("WARNING: ")
+
+    def capture(self, name: str, target: str, note: str, **row: str) -> None:
+        path = self.out / f"{name}.png"
+        path.unlink(missing_ok=True)  # from an earlier run into the same folder
+        try:
+            number = self.drive("window-id", *([target] if target else [])).splitlines()[-1]
+            run("screencapture", "-x", "-o", f"-l{number}", path, capture_output=True, timeout=30)
+        except (RuntimeError, subprocess.SubprocessError) as e:
+            note = f"{note}; not captured: {e}".strip("; ")
+            print(f"FAILED {path.name}: {e}", flush=True)
+        else:
+            print(f"Saved {path.name}" + (f" ({note})" if note else ""), flush=True)
+        self.rows.append({"file": path.name if path.exists() else "", "note": note, **row})
+
+
+def shoot(
+    app: Path, out: Path, appearances: list[str], sizes: list[str], display: str | None, debug: bool
+) -> list[dict[str, str]]:
+    binary = app / "Contents" / "MacOS" / "MarketPulseBar"
+    cli = app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse"
+    rows: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="marketpulse-screenshots-") as tmp:
+        scratch = Path(tmp)
+        data, config = scratch / "data", scratch / "config.toml"
+        started = time.monotonic()
+        seed(data, config)
+        providers = provider_status(data)
+        print(f"Seeded the fictional ledger in {time.monotonic() - started:.1f} s", flush=True)
+        feed = scratch / "update-feed.json"  # the update check reads this instead of GitHub
+        feed.write_text(json.dumps({"tag_name": f"v{__version__}", "prerelease": False, "draft": False}))
+        wrapper = scratch / "marketpulse"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            "# The app's refresh reads the prices saved on this computer; every other command runs as is.\n"
+            'if [ $# -eq 3 ] && [ "$1 $2 $3" = "desktop snapshot --fresh" ]; then\n'
+            "  set -- desktop snapshot --cached\n"
+            "fi\n"
+            f'exec {shlex.quote(str(cli))} "$@"\n'
+        )
+        wrapper.chmod(0o755)
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": os.environ["HOME"],
+            "MARKETPULSE_DATA": str(data),
+            "MARKETPULSE_CONFIG": str(config),
+            "MARKETPULSE_UPDATE_FEED": str(feed),
+            "MARKETPULSE_CLI": str(wrapper),
+            "NO_COLOR": "1",
+            **dict.fromkeys(PROXIES, NOWHERE),
+        }
+        driver = scratch / "drive_app"
+        run("swiftc", "-O", ROOT / "scripts" / "drive_app.swift", "-o", driver)
+        saved = scratch / "defaults.plist"
+        domains = run("defaults", "domains", capture_output=True, text=True).stdout.strip().split(", ")
+        had_defaults = BUNDLE_ID in domains
+        if had_defaults:
+            run("defaults", "export", BUNDLE_ID, saved)  # stops here, before launch, if it can't be saved
+        screen = Shooter(driver, 0, out, debug)  # `display` and `screen` need no app
+        before = ""
+        try:
+            if display:  # at the screen's own size if it can't switch
+                switched = screen.drive("display", *display.split("x"), check=False)
+                before = m.group(1) if (m := re.search(r"was (\d+x\d+)", switched)) else ""
+                print(switched, flush=True)
+            print(screen.drive("screen", check=False), flush=True)
+            for appearance in appearances:
+                # A clean slate each launch: no remembered window frame, this appearance, no update check.
+                run("defaults", "delete", BUNDLE_ID, check=False, capture_output=True)
+                run("defaults", "write", BUNDLE_ID, "appearance", "-string", appearance)
+                run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
+                run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
+                run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
+                restamp(data, providers)
+                # English, with Canadian number formats, and scroll bars that show only while scrolling, as
+                # on a Mac with a trackpad, for this process only.
+                command = [str(binary), "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
+                command += ["-AppleShowScrollBars", "WhenScrolling"]
+                process = subprocess.Popen(command, env=env, cwd="/")
+                shooter = Shooter(driver, process.pid, out, debug)
+                try:
+                    shooter.settle()  # the window is up
+                    wait_for_backend(quiet=1.0)  # and has shown the ledger, then refreshed
+                    for size in sizes:
+                        width, height = size.split("x")
+                        got = shooter.drive("resize", width, height).splitlines()[-1]
+                        window = m.group(1) if (m := re.search(r"(\d+x\d+)", got)) else "?"
+                        print(f"{appearance} {size}: {got}", flush=True)
+                        meta = {"appearance": appearance, "asked": size, "window": window}
+                        for workspace in WORKSPACES:
+                            shooter.drive("workspace", workspace)
+                            note = shooter.settle()
+                            name = f"{appearance}-{width}-{workspace.lower()}"
+                            shooter.capture(name, "", note, view=workspace, **meta)
+                            if debug and workspace == WORKSPACES[0]:
+                                run("screencapture", "-x", out / f"debug-screen-{appearance}-{width}.png")
+                        if size == sizes[-1]:
+                            shooter.drive("menu", "File", "Record Transaction…")
+                            note = shooter.settle()
+                            sheet = f"{appearance}-{width}-record-transaction"
+                            shooter.capture(sheet, "sheet", note, view="Record Transaction sheet", **meta)
+                            shooter.drive("press", "Cancel", check=False)
+                            shooter.settle()
+                except (RuntimeError, subprocess.SubprocessError) as e:
+                    print(f"FAILED in {appearance}: {e}", flush=True)
+                finally:
+                    rows += shooter.rows
+                    process.terminate()
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                    wait_for_backend()
+        finally:
+            if before and before != display:
+                print(screen.drive("display", *before.split("x"), check=False), flush=True)
+            if had_defaults:
+                run("defaults", "import", BUNDLE_ID, saved)
+            else:
+                run("defaults", "delete", BUNDLE_ID, check=False, capture_output=True)
+    return rows
+
+
+def write_index(out: Path, rows: list[dict[str, str]], seconds: float) -> None:
+    lines = [
+        "# MarketPulse app screenshots",
+        "",
+        f"MarketPulse {__version__}, {datetime.now().isoformat(timespec='minutes')}, "
+        f"{len([r for r in rows if r['file']])} of {len(rows)} saved in {seconds:.0f} s. "
+        "A fictional ledger, offline; scripts/screenshot_app.py says how they're made.",
+        "",
+        "| File | Appearance | Asked for | Window got | View | Note |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in rows:
+        file = f"[{r['file']}]({r['file']})" if r["file"] else "(none)"
+        note = r["note"].replace("|", "/").replace("\n", " ")
+        lines.append(f"| {file} | {r['appearance']} | {r['asked']} | {r['window']} | {r['view']} | {note} |")
+    (out / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--app", type=Path, help="The MarketPulse.app that build_app.py produced.")
+    parser.add_argument("--out", type=Path, help="Where to save the PNGs and index.md (created if missing).")
+    parser.add_argument("--appearance", nargs="+", choices=APPEARANCES, default=APPEARANCES)
+    parser.add_argument("--size", nargs="+", type=size_arg, default=SIZES, help="Window sizes in points.")
+    parser.add_argument(
+        "--display",
+        type=size_arg,
+        metavar="WxH",
+        help="Switch the main display to this mode for the run, and back afterwards. CI's screen is 1024x768.",
+    )
+    parser.add_argument("--debug", action="store_true", help="Also save the whole screen, and log every step.")
+    parser.add_argument("--seed-only", type=Path, metavar="DIR", help="Only seed a scratch ledger, in a new folder.")
+    args = parser.parse_args()
+    widths = [size.split("x")[0] for size in args.size]
+    if len(set(widths)) != len(widths):
+        parser.error("Give each --size its own width: the files are named by it.")
+    if args.seed_only:
+        # Never an existing folder, or a link to one: it could hold a real config.toml or ledger.
+        if args.seed_only.exists() or args.seed_only.is_symlink():
+            raise SystemExit(f"{args.seed_only} already exists. Choose a new folder for the scratch ledger.")
+        args.seed_only.mkdir(mode=0o700, parents=True)
+        seed(args.seed_only / "data", args.seed_only / "config.toml")
+        print(f"Seeded {args.seed_only}")
+        return
+    if sys.platform != "darwin":
+        raise SystemExit("Screenshots of the app need macOS.")
+    if not (args.app and args.out):
+        parser.error("--app and --out are required.")
+    app: Path = args.app.resolve()
+    if not (app / "Contents" / "MacOS" / "MarketPulseBar").is_file():
+        raise SystemExit(f"{app} isn't a packaged MarketPulse.app.")
+    if not (app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse").is_file():
+        raise SystemExit(f"{app} has no bundled backend; build it with scripts/build_app.py.")
+    if run("pgrep", "-f", "MarketPulse.app/Contents/MacOS/", check=False, capture_output=True).returncode == 0:
+        raise SystemExit("Quit MarketPulse first: this launches its own copy of the app.")
+    out: Path = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug)
+    seconds = time.monotonic() - started
+    write_index(out, rows, seconds)
+    saved = len([r for r in rows if r["file"]])
+    print(f"Saved {saved} of {len(rows)} screenshots in {seconds:.0f} s; see {out / 'index.md'}")
+    if not saved:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
