@@ -17,12 +17,14 @@ import ApplicationServices
 //   drive_app <pid> resize <width> <height>   move the window to the screen's top left and resize it
 //   drive_app <pid> window-id [sheet]         print the window's (or its open sheet's) number
 //   drive_app <pid> screen                    print the screens' sizes and whether screen capture is allowed
+//   drive_app <pid> display <width> <height>  switch the main display to this mode until logout
 //
 // `resize` takes points and prints the size the window ended up with: the app may hold it to its
 // minimum, or the screen to its own size. `window-id` prints the number `screencapture -l` takes.
+// `display` prints the mode it replaced, to switch back to; `screen` and `display` ignore <pid>.
 // Each command waits up to 60 seconds. On failure it prints the app's accessibility tree and
-// exits 1, except `settle`, which exits 3 without the tree when the windows don't settle in 30
-// seconds. The calling process needs the Accessibility permission (CI runners have it).
+// exits 1, except `settle`, which exits 3 when the windows don't settle in 10 seconds and prints
+// what kept changing. The calling process needs the Accessibility permission (CI runners have it).
 
 let timeout: TimeInterval = 60
 
@@ -154,11 +156,10 @@ func waitFor<T>(_ app: AXUIElement, _ what: String, _ condition: () -> T?) -> T 
   fail(app, "Timed out after \(Int(timeout)) s waiting for \(what).")
 }
 
-/// Sets a window's position or size: `value` is the CGPoint or CGSize that `type` names.
-func setWindow<T>(_ app: AXUIElement, _ window: AXUIElement, _ name: String, _ type: AXValueType, _ value: T) {
-  var value = value
-  guard let wrapped = AXValueCreate(type, &value) else { fail(app, "Couldn't describe the window's \(name).") }
-  let result = AXUIElementSetAttributeValue(window, name as CFString, wrapped)
+/// Sets a window's position or size, given as an AXValue of a CGPoint or CGSize.
+func setWindow(_ app: AXUIElement, _ window: AXUIElement, _ name: String, _ value: AXValue?) {
+  guard let value else { fail(app, "Couldn't describe the window's \(name).") }
+  let result = AXUIElementSetAttributeValue(window, name as CFString, value)
   if result != .success { fail(app, "Setting the window's \(name) failed (AXError \(result.rawValue)).") }
 }
 
@@ -192,7 +193,7 @@ let app = AXUIElementCreateApplication(pid)
 let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
-let counts = ["menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2, "screen": 0..<1]
+let counts = ["menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2, "screen": 0..<1, "display": 2..<3]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
 
@@ -224,13 +225,16 @@ case "wait-gone":
   print("\"\(argument)\" is gone")
 case "settle":
   // Settled: three looks 0.3 s apart find the same elements with the same labels, none loading.
-  let deadline = Date().addingTimeInterval(30)
+  let deadline = Date().addingTimeInterval(10)
   var last: [String] = []
+  var changing = ["no window"]
   var calm = 0
   while Date() < deadline {
     let elements = windows(app).flatMap { everything(under: $0) }
     let seen = elements.map { (text($0, kAXRoleAttribute) ?? "?") + ":" + labels($0).joined(separator: "|") }
-    calm = !elements.isEmpty && seen == last && !elements.contains(where: isLoading) ? calm + 1 : 0
+    let loading = elements.filter(isLoading).map { "loading " + labels($0).joined(separator: "|") }
+    changing = seen == last ? loading : Set(seen).symmetricDifference(last).sorted() + loading
+    calm = !elements.isEmpty && seen == last && loading.isEmpty ? calm + 1 : 0
     if calm >= 2 {
       print("Settled")
       exit(0)
@@ -238,7 +242,8 @@ case "settle":
     last = seen
     Thread.sleep(forTimeInterval: 0.3)
   }
-  print("WARNING: the app's windows were still changing, or loading, after 30 s.")
+  let shown = changing.isEmpty ? ["the order of elements"] : changing
+  print("WARNING: still changing after 10 s: " + shown.prefix(6).joined(separator: " / "))
   exit(3)
 case "resize":
   guard let width = Double(rest[0]), let height = Double(rest[1]) else { usage() }
@@ -246,10 +251,12 @@ case "resize":
   // The main screen (global coordinates start at its top left), below the menu bar at its left edge, so
   // as much of the window as fits is on screen.
   guard let screen = NSScreen.screens.first else { fail(app, "There's no screen.") }
-  let origin = CGPoint(x: screen.visibleFrame.minX, y: screen.frame.maxY - screen.visibleFrame.maxY)
-  setWindow(app, window, kAXPositionAttribute, .cgPoint, origin)
-  setWindow(app, window, kAXSizeAttribute, .cgSize, CGSize(width: width, height: height))
-  setWindow(app, window, kAXPositionAttribute, .cgPoint, origin)  // macOS moves a window that grew past the screen
+  var origin = CGPoint(x: screen.visibleFrame.minX, y: screen.frame.maxY - screen.visibleFrame.maxY)
+  var size = CGSize(width: width, height: height)
+  setWindow(app, window, kAXPositionAttribute, AXValueCreate(.cgPoint, &origin))
+  setWindow(app, window, kAXSizeAttribute, AXValueCreate(.cgSize, &size))
+  // macOS moves a window that grew past the bottom of the screen.
+  setWindow(app, window, kAXPositionAttribute, AXValueCreate(.cgPoint, &origin))
   // The window resizes in steps as SwiftUI lays it out again: wait until two looks agree.
   var last = CGRect.null
   let shown = waitFor(app, "the window to stop resizing") { () -> CGRect? in
@@ -280,6 +287,26 @@ case "screen":
   let modes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), nil) as? [CGDisplayMode] ?? []
   print("Display modes: " + modes.map { "\($0.width)x\($0.height)" }.joined(separator: ", "))
   print("Screen capture allowed: \(CGPreflightScreenCaptureAccess())")
+case "display":
+  // A mode set with CGDisplaySetDisplayMode lasts only as long as this process; this one lasts the session.
+  guard let width = Int(rest[0]), let height = Int(rest[1]) else { usage() }
+  let display = CGMainDisplayID()
+  let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+  var config: CGDisplayConfigRef?
+  guard let current = CGDisplayCopyDisplayMode(display),
+    let mode = modes.first(where: { $0.width == width && $0.height == height }),
+    CGBeginDisplayConfiguration(&config) == .success, let config
+  else {
+    print("FAIL: the main display can't switch to \(width)x\(height).")
+    exit(1)
+  }
+  CGConfigureDisplayWithDisplayMode(config, display, mode, nil)
+  let result = CGCompleteDisplayConfiguration(config, .forSession)
+  if result != .success {
+    print("FAIL: switching the main display to \(width)x\(height) failed (CGError \(result.rawValue)).")
+    exit(1)
+  }
+  print("Display was \(current.width)x\(current.height), now \(width)x\(height)")
 default:
   print("unknown command \(command)")
   exit(2)
