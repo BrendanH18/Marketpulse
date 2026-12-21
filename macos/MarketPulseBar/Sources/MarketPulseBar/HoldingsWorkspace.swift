@@ -108,6 +108,13 @@ struct HoldingsWorkspace: View {
       } label: {
         Image(systemName: "ellipsis.circle")
       }.fixedSize().accessibilityLabel("Actions for \(p.symbol)").help("Actions for \(p.symbol)")
+    } else {
+      // Keeps the menu's room, so selecting a row never rewraps the bar.
+      Menu {
+        EmptyView()
+      } label: {
+        Image(systemName: "ellipsis.circle")
+      }.fixedSize().hidden().accessibilityHidden(true)
     }
     Menu {
       Button("GIC or bond…") { showSheet(.fixedAsset, "") }

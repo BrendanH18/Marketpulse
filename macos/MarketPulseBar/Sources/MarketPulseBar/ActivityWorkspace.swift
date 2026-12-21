@@ -26,8 +26,15 @@ struct ActivityWorkspace: View {
   @ViewBuilder private func filters(_ selected: DesktopTransaction?) -> some View {
     AccountFilter(accounts: payload.accounts, selected: $accountFilter)
     typeFilter
+    editButton(selected)
+  }
+
+  @ViewBuilder private func editButton(_ selected: DesktopTransaction?) -> some View {
     if let t = selected {
       Button("Edit…") { edit(t) }.disabled(!editable(t))
+    } else {
+      // Keeps the button's room, so selecting a row never rewraps the bar.
+      Button("Edit…") {}.hidden().accessibilityHidden(true)
     }
   }
 
@@ -63,9 +70,7 @@ struct ActivityWorkspace: View {
           AccountFilter(accounts: payload.accounts, selected: $accountFilter)
           HStack {
             typeFilter
-            if let t = selected {
-              Button("Edit…") { edit(t) }.disabled(!editable(t))
-            }
+            editButton(selected)
           }
           count.fixedSize(horizontal: false, vertical: true)
         }
