@@ -67,56 +67,49 @@ struct PortfolioWindow: View {
       VStack(spacing: 0) {
         header
         if let error = model.errorMessage {
-          notice(
-            error, icon: "exclamationmark.triangle", color: Studio.red,
+          ShellBanner(
+            text: error, icon: "exclamationmark.triangle", tint: Studio.red,
             dismiss: model.operationError == nil ? nil : { model.operationError = nil })
         }
         if let message = model.message {
-          HStack {
-            Text(message).font(.callout)
-            Spacer()
-            Button {
-              model.message = nil
-            } label: {
-              Image(systemName: "xmark")
-            }.buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss message")
-          }.padding(12).background(Studio.mint.opacity(0.1))
+          // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
+          ShellBanner(
+            text: message, icon: "checkmark.circle", tint: Studio.mint, dismiss: { model.message = nil }
+          )
+          .onHover { model.holdMessage(.pointer, $0) }
         }
         if model.showUpdateBanner, let update = model.availableUpdate {
-          HStack(spacing: 10) {
-            Label("MarketPulse \(update.version) is available.", systemImage: "arrow.down.circle")
-              .font(.system(size: 11)).foregroundStyle(Studio.mint)
-            Spacer()
-            Button("Release Notes") { model.openReleaseNotes() }.controlSize(.small)
-            Button("Copy Install Command") { model.copyInstallCommand() }.controlSize(.small)
-              .help("Paste it into Terminal to install the update. Your portfolio isn't changed.")
-            Button {
-              model.dismissUpdate()
-            } label: {
-              Image(systemName: "xmark")
-            }.buttonStyle(.plain).help("Hide until the next version").accessibilityLabel("Hide update notice")
-          }.padding(.horizontal, 30).padding(.vertical, 8).background(Studio.mint.opacity(0.08))
+          ShellBanner(
+            text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
+            tint: Studio.mint,
+            actions: [
+              ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
+              ShellBannerAction(
+                String(localized: "Copy Install Command"),
+                help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
+              ) { model.copyInstallCommand() },
+            ],
+            dismissHelp: String(localized: "Hide until the next version"),
+            dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
         }
         if let payload = model.desktop {
           if payload.demo {
-            notice(
-              String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles", color: Studio.mint
-            ).overlay(alignment: .trailing) {
-              if !model.demoOnly {
-                Button("Leave demo") { model.leaveDemo() }.controlSize(.small).disabled(model.saving)
-                  .padding(.trailing, 30)
-              }
-            }
+            ShellBanner(
+              text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
+              tint: Studio.mint,
+              actions: model.demoOnly
+                ? []
+                : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
           }
           if model.showsStaleQuotes {
-            notice(
-              String(localized: "Cached quotes are in use. Values may be out of date."), icon: "wifi.exclamationmark",
-              color: Studio.warn)
+            ShellBanner(
+              text: String(localized: "Cached quotes are in use. Values may be out of date."),
+              icon: "wifi.exclamationmark", tint: Studio.warn)
           }
           if !payload.warnings.isEmpty {
-            notice(
-              payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
-              color: Studio.warn)
+            ShellBanner(
+              text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
+              tint: Studio.warn)
           }
           Gate(key: workspaceKey) { workspace(payload) }.equatable()
         } else if model.loading {
@@ -138,7 +131,8 @@ struct PortfolioWindow: View {
     }
     .tint(Studio.mint)
     .foregroundStyle(Studio.text)
-    .frame(minWidth: 980, minHeight: 680)
+    // Every workspace lays out in a 560-point detail column: 800 less the widest sidebar.
+    .frame(minWidth: 800, minHeight: 680)
     .toolbar {
       ToolbarItemGroup {
         Button {
@@ -238,6 +232,10 @@ struct PortfolioWindow: View {
       model.transactionRequest = false
       if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
     }
+    .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
+      // A confirmation shown behind a sheet starts its countdown once the sheet has closed.
+      model.holdMessage(.sheet, covered)
+    }
     .sheet(
       isPresented: $model.showImport,
       onDismiss: {
@@ -264,11 +262,12 @@ struct PortfolioWindow: View {
   }
 
   private var sidebar: some View {
-    List(selection: $draft.section) {
+    let badges = WorkspaceBadges(model: model)
+    return List(selection: $draft.section) {
       ForEach(Workspace.groups, id: \.self) { group in
         Section {
           ForEach(group) { item in
-            Label(item.title, systemImage: item.icon).tag(item)
+            ShellSidebarRow(workspace: item, badges: badges).tag(item)
           }
         }
       }
@@ -277,8 +276,10 @@ struct PortfolioWindow: View {
 
   private var header: some View {
     HStack(alignment: .center) {
-      Text(section.title).font(.system(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
-      Spacer()
+      // In a narrow window the search field shrinks first, then the title shortens: they never overlap.
+      Text(section.title).font(.system(size: 22, weight: .semibold)).lineLimit(1).layoutPriority(2)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 16)
       if section == .holdings || section == .activity {
         HStack {
           let search = section == .activity ? $draft.activitySearch : $draft.holdingsSearch
@@ -301,8 +302,9 @@ struct PortfolioWindow: View {
               Image(systemName: "xmark.circle.fill")
             }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
           }
-        }.padding(.horizontal, 10).padding(.vertical, 7).frame(width: 210).background(
-          Studio.panel, in: RoundedRectangle(cornerRadius: 8))
+        }.padding(.horizontal, 10).padding(.vertical, 7).frame(minWidth: 140, maxWidth: 210).background(
+          Studio.panel, in: RoundedRectangle(cornerRadius: 8)
+        ).layoutPriority(1)
       }
       // The search field's height, so the title stays put from one workspace to the next.
     }.frame(height: 32).padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 16)
@@ -390,25 +392,22 @@ struct PortfolioWindow: View {
           ? String(localized: "Refreshing portfolio…")
           : model.saving
             ? String(localized: "Saving…")
-            : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger"))
+            : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger")
+      ).layoutPriority(2)
       if let date = model.lastUpdated {
-        Text("· Updated \(date.formatted(date: .omitted, time: .shortened))")
+        // "Updated 3 minutes ago", kept current; the exact time in the tooltip.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+          Text(verbatim: "· " + String(localized: "Updated \(BridgeDate.relative(date, now: context.date))"))
+        }
+        .help(String(localized: "Updated on \(date.formatted(date: .abbreviated, time: .standard))"))
+        .layoutPriority(2)
       }
-      Spacer()
-      Text("\(model.status?.base ?? "CAD") · Quotes may be delayed")
-    }.font(.system(size: 10)).foregroundStyle(Studio.muted).padding(.horizontal, 30).padding(.vertical, 8)
+      Spacer(minLength: 12)
+      // The first to shorten in a narrow window.
+      Text("\(model.status?.base ?? "CAD") · Quotes may be delayed").layoutPriority(1)
+    }.font(.system(size: 10)).lineLimit(1).foregroundStyle(Studio.muted).padding(.horizontal, 30)
+      .padding(.vertical, 8)
       .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: 1) }
-  }
-
-  private func notice(_ text: String, icon: String, color: Color, dismiss: (() -> Void)? = nil) -> some View {
-    HStack {
-      Label(text, systemImage: icon).font(.system(size: 11)).foregroundStyle(color)
-      Spacer(minLength: 0)
-      if let dismiss {
-        Button(action: dismiss) { Image(systemName: "xmark") }
-          .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss message")
-      }
-    }.padding(.horizontal, 30).padding(.vertical, 10).background(color.opacity(0.08))
   }
 }
 

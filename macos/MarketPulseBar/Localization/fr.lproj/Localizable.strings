@@ -914,3 +914,8 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: shell */
+"Updated %@" = "Mis à jour %@";
+"Updated on %@" = "Mis à jour le %@";
+"The last automation run failed." = "La dernière exécution de l’automatisation a échoué.";
