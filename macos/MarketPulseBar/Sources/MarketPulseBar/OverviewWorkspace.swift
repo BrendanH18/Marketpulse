@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct OverviewWorkspace: View {
@@ -46,39 +45,7 @@ struct OverviewWorkspace: View {
                   : String(localized: "Your allocation will appear after your first transaction.")
               ).foregroundStyle(Studio.muted).frame(height: 180)
             } else {
-              HStack(spacing: 20) {
-                Chart(payload.allocation.filter { $0.value > 0 }) { b in
-                  SectorMark(
-                    angle: .value("Value", b.value), innerRadius: .ratio(0.74), angularInset: 3
-                  )
-                  .foregroundStyle(
-                    Studio.colors[
-                      payload.allocation.firstIndex(where: { $0.id == b.id })! % Studio.colors.count
-                    ]
-                  )
-                  .accessibilityLabel(b.localizedLabel)
-                  .accessibilityValue(shownPercent(b.weight))
-                }.frame(width: 150, height: 150)
-                  .accessibilityLabel("Allocation chart, \(payload.positions.count) positions")
-                  .chartBackground { _ in
-                    VStack(spacing: 4) {
-                      Text("\(payload.positions.count)").font(.system(size: 24, weight: .medium))
-                      Text("positions").font(.system(size: 10)).foregroundStyle(Studio.muted)
-                    }
-                  }
-                VStack(spacing: 13) {
-                  ForEach(Array(payload.allocation.enumerated()), id: \.element.id) { i, bucket in
-                    HStack {
-                      Circle().fill(Studio.colors[i % Studio.colors.count]).frame(
-                        width: 6, height: 6)
-                      Text(bucket.localizedLabel).font(.system(size: 11))
-                      Spacer()
-                      Text(shownPercent(bucket.weight)).font(.system(size: 11))
-                        .monospacedDigit().foregroundStyle(Studio.muted)
-                    }.accessibilityElement(children: .combine)
-                  }
-                }
-              }.padding(.vertical, 10)
+              OverviewAllocation(allocation: payload.allocation, positions: payload.positions.count)
             }
           }
           Surface(String(localized: "Your accounts"), trailing: String(localized: "\(payload.accounts.count) TOTAL")) {
