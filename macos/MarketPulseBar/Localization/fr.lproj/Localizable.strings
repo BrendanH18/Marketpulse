@@ -913,6 +913,10 @@
 "Updated %@" = "Mis à jour %@";
 "Updated on %@" = "Mis à jour le %@";
 "The last automation run failed." = "La dernière exécution de l’automatisation a échoué.";
+/* TaxWorkspace.swift, rows in a narrow window */
+"Denied %@" = "Refusé %@";
+"Cost base %@" = "PBR %@";
+"Full loss from %@" = "Perte entière dès le %@";
 
 /* ==== OverviewValueChart.swift, OverviewAllocation.swift, ChartCallout.swift, IncomeWorkspace.swift ==== */
 "Up %@" = "En hausse de %@";
