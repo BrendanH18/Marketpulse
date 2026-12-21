@@ -56,7 +56,7 @@ from marketpulse import __version__
 from marketpulse.automation import TRIGGER_APP, TRIGGER_RUNNER, run_cycle
 from marketpulse.config import Config
 from marketpulse.db import Store
-from marketpulse.market import CHART_URL, SEARCH_URL, SPARK_URL, MarketData, MarketError
+from marketpulse.market import CHART_URL, SEARCH_URL, SPARK_URL, STATUS_META, MarketData, MarketError
 from marketpulse.models import (
     Account,
     AccountType,
@@ -295,12 +295,28 @@ def seed(data: Path, config_path: Path) -> None:
         store.close()
 
 
-def restamp(data: Path) -> None:
-    """Mark the saved prices as just fetched, so the app shows them as current, not cached."""
+def restamp(data: Path, providers: str) -> None:
+    """Mark the saved prices as just fetched, so the app shows them as current, not cached, and put
+    back the quote provider's status from the seeding (`providers`), as of now. A Tax report on the
+    last launch asked for quotes through the dead proxy, and its failure would show in Automation."""
     store = Store(data / "marketpulse.db")
     try:
         now = time.time()
         store.cache_quotes([replace(q, fetched_at=now) for q in store.all_cached_quotes().values()])
+        stamp = datetime.fromtimestamp(now).isoformat(timespec="seconds")
+        status = {
+            name: {**fields, "last_attempt": stamp, "last_success": stamp}
+            for name, fields in json.loads(providers).items()
+        }
+        store.set_meta(STATUS_META, json.dumps(status))
+    finally:
+        store.close()
+
+
+def provider_status(data: Path) -> str:
+    store = Store(data / "marketpulse.db")
+    try:
+        return store.get_meta(STATUS_META) or "{}"
     finally:
         store.close()
 
@@ -380,6 +396,7 @@ def shoot(
         data, config = scratch / "data", scratch / "config.toml"
         started = time.monotonic()
         seed(data, config)
+        providers = provider_status(data)
         print(f"Seeded the fictional ledger in {time.monotonic() - started:.1f} s", flush=True)
         feed = scratch / "update-feed.json"  # the update check reads this instead of GitHub
         feed.write_text(json.dumps({"tag_name": f"v{__version__}", "prerelease": False, "draft": False}))
@@ -425,7 +442,7 @@ def shoot(
                 run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
-                restamp(data)
+                restamp(data, providers)
                 # English, with Canadian number formats, and scroll bars that show only while scrolling, as
                 # on a Mac with a trackpad, for this process only.
                 command = [str(binary), "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
