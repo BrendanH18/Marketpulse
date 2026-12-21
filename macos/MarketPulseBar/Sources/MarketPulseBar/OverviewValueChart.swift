@@ -32,6 +32,7 @@ struct PortfolioValue: View {
           height: 215)
       }
     }
+    // Privacy mode hides the chart, so when it shows again the pointer has long left it.
     .onChange(of: privacy) { _, _ in draft.hover.clear() }
   }
 
@@ -82,6 +83,12 @@ private struct Shown {
   /// History reaches back to the start of the range. When it starts later, the change is "since"
   /// its first day rather than "over" the range.
   let covered: Bool
+  /// The last snapshot is from the last few days. When it's older (the app hasn't run), the change
+  /// names both days rather than claim the whole range.
+  let recent: Bool
+  /// Which days are shown. A day picked under the pointer belongs to these days only: another
+  /// range, or history gaining or losing a day, moves the chart under a pointer that hasn't moved.
+  let domain: String
 
   init(_ history: [HistoryPoint], days: Int) {
     self.days = days
@@ -104,12 +111,20 @@ private struct Shown {
     let values = shown.map(\.value)
     let low = (values.min() ?? 0) * 0.97
     bounds = low...max(low + 1, (values.max() ?? 1) * 1.02)
-    // A few days' grace: no snapshot is saved on a day the app doesn't run, such as a long weekend.
+    // A few days' grace at each end: no snapshot is saved on a day the app doesn't run, such as a
+    // long weekend.
+    let grace: TimeInterval = 4 * 86_400
     if let start, let first = drawn.first?.date {
-      covered = first.timeIntervalSince(start) <= 4 * 86_400
+      covered = first.timeIntervalSince(start) <= grace
     } else {
       covered = false
     }
+    if let today = Format.noon(Format.isoDay(.now)), let end = drawn.last?.date {
+      recent = today.timeIntervalSince(end) <= grace
+    } else {
+      recent = false
+    }
+    domain = "\(days) \(shown.count) \(shown.first?.date ?? "") \(shown.last?.date ?? "")"
   }
 
   /// The drawn point nearest `date`, by binary search: the pointer asks on every move.
@@ -132,8 +147,13 @@ private struct Shown {
     return drawn[low]
   }
 
-  /// "over 6 months", or "since Mar 4, 2025" when history starts inside the range.
-  func period(from first: Point) -> String {
+  /// "over 6 months"; "since Mar 4, 2025" when history starts inside the range; or "from Mar 4 to
+  /// Mar 14, 2025" when the last snapshot is days old, so a change over ten days never reads as one
+  /// over a month.
+  func period(from first: Point, to last: Point) -> String {
+    guard recent else {
+      return String(localized: "from \(ChartDay.short(first.date)) to \(ChartDay.short(last.date))")
+    }
     guard covered else { return String(localized: "since \(ChartDay.short(first.date))") }
     return switch days {
     case 30: String(localized: "over 1 month")
@@ -159,9 +179,9 @@ private struct ValueChange: View {
     guard let first = shown.drawn.first, let last = shown.drawn.last, shown.drawn.count > 1 else {
       return Text("Not enough history yet").foregroundStyle(Studio.muted)
     }
-    guard let day = hover.date.flatMap({ shown.nearest(to: $0) }) else {
+    guard let day = hover.day(in: shown) else {
       return Self.change(from: first.value, to: last.value, base: base) + Text(" ")
-        + Text(shown.period(from: first)).foregroundStyle(Studio.muted)
+        + Text(shown.period(from: first, to: last)).foregroundStyle(Studio.muted)
     }
     if day.id == first.id {
       return Text("Start of the range").foregroundStyle(Studio.muted)
@@ -171,13 +191,13 @@ private struct ValueChange: View {
       + Text(span).foregroundStyle(Studio.muted)
   }
 
-  /// "Up $12,345 (+4.20%)" in green, "Down $1,234 (-0.80%)" in red, or "No change". The words
+  /// "Up $12,345 (+4.20%)" in green, "Down $0.40 (-28.57%)" in red, or "No change". The words
   /// carry the direction, so it never depends on colour alone.
   static func change(from start: Double, to end: Double, base: String) -> Text {
     let delta = end - start
-    // Less than half a unit shows as zero at whole units.
-    guard abs(delta) >= 0.5 else { return Text("No change").foregroundStyle(Studio.muted) }
-    let amount = Format.money(abs(delta), base, privacy: false, decimals: 0)
+    // "No change" only when it's nothing to the cent; a small change shows its cents.
+    guard abs(delta) >= 0.005 else { return Text("No change").foregroundStyle(Studio.muted) }
+    let amount = Format.money(abs(delta), base, privacy: false, decimals: abs(delta) < 100 ? 2 : 0)
     // From zero there's no percentage, only the amount.
     let words: String
     if start == 0 {
@@ -252,7 +272,7 @@ private struct ValueMarker: View {
 
   var body: some View {
     GeometryReader { geometry in
-      if let day = hover.date.flatMap({ shown.nearest(to: $0) }), let plot = chart.plotFrame.map({ geometry[$0] }),
+      if let day = hover.day(in: shown), let plot = chart.plotFrame.map({ geometry[$0] }),
         let x = chart.position(forX: day.date), let y = chart.position(forY: day.value)
       {
         Rectangle().fill(Studio.muted.opacity(0.6)).frame(width: 1, height: plot.height)
@@ -275,24 +295,36 @@ private struct ValueMarker: View {
 /// The day under the pointer. The chart reports every pointer move; this publishes only when the
 /// nearest drawn day changes, so the chart redraws once per day crossed rather than per point moved.
 private final class ValueHover: ObservableObject {
+  struct Picked: Equatable {
+    let date: Date
+    /// `Shown.domain` when it was picked.
+    let domain: String
+  }
   /// The drawn day nearest the pointer, or nil when the pointer is off the chart.
-  @Published private(set) var date: Date?
+  @Published private(set) var picked: Picked?
   /// Where the pointer is, as the chart reports it.
   private var pointer: Date?
+
+  /// The day under the pointer, if it was picked on these days. After a range change or a refresh
+  /// that adds a day, it's nothing until the pointer moves again.
+  func day(in shown: Shown) -> Shown.Point? {
+    guard let picked, picked.domain == shown.domain else { return nil }
+    return shown.nearest(to: picked.date)
+  }
 
   func selection(in shown: Shown) -> Binding<Date?> {
     Binding(
       get: { self.pointer },
       set: { value in
         self.pointer = value
-        let day = value.flatMap { shown.nearest(to: $0)?.date }
-        if day != self.date { self.date = day }
+        let picked = value.flatMap { shown.nearest(to: $0) }.map { Picked(date: $0.date, domain: shown.domain) }
+        if picked != self.picked { self.picked = picked }
       })
   }
 
   func clear() {
     pointer = nil
-    if date != nil { date = nil }
+    if picked != nil { picked = nil }
   }
 }
 
