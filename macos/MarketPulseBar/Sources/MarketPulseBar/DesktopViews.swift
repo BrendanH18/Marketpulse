@@ -72,7 +72,11 @@ struct PortfolioWindow: View {
             dismiss: model.operationError == nil ? nil : { model.operationError = nil })
         }
         if let message = model.message {
-          ShellBanner(text: message, icon: "checkmark.circle", tint: Studio.mint, dismiss: { model.message = nil })
+          // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
+          ShellBanner(
+            text: message, icon: "checkmark.circle", tint: Studio.mint, dismiss: { model.message = nil }
+          )
+          .onHover { model.holdMessage(.pointer, $0) }
         }
         if model.showUpdateBanner, let update = model.availableUpdate {
           ShellBanner(
@@ -227,6 +231,10 @@ struct PortfolioWindow: View {
       guard requested else { return }
       model.transactionRequest = false
       if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
+    }
+    .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
+      // A confirmation shown behind a sheet starts its countdown once the sheet has closed.
+      model.holdMessage(.sheet, covered)
     }
     .sheet(
       isPresented: $model.showImport,

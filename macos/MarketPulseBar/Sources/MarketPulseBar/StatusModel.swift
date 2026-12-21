@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import Foundation
 import SwiftUI
@@ -24,7 +25,9 @@ final class StatusModel: ObservableObject {
     case text(String)
     case taxExport(TaxExportResult, year: Int, file: String)
   }
-  @Published private var confirmation: Confirmation?
+  @Published private var confirmation: Confirmation? { didSet { confirmationChanged() } }
+  /// A confirmation ("Transaction recorded"): it goes away by itself a few seconds after it's
+  /// shown. Errors stay until dismissed.
   var message: String? {
     get {
       switch confirmation {
@@ -36,6 +39,12 @@ final class StatusModel: ObservableObject {
     }
     set { confirmation = newValue.map(Confirmation.text) }
   }
+  /// Why the confirmation is kept on screen for now; it counts down once nothing holds it.
+  enum MessageHold { case pointer, sheet }
+  private var messageHolds: Set<MessageHold> = []
+  /// Goes up with each confirmation, so the countdown of one that was replaced can't clear the new one.
+  private var confirmationGeneration = 0
+  private var confirmationTimer: Task<Void, Never>?
   /// A refresh is running: new quotes, alerts, today's snapshot. It never blocks edits.
   @Published var loading = false
   @Published var saving = false
@@ -420,6 +429,57 @@ final class StatusModel: ObservableObject {
   /// The numbers on screen are old because the network couldn't be reached, not because a
   /// refresh that's running has yet to bring new ones.
   var showsStaleQuotes: Bool { status?.stale == true && !(loading && desktop?.cached == true) }
+
+  // MARK: Confirmations
+
+  /// Keeps the confirmation on screen while `held`: the pointer is over it, or a sheet covers the
+  /// window (a save shows its confirmation before the sheet has closed). It counts down again,
+  /// from the start, once nothing holds it.
+  func holdMessage(_ reason: MessageHold, _ held: Bool) {
+    guard messageHolds.contains(reason) != held else { return }
+    if held {
+      messageHolds.insert(reason)
+      confirmationTimer?.cancel()
+      confirmationTimer = nil
+    } else {
+      messageHolds.remove(reason)
+      scheduleConfirmationDismissal()
+    }
+  }
+
+  private func confirmationChanged() {
+    confirmationGeneration += 1
+    confirmationTimer?.cancel()
+    confirmationTimer = nil
+    guard let text = message else {
+      // Gone from the screen, so the pointer can't still be over it.
+      messageHolds.remove(.pointer)
+      return
+    }
+    // VoiceOver users hear it even though it doesn't take the focus, and before it goes away.
+    AccessibilityNotification.Announcement(text).post()
+    scheduleConfirmationDismissal()
+  }
+
+  /// A tax export with issues says what may be missing from the file: like an error, it stays.
+  private var confirmationDismissesItself: Bool {
+    if case .taxExport(let result, _, _) = confirmation { return result.issues.isEmpty }
+    return confirmation != nil
+  }
+
+  private func scheduleConfirmationDismissal() {
+    confirmationTimer?.cancel()
+    confirmationTimer = nil
+    guard confirmationDismissesItself, messageHolds.isEmpty, let text = message else { return }
+    let generation = confirmationGeneration
+    // About 5 seconds, longer for a long message (up to 12), to leave time to read it.
+    let seconds = min(12, max(5, Double(text.count) / 15))
+    confirmationTimer = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(seconds))
+      guard let self, !Task.isCancelled, generation == self.confirmationGeneration else { return }
+      if self.messageHolds.isEmpty { self.confirmation = nil }
+    }
+  }
 
   // MARK: Updates
 
