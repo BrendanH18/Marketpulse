@@ -26,6 +26,10 @@ struct HoldingsOrder: SortComparator, RawRepresentable {
 
   var rawValue: String { "\(column.rawValue):\(order == .reverse ? "reverse" : "forward")" }
 
+  /// The order to sort rows in. Without weights (`weighted` false: net worth isn't positive, and
+  /// the column shows "—"), every position ties on Weight, so the tie-breaks alone decide.
+  func sorting(weighted: Bool) -> HoldingsOrder { column == .weight && !weighted ? HoldingsOrder(.symbol) : self }
+
   /// The amount a column sorts by, or nil for a position without one (no price, or no change
   /// today), which goes last whichever way the column sorts. nil for the text columns.
   private func amount(_ p: DesktopPosition) -> Double? {
