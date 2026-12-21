@@ -117,6 +117,8 @@ struct TransactionSheet: View {
         }
       if draft.request == nil, let reason = entry.validationMessage() {
         caption(reason)
+      } else if let summary {
+        Text(summary).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
@@ -203,6 +205,12 @@ struct TransactionSheet: View {
     default:
       NumberField(title: String(localized: "Amount"), text: $draft.amount)
     }
+  }
+
+  /// What Save records, in plain words, once the entry can be saved.
+  private var summary: String? {
+    FormSummary.transaction(
+      entry, accounts: accounts, assets: model.desktop?.assets, privacy: model.status?.privacy == true)
   }
 
   /// For entries that act on shares already held: how many there are now. Not for a transfer's

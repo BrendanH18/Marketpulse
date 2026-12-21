@@ -916,5 +916,19 @@
 /* ==== end ==== */
 
 /* UI upgrades: forms */
+"Buy %@ %@ at %@ = %@ in %@" = "Achat de %@ %@ à %@ = %@ dans %@";
+"Buy %@ %@ at %@ + %@ fee = %@ in %@" = "Achat de %@ %@ à %@ + %@ de frais = %@ dans %@";
+"Sell %@ %@ at %@ = %@ from %@" = "Vente de %@ %@ à %@ = %@ du compte %@";
+"Sell %@ %@ at %@ − %@ fee = %@ from %@" = "Vente de %@ %@ à %@ − %@ de frais = %@ du compte %@";
+"Reinvested dividend: %@ %@ at %@ = %@ in %@" = "Dividende réinvesti : %@ %@ à %@ = %@ dans %@";
+"Transfer %@ %@ from %@ to %@ at their cost base" = "Transfert de %@ %@ du compte %@ au compte %@ à leur PBR";
+"Transfer %@ %@ from %@ to %@ at %@ = %@" = "Transfert de %@ %@ du compte %@ au compte %@ à %@ = %@";
+"Split %@ in %@: %@ for %@" = "Fractionnement de %@ dans %@ : %@ pour %@";
+"Return of capital of %@ on %@ in %@" = "Remboursement de capital de %@ sur %@ dans %@";
+"Dividend of %@ from %@ in %@" = "Dividende de %@ versé par %@ dans %@";
+"Deposit %@ into %@" = "Dépôt de %@ dans %@";
+"Withdraw %@ from %@" = "Retrait de %@ du compte %@";
+"Interest of %@ in %@" = "Intérêts de %@ dans %@";
+"Fee of %@ charged to %@" = "Frais de %@ imputés au compte %@";
 "Matching symbols" = "Symboles correspondants";
 "Fills in the symbol" = "Remplit le champ Symbole";
