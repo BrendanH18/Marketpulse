@@ -11,9 +11,12 @@ struct HoldingsWorkspace: View {
   /// The column headers' sort, kept across launches. Value, largest first, until one is clicked.
   @AppStorage("holdingsSort") private var order = HoldingsOrder.standard
   private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// Weights are shares of net worth, so they mean something only while it's positive: at zero
+  /// the engine leaves them at 0, and below it they come out negative. As in Accounts.
+  private var weighted: Bool { (payload.status.netWorth ?? 0) > 0 }
   /// Filters and sorts, so `body` asks once and passes the result around.
   private func matching(_ query: String) -> [DesktopPosition] {
-    let order = self.order
+    let order = self.order.sorting(weighted: weighted)
     return payload.positions.filter {
       (accountFilter == 0 || $0.accountId == accountFilter)
         && (query.isEmpty
@@ -59,7 +62,8 @@ struct HoldingsWorkspace: View {
   }
 
   /// The rows' count, value and gain in the base currency, and, under a filter, their share of
-  /// the portfolio. Positions without a value are left out of the sums and counted instead.
+  /// the portfolio when there are weights. Positions without a value are left out of the sums
+  /// and counted instead.
   private func summary(_ rows: [DesktopPosition], filtered: Bool) -> Text {
     let s = payload.status
     var value = 0.0
@@ -85,7 +89,7 @@ struct HoldingsWorkspace: View {
       // Coloured like the Gain column, except in privacy mode.
       if !s.privacy, let range = gained.range(of: amount) { gained[range].foregroundColor = Studio.trend(gain) }
       add(gained)
-      if filtered {
+      if filtered && weighted {
         let share = s.privacy ? Format.mask : shownPercent(weight)
         add(AttributedString(String(localized: "\(share) of portfolio")))
       }
@@ -132,6 +136,7 @@ struct HoldingsWorkspace: View {
     let rows = matching(query)
     let selected = rows.first { $0.id == draft.selection }
     let totals = summary(rows, filtered: !query.isEmpty || accountFilter != 0)
+    let weighted = self.weighted
     VStack(alignment: .leading, spacing: 16) {
       // On one line where it fits, the totals under the controls in a narrow window.
       ViewThatFits(in: .horizontal) {
@@ -177,9 +182,10 @@ struct HoldingsWorkspace: View {
         }.width(min: 105, ideal: 120)
         // Of the whole portfolio, whatever the filter: a position's weight doesn't change with it.
         TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in
-          let shown = p.value == nil ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
+          let known = weighted && p.value != nil
+          let shown = !known ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
           Text(shown).monospacedDigit()
-            .accessibilityLabel(p.value == nil ? shown : String(localized: "\(shown) of portfolio"))
+            .accessibilityLabel(known ? String(localized: "\(shown) of portfolio") : shown)
         }.width(min: 60, ideal: 70)
         TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in
           Text(
