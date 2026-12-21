@@ -21,7 +21,8 @@ struct OverviewWorkspace: View {
             Button("Other ways to start…", action: welcome)
           }
         }
-        HStack(spacing: 14) {
+        // Three across when they fit, else net worth above the other two, else one per row.
+        OverviewColumns(minWidth: 220, spacing: 14) {
           Metric(
             title: String(localized: "Net worth"), value: Format.money(s.netWorth, s.base, privacy: s.privacy),
             detail: payload.accounts.count == 1
@@ -36,7 +37,7 @@ struct OverviewWorkspace: View {
             detail: String(localized: "\(Format.pct(s.unrealizedPct)) on cost"), color: Studio.trend(s.unrealized))
         }.accessibilityElement(children: .contain)
         PortfolioValue(history: s.history, base: s.base, privacy: s.privacy)
-        HStack(alignment: .top, spacing: 20) {
+        OverviewColumns(minWidth: 350) {
           Surface(String(localized: "Allocation"), trailing: String(localized: "BY ASSET CLASS")) {
             if s.privacy || payload.allocation.isEmpty {
               Text(
@@ -67,10 +68,11 @@ struct OverviewWorkspace: View {
                       : "\(DesktopAccount.typeLabel(account.type)) · \(account.institution)"
                   ).font(.system(size: 10)).foregroundStyle(Studio.muted)
                 }
-                Spacer()
+                Spacer(minLength: 8)
+                // The amount keeps its full width; a long name wraps instead.
                 Text(Format.money(value, s.base, privacy: s.privacy, decimals: 0)).font(
                   .system(size: 12)
-                ).monospacedDigit()
+                ).monospacedDigit().lineLimit(1).layoutPriority(1)
               }.accessibilityElement(children: .combine)
             }
           }
@@ -81,18 +83,22 @@ struct OverviewWorkspace: View {
               !canEdit || payload.accounts.isEmpty)
           }
           ForEach(payload.activity.prefix(4)) { t in
+            // In a narrow window the account name gives way first, then the symbol; the type, date
+            // and amount keep their width.
             HStack {
               Text(TransactionEntry.label(t.type)).font(.system(size: 10, weight: .medium)).foregroundStyle(
                 Studio.mint
               ).frame(width: 75, alignment: .leading)
               Text(t.symbol.isEmpty ? accountName(t.accountId, payload) : t.symbol).font(
-                .system(size: 12, weight: .medium))
+                .system(size: 12, weight: .medium)
+              ).lineLimit(1).layoutPriority(1)
               Text(accountName(t.accountId, payload)).font(.system(size: 11)).foregroundStyle(
-                Studio.muted)
-              Spacer()
-              Text(shownDay(t.date)).font(.system(size: 10)).foregroundStyle(Studio.muted)
+                Studio.muted
+              ).lineLimit(1)
+              Spacer(minLength: 8)
+              Text(shownDay(t.date)).font(.system(size: 10)).foregroundStyle(Studio.muted).fixedSize()
               Text(activityAmount(t, privacy: s.privacy)).font(.system(size: 12))
-                .monospacedDigit().foregroundStyle(activityColor(t))
+                .monospacedDigit().foregroundStyle(activityColor(t)).lineLimit(1)
                 .frame(width: 120, alignment: .trailing)
             }.accessibilityElement(children: .combine)
           }
