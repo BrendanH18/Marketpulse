@@ -214,7 +214,8 @@ struct TransactionSheet: View {
   /// What Save records, in plain words, once the entry can be saved.
   private var summary: String? {
     FormSummary.transaction(
-      entry, accounts: accounts, assets: model.desktop?.assets, privacy: model.status?.privacy == true)
+      entry, accounts: accounts, assets: model.desktop?.assets, privacy: model.status?.privacy == true,
+      storedSymbol: editing?.symbol ?? "")
   }
 
   /// For entries that act on shares already held: how many there are now. Not for a transfer's
