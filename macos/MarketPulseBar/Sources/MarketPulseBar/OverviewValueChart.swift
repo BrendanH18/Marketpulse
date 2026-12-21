@@ -82,6 +82,9 @@ private struct Shown {
   /// History reaches back to the start of the range. When it starts later, the change is "since"
   /// its first day rather than "over" the range.
   let covered: Bool
+  /// The last snapshot is from the last few days. When it's older (the app hasn't run), the change
+  /// names both days rather than claim the whole range.
+  let recent: Bool
 
   init(_ history: [HistoryPoint], days: Int) {
     self.days = days
@@ -104,11 +107,18 @@ private struct Shown {
     let values = shown.map(\.value)
     let low = (values.min() ?? 0) * 0.97
     bounds = low...max(low + 1, (values.max() ?? 1) * 1.02)
-    // A few days' grace: no snapshot is saved on a day the app doesn't run, such as a long weekend.
+    // A few days' grace at each end: no snapshot is saved on a day the app doesn't run, such as a
+    // long weekend.
+    let grace: TimeInterval = 4 * 86_400
     if let start, let first = drawn.first?.date {
-      covered = first.timeIntervalSince(start) <= 4 * 86_400
+      covered = first.timeIntervalSince(start) <= grace
     } else {
       covered = false
+    }
+    if let today = Format.noon(Format.isoDay(.now)), let end = drawn.last?.date {
+      recent = today.timeIntervalSince(end) <= grace
+    } else {
+      recent = false
     }
   }
 
@@ -132,8 +142,13 @@ private struct Shown {
     return drawn[low]
   }
 
-  /// "over 6 months", or "since Mar 4, 2025" when history starts inside the range.
-  func period(from first: Point) -> String {
+  /// "over 6 months"; "since Mar 4, 2025" when history starts inside the range; or "from Mar 4 to
+  /// Mar 14, 2025" when the last snapshot is days old, so a change over ten days never reads as one
+  /// over a month.
+  func period(from first: Point, to last: Point) -> String {
+    guard recent else {
+      return String(localized: "from \(ChartDay.short(first.date)) to \(ChartDay.short(last.date))")
+    }
     guard covered else { return String(localized: "since \(ChartDay.short(first.date))") }
     return switch days {
     case 30: String(localized: "over 1 month")
@@ -161,7 +176,7 @@ private struct ValueChange: View {
     }
     guard let day = hover.date.flatMap({ shown.nearest(to: $0) }) else {
       return Self.change(from: first.value, to: last.value, base: base) + Text(" ")
-        + Text(shown.period(from: first)).foregroundStyle(Studio.muted)
+        + Text(shown.period(from: first, to: last)).foregroundStyle(Studio.muted)
     }
     if day.id == first.id {
       return Text("Start of the range").foregroundStyle(Studio.muted)
