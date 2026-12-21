@@ -415,7 +415,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
     target, the drift, and "Add …" or "Reduce by …", and the note says these are
     suggestions only. Each class has a bar with a mark at its target, in the caution colour
-    when the drift is 5 points or more, like the Drift column. Privacy mode hides the table. **Clear all** and save: the workspace
+    when the drift is 5 points or more, like the Drift column. Privacy mode hides the table.
+    Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
+    disappear, a note says why, the numbers and the drift colouring stay, and no account in
+    **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 

@@ -172,7 +172,8 @@ v99.0.0.
   (`marketpulse allocation --target`): its share now, its target, the drift in
   percentage points, and the amount to add or reduce to reach the target at today's
   prices. A bar shows each class's share with a mark at its target, in the caution
-  colour when it's 5 or more points away. These are suggestions only; MarketPulse never places trades. Targets can't add
+  colour when it's 5 or more points away. When a negative balance, such as overdrawn cash,
+  puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. These are suggestions only; MarketPulse never places trades. Targets can't add
   up to more than 100%; saving replaces them all, and clearing every field removes them.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
   Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
@@ -203,7 +204,7 @@ v99.0.0.
   if a required rate is missing. A bar shows the room used since January 1 of the year
   you entered against the room available, in the caution colour when you've
   over-contributed; privacy mode hides it. With more than one account, each account
-  shows its share of net worth.
+  shows its share of net worth, unless an account's balance is negative.
 - **Watchlist:** add/remove symbols and create/delete price or daily-change alerts.
   Right-click a symbol to create an alert or remove it. An alert's status (Watching,
   Triggered or Disabled) shows as a coloured label, and the sidebar counts triggered
