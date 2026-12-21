@@ -914,3 +914,16 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: overview */
+"Up %@" = "En hausse de %@";
+"Down %@" = "En baisse de %@";
+"Up %@ (%@)" = "En hausse de %@ (%@)";
+"Down %@ (%@)" = "En baisse de %@ (%@)";
+"No change" = "Aucune variation";
+"over 1 month" = "sur 1 mois";
+"over %lld months" = "sur %lld mois";
+"over 1 year" = "sur 1 an";
+"since %@" = "depuis le %@";
+"from %@ to %@" = "du %@ au %@";
+"Start of the range" = "Début de la période";
