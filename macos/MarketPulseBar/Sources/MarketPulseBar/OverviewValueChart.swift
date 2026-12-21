@@ -19,7 +19,7 @@ struct PortfolioValue: View {
         HStack(spacing: 16) {
           summary(shown).frame(maxWidth: .infinity, alignment: .leading)
           range
-        }.frame(idealWidth: 620, maxWidth: .infinity)
+        }.frame(idealWidth: 720, maxWidth: .infinity)
         VStack(alignment: .leading, spacing: 12) {
           summary(shown)
           range
@@ -261,7 +261,7 @@ private struct ValueMarker: View {
         Circle().fill(Studio.mint).frame(width: 8, height: 8)
           .overlay(Circle().stroke(Studio.panel, lineWidth: 2))
           .position(x: plot.minX + x, y: plot.minY + y)
-        ChartCalloutPlacement(x: plot.minX + x, area: plot) {
+        ChartCalloutPlacement(x: plot.minX + x, y: plot.minY + y, area: plot) {
           ChartCallout(
             title: ChartDay.short(day.date), value: Format.money(day.value, base, privacy: false, decimals: 0))
         }
