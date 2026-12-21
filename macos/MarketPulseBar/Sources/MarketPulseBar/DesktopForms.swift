@@ -104,6 +104,10 @@ struct TransactionSheet: View {
             // Settings › Portfolio › Default account, when it's one of the accounts listed.
             draft.account = String(id)
           }
+          // A new entry starts at the symbol, the first field to type in; an edit leaves focus alone.
+          if editing == nil && entry.needsSymbol {
+            DispatchQueue.main.async { symbolFocused = true }
+          }
         }
         .onChange(of: draft.symbol) { _, _ in
           // The original currency belongs to the original symbol: work it out again for a new
@@ -268,6 +272,7 @@ struct AccountSheet: View {
   /// An existing account to change with `marketpulse accounts edit`, instead of creating one.
   var editing: DesktopAccount? = nil
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var nameFocused: Bool
   private var name: String { draft.name.trimmingCharacters(in: .whitespaces) }
   private var currency: String { CurrencyInput.normalize(draft.currency) }
   var body: some View {
@@ -279,7 +284,7 @@ struct AccountSheet: View {
       model: model
     ) {
       Form {
-        TextField("Account name", text: $draft.name, prompt: Text("My TFSA"))
+        TextField("Account name", text: $draft.name, prompt: Text("My TFSA")).focused($nameFocused)
         Picker("Type", selection: $draft.type) {
           ForEach(DesktopAccount.types, id: \.self) { Text(DesktopAccount.typeLabel($0)).tag($0) }
         }
@@ -291,7 +296,9 @@ struct AccountSheet: View {
             ))
         }
         TextField("Currency", text: $draft.currency)
-        if let editing, currency != editing.currency, hasActivity(editing) {
+        if !CurrencyInput.isValid(currency) {
+          caution(String(localized: "Enter a three-letter currency code, like CAD."))
+        } else if let editing, currency != editing.currency, hasActivity(editing) {
           caution(
             String(
               localized:
@@ -304,7 +311,14 @@ struct AccountSheet: View {
           "When enabled, record deposits and withdrawals so purchases and sales are reflected in cash. Otherwise, only holdings are included."
         ).font(.caption).foregroundStyle(.secondary)
       }.formStyle(.grouped).disabled(model.saving)
-        .onAppear { if let editing, !draft.loaded { draft.load(editing) } }
+        .onAppear {
+          if let editing, !draft.loaded {
+            draft.load(editing)
+          } else if editing == nil {
+            // A new account starts at its name; an edit leaves focus alone.
+            DispatchQueue.main.async { nameFocused = true }
+          }
+        }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         if editing != nil {
@@ -471,6 +485,18 @@ struct AlertSheet: View {
   @ObservedObject var model: StatusModel
   @Environment(\.dismiss) private var dismiss
   @FocusState private var symbolFocused: Bool
+  /// Why the alert can't be created yet, shown instead of leaving Create alert disabled unexplained.
+  private var problem: String? {
+    if draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty {
+      return String(localized: "Enter the symbol to watch.")
+    }
+    guard positive(draft.threshold) else {
+      return draft.condition.contains("pct")
+        ? String(localized: "Enter a percentage greater than zero.")
+        : String(localized: "Enter a price greater than zero.")
+    }
+    return nil
+  }
   var body: some View {
     SheetLayout(
       title: String(localized: "Keep an eye on a price"),
@@ -491,10 +517,15 @@ struct AlertSheet: View {
             ? String(localized: "Percentage") : String(localized: "Price in listing currency"),
           text: $draft.threshold)
         TextField("Note (optional)", text: $draft.note)
-      }.formStyle(.grouped)
+      }.formStyle(.grouped).disabled(model.saving)
+        .onAppear { DispatchQueue.main.async { symbolFocused = true } }
+      if let problem {
+        Text(problem).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         Spacer()
+        if model.saving { ProgressView().controlSize(.small) }
         Button("Create alert") {
           Task {
             if await model.perform(
@@ -510,9 +541,7 @@ struct AlertSheet: View {
         }.buttonStyle(.borderedProminent)
           // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
           .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
-          .disabled(
-            !model.canEdit || draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty
-              || !positive(draft.threshold))
+          .disabled(!model.canEdit || problem != nil)
       }
     }
   }

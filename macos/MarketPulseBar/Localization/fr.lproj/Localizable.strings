@@ -932,3 +932,7 @@
 "Fee of %@ charged to %@" = "Frais de %@ imputés au compte %@";
 "Matching symbols" = "Symboles correspondants";
 "Fills in the symbol" = "Remplit le champ Symbole";
+"Enter the symbol to watch." = "Saisissez le symbole à surveiller.";
+"Enter a percentage greater than zero." = "Saisissez un pourcentage supérieur à zéro.";
+"Enter a price greater than zero." = "Saisissez un cours supérieur à zéro.";
+"Enter a three-letter currency code, like CAD." = "Saisissez un code de devise à trois lettres, p. ex. CAD.";
