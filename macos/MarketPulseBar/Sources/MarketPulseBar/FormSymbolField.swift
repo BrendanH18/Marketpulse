@@ -66,13 +66,57 @@ enum SymbolSuggestions {
   }
 }
 
+/// The known symbols, worked out once per snapshot rather than on every keystroke: a long history
+/// would otherwise be read again each time the field redraws. Only filtering runs as the text changes.
+final class FormSymbolCatalog: ObservableObject {
+  /// What the saved list was worked out from. A new snapshot has a new time, and a write (which can
+  /// land within the same second) changes a revision or a count.
+  private struct Key: Equatable {
+    let generatedAt: String
+    let cached: Bool?
+    let ledgerRevision: String?
+    let restoreRevision: String?
+    let counts: [Int]
+    let assets: Int?
+    let watched: Int?
+    let account: String
+    let priced: Bool
+
+    init?(_ desktop: DesktopPayload?, account: String, priced: Bool) {
+      guard let desktop else { return nil }
+      generatedAt = desktop.status.generatedAt
+      cached = desktop.cached
+      ledgerRevision = desktop.ledgerRevision
+      restoreRevision = desktop.storage?.restoreRevision
+      counts = [desktop.positions.count, desktop.activity.count, desktop.alerts.count, desktop.status.watchlist.count]
+      assets = desktop.assets?.count
+      watched = desktop.watchlistSymbols?.count
+      self.account = account
+      self.priced = priced
+    }
+  }
+
+  private var key: Key?
+  private var saved: [SymbolSuggestion] = []
+
+  func symbols(in desktop: DesktopPayload?, account: String, priced: Bool) -> [SymbolSuggestion] {
+    let key = Key(desktop, account: account, priced: priced)
+    if key == nil || key != self.key {
+      saved = SymbolSuggestions.known(in: desktop, account: account, priced: priced)
+      self.key = key
+    }
+    return saved
+  }
+}
+
 /// The transaction and alert forms' symbol field, with the known symbols that match what's typed
 /// listed under it. Click one, or press ↓ and ↑ to choose one and Return to use it.
 struct FormSymbolField: View {
   @Binding var text: String
-  /// The suggestion chosen with the arrow keys. While there is one, the form takes Return away
-  /// from its Save button, and the chosen suggestion takes it instead.
-  @Binding var highlight: Int?
+  /// The symbol of the suggestion chosen with the arrow keys. While there is one, the form takes
+  /// Return away from its Save button, and the chosen suggestion takes it instead. Kept by symbol,
+  /// not position, so a refresh that reorders the list can't change what Return picks.
+  @Binding var highlight: String?
   var focus: FocusState<Bool>.Binding
   let desktop: DesktopPayload?
   /// An account id: what it holds is suggested first.
@@ -80,10 +124,11 @@ struct FormSymbolField: View {
   /// Suggest only what the market prices, for a price alert.
   var priced = false
   @Environment(\.isEnabled) private var isEnabled
+  @StateObject private var catalog = FormSymbolCatalog()
 
   private var suggestions: [SymbolSuggestion] {
     guard isEnabled, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-    return SymbolSuggestions.matching(text, in: SymbolSuggestions.known(in: desktop, account: account, priced: priced))
+    return SymbolSuggestions.matching(text, in: catalog.symbols(in: desktop, account: account, priced: priced))
   }
 
   var body: some View {
@@ -93,8 +138,8 @@ struct FormSymbolField: View {
       .onKeyPress(.downArrow) { move(1, in: shown) }
       .onKeyPress(.upArrow) { move(-1, in: shown) }
       .onKeyPress(.return) {
-        guard let index = highlight, shown.indices.contains(index) else { return .ignored }
-        use(shown[index])
+        guard let chosen = shown.first(where: { $0.symbol == highlight }) else { return .ignored }
+        use(chosen)
         return .handled
       }
       .onKeyPress(.escape) {
@@ -107,7 +152,7 @@ struct FormSymbolField: View {
         if !focused { highlight = nil }
       }
       .onChange(of: shown.map(\.symbol)) { _, symbols in
-        if let index = highlight, !symbols.indices.contains(index) { highlight = nil }
+        if let symbol = highlight, !symbols.contains(symbol) { highlight = nil }
       }
     if !shown.isEmpty {
       list(shown)
@@ -116,8 +161,8 @@ struct FormSymbolField: View {
 
   private func list(_ shown: [SymbolSuggestion]) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      ForEach(Array(shown.enumerated()), id: \.element.id) { index, suggestion in
-        let chosen = highlight == index
+      ForEach(shown) { suggestion in
+        let chosen = highlight == suggestion.symbol
         Button {
           use(suggestion)
         } label: {
@@ -158,13 +203,14 @@ struct FormSymbolField: View {
 
   /// ↓ from the field chooses the first suggestion; ↑ from the first goes back to the field.
   private func move(_ step: Int, in shown: [SymbolSuggestion]) -> KeyPress.Result {
-    guard !shown.isEmpty else { return .ignored }
-    if let index = highlight {
+    let symbols = shown.map(\.symbol)
+    guard !symbols.isEmpty else { return .ignored }
+    if let symbol = highlight, let index = symbols.firstIndex(of: symbol) {
       let next = index + step
-      highlight = next < 0 ? nil : min(next, shown.count - 1)
+      highlight = next < 0 ? nil : symbols[min(next, symbols.count - 1)]
     } else {
       guard step > 0 else { return .ignored }
-      highlight = 0
+      highlight = symbols[0]
     }
     return .handled
   }

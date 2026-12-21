@@ -1251,8 +1251,8 @@ private struct NumberField: View {
 
 private final class TransactionSheetDraft: ObservableObject {
   @Published var request: TransactionSaveRequest?
-  /// The symbol suggestion chosen with the arrow keys, if any.
-  @Published var suggestion: Int?
+  /// The symbol of the suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: String?
   /// Whether `load` has filled in the entry being edited (only once, so edits aren't reset).
   var loaded = false
   @Published var type = "BUY"
@@ -1316,8 +1316,8 @@ private final class RoomSheetDraft: ObservableObject {
 }
 
 private final class AlertSheetDraft: ObservableObject {
-  /// The symbol suggestion chosen with the arrow keys, if any.
-  @Published var suggestion: Int?
+  /// The symbol of the suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: String?
   @Published var symbol = ""
   @Published var condition = "above"
   @Published var threshold = ""
