@@ -141,9 +141,18 @@ v99.0.0.
 ## Workspaces
 
 - **Overview:** net worth, daily change, unrealized gain, snapshot history,
-  asset allocation, account balances, and recent activity.
-- **Holdings:** search, account filters, value/symbol ordering, and native/base
-  currency labels. Holdings and Activity each remember their own search while the window is open.
+  asset allocation, account balances, and recent activity. Above the value chart,
+  the change in net worth over the chosen range (or since the first snapshot, if the history
+  is shorter). It includes deposits and withdrawals, so it isn't a return. Point at the chart
+  to see a day's date and value, and the change from the start of the range to that day.
+  Point at a slice of the allocation chart, or its row in the legend, to see that class's
+  share.
+- **Holdings:** search, account filters, and native/base currency labels. Click a
+  column header to sort by asset, account, value, weight, gain or today's change; the
+  app remembers your choice, and positions without a value stay at the bottom. **Weight**
+  is each position's share of your net worth, also with an account filter on. A line
+  above the table totals the value and gain of the positions shown, and says how many
+  have no value and aren't counted. Privacy mode masks weights and totals. Holdings and Activity each remember their own search while the window is open.
   Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear search** keeps the selected account. **Clear filters**
   on an empty result returns to all accounts and clears the current search.
   Missing prices remain unavailable rather than becoming zero.
@@ -161,9 +170,13 @@ v99.0.0.
 - **Allocation:** each asset class against the targets you set with **Set targets…**
   (`marketpulse allocation --target`): its share now, its target, the drift in
   percentage points, and the amount to add or reduce to reach the target at today's
-  prices. These are suggestions only; MarketPulse never places trades. Targets can't add
+  prices. A bar shows each class's share with a mark at its target, in the caution
+  colour when it's 5 or more points away. These are suggestions only; MarketPulse never places trades. Targets can't add
   up to more than 100%; saving replaces them all, and clearing every field removes them.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
+  Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
+  adjustments), and click the Date, Type, Symbol or Account header to sort. **Clear
+  filters** on an empty result also resets the type.
   Amounts appear in the original currency,
   signed from the account's point of view: **+** money in (sells, deposits,
   income), **−** money out (buys, withdrawals, fees). DRIPs and transfers move
@@ -186,9 +199,17 @@ v99.0.0.
   room CRA reported for January 1 of a year (`marketpulse accounts room`), in Canadian
   dollars. Foreign-currency cash contributions and eligible TFSA withdrawals
   use historical CAD exchange rates. Accounts and Tax show room as unavailable
-  if a required rate is missing.
+  if a required rate is missing. A bar shows the room used since January 1 of the year
+  you entered against the room available, in the caution colour when you've
+  over-contributed; privacy mode hides it. With more than one account, each account
+  shows its share of net worth.
 - **Watchlist:** add/remove symbols and create/delete price or daily-change alerts.
-- **Income:** recorded monthly distributions and interest, converted at current FX.
+  Right-click a symbol to create an alert or remove it. An alert's status (Watching,
+  Triggered or Disabled) shows as a coloured label, and the sidebar counts triggered
+  alerts.
+- **Income:** recorded monthly distributions and interest, converted at current FX,
+  with the 12-month total and monthly average. Point at a month to see its amount; the
+  current month is drawn lighter, as month to date.
 - **Tax:** capital gains for each year with a sale in a taxable account, with the same
   figures as `marketpulse tax`: pooled cost base across your taxable accounts, and
   each trade day's exchange rate. It shows the net and taxable capital gain, any
@@ -233,7 +254,11 @@ Use **⌘N** to record a transaction: a buy, sell, deposit, withdrawal, dividend
 interest, fee, reinvested dividend (DRIP), in-kind transfer between your accounts, stock
 split (entered as new shares for old, such as 2 for 1, or 1 for 10 for a consolidation),
 or return of capital. For a transfer, split, or return of capital the form says how much
-of the symbol the account holds now. A transfer between a registered and a
+of the symbol the account holds now. Once an entry can be saved, a line above **Save**
+says what it will record, with the total, for example "Buy 10 XEQT.TO at 42.00 CAD +
+9.99 fee = 429.99 CAD in Everyday TFSA"; the currency appears only when the app knows it
+without looking up a quote. The symbol field suggests symbols you hold, watch or have
+traded, without going online: click one, or use ↓ and ↑ and press Return. A transfer between a registered and a
 non-registered account needs the market price on its date, because tax treats it as a
 sale (or a new cost base); between two accounts of the same kind, shares move at cost
 and no price is needed. A sale, transfer or split is checked against what the account
@@ -322,7 +347,7 @@ which includes contributions; they are not a time-weighted return chart.
 | ⌘I / ⌘E | Import a CSV / export the ledger |
 | ⌘0 | Open the portfolio window |
 | ⌘, | Settings |
-| Return / Esc | Save / cancel in every form; in Import, Return previews, then imports |
+| Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** (asks first) |
 
 With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button
@@ -334,7 +359,9 @@ row by row with their column headings, and a holding's symbol, name, and details
 carry a sign or the words "gain"/"loss", never colour alone. The window's text colours
 meet WCAG AA contrast (4.5:1) in light and dark appearance, including on tinted banners;
 `tests/test_palette_contrast.py` keeps it that way. The app has no animations of its own,
-so **Reduce motion** applies through the system's.
+so **Reduce motion** applies through the system's. VoiceOver reads confirmations such as
+"Transaction recorded" as they appear; they close by themselves after a few seconds (not
+while the pointer is over them), and errors stay until you close them.
 
 ## Automation
 
