@@ -484,8 +484,11 @@ struct RoomSheet: View {
 struct AlertSheet: View {
   @StateObject private var draft = AlertSheetDraft()
   @ObservedObject var model: StatusModel
+  /// A symbol to start with (from the Watchlist, say), filled in once when the sheet opens.
+  var symbol = ""
   @Environment(\.dismiss) private var dismiss
   @FocusState private var symbolFocused: Bool
+  @FocusState private var thresholdFocused: Bool
   /// Why the alert can't be created yet, shown instead of leaving Create alert disabled unexplained.
   private var problem: String? {
     if draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -516,10 +519,23 @@ struct AlertSheet: View {
         NumberField(
           title: draft.condition.contains("pct")
             ? String(localized: "Percentage") : String(localized: "Price in listing currency"),
-          text: $draft.threshold)
+          text: $draft.threshold, focus: $thresholdFocused)
         TextField("Note (optional)", text: $draft.note)
       }.formStyle(.grouped).disabled(model.saving)
-        .onAppear { DispatchQueue.main.async { symbolFocused = true } }
+        .onAppear {
+          guard !draft.loaded else { return }
+          draft.loaded = true
+          draft.symbol = symbol
+          // Start where there's something to type: the threshold when the symbol came filled in.
+          let prefilled = !symbol.trimmingCharacters(in: .whitespaces).isEmpty
+          DispatchQueue.main.async {
+            if prefilled {
+              thresholdFocused = true
+            } else {
+              symbolFocused = true
+            }
+          }
+        }
       if let problem {
         Text(problem).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
@@ -1240,8 +1256,14 @@ private func nonnegative(_ value: String) -> Bool { (NumberInput.parse(value) ??
 private struct NumberField: View {
   let title: String
   @Binding var text: String
+  /// For the field a form puts the cursor in when it opens.
+  var focus: FocusState<Bool>.Binding? = nil
   var body: some View {
-    TextField(title, text: $text)
+    if let focus {
+      TextField(title, text: $text).focused(focus)
+    } else {
+      TextField(title, text: $text)
+    }
     if let hint = NumberInput.hint(text) {
       Text(hint).font(.caption).foregroundStyle(
         NumberInput.parse(text) == nil ? AnyShapeStyle(Studio.warn) : AnyShapeStyle(.secondary))
@@ -1316,6 +1338,8 @@ private final class RoomSheetDraft: ObservableObject {
 }
 
 private final class AlertSheetDraft: ObservableObject {
+  /// Whether the symbol passed in has been filled in (only once, so typing isn't reset).
+  var loaded = false
   /// The symbol of the suggestion chosen with the arrow keys, if any.
   @Published var suggestion: String?
   @Published var symbol = ""
