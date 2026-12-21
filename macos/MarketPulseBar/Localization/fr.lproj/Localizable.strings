@@ -914,3 +914,9 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: workspaces */
+"Now and target" = "Actuel et cible";
+"%@ now, target %@" = "%@ actuellement, cible %@";
+"%@ now, no target" = "%@ actuellement, aucune cible";
+"%@ against its target" = "%@ par rapport à sa cible";
