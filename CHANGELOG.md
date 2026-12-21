@@ -59,8 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
   cards, panels and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name.
-- The Mac app's watchlist is a compact list with a right-click menu, and alerts show their
-  status as a coloured label. Every notice above a workspace has the same look, and long ones
+- The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
+  fills in the symbol, and alerts show their status as a coloured label. Every notice above a workspace has the same look, and long ones
   wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them. The footer

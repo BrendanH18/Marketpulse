@@ -99,8 +99,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    and can be removed. In Create alert, threshold
    `12,5` shows "Enter a number, like 12.5." (on an English system) and disables
    Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
-   Watched symbols are rows in one panel; right-click one for **Create Alert…** and
-   **Remove from Watchlist**. Each alert shows Watching, Triggered or Disabled as a coloured
+   Watched symbols are rows in one panel; right-click one for **Create Alert…** (the form
+   opens with that symbol filled in and the cursor in the threshold) and **Remove from
+   Watchlist**. Each alert shows Watching, Triggered or Disabled as a coloured
    label, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
    form opens with the cursor in Symbol and says "Enter the symbol to watch." until there is
    one.
@@ -382,7 +383,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Market price per share** and explains the tax effect; **Save transaction** stays
     disabled until it has a price. Enter Quantity 99 and price 230, then save: the sheet
     says "Not recorded: on <date>, transfer of 99.0000 AAPL exceeds … held." Set Quantity
-    to 1 and save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
+    to 1: before saving, the line above **Save** reads "Transfer 1 AAPL from Spending to
+    Everyday TFSA at a market price of 230.00 … = 230.00 …" (between two non-registered
+    accounts it would say "… at their cost base"). Save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
     230.00 USD" with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
     Spending back to Cash Account and check that "Cash Account → Everyday TFSA" fits at
     the default window size. Check that a populated FX rate and a short note are readable

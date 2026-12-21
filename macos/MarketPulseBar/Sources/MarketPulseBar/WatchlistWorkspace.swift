@@ -3,7 +3,8 @@ import SwiftUI
 struct WatchlistWorkspace: View {
   @StateObject private var draft = WatchlistWorkspaceDraft()
   @ObservedObject var model: StatusModel
-  let addAlert: () -> Void
+  /// Opens the alert sheet, with this symbol filled in ("" for none).
+  let addAlert: (String) -> Void
   private func watch() {
     let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     guard model.canEdit, !symbol.isEmpty else { return }
@@ -41,7 +42,7 @@ struct WatchlistWorkspace: View {
           Button("Watch", systemImage: "plus", action: watch)
             .disabled(!model.canEdit || draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           Spacer()
-          Button("Create alert", systemImage: "bell", action: addAlert).disabled(!model.canEdit)
+          Button("Create alert", systemImage: "bell") { addAlert("") }.disabled(!model.canEdit)
         }
         if entries.isEmpty {
           ContentUnavailableView(
@@ -57,7 +58,7 @@ struct WatchlistWorkspace: View {
                 WatchlistRow(
                   entry: entry,
                   status: model.loading ? String(localized: "Getting its price…") : String(localized: "No price yet"),
-                  canEdit: model.canEdit, remove: { remove(entry.symbol) }, createAlert: addAlert)
+                  canEdit: model.canEdit, remove: { remove(entry.symbol) }, createAlert: { addAlert(entry.symbol) })
               }
             }
             // The rows' hover highlight reaches a little into the panel's margin; their text lines up

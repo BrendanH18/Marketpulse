@@ -184,7 +184,7 @@ struct PortfolioWindow: View {
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)
       case .room: RoomSheet(model: model, type: draft.roomType)
-      case .alert: AlertSheet(model: model)
+      case .alert: AlertSheet(model: model, symbol: draft.alertSymbol)
       case .fixedAsset: AssetSheet(model: model, kind: "FIXED")
       case .manualAsset: AssetSheet(model: model, kind: "MANUAL")
       case .valuation: AssetSheet(model: model, kind: "VALUE", symbol: draft.assetSymbol)
@@ -366,7 +366,13 @@ struct PortfolioWindow: View {
           draft.sheet = .room
         },
         showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
-    case .watchlist: WatchlistWorkspace(model: model, addAlert: { draft.sheet = .alert })
+    case .watchlist:
+      WatchlistWorkspace(
+        model: model,
+        addAlert: { symbol in
+          draft.alertSymbol = symbol
+          draft.sheet = .alert
+        })
     case .income: IncomeWorkspace(payload: p)
     case .tax:
       TaxWorkspace(
@@ -422,6 +428,8 @@ private final class PortfolioWindowDraft: ObservableObject {
   @Published var roomType = "TFSA"
   /// The symbol the `.valuation`, `.assetClass` and `.foreignProperty` sheets change.
   @Published var assetSymbol = ""
+  /// The symbol the `.alert` sheet starts with, from a watchlist row ("" for none).
+  @Published var alertSymbol = ""
   @Published var section: Workspace? = .overview
   @Published var holdingsSearch = ""
   @Published var activitySearch = ""
