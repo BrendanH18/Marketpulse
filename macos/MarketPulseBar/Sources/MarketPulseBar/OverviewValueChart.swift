@@ -32,6 +32,7 @@ struct PortfolioValue: View {
           height: 215)
       }
     }
+    // Privacy mode hides the chart, so when it shows again the pointer has long left it.
     .onChange(of: privacy) { _, _ in draft.hover.clear() }
   }
 
@@ -85,6 +86,9 @@ private struct Shown {
   /// The last snapshot is from the last few days. When it's older (the app hasn't run), the change
   /// names both days rather than claim the whole range.
   let recent: Bool
+  /// Which days are shown. A day picked under the pointer belongs to these days only: another
+  /// range, or history gaining or losing a day, moves the chart under a pointer that hasn't moved.
+  let domain: String
 
   init(_ history: [HistoryPoint], days: Int) {
     self.days = days
@@ -120,6 +124,7 @@ private struct Shown {
     } else {
       recent = false
     }
+    domain = "\(days) \(shown.count) \(shown.first?.date ?? "") \(shown.last?.date ?? "")"
   }
 
   /// The drawn point nearest `date`, by binary search: the pointer asks on every move.
@@ -174,7 +179,7 @@ private struct ValueChange: View {
     guard let first = shown.drawn.first, let last = shown.drawn.last, shown.drawn.count > 1 else {
       return Text("Not enough history yet").foregroundStyle(Studio.muted)
     }
-    guard let day = hover.date.flatMap({ shown.nearest(to: $0) }) else {
+    guard let day = hover.day(in: shown) else {
       return Self.change(from: first.value, to: last.value, base: base) + Text(" ")
         + Text(shown.period(from: first, to: last)).foregroundStyle(Studio.muted)
     }
@@ -267,7 +272,7 @@ private struct ValueMarker: View {
 
   var body: some View {
     GeometryReader { geometry in
-      if let day = hover.date.flatMap({ shown.nearest(to: $0) }), let plot = chart.plotFrame.map({ geometry[$0] }),
+      if let day = hover.day(in: shown), let plot = chart.plotFrame.map({ geometry[$0] }),
         let x = chart.position(forX: day.date), let y = chart.position(forY: day.value)
       {
         Rectangle().fill(Studio.muted.opacity(0.6)).frame(width: 1, height: plot.height)
@@ -290,24 +295,36 @@ private struct ValueMarker: View {
 /// The day under the pointer. The chart reports every pointer move; this publishes only when the
 /// nearest drawn day changes, so the chart redraws once per day crossed rather than per point moved.
 private final class ValueHover: ObservableObject {
+  struct Picked: Equatable {
+    let date: Date
+    /// `Shown.domain` when it was picked.
+    let domain: String
+  }
   /// The drawn day nearest the pointer, or nil when the pointer is off the chart.
-  @Published private(set) var date: Date?
+  @Published private(set) var picked: Picked?
   /// Where the pointer is, as the chart reports it.
   private var pointer: Date?
+
+  /// The day under the pointer, if it was picked on these days. After a range change or a refresh
+  /// that adds a day, it's nothing until the pointer moves again.
+  func day(in shown: Shown) -> Shown.Point? {
+    guard let picked, picked.domain == shown.domain else { return nil }
+    return shown.nearest(to: picked.date)
+  }
 
   func selection(in shown: Shown) -> Binding<Date?> {
     Binding(
       get: { self.pointer },
       set: { value in
         self.pointer = value
-        let day = value.flatMap { shown.nearest(to: $0)?.date }
-        if day != self.date { self.date = day }
+        let picked = value.flatMap { shown.nearest(to: $0) }.map { Picked(date: $0.date, domain: shown.domain) }
+        if picked != self.picked { self.picked = picked }
       })
   }
 
   func clear() {
     pointer = nil
-    if date != nil { date = nil }
+    if picked != nil { picked = nil }
   }
 }
 
