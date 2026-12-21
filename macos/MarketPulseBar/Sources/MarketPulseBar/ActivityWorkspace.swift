@@ -167,8 +167,8 @@ struct ActivityWorkspace: View {
         // Amounts are in each entry's own currency, so they don't sort against each other.
         TableColumn("Amount") { t in amountText(t) }.width(min: 105, ideal: 115)
         // The rate the broker charged, on the entries that have one.
-        TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 80, ideal: 100)
-        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 120)
+        TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 80, ideal: 125)
+        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 95)
       }
     }
   }

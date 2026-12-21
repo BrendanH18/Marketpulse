@@ -43,7 +43,7 @@ struct PortfolioValue: View {
       Text("6M").tag(180)
       Text("1Y").tag(365)
       Text("ALL").tag(0)
-    }.pickerStyle(.segmented).labelsHidden().frame(width: 270)
+    }.pickerStyle(.segmented).labelsHidden().fixedSize()
   }
 
   @ViewBuilder private func summary(_ shown: Shown?) -> some View {
