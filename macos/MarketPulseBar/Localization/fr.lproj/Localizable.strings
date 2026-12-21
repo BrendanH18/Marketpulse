@@ -927,3 +927,7 @@
 "since %@" = "depuis le %@";
 "from %@ to %@" = "du %@ au %@";
 "Start of the range" = "Début de la période";
+"%lld-month total" = "Total sur %lld mois";
+"Monthly average" = "Moyenne mensuelle";
+"Month to date" = "Depuis le début du mois";
+"%@, month to date" = "%@, depuis le début du mois";
