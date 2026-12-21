@@ -5,7 +5,8 @@ import SwiftUI
 struct WorkspaceBadges {
   /// Alerts that are on and have triggered (Watchlist).
   var triggeredAlerts = 0
-  /// Why Automation needs a look: its last run failed, or quotes come from the cache.
+  /// Why Automation needs a look: its last run failed, or some quotes or exchange rates come from the
+  /// offline cache.
   var automation: String?
 
   @MainActor init(model: StatusModel) {
@@ -16,6 +17,11 @@ struct WorkspaceBadges {
       automation = String(localized: "The last automation run failed.")
     } else if model.showsStaleQuotes {
       automation = String(localized: "Cached quotes are in use. Values may be out of date.")
+    } else if payload.automation.stale && !(model.loading && payload.cached == true) {
+      // The last run counts every quote it fetched (watchlist and alert-only symbols, exchange rates),
+      // not only the portfolio's. A snapshot read from saved prices carries the previous run's report,
+      // so while the refresh that follows it runs, it says nothing, as `showsStaleQuotes` does.
+      automation = String(localized: "Some prices or exchange rates are from the offline cache.")
     }
   }
 }
