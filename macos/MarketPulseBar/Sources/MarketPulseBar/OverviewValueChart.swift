@@ -171,13 +171,13 @@ private struct ValueChange: View {
       + Text(span).foregroundStyle(Studio.muted)
   }
 
-  /// "Up $12,345 (+4.20%)" in green, "Down $1,234 (-0.80%)" in red, or "No change". The words
+  /// "Up $12,345 (+4.20%)" in green, "Down $0.40 (-28.57%)" in red, or "No change". The words
   /// carry the direction, so it never depends on colour alone.
   static func change(from start: Double, to end: Double, base: String) -> Text {
     let delta = end - start
-    // Less than half a unit shows as zero at whole units.
-    guard abs(delta) >= 0.5 else { return Text("No change").foregroundStyle(Studio.muted) }
-    let amount = Format.money(abs(delta), base, privacy: false, decimals: 0)
+    // "No change" only when it's nothing to the cent; a small change shows its cents.
+    guard abs(delta) >= 0.005 else { return Text("No change").foregroundStyle(Studio.muted) }
+    let amount = Format.money(abs(delta), base, privacy: false, decimals: abs(delta) < 100 ? 2 : 0)
     // From zero there's no percentage, only the amount.
     let words: String
     if start == 0 {
