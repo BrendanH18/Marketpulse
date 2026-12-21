@@ -150,7 +150,8 @@ v99.0.0.
 - **Holdings:** search, account filters, and native/base currency labels. Click a
   column header to sort by asset, account, value, weight, gain or today's change; the
   app remembers your choice, and positions without a value stay at the bottom. **Weight**
-  is each position's share of your net worth, also with an account filter on. A line
+  is each position's share of your net worth, also with an account filter on; when net
+  worth is zero or negative, weights show "—". A line
   above the table totals the value and gain of the positions shown, and says how many
   have no value and aren't counted. Privacy mode masks weights and totals. Holdings and Activity each remember their own search while the window is open.
   Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear search** keeps the selected account. **Clear filters**
@@ -221,7 +222,8 @@ v99.0.0.
   entry the app can edit, including a transfer's price. Privacy mode shows only what's missing. **Foreign property (T1135)** shows the estimated filing status and peak
   recorded cost in CAD. The year picker includes years with foreign property even
   when there were no taxable sales. A missing exchange rate can make the cost
-  incomplete, and privacy mode masks both the amount and the filing status.
+  incomplete, and privacy mode masks both the amount and the filing status. In a narrow
+  window, each row's amounts appear under the security's name instead of in columns.
   **Before year end** shows the same plan as [`marketpulse tax plan`](usage.md#plan-sales-before-year-end):
   what selling every unit of each market-priced holding in your taxable accounts today
   would do, largest loss first, with the cost base, the gain or loss, the part of a loss

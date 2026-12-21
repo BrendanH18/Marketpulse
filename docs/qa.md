@@ -458,11 +458,24 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     Overview's cards and panels stack, the Holdings and Activity filter bars wrap, their
     tables scroll sideways instead of squashing columns, Allocation lists each class as a
     block, and the Holdings and Activity title never collides with the search field. Selecting
-    a row doesn't move the table. Then make the window 1400 points or wider: Overview has
+    a row doesn't move the table. In Tax, the realized-gains and **Before year end** tables
+    show each row's amounts on lines under its name, with no column headers, and the year
+    row's buttons show only their icons. Then make the window 1400 points or wider: Overview has
     three cards across and its panels side by side, accounts sit two to a row, and each
     filter bar is one line.
 
 Quit the QA app with ⌘Q when done.
+
+## Screenshots from CI
+
+CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
+packaged app, light and dark, at 800×680 and 1440×900, plus the Record Transaction sheet, on
+a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
+the size the window actually got. Download them with
+`gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
+`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
+terminal needs the Screen Recording and Accessibility permissions). They show only the top of
+each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds
 
