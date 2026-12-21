@@ -30,7 +30,8 @@ bar mode always tests the new build. It refuses an `--out` folder that overlaps 
 settings, one it didn't create itself, one owned by another user, or one containing symbolic
 links, so it can never touch a real portfolio. It builds a separate app (`dev.marketpulse.qa`) with its own data in
 `$TMPDIR/marketpulse-qa` (your per-user temp folder), so your installed app, its settings, and `~/.marketpulse`
-are untouched. Wait about 5 seconds for the first refresh (it fetches live quotes).
+are untouched. The fictional ledger comes with 60 days of daily net worth up to yesterday, so
+Overview's value chart has a line. Wait about 5 seconds for the first refresh (it fetches live quotes).
 
 The seeded ledger has two active accounts (**Everyday TFSA**, **Cash Account**), an
 archived **Old RRSP** that still holds MSFT, buys, a sell, a deposit, a fee, a

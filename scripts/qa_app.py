@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import shlex
@@ -29,7 +30,7 @@ from pathlib import Path
 
 from marketpulse import __version__
 from marketpulse.config import config_path
-from marketpulse.db import Store
+from marketpulse.db import Snapshot, Store
 from marketpulse.menubar import assemble_app, info_plist, swift_build
 from marketpulse.models import Account, AccountType, Alert, Transaction, TxnType
 
@@ -89,6 +90,14 @@ def seed(data: Path) -> None:
         store.update_account(old)
         store.add_alert(Alert(symbol="AAPL", condition="above", threshold=1, note="always fires"))
         store.add_watch(["NVDA", "VFV.TO"])
+        # Daily net worth up to yesterday, so Overview's value chart has a line to point at: the
+        # archived Old RRSP still holds MSFT, which pauses new snapshots.
+        history = []
+        for ago in range(60, 0, -1):
+            contributions = 3000.0 + (6850.0 if ago <= 50 else 0.0)
+            value = contributions * (1 + 0.002 * (60 - ago) + 0.01 * math.sin(ago / 4))
+            history.append(Snapshot(day(ago), round(value, 2), contributions, contributions, "CAD", {"seeded": True}))
+        store.upsert_snapshots(history)
     finally:
         store.close()
 

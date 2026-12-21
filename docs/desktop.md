@@ -150,7 +150,8 @@ v99.0.0.
   share.
 - **Holdings:** search, account filters, and native/base currency labels. Click a
   column header to sort by asset, account, value, weight, gain or today's change; the
-  app remembers your choice, and positions without a value stay at the bottom. **Weight**
+  app remembers your choice. Sorted by a number, positions without one stay at the bottom
+  either way. **Weight**
   is each position's share of your net worth, also with an account filter on; when net
   worth is zero or negative, weights show "—". A line
   above the table totals the value and gain of the positions shown, and says how many

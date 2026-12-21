@@ -26,10 +26,11 @@ launch. The app itself must not reach the network either:
 
 macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
 windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
-Recording permissions. It takes about two minutes, and puts back the app's own defaults
+Recording permissions. It takes about three minutes, and puts back the app's own defaults
 (dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
-`app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger there (any platform),
-for looking at it with the CLI: MARKETPULSE_DATA=DIR/data MARKETPULSE_CONFIG=DIR/config.toml.
+`app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
+new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
+MARKETPULSE_CONFIG=DIR/config.toml.
 """
 
 from __future__ import annotations
@@ -523,9 +524,16 @@ def main() -> None:
         help="Switch the main display to this mode for the run, and back afterwards. CI's screen is 1024x768.",
     )
     parser.add_argument("--debug", action="store_true", help="Also save the whole screen, and log every step.")
-    parser.add_argument("--seed-only", type=Path, metavar="DIR", help="Only seed a scratch ledger in DIR.")
+    parser.add_argument("--seed-only", type=Path, metavar="DIR", help="Only seed a scratch ledger, in a new folder.")
     args = parser.parse_args()
+    widths = [size.split("x")[0] for size in args.size]
+    if len(set(widths)) != len(widths):
+        parser.error("Give each --size its own width: the files are named by it.")
     if args.seed_only:
+        # Never an existing folder, or a link to one: it could hold a real config.toml or ledger.
+        if args.seed_only.exists() or args.seed_only.is_symlink():
+            raise SystemExit(f"{args.seed_only} already exists. Choose a new folder for the scratch ledger.")
+        args.seed_only.mkdir(mode=0o700, parents=True)
         seed(args.seed_only / "data", args.seed_only / "config.toml")
         print(f"Seeded {args.seed_only}")
         return
