@@ -958,6 +958,7 @@
 "Over-contributed by %@" = "Cotisation excédentaire de %@";
 "%@ of %@ used" = "%@ utilisés sur %@";
 "%@ room used" = "Droits %@ utilisés";
+"Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio." = "Les barres sont omises tant qu’un solde négatif, comme une encaisse à découvert, rend la part d’une catégorie négative ou supérieure au portefeuille entier.";
 
 /* ==== FormSummary.swift, FormSymbolField.swift, DesktopForms.swift ==== */
 "Buy %@ %@ at %@ = %@ in %@" = "Achat de %@ %@ à %@ = %@ dans %@";

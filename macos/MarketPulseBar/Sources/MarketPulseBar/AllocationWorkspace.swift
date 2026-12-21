@@ -46,6 +46,11 @@ struct AllocationWorkspace: View {
                 targetsGrid
                 targetsStack
               }
+              if !barsFit {
+                Text(
+                  "Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio."
+                ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+              }
             }
             Text(
               "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings."
@@ -60,12 +65,12 @@ struct AllocationWorkspace: View {
     }
   }
   private var targetsGrid: some View {
-    let scale = barScale
+    let (scale, bars) = (barScale, barsFit)
     return Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 12) {
       GridRow {
         heading(String(localized: "Class")).gridColumnAlignment(.leading)
         heading(String(localized: "Now"))
-        heading(String(localized: "Now and target")).gridColumnAlignment(.leading)
+        if bars { heading(String(localized: "Now and target")).gridColumnAlignment(.leading) }
         heading(String(localized: "Target"))
         heading(String(localized: "Drift"))
         heading(String(localized: "To reach the target"))
@@ -75,8 +80,10 @@ struct AllocationWorkspace: View {
         GridRow {
           Text(row.localizedLabel).fontWeight(.medium)
           Text(percent(row.weight)).monospacedDigit()
-          AllocationDriftBar(row: row, scale: scale, spoken: spokenRow(row))
-            .frame(minWidth: 120, maxWidth: .infinity)
+          if bars {
+            AllocationDriftBar(row: row, scale: scale, spoken: spokenRow(row))
+              .frame(minWidth: 120, maxWidth: .infinity)
+          }
           Text(row.target > 0 ? percent(row.target) : "—").monospacedDigit().foregroundStyle(Studio.muted)
           Text(drift(row.drift)).monospacedDigit().foregroundStyle(driftColor(row))
           Text(suggestion(row)).monospacedDigit()
@@ -86,7 +93,7 @@ struct AllocationWorkspace: View {
   }
   /// The narrow layout: one block per class, its bar across the full width.
   private var targetsStack: some View {
-    let scale = barScale
+    let (scale, bars) = (barScale, barsFit)
     return VStack(alignment: .leading, spacing: 12) {
       ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
         if index > 0 { Divider().overlay(Studio.line) }
@@ -96,7 +103,7 @@ struct AllocationWorkspace: View {
             Spacer()
             Text(spokenRow(row)).monospacedDigit().foregroundStyle(Studio.muted).multilineTextAlignment(.trailing)
           }
-          AllocationDriftBar(row: row, scale: scale, spoken: spokenRow(row))
+          if bars { AllocationDriftBar(row: row, scale: scale, spoken: spokenRow(row)) }
           HStack(alignment: .firstTextBaseline) {
             Text(drift(row.drift)).monospacedDigit().foregroundStyle(driftColor(row))
             Spacer()
@@ -105,6 +112,15 @@ struct AllocationWorkspace: View {
         }
       }
     }.font(.system(size: 12))
+  }
+  /// Bars stand for shares of a positive whole. A negative balance (overdrawn cash, a margin loan)
+  /// puts a class below 0% and others above 100%, or leaves nothing positive to share, and a bar
+  /// held to 0–100% would hide that drift: then the bars are left out and the numbers stand alone.
+  /// Nothing held at all still draws them, empty, against the targets. The tolerance absorbs
+  /// rounding left in a cash balance.
+  private var barsFit: Bool {
+    if rows.allSatisfy({ abs($0.value) < 0.005 }) { return true }
+    return rows.map(\.value).reduce(0, +) > 0 && rows.allSatisfy { (-0.05...100.05).contains($0.weight) }
   }
   /// What the full width of every bar stands for: the largest weight or target, with a little room
   /// so a tick at the end stays visible. One scale for all, so the bars compare across classes.

@@ -127,10 +127,14 @@ struct AccountsWorkspace: View {
     }
   }
 
-  /// The account's share of net worth ("23.4%"), when there's more than one account to share it
-  /// and a positive net worth to share.
+  /// The account's share of net worth ("23.4%"), when there's more than one account to share a
+  /// positive net worth and every share lies between 0 and 100%. An account in debt (overdrawn
+  /// cash) has a negative share and pushes the others' past the whole, which reads as nonsense, so
+  /// then no card shows one. The tolerance absorbs rounding left in a cash balance.
   private func netWorthShare(_ row: AccountRow?) -> String? {
-    guard let row, payload.accounts.count > 1, (payload.status.netWorth ?? 0) > 0 else { return nil }
+    guard let row, payload.accounts.count > 1, (payload.status.netWorth ?? 0) > 0,
+      payload.status.accounts.allSatisfy({ (-0.05...100.05).contains($0.weight) })
+    else { return nil }
     return shownPercent(row.weight)
   }
 }
