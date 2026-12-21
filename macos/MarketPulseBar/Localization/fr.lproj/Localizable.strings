@@ -914,3 +914,15 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: tables */
+"Weight" = "Poids";
+"%@ of portfolio" = "%@ du portefeuille";
+"Value %@" = "Valeur %@";
+"Gain %@" = "Gain %@";
+"1 without a value, not counted" = "1 sans valeur, non comptée";
+"%lld without a value, not counted" = "%lld sans valeur, non comptées";
+"All types" = "Tous les types";
+"Buys and sells" = "Achats et ventes";
+"Deposits, withdrawals and fees" = "Dépôts, retraits et frais";
+"Transfers and adjustments" = "Transferts et ajustements";

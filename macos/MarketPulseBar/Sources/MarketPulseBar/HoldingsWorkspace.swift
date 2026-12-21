@@ -8,15 +8,22 @@ struct HoldingsWorkspace: View {
   let canEdit: Bool
   /// Opens an asset sheet, for the given symbol where it needs one.
   let showSheet: (DesktopSheet, String) -> Void
+  /// The column headers' sort, kept across launches. Value, largest first, until one is clicked.
+  @AppStorage("holdingsSort") private var order = HoldingsOrder.standard
   private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
   /// Filters and sorts, so `body` asks once and passes the result around.
   private func matching(_ query: String) -> [DesktopPosition] {
-    payload.positions.filter {
+    let order = self.order
+    return payload.positions.filter {
       (accountFilter == 0 || $0.accountId == accountFilter)
         && (query.isEmpty
           || "\($0.symbol) \($0.name) \($0.account) \($0.localizedAssetClass)".localizedCaseInsensitiveContains(query))
     }
-    .sorted { draft.sortByValue ? ($0.value ?? 0) > ($1.value ?? 0) : $0.symbol < $1.symbol }
+    .sorted { order.compare($0, $1) == .orderedAscending }
+  }
+  /// The table keeps only the column clicked last: each comparator breaks its own ties.
+  private var sortOrder: Binding<[HoldingsOrder]> {
+    Binding(get: { [order] }, set: { order = $0.first ?? .standard })
   }
   private func asset(_ symbol: String) -> DesktopAsset? { payload.assets?.first { $0.symbol == symbol } }
 
@@ -51,37 +58,87 @@ struct HoldingsWorkspace: View {
       .disabled(!canEdit || payload.assets == nil)
   }
 
+  /// The rows' count, value and gain in the base currency, and, under a filter, their share of
+  /// the portfolio. Positions without a value are left out of the sums and counted instead.
+  private func summary(_ rows: [DesktopPosition], filtered: Bool) -> Text {
+    let s = payload.status
+    var value = 0.0
+    var gain = 0.0
+    var weight = 0.0
+    var unvalued = 0
+    for p in rows {
+      guard let v = p.value else {
+        unvalued += 1
+        continue
+      }
+      value += v
+      gain += p.gain ?? 0
+      weight += p.weight
+    }
+    let count = rows.count == 1 ? String(localized: "1 position") : String(localized: "\(rows.count) positions")
+    var line = AttributedString(count)
+    func add(_ part: AttributedString) { line += AttributedString(" · ") + part }
+    if unvalued < rows.count {
+      add(AttributedString(String(localized: "Value \(Format.money(value, s.base, privacy: s.privacy))")))
+      let amount = Format.money(gain, s.base, privacy: s.privacy, sign: true)
+      var gained = AttributedString(String(localized: "Gain \(amount)"))
+      // Coloured like the Gain column, except in privacy mode.
+      if !s.privacy, let range = gained.range(of: amount) { gained[range].foregroundColor = Studio.trend(gain) }
+      add(gained)
+      if filtered {
+        let share = s.privacy ? Format.mask : shownPercent(weight)
+        add(AttributedString(String(localized: "\(share) of portfolio")))
+      }
+    }
+    if unvalued == 1 {
+      add(AttributedString(String(localized: "1 without a value, not counted")))
+    } else if unvalued > 1 {
+      add(AttributedString(String(localized: "\(unvalued) without a value, not counted")))
+    }
+    return Text(line)
+  }
+
+  /// The account filter and the asset menus.
+  @ViewBuilder private func controls(_ selected: DesktopPosition?) -> some View {
+    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
+    Spacer(minLength: 16)
+    if let p = selected {
+      Menu {
+        positionActions(p)
+      } label: {
+        Image(systemName: "ellipsis.circle")
+      }.fixedSize().accessibilityLabel("Actions for \(p.symbol)").help("Actions for \(p.symbol)")
+    }
+    Menu {
+      Button("GIC or bond…") { showSheet(.fixedAsset, "") }
+      Button("Property or other asset…") { showSheet(.manualAsset, "") }
+    } label: {
+      Label("Add asset", systemImage: "plus")
+    }.fixedSize().disabled(!canEdit || payload.accounts.isEmpty || payload.assets == nil)
+      .help(
+        "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself."
+      )
+  }
+
   var body: some View {
     let query = self.query
     let rows = matching(query)
+    let selected = rows.first { $0.id == draft.selection }
+    let totals = summary(rows, filtered: !query.isEmpty || accountFilter != 0)
     VStack(alignment: .leading, spacing: 16) {
-      HStack {
-        AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-        Spacer()
-        if let p = rows.first(where: { $0.id == draft.selection }) {
-          Menu {
-            positionActions(p)
-          } label: {
-            Image(systemName: "ellipsis.circle")
-          }.fixedSize().accessibilityLabel("Actions for \(p.symbol)").help("Actions for \(p.symbol)")
+      // On one line where it fits, the totals under the controls in a narrow window.
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          controls(selected)
+          totals.foregroundStyle(Studio.muted).lineLimit(1)
         }
-        Menu {
-          Button("GIC or bond…") { showSheet(.fixedAsset, "") }
-          Button("Property or other asset…") { showSheet(.manualAsset, "") }
-        } label: {
-          Label("Add asset", systemImage: "plus")
-        }.fixedSize().disabled(!canEdit || payload.accounts.isEmpty || payload.assets == nil)
-          .help(
-            "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself."
-          )
-        Button(draft.sortByValue ? String(localized: "Sort: value ↓") : String(localized: "Sort: symbol A–Z")) {
-          draft.sortByValue.toggle()
-        }.buttonStyle(.bordered)
-        Text(rows.count == 1 ? String(localized: "1 position") : String(localized: "\(rows.count) positions"))
-          .foregroundStyle(Studio.muted)
+        VStack(alignment: .leading, spacing: 8) {
+          HStack { controls(selected) }
+          totals.foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+        }
       }.font(.system(size: 11)).padding(.horizontal, 30)
-      Table(rows, selection: $draft.selection) {
-        TableColumn("Asset") { p in
+      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
+        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in
           VStack(alignment: .leading, spacing: 3) {
             Text(p.symbol).fontWeight(.medium)
             Text(p.name).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
@@ -90,13 +147,13 @@ struct HoldingsWorkspace: View {
             }
           }.padding(.vertical, 6).accessibilityElement(children: .combine)
         }.width(min: 140, ideal: 190)
-        TableColumn("Account", value: \.account).width(min: 100, ideal: 140)
+        TableColumn("Account", sortUsing: HoldingsOrder(.account)) { p in Text(p.account) }.width(min: 100, ideal: 140)
         TableColumn("Quantity") { p in
           Text(
             payload.status.privacy
               ? Format.mask : p.quantity.formatted(.number.precision(.fractionLength(0...4)))
           ).monospacedDigit()
-        }.width(80)
+        }.width(min: 70, ideal: 80)
         TableColumn("Price") { p in
           // A manual price or accrued GIC price can be the entire asset value.
           let shown = payload.masksPrice(of: p) ? Format.mask : "\(Format.price(p.price)) \(p.currency)"
@@ -106,20 +163,26 @@ struct HoldingsWorkspace: View {
             .help(note ?? "")
             // Spoken in words, so a cached price never depends on the muted tint or the dot.
             .accessibilityLabel(note.map { "\(shown). \($0)" } ?? shown)
-        }.width(125)
-        TableColumn("Value (\(payload.status.base))") { p in
+        }.width(min: 110, ideal: 125)
+        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
           Text(Format.money(p.value, payload.status.base, privacy: payload.status.privacy))
             .monospacedDigit()
-        }.width(120)
-        TableColumn("Gain") { p in
+        }.width(min: 105, ideal: 120)
+        // Of the whole portfolio, whatever the filter: a position's weight doesn't change with it.
+        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in
+          let shown = p.value == nil ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
+          Text(shown).monospacedDigit()
+            .accessibilityLabel(p.value == nil ? shown : String(localized: "\(shown) of portfolio"))
+        }.width(min: 60, ideal: 70)
+        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in
           Text(
             Format.money(p.gain, payload.status.base, privacy: payload.status.privacy, sign: true)
           ).modifier(RowTint(Studio.trend(p.gain))).monospacedDigit()
-        }.width(110)
-        TableColumn("Today") { p in
+        }.width(min: 95, ideal: 110)
+        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in
           Text(p.dayChangePct.map(Format.pct) ?? "—").modifier(RowTint(Studio.trend(p.dayChangePct)))
             .monospacedDigit()
-        }.width(75)
+        }.width(min: 65, ideal: 75)
       }.scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopPosition.ID.self) { ids in
           if ids.count == 1, let p = rows.first(where: { ids.contains($0.id) }) {
@@ -143,6 +206,5 @@ struct HoldingsWorkspace: View {
 }
 
 private final class HoldingsWorkspaceDraft: ObservableObject {
-  @Published var sortByValue = true
   @Published var selection: String?
 }
