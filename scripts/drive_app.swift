@@ -53,15 +53,24 @@ func isEnabled(_ element: AXUIElement) -> Bool {
 }
 
 /// Every element under `root`, breadth first. SwiftUI trees are shallow enough to walk whole.
-func everything(under root: AXUIElement) -> [AXUIElement] {
+/// `intoTables: false` stops at tables and outlines, whose rows macOS builds as they're asked for.
+func everything(under root: AXUIElement, intoTables: Bool = true) -> [AXUIElement] {
   var found: [AXUIElement] = []
   var queue = [root]
   while !queue.isEmpty && found.count < 20_000 {
     let element = queue.removeFirst()
     found.append(element)
-    queue.append(contentsOf: children(element))
+    if intoTables || ![kAXTableRole, kAXOutlineRole].contains(text(element, kAXRoleAttribute) ?? "") {
+      queue.append(contentsOf: children(element))
+    }
   }
   return found
+}
+
+/// What `settle` compares between looks: each element's role and labels, and a table's row count.
+func summary(_ element: AXUIElement) -> String {
+  let rows = (attribute(element, kAXRowsAttribute) as? [AXUIElement]).map { " \($0.count) rows" } ?? ""
+  return (text(element, kAXRoleAttribute) ?? "?") + ":" + labels(element).joined(separator: "|") + rows
 }
 
 func windows(_ app: AXUIElement) -> [AXUIElement] {
@@ -225,13 +234,14 @@ case "wait-gone":
   print("\"\(argument)\" is gone")
 case "settle":
   // Settled: three looks 0.3 s apart find the same elements with the same labels, none loading.
+  // A table counts as one element with its row count.
   let deadline = Date().addingTimeInterval(10)
   var last: [String] = []
   var changing = ["no window"]
   var calm = 0
   while Date() < deadline {
-    let elements = windows(app).flatMap { everything(under: $0) }
-    let seen = elements.map { (text($0, kAXRoleAttribute) ?? "?") + ":" + labels($0).joined(separator: "|") }
+    let elements = windows(app).flatMap { everything(under: $0, intoTables: false) }
+    let seen = elements.map(summary)
     let loading = elements.filter(isLoading).map { "loading " + labels($0).joined(separator: "|") }
     changing = seen == last ? loading : Set(seen).symmetricDifference(last).sorted() + loading
     calm = !elements.isEmpty && seen == last && loading.isEmpty ? calm + 1 : 0
