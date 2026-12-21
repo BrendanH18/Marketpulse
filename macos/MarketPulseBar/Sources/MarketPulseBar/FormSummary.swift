@@ -5,24 +5,23 @@ import Foundation
 /// same fields `TransactionEntry.arguments` sends, read the same way; it never changes what's sent.
 enum FormSummary {
   /// One sentence per type, so each language words it whole. Nil until the entry can be saved and
-  /// its account is listed: until then the form says what's missing instead.
+  /// its account is listed: until then the form says what's missing instead. `storedSymbol` is the
+  /// symbol saved on the entry being edited, which an edit keeps when the form doesn't send one.
   static func transaction(
     _ entry: TransactionEntry, accounts: [DesktopAccount], assets: [DesktopAsset]?, privacy: Bool,
-    locale: Locale = .current
+    storedSymbol: String = "", locale: Locale = .current
   ) -> String? {
     guard entry.isValid(locale: locale) else { return nil }
     guard let account = accounts.first(where: { String($0.id) == entry.account }) else { return nil }
-    let code = currency(of: entry, account: account, assets: assets)
+    let code = currency(of: entry, account: account, assets: assets, storedSymbol: storedSymbol)
     func value(_ text: String) -> Double { NumberInput.parse(text, locale: locale) ?? 0 }
     // Privacy mode hides quantities and amounts, as in the form's other hints.
     func shown(_ text: String) -> String { privacy ? Format.mask : text }
-    func units(_ number: Double) -> String {
-      shown(number.formatted(.number.locale(locale).precision(.fractionLength(0...8))))
-    }
-    /// A typed price, fee or amount, with every decimal it was typed with.
-    func typed(_ number: Double) -> String {
-      shown(number.formatted(.number.locale(locale).precision(.fractionLength(2...8))))
-    }
+    /// A typed number exactly as Save sends it: the CLI gets the whole parsed value, so it's never
+    /// rounded here (0.000000004 stays 0.000000004).
+    func units(_ number: Double) -> String { shown(exact(number, minimumDecimals: 0, locale: locale)) }
+    /// A typed price, fee or amount: as `units`, with at least two decimals.
+    func typed(_ number: Double) -> String { shown(exact(number, minimumDecimals: 2, locale: locale)) }
     /// A total worked out here, to the cent.
     func cents(_ number: Double) -> String {
       shown(number.formatted(.number.locale(locale).precision(.fractionLength(2))))
@@ -59,18 +58,21 @@ enum FormSummary {
       guard let target = accounts.first(where: { String($0.id) == entry.target })?.name else { return nil }
       let quantity = value(entry.quantity)
       let shares = units(quantity)
-      // A blank price is sent as none, and so is 0: the shares then move at their cost base.
+      // Shares always move at their cost base (`ledger._apply`). The market price only counts across
+      // the registered line, where tax treats the move as a sale or a new cost base: elsewhere it
+      // changes nothing, so it isn't mentioned. A blank price is sent as none, and so is 0.
       let price = entry.price.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : value(entry.price)
-      guard price > 0 else {
+      guard entry.priceRequired && price > 0 else {
         return String(localized: "Transfer \(shares) \(symbol) from \(name) to \(target) at their cost base")
       }
       let each = money(typed(price))
       let total = money(cents(quantity * price))
-      return String(localized: "Transfer \(shares) \(symbol) from \(name) to \(target) at \(each) = \(total)")
+      return String(
+        localized: "Transfer \(shares) \(symbol) from \(name) to \(target) at a market price of \(each) = \(total)")
     case "SPLIT":
       // Share counts, not amounts: privacy mode leaves them, as the split field's own hint does.
-      let new = value(entry.splitNew).formatted(.number.locale(locale).precision(.fractionLength(0...8)))
-      let old = value(entry.splitOld).formatted(.number.locale(locale).precision(.fractionLength(0...8)))
+      let new = exact(value(entry.splitNew), minimumDecimals: 0, locale: locale)
+      let old = exact(value(entry.splitOld), minimumDecimals: 0, locale: locale)
       return String(localized: "Split \(symbol) in \(name): \(new) for \(old)")
     case "ROC":
       let amount = money(typed(value(entry.amount)))
@@ -100,12 +102,28 @@ enum FormSummary {
   /// valued by hand, a GIC or a bond takes the account's), as `Tracker.resolve_currency` picks it.
   /// Otherwise nil, and the summary leaves the currency out: the engine then uses the listing's
   /// currency, which only a quote can tell.
-  static func currency(of entry: TransactionEntry, account: DesktopAccount, assets: [DesktopAsset]?) -> String? {
+  static func currency(
+    of entry: TransactionEntry, account: DesktopAccount, assets: [DesktopAsset]?, storedSymbol: String = ""
+  ) -> String? {
     guard entry.usesCurrency else { return nil }
     if !entry.currencyCode.isEmpty { return entry.currencyCode }
-    if !entry.needsSymbol { return account.currency }
-    guard let asset = assets?.first(where: { $0.symbol == entry.symbolCode }) else { return nil }
+    // The symbol the engine works the currency out from: the one sent, or for an edit that sends
+    // none (interest paid by a security, say), the one already saved, which `txn edit` keeps.
+    let symbol = entry.needsSymbol ? entry.symbolCode : storedSymbol.trimmingCharacters(in: .whitespaces).uppercased()
+    if symbol.isEmpty { return account.currency }
+    guard let asset = assets?.first(where: { $0.symbol == symbol }) else { return nil }
     if !asset.currency.isEmpty { return asset.currency }
     return asset.kind == "market" ? nil : account.currency
+  }
+
+  /// `number` with the fewest decimals, at least `minimumDecimals`, that read back as exactly the
+  /// same value, grouped as the locale groups thousands; else as an editable field shows it.
+  static func exact(_ number: Double, minimumDecimals: Int, locale: Locale = .current) -> String {
+    let style = FloatingPointFormatStyle<Double>.number.locale(locale)
+    for decimals in minimumDecimals...20 {
+      let text = number.formatted(style.precision(.fractionLength(minimumDecimals...decimals)))
+      if NumberInput.parse(text, locale: locale) == number { return text }
+    }
+    return NumberInput.editable(number, locale: locale)
   }
 }
