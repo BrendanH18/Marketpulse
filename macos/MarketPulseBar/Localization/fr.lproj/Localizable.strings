@@ -914,3 +914,7 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: forms */
+"Matching symbols" = "Symboles correspondants";
+"Fills in the symbol" = "Remplit le champ Symbole";

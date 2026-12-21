@@ -6,6 +6,7 @@ struct TransactionSheet: View {
   /// An existing entry to change with `marketpulse txn edit`, instead of recording a new one.
   var editing: DesktopTransaction? = nil
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var symbolFocused: Bool
   private var entry: TransactionEntry {
     TransactionEntry(
       type: draft.type, account: draft.account, target: draft.target, date: LedgerDate.string(draft.date),
@@ -65,7 +66,10 @@ struct TransactionSheet: View {
         }
         DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).disabled(priceOnly)
         if entry.needsSymbol {
-          TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO")).disabled(priceOnly)
+          FormSymbolField(
+            text: $draft.symbol, highlight: $draft.suggestion, focus: $symbolFocused, desktop: model.desktop,
+            account: draft.account
+          ).disabled(priceOnly)
           if let note = holdingNote { caption(note) }
         }
         fields
@@ -150,8 +154,10 @@ struct TransactionSheet: View {
             }
           }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-          !entry.isValid() || !model.canEdit)
+        .buttonStyle(.borderedProminent)
+        // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
+        .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
+        .disabled(!entry.isValid() || !model.canEdit)
       }
     }.interactiveDismissDisabled(model.saving || draft.request != nil)
   }
@@ -456,13 +462,16 @@ struct AlertSheet: View {
   @StateObject private var draft = AlertSheetDraft()
   @ObservedObject var model: StatusModel
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var symbolFocused: Bool
   var body: some View {
     SheetLayout(
       title: String(localized: "Keep an eye on a price"),
       subtitle: String(localized: "Alerts are checked while the app or automation runner is active."), model: model
     ) {
       Form {
-        TextField("Symbol", text: $draft.symbol, prompt: Text(verbatim: "XEQT.TO"))
+        FormSymbolField(
+          text: $draft.symbol, highlight: $draft.suggestion, focus: $symbolFocused, desktop: model.desktop,
+          priced: true)
         Picker("Condition", selection: $draft.condition) {
           Text("Price at or above").tag("above")
           Text("Price at or below").tag("below")
@@ -490,7 +499,9 @@ struct AlertSheet: View {
               dismiss()
             }
           }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.buttonStyle(.borderedProminent)
+          // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
+          .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
           .disabled(
             !model.canEdit || draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty
               || !positive(draft.threshold))
@@ -1202,6 +1213,8 @@ private struct NumberField: View {
 
 private final class TransactionSheetDraft: ObservableObject {
   @Published var request: TransactionSaveRequest?
+  /// The symbol suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: Int?
   /// Whether `load` has filled in the entry being edited (only once, so edits aren't reset).
   var loaded = false
   @Published var type = "BUY"
@@ -1265,6 +1278,8 @@ private final class RoomSheetDraft: ObservableObject {
 }
 
 private final class AlertSheetDraft: ObservableObject {
+  /// The symbol suggestion chosen with the arrow keys, if any.
+  @Published var suggestion: Int?
   @Published var symbol = ""
   @Published var condition = "above"
   @Published var threshold = ""
