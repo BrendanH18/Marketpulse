@@ -71,10 +71,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    Cash Account. Recent activity shows + / − signs. A warning says "Archived account
    Old RRSP still holds investments or cash…". Charts or their empty states render
    without clipping. Above the value chart, "Up …" or "Down …" with a percentage and
-   "over 6 months" (or "since <date>"), in green or red. Moving the pointer across the chart
+   "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest snapshot
+   is days old), in green or red. Moving the pointer across the chart
    shows a line, a dot and a callout with that day's date and value that stays inside the
    chart at both ends, and the line above changes to "… from <date> to <date>"; moving off
-   clears it. Pointing at an allocation slice or its legend row dims the other classes and
+   clears it. With the pointer resting on the chart, changing the range with the keyboard
+   hides the line, dot and callout until the pointer moves. Pointing at an allocation slice or its legend row dims the other classes and
    shows the class's share in the middle.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,

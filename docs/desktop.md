@@ -143,7 +143,8 @@ v99.0.0.
 - **Overview:** net worth, daily change, unrealized gain, snapshot history,
   asset allocation, account balances, and recent activity. Above the value chart,
   the change in net worth over the chosen range (or since the first snapshot, if the history
-  is shorter). It includes deposits and withdrawals, so it isn't a return. Point at the chart
+  is shorter; if the latest snapshot is more than a few days old, it names the first and
+  last days instead). It includes deposits and withdrawals, so it isn't a return. Point at the chart
   to see a day's date and value, and the change from the start of the range to that day.
   Point at a slice of the allocation chart, or its row in the legend, to see that class's
   share.
