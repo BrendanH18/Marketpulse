@@ -392,13 +392,21 @@ struct PortfolioWindow: View {
           ? String(localized: "Refreshing portfolio…")
           : model.saving
             ? String(localized: "Saving…")
-            : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger"))
+            : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger")
+      ).layoutPriority(2)
       if let date = model.lastUpdated {
-        Text("· Updated \(date.formatted(date: .omitted, time: .shortened))")
+        // "Updated 3 minutes ago", kept current; the exact time in the tooltip.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+          Text(verbatim: "· " + String(localized: "Updated \(BridgeDate.relative(date, now: context.date))"))
+        }
+        .help(String(localized: "Updated on \(date.formatted(date: .abbreviated, time: .standard))"))
+        .layoutPriority(2)
       }
-      Spacer()
-      Text("\(model.status?.base ?? "CAD") · Quotes may be delayed")
-    }.font(.system(size: 10)).foregroundStyle(Studio.muted).padding(.horizontal, 30).padding(.vertical, 8)
+      Spacer(minLength: 12)
+      // The first to shorten in a narrow window.
+      Text("\(model.status?.base ?? "CAD") · Quotes may be delayed").layoutPriority(1)
+    }.font(.system(size: 10)).lineLimit(1).foregroundStyle(Studio.muted).padding(.horizontal, 30)
+      .padding(.vertical, 8)
       .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: 1) }
   }
 }
