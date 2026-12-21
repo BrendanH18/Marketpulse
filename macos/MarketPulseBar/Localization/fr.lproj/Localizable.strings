@@ -914,3 +914,6 @@
 
 
 /* ==== end ==== */
+
+/* UI upgrades: shell */
+"The last automation run failed." = "La dernière exécution de l’automatisation a échoué.";

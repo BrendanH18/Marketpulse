@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// What needs a look in each workspace, shown after its name in the sidebar. Worked out from the
+/// payload already on screen, so it costs no request.
+struct WorkspaceBadges {
+  /// Alerts that are on and have triggered (Watchlist).
+  var triggeredAlerts = 0
+  /// Why Automation needs a look: its last run failed, or quotes come from the cache.
+  var automation: String?
+
+  @MainActor init(model: StatusModel) {
+    guard let payload = model.desktop else { return }
+    triggeredAlerts = payload.alerts.filter { $0.active && !$0.triggeredAt.isEmpty }.count
+    let lastRunFailed = !payload.automation.errors.isEmpty || payload.automationHistory?.runs.first?.failed == true
+    if lastRunFailed {
+      automation = String(localized: "The last automation run failed.")
+    } else if model.showsStaleQuotes {
+      automation = String(localized: "Cached quotes are in use. Values may be out of date.")
+    }
+  }
+}
+
+/// A workspace in the sidebar: its name, then the number of triggered alerts or a caution sign.
+struct ShellSidebarRow: View {
+  let workspace: Workspace
+  let badges: WorkspaceBadges
+
+  var body: some View {
+    let label = Label(workspace.title, systemImage: workspace.icon)
+    switch workspace {
+    case .watchlist where badges.triggeredAlerts > 0:
+      let count = badges.triggeredAlerts
+      label.badge(count).accessibilityValue(
+        count == 1 ? String(localized: "1 alert triggered") : String(localized: "\(count) alerts triggered"))
+    case .automation:
+      if let caution = badges.automation {
+        HStack(spacing: 6) {
+          label.layoutPriority(1)
+          Spacer(minLength: 4)
+          // Plain while the row is selected, so it reads on the selection colour.
+          Image(systemName: "exclamationmark.triangle.fill").modifier(RowTint(Studio.warn))
+            .accessibilityHidden(true)
+        }
+        .help(caution)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(caution)
+      } else {
+        label
+      }
+    default:
+      label
+    }
+  }
+}

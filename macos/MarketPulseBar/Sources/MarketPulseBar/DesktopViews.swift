@@ -262,11 +262,12 @@ struct PortfolioWindow: View {
   }
 
   private var sidebar: some View {
-    List(selection: $draft.section) {
+    let badges = WorkspaceBadges(model: model)
+    return List(selection: $draft.section) {
       ForEach(Workspace.groups, id: \.self) { group in
         Section {
           ForEach(group) { item in
-            Label(item.title, systemImage: item.icon).tag(item)
+            ShellSidebarRow(workspace: item, badges: badges).tag(item)
           }
         }
       }
