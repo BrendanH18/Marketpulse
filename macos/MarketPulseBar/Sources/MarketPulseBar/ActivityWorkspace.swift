@@ -10,49 +10,87 @@ struct ActivityWorkspace: View {
   let edit: (DesktopTransaction) -> Void
   @StateObject private var draft = ActivityWorkspaceDraft()
   private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var filtered: Bool { !query.isEmpty || accountFilter != 0 || draft.kind != .all }
   /// Goes through the whole ledger, so `body` asks once and passes the result around.
   private func matching(_ query: String) -> [DesktopTransaction] {
     let searchText = query.isEmpty ? [:] : draft.searchText(payload, ledger: model.taxKey)
-    return payload.activity.filter {
-      (accountFilter == 0 || $0.accountId == accountFilter)
+    let kind = draft.kind
+    let rows = payload.activity.filter {
+      (accountFilter == 0 || $0.accountId == accountFilter) && kind.includes($0.type)
         && (query.isEmpty || searchText[$0.id]?.localizedCaseInsensitiveContains(query) == true)
     }
+    return draft.order.sorted(rows, accounts: payload.accounts)
   }
+
+  /// The account and type filters, and Edit for the selected entry.
+  @ViewBuilder private func filters(_ selected: DesktopTransaction?) -> some View {
+    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
+    typeFilter
+    if let t = selected {
+      Button("Edit…") { edit(t) }.disabled(!editable(t))
+    }
+  }
+
+  private var typeFilter: some View {
+    Picker("Type", selection: $draft.kind) {
+      ForEach(ActivityKind.allCases) { Text($0.label).tag($0) }
+    }.fixedSize()
+      .help("Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations.")
+  }
+
   var body: some View {
     let query = self.query
     let rows = matching(query)
+    let selected = draft.selection.flatMap { only([$0], in: rows) }
+    let described =
+      rows.count == 1
+      ? String(localized: "1 transaction · + money in, − money out, in original currency")
+      : String(localized: "\(rows.count) transactions · + money in, − money out, in original currency")
+    let count = Text(described).font(.system(size: 11)).foregroundStyle(Studio.muted)
     VStack(alignment: .leading, spacing: 16) {
-      HStack {
-        AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-        if let id = draft.selection, let t = only([id], in: rows) {
-          Button("Edit…") { edit(t) }.disabled(!editable(t))
+      // On one line where it fits; in a narrow window the filters wrap and the count goes under them.
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          filters(selected)
+          Spacer(minLength: 16)
+          count.lineLimit(1)
         }
-        Spacer()
-        Text(
-          rows.count == 1
-            ? String(localized: "1 transaction · + money in, − money out, in original currency")
-            : String(localized: "\(rows.count) transactions · + money in, − money out, in original currency")
-        ).font(
-          .system(size: 11)
-        )
-        .foregroundStyle(Studio.muted)
+        VStack(alignment: .leading, spacing: 8) {
+          HStack { filters(selected) }
+          count.fixedSize(horizontal: false, vertical: true)
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          AccountFilter(accounts: payload.accounts, selected: $accountFilter)
+          HStack {
+            typeFilter
+            if let t = selected {
+              Button("Edit…") { edit(t) }.disabled(!editable(t))
+            }
+          }
+          count.fixedSize(horizontal: false, vertical: true)
+        }
       }.padding(.horizontal, 30)
-      Table(rows, selection: $draft.selection) {
-        TableColumn("Date") { t in Text(shownDay(t.date)) }.width(100)
-        TableColumn("Type") { t in Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint)) }.width(115)
-        TableColumn("Symbol", value: \.symbol).width(85)
-        TableColumn("Account") { t in
+      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
+        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in
+          Text(shownDay(t.date))
+        }.width(min: 85, ideal: 100)
+        TableColumn("Type", sortUsing: ActivityOrder(.type)) { t in
+          Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
+        }.width(min: 90, ideal: 115)
+        TableColumn("Symbol", sortUsing: ActivityOrder(.symbol)) { t in Text(t.symbol) }.width(min: 65, ideal: 85)
+        TableColumn("Account", sortUsing: ActivityOrder(.account)) { t in
           let source = accountName(t.accountId, payload)
           let account = t.targetAccount.isEmpty ? source : "\(source) → \(t.targetAccount)"
           Text(verbatim: account)
-        }.width(min: 220, ideal: 235)
+        }.width(min: 160, ideal: 235)
+        // Amounts are in each entry's own currency, so they don't sort against each other.
         TableColumn("Amount") { t in
           Text(activityAmount(t, privacy: payload.status.privacy)).monospacedDigit()
             .modifier(RowTint(activityColor(t)))
-        }.width(120)
+        }.width(min: 105, ideal: 120)
         // The rate the broker charged, on the entries that have one.
         TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 90, ideal: 130)
-        TableColumn("Note", value: \.note)
+        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 160)
       }.scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
           if let t = only(ids, in: rows) {
@@ -67,13 +105,22 @@ struct ActivityWorkspace: View {
         }
         .overlay {
           if rows.isEmpty {
-            if query.isEmpty && accountFilter == 0 {
+            if !filtered {
               ContentUnavailableView(
                 "No transactions yet", systemImage: "arrow.left.arrow.right",
                 description: Text("Record a transaction or import a CSV to see activity here."))
             } else {
-              NoFilterResults(
-                title: String(localized: "No matching activity"), search: $search, account: $accountFilter)
+              ContentUnavailableView {
+                Label("No matching activity", systemImage: "magnifyingglass")
+              } description: {
+                Text("Try another search, account or type.")
+              } actions: {
+                Button("Clear filters") {
+                  search = ""
+                  accountFilter = 0
+                  draft.kind = .all
+                }
+              }
             }
           }
         }
@@ -116,6 +163,13 @@ struct ActivityWorkspace: View {
 
 private final class ActivityWorkspaceDraft: ObservableObject {
   @Published var selection: Int?
+  /// Newest first until a column header is clicked. The table keeps only the column clicked last.
+  @Published var order = ActivityOrder.standard
+  @Published var kind = ActivityKind.all
+  var sortOrder: [ActivityOrder] {
+    get { [order] }
+    set { order = newValue.first ?? .standard }
+  }
   @Published var deleting: DesktopTransaction?
   private var searchText: (ledger: Int?, byEntry: [Int: String]) = (nil, [:])
 
