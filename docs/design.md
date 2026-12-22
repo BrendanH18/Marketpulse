@@ -1,0 +1,100 @@
+# Mac app design
+
+[Back to the README](../README.md) · [Desktop guide](desktop.md) · [QA checklist](qa.md) · [Agent guide](../AGENTS.md)
+
+The app reads like a well-kept ledger: ruled lines instead of cards, figures in columns that
+add up, and one large number that sits on the line of your net worth. Read this before you
+change how a screen looks. The tokens live in `Studio.swift` and the shared pieces in
+`DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
+
+## Rules
+
+1. **Figures are ink.** A loss is red and always carries a minus sign or the word "Down". A gain
+   in a table is ink with a plus sign. Red means value was lost, so a purchase, a withdrawal or a
+   fee in Activity stays ink.
+2. **Green is MarketPulse's own colour, used sparingly:** your line on a chart, the headline change
+   when it's up, the gained part of a bar, and the one prominent button. Never a whole column.
+3. **Rules, not cards.** Sections are separated by space and a hairline. No filled panels, no
+   shadows and no borders around content.
+4. **A total is ruled off as in a book:** one darker line above, two below. Only for a row that
+   adds up the rows over it.
+5. **Numbers are right-aligned with tabular digits, and so are their headers.** Text is
+   left-aligned.
+6. **The page title appears once,** in the toolbar, with a one-line subtitle.
+7. **One word per thing.** "Transaction" and "Activity", "holding", "Record". Sentence case, no
+   tracked capitals, no labels in capitals.
+8. **Colour never carries meaning alone.** A sign, a word or a symbol says the same thing.
+9. **Nothing smaller than 11 pt.** Body text is 13.
+
+## Tokens
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `background` | `#ffffff` | `#1e1e1f` | Content |
+| `raised` | `#f4f4f6` | `#29292b` | Hovered row, field, segmented track |
+| `text` | `#1d1d1f` | `#f1f1f3` | Text and figures |
+| `muted` | `#5f5f66` | `#a9a9b0` | Second lines, headers, axes |
+| `gain` | `#127a56` | `#5fcba4` | Your line, the headline when up, the gained part of a bar |
+| `loss` | `#c22a25` | `#ff8a80` | Losses |
+| `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
+| `fill` | `#157356` | `#157356` | The prominent button, under a white label |
+| `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
+| `rule` | `#8e8e94` | `#77777e` | Total rules, reference ticks |
+
+Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
+`#2f6db5` / `#5c98de`, equity `#c08a2b` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, cash and
+anything else `#85858c` / `#8f8f96`.
+
+Text needs 4.5:1 on every surface it sits on, and marks 3:1, in both appearances
+(`tests/test_palette_contrast.py`). Don't use `.secondary` for text: at 50% black it's about 4:1.
+Selection and focus use the reader's own accent colour, with the system's label colours.
+
+| Role | Size | Weight |
+| --- | --- | --- |
+| Figure on the line | 52 (44 in a narrow window) | Semibold |
+| Panel figure | 28 | Semibold |
+| Section title | 15 | Semibold |
+| Body and figures | 13 | Regular, totals semibold |
+| Second line | 12 | Regular, `muted` |
+| Column header, axis, help | 11 | Medium, `muted` |
+
+SF Pro throughout. Spacing steps are 4, 8, 12, 20, 28 and 48; the content margin is 28 and the gap
+between columns 48. One-line rows are 28 points high, two-line rows 46, a total 36.
+
+## The figure on the line
+
+The value line runs the full width of the content area and the net worth figure rests on it.
+
+- **Pointing at a day** turns the figure into that day: its date, value, that day's change and the
+  change since the range began. A dot marks the day and the line after it fades. There is no tooltip.
+- **Ticks** under the line mark days with recorded transactions, taller for money in, money out and
+  trades. Pointing at one names what was recorded.
+- **Honest wording.** Net worth also moves with deposits. When money added or taken out in the range
+  is more than 0.5% of the starting value, the line says how much and gives no percentage.
+- **Keyboard:** the chart is one stop. Left and Right move a day, Shift a week, Home and End go to
+  the ends, Escape returns to today.
+- **VoiceOver:** one adjustable element that speaks the day, its value and what was recorded.
+- **Reduce Motion:** nothing animates. Figures never animate while pointing.
+- **Privacy mode** hides the line and every amount.
+
+## Layout
+
+The window opens at 1,200 points and narrows to 800. Below 960 points of window width, two columns
+become one in reading order, the figure drops to 44 points, and tables fold their least important
+columns into a second line. French labels run about a quarter longer: let headers wrap and size
+buttons to their label.
+
+| Workspace | What it answers |
+| --- | --- |
+| Overview | What do I have, what moved today, does anything need me? |
+| Performance | How did I get here, and how fast? |
+| Holdings | What do I own, at what cost? Selecting one opens its details |
+| Allocation | How far am I from my targets, and where should new money go? |
+| Watchlist | What am I watching for? |
+| Activity | What did I record? |
+| Accounts | What is where, and how much room is left? |
+| Income | What do my holdings pay me? |
+| Tax | What do I report, and what can I still do this year? |
+| Automation | Is it all still running? |
+
+An empty state is one sentence and one button where the first row would be, without an illustration.
