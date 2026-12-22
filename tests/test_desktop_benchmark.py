@@ -51,6 +51,11 @@ def test_benchmark_runs_on_fictional_data_and_ignores_inherited_paths(tmp_path):
         assert timings["edit"]["samples"][0]["requests"] == 0
         assert timings["refresh"]["samples"][0]["requests"] == 1  # prices and FX together
         assert timings["cached"]["samples"][0]["requests"] == 0
+        assert timings["refresh_known"]["samples"][0]["requests"] == 1
+        assert timings["cached_known"]["samples"][0]["requests"] == 0
+        assert (
+            timings["cached_known"]["samples"][0]["stdout_bytes"] < timings["cached"]["samples"][0]["stdout_bytes"] / 5
+        )
         assert timings["edit_cached"]["samples"][0]["requests"] == 0
         assert timings["reused_fresh"]["samples"][0]["requests"] == 1  # FX still cached
         assert timings["reused_cached"]["samples"][0]["requests"] == 0
@@ -61,12 +66,12 @@ def test_benchmark_runs_on_fictional_data_and_ignores_inherited_paths(tmp_path):
     assert config.read_text(encoding="utf-8") == "Invalid TOML: inherited config must never be loaded"
 
 
-def test_quote_fixture_refuses_unexpected_requests():
+def test_quote_fixture_refuses_unexpected_requests(tmp_path):
     spec = importlib.util.spec_from_file_location("benchmark_desktop", SCRIPT)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    fixture = module.FixtureTransport(0)
+    fixture = module.FixtureTransport(0, tmp_path / "metrics.json")
     with pytest.raises(AssertionError, match="no fixture"):
         fixture.get_json("https://unexpected.invalid", {})
     from marketpulse.market import SPARK_URL
