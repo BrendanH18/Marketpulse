@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 // The Automation workspace's run history and backup check (issue #266). `AutomationWorkspace`
-// in AutomationWorkspace.swift puts each in a `Surface`.
+// in AutomationWorkspace.swift puts each in a section.
 
 /// Runs `marketpulse desktop verify-backups` and keeps the latest result. The check runs in the
 /// CLI's own process, started off the main thread (`CLI.run`); it reads each backup through a
@@ -53,31 +53,27 @@ final class BackupVerifier: ObservableObject {
 
 /// The newest automation runs, each with what started it and what it did.
 struct AutomationHistoryList: View {
-  @ObservedObject var model: StatusModel
-  @StateObject private var draft = AutomationHistoryDraft()
+  let history: AutomationHistory?
+  @ObservedObject var draft: AutomationDraft
   private static let collapsedCount = 5
 
   var body: some View {
-    let history = model.desktop?.automationHistory
     let runs = history?.runs ?? []
-    VStack(alignment: .leading, spacing: 14) {
-      if let summary = history?.summary, summary.runs > 0 {
-        Text(totals(summary)).font(.system(size: 11))
-          .foregroundStyle(summary.failed > 0 ? Studio.warn : Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      if history == nil {
-        Text("Run history appears here after the next refresh.").foregroundStyle(Studio.muted)
-      } else if runs.isEmpty {
-        Text("No automation runs yet. Each refresh, and each marketpulse automation run, is listed here.")
-          .foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-      }
-      ForEach(draft.showAll ? runs : Array(runs.prefix(Self.collapsedCount))) { row($0) }
-      if runs.count > Self.collapsedCount {
-        Button(draft.showAll ? String(localized: "Show fewer") : String(localized: "Show all \(runs.count)")) {
-          draft.showAll.toggle()
-        }
-      }
+    if history == nil {
+      EmptyLine(String(localized: "Run history appears here after the next refresh."))
+    } else if runs.isEmpty {
+      EmptyLine(
+        String(
+          localized: "No automation runs yet. Each refresh, and each marketpulse automation run, is listed here."))
+    }
+    ForEach(draft.showsAllRuns ? runs : Array(runs.prefix(Self.collapsedCount))) { row($0) }
+    if runs.count > Self.collapsedCount {
+      Button(draft.showsAllRuns ? String(localized: "Show fewer") : String(localized: "Show all \(runs.count)")) {
+        draft.showsAllRuns.toggle()
+      }.padding(.top, 8)
+    }
+    if let summary = history?.summary, summary.runs > 0 {
+      LedgerNote(totals(summary), tint: summary.failed > 0 ? Studio.caution : Studio.muted)
     }
   }
 
@@ -95,29 +91,22 @@ struct AutomationHistoryList: View {
   }
 
   private func row(_ run: AutomationRunRow) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: run.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-        .foregroundStyle(run.failed ? Studio.red : Studio.mint).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(run.when).font(.system(size: 13, weight: .medium))
-        Text(run.detail).font(.system(size: 11)).foregroundStyle(Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
+    LedgerLine {
+      Image(systemName: run.failed ? "exclamationmark.triangle.fill" : "checkmark.circle")
+        .foregroundStyle(run.failed ? Studio.loss : Studio.muted).frame(width: 20).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        LedgerLabel(run.when, detail: run.detail)
         ForEach(run.errors, id: \.self) {
-          Text($0).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
+          Text($0).font(Studio.detail).foregroundStyle(Studio.loss).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      Spacer()
+      Spacer(minLength: 0)
       // The word, not just the colour, carries the outcome.
-      Text(run.outcomeLabel).font(.system(size: 11, weight: .medium))
-        .foregroundStyle(run.failed ? Studio.red : Studio.mint)
+      Text(run.outcomeLabel).font(Studio.detail).foregroundStyle(run.failed ? Studio.loss : Studio.muted)
     }
     .accessibilityElement(children: .combine)
   }
-}
-
-private final class AutomationHistoryDraft: ObservableObject {
-  @Published var showAll = false
 }
 
 /// Verify Backups: checks every backup in the folder and lists the result for each.
@@ -126,28 +115,24 @@ struct BackupVerificationPanel: View {
   @ObservedObject var verifier: BackupVerifier
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(
-        "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
-      ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-      if model.demo {
-        Text("The demo has no backups to verify.").foregroundStyle(Studio.muted)
+    LedgerLine {
+      LedgerLabel(
+        model.demo ? String(localized: "The demo has no backups to verify.") : String(localized: "Verify every backup"),
+        detail: String(
+          localized:
+            "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
+        ))
+      Spacer(minLength: 0)
+      if verifier.running {
+        ProgressView().controlSize(.small)
+        Text("Verifying backups…").font(Studio.detail).foregroundStyle(Studio.muted)
       }
-      HStack(spacing: 10) {
-        Button("Verify backups") { verifier.verify() }.disabled(model.demo || verifier.running)
-        if verifier.running {
-          ProgressView().controlSize(.small)
-          Text("Verifying backups…").font(.system(size: 11)).foregroundStyle(Studio.muted)
-        }
-      }
-      if let error = verifier.error {
-        Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      if let result = verifier.result, !model.demo {
-        overall(result)
-        ForEach(result.backups) { row($0) }
-      }
+      Button("Verify backups") { verifier.verify() }.disabled(model.demo || verifier.running)
+    }
+    if let error = verifier.error { LedgerNote(error, tint: Studio.loss) }
+    if let result = verifier.result, !model.demo {
+      overall(result)
+      ForEach(result.backups) { row($0) }
     }
   }
 
@@ -156,36 +141,31 @@ struct BackupVerificationPanel: View {
   }
 
   private func overall(_ result: BackupVerification) -> some View {
-    HStack(alignment: .top, spacing: 14) {
+    LedgerLine {
       Image(systemName: result.ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-        .foregroundStyle(result.ok ? Studio.mint : Studio.red).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(result.summary).font(.system(size: 13, weight: .medium))
-        Text("Checked \(checked(result))").font(.system(size: 11)).foregroundStyle(Studio.muted)
-      }
-      Spacer()
+        .foregroundStyle(result.ok ? Studio.muted : Studio.loss).frame(width: 20).accessibilityHidden(true)
+      LedgerLabel(result.summary, detail: String(localized: "Checked \(checked(result))"))
+      Spacer(minLength: 0)
     }
     .accessibilityElement(children: .combine)
   }
 
   private func row(_ item: BackupVerification.Item) -> some View {
-    HStack(alignment: .top, spacing: 14) {
+    LedgerLine {
       Image(systemName: item.ok ? "checkmark.circle" : "xmark.octagon")
-        .foregroundStyle(item.ok ? Studio.mint : Studio.red).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(item.backup.when).font(.system(size: 13, weight: .medium))
-        Text(item.backup.reasonLabel).font(.system(size: 11)).foregroundStyle(Studio.muted)
+        .foregroundStyle(item.ok ? Studio.muted : Studio.loss).frame(width: 20).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
         // Copies taken in the same minute share a time and reason; the file name tells them apart.
-        Text(item.name).font(.system(size: 11)).foregroundStyle(Studio.muted).textSelection(.enabled)
+        LedgerLabel(item.backup.when, detail: "\(item.backup.reasonLabel) · \(item.name)")
         if let error = item.error {
-          Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
+          Text(error).font(Studio.detail).foregroundStyle(Studio.loss).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      Spacer()
+      Spacer(minLength: 0)
       // The word, not just the colour, carries the result.
       Text(item.ok ? String(localized: "Can be restored") : String(localized: "Can't be restored"))
-        .font(.system(size: 11, weight: .medium)).foregroundStyle(item.ok ? Studio.mint : Studio.red)
+        .font(Studio.detail).foregroundStyle(item.ok ? Studio.muted : Studio.loss)
     }
     .accessibilityElement(children: .combine)
   }

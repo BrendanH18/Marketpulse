@@ -61,10 +61,10 @@ private struct SettingsPage<Content: View>: View {
         if model.demo && writes {
           Label(
             "You're exploring the demo. Settings are read-only until you leave it.", systemImage: "sparkles"
-          ).foregroundStyle(.secondary)
+          ).foregroundStyle(Studio.muted)
         }
         if let error = model.settingsError {
-          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Studio.red)
+          Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Studio.loss)
             .textSelection(.enabled)
         }
         content.disabled(writes && model.demo)
@@ -92,7 +92,7 @@ private struct GeneralSettings: View {
           }
         }
         Toggle("Launch at login", isOn: Binding(get: { model.loginEnabled }, set: model.setLoginItem))
-        if let error = model.loginError { Text(error).foregroundStyle(Studio.red) }
+        if let error = model.loginError { Text(error).foregroundStyle(Studio.loss) }
       } footer: {
         Text(
           "Refreshes, daily snapshots, backups and alerts run while MarketPulse is open, even with the window closed.")
@@ -105,7 +105,7 @@ private struct GeneralSettings: View {
               .disabled(!model.checkForUpdates || model.checkingForUpdates)
             if model.checkingForUpdates { ProgressView().controlSize(.small) }
             Spacer()
-            Text(updateStatus).foregroundStyle(.secondary)
+            Text(updateStatus).foregroundStyle(Studio.muted)
           }
           if model.checkForUpdates, let update = model.availableUpdate {
             LabeledContent("MarketPulse \(update.version) is available") {
@@ -127,7 +127,7 @@ private struct GeneralSettings: View {
           Text(
             "This copy was built from a MarketPulse checkout. Update the checkout, then run marketpulse desktop install again."
           )
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Studio.muted)
         }
       }
       Section("Menu bar") {
@@ -202,7 +202,7 @@ private struct MarketDataSection: View {
           } else {
             Text("This version of the MarketPulse engine doesn't support a fallback quote provider.")
           }
-        }.foregroundStyle(.secondary)
+        }.foregroundStyle(Studio.muted)
       } else {
         Picker("Fallback provider", selection: $draft.provider) {
           Text("None").tag("")
@@ -215,7 +215,7 @@ private struct MarketDataSection: View {
         if !draft.provider.isEmpty {
           if draft.provider == saved && keySet {
             LabeledContent("API key") {
-              Label("Key saved", systemImage: "checkmark.circle").foregroundStyle(Studio.mint)
+              Label("Key saved", systemImage: "checkmark.circle").foregroundStyle(Studio.muted)
             }
           }
           LabeledContent(
@@ -330,7 +330,7 @@ private struct PortfolioSettings: View {
           ForEach(model.desktop?.accounts ?? []) { Text($0.name).tag($0.id) }
         }
         if let settings, !settings.defaultAccount.isEmpty, settings.defaultAccountId == nil {
-          Text("“\(settings.defaultAccount)” doesn't match an active account.").foregroundStyle(Studio.warn)
+          Text("“\(settings.defaultAccount)” doesn't match an active account.").foregroundStyle(Studio.caution)
         }
       } footer: {
         Text("Chosen first when you record a transaction.")
@@ -409,7 +409,7 @@ private struct DataSettings: View {
   private func location(_ title: String, _ path: String?) -> some View {
     LabeledContent(title) {
       HStack {
-        Text(path.map(abbreviate) ?? String(localized: "Not available")).foregroundStyle(.secondary).lineLimit(1)
+        Text(path.map(abbreviate) ?? String(localized: "Not available")).foregroundStyle(Studio.muted).lineLimit(1)
           .truncationMode(.middle).textSelection(.enabled).help(path ?? "")
         Button("Reveal in Finder") {
           if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }

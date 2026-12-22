@@ -58,14 +58,13 @@ struct LedgerFileCommands: View {
   }
 }
 
-/// ⌘1 to ⌘9 open each workspace, in sidebar order, from anywhere in the app.
+/// ⌘1 to ⌘9 open the first nine workspaces, in sidebar order, from anywhere in the app.
 struct WorkspaceCommands: View {
   @ObservedObject var model: StatusModel
 
   var body: some View {
-    ForEach(Array(Workspace.allCases.enumerated()), id: \.element) { index, workspace in
-      Button(workspace.title) { model.showWorkspace(workspace) }
-        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+    ForEach(Workspace.allCases) { workspace in
+      Button(workspace.title) { model.showWorkspace(workspace) }.keyboardShortcut(workspace.shortcut)
     }
     Divider()
     Button("Refresh") { model.refresh() }.keyboardShortcut("r")

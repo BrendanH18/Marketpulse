@@ -94,7 +94,7 @@ struct TransactionSheet: View {
             ))
         }
         TextField("Note (optional)", text: $draft.note).disabled(priceOnly)
-      }.formStyle(.grouped).disabled(model.saving || draft.request != nil)
+      }.ledgerForm().disabled(model.saving || draft.request != nil)
         .onAppear {
           if let editing, !draft.loaded {
             draft.load(editing)
@@ -122,11 +122,11 @@ struct TransactionSheet: View {
       if draft.request == nil, let reason = entry.validationMessage() {
         caption(reason)
       } else if let summary {
-        Text(summary).font(.callout).fixedSize(horizontal: false, vertical: true)
+        Text(summary).font(Studio.detail).fixedSize(horizontal: false, vertical: true)
       }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(Studio.caption).foregroundStyle(Studio.muted)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving || draft.request != nil)
@@ -160,7 +160,7 @@ struct TransactionSheet: View {
             }
           }
         }
-        .buttonStyle(.borderedProminent)
+        .prominentButton()
         // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
         .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
         .disabled(!entry.isValid() || !model.canEdit)
@@ -263,7 +263,7 @@ struct TransactionSheet: View {
   }
 
   private func caption(_ text: String) -> some View {
-    Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
   }
 }
 
@@ -310,8 +310,8 @@ struct AccountSheet: View {
         Toggle("Track cash balance", isOn: $draft.cash)
         Text(
           "When enabled, record deposits and withdrawals so purchases and sales are reflected in cash. Otherwise, only holdings are included."
-        ).font(.caption).foregroundStyle(.secondary)
-      }.formStyle(.grouped).disabled(model.saving)
+        ).font(Studio.caption).foregroundStyle(Studio.muted)
+      }.ledgerForm().disabled(model.saving)
         .onAppear {
           if let editing, !draft.loaded {
             draft.load(editing)
@@ -331,7 +331,7 @@ struct AccountSheet: View {
         Button(editing == nil ? String(localized: "Create account") : String(localized: "Save changes")) {
           let success = editing == nil ? String(localized: "Account created") : String(localized: "Account updated")
           Task { if await model.perform(arguments, success: success) { dismiss() } }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.prominentButton().keyboardShortcut(.defaultAction)
           .disabled(!model.canEdit || name.isEmpty || !CurrencyInput.isValid(currency))
       }
     }
@@ -376,7 +376,7 @@ struct AccountSheet: View {
   }
 
   private func caution(_ text: String) -> some View {
-    Text(text).font(.caption).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.caption).foregroundStyle(Studio.caution).fixedSize(horizontal: false, vertical: true)
   }
 }
 
@@ -408,13 +408,14 @@ struct RoomSheet: View {
           ForEach(years, id: \.self) { Text(String($0)).tag($0) }
         }
         NumberField(title: String(localized: "Room in CAD"), text: $draft.amount)
-        Text(explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(explanation).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(
+          horizontal: false, vertical: true)
         if let saved {
           Text(
             "Replaces the room you entered before: \(Format.money(saved.startingRoom, "CAD", privacy: model.status?.privacy ?? false)) on January 1, \(String(saved.asOfYear))."
-          ).font(.caption).foregroundStyle(.secondary)
+          ).font(Studio.caption).foregroundStyle(Studio.muted)
         }
-      }.formStyle(.grouped).disabled(model.saving)
+      }.ledgerForm().disabled(model.saving)
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
@@ -429,7 +430,7 @@ struct RoomSheet: View {
         Button("Save room") {
           let args = ["accounts", "room", "--", draft.type, String(draft.year), NumberInput.cli(draft.amount)]
           Task { if await model.perform(args, success: roomSaved) { dismiss() } }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.prominentButton().keyboardShortcut(.defaultAction)
           .disabled(!model.canEdit || NumberInput.parse(draft.amount) == nil)
       }
     }
@@ -521,7 +522,7 @@ struct AlertSheet: View {
             ? String(localized: "Percentage") : String(localized: "Price in listing currency"),
           text: $draft.threshold, focus: $thresholdFocused)
         TextField("Note (optional)", text: $draft.note)
-      }.formStyle(.grouped).disabled(model.saving)
+      }.ledgerForm().disabled(model.saving)
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
@@ -537,7 +538,7 @@ struct AlertSheet: View {
           }
         }
       if let problem {
-        Text(problem).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(problem).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
@@ -555,7 +556,7 @@ struct AlertSheet: View {
               dismiss()
             }
           }
-        }.buttonStyle(.borderedProminent)
+        }.prominentButton()
           // While a symbol suggestion is chosen with the arrow keys, Return uses it instead.
           .keyboardShortcut(draft.suggestion == nil ? .defaultAction : nil)
           .disabled(!model.canEdit || problem != nil)
@@ -663,7 +664,7 @@ struct AssetSheet: View {
           }
           TextField("Currency", text: $draft.currency, prompt: Text("Account's currency"))
         }
-      }.formStyle(.grouped).disabled(model.saving || draft.request != nil)
+      }.ledgerForm().disabled(model.saving || draft.request != nil)
         .onAppear {
           if draft.account.isEmpty, let id = model.desktop?.settings?.defaultAccountId,
             accounts.contains(where: { $0.id == id })
@@ -673,7 +674,7 @@ struct AssetSheet: View {
         }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(Studio.caption).foregroundStyle(Studio.muted)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving || draft.request != nil)
@@ -698,7 +699,7 @@ struct AssetSheet: View {
             }
           }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        .prominentButton().keyboardShortcut(.defaultAction)
         // An uncertain save always retries as it was, even once a refresh shows the asset it added.
         .disabled(!entry.isValid() || (taken && draft.request == nil) || !model.canEdit)
       }
@@ -706,11 +707,11 @@ struct AssetSheet: View {
   }
 
   private func caption(_ text: String) -> some View {
-    Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
   }
 
   private func caution(_ text: String) -> some View {
-    Text(text).font(.caption).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.caption).foregroundStyle(Studio.caution).fixedSize(horizontal: false, vertical: true)
   }
 
   /// The label for an `AssetEntry.compoundings` value (the value itself goes to the CLI).
@@ -750,7 +751,7 @@ struct AssetClassSheet: View {
         Picker("Asset class", selection: $draft.key) {
           ForEach(AssetClassOption.all) { Text($0.localizedLabel).tag($0.key) }
         }
-      }.formStyle(.grouped).disabled(model.saving)
+      }.ledgerForm().disabled(model.saving)
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
@@ -768,7 +769,7 @@ struct AssetClassSheet: View {
               dismiss()
             }
           }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.prominentButton().keyboardShortcut(.defaultAction)
           .disabled(!model.canEdit || draft.key == current)
       }
     }
@@ -815,9 +816,9 @@ struct ForeignPropertySheet: View {
         }.pickerStyle(.radioGroup)
         if pool != symbol {
           Text("\(symbol) shares \(pool)'s cost base, so this setting is saved on \(pool) and applies to both.")
-            .font(.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+            .font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
         }
-      }.formStyle(.grouped).disabled(model.saving)
+      }.ledgerForm().disabled(model.saving)
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
@@ -835,7 +836,7 @@ struct ForeignPropertySheet: View {
               dismiss()
             }
           }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.prominentButton().keyboardShortcut(.defaultAction)
           .disabled(!model.canEdit || draft.setting == current)
       }
     }
@@ -875,9 +876,9 @@ struct TargetsSheet: View {
         LabeledContent("Total", value: (entry.total() / 100).formatted(.percent.precision(.fractionLength(0...2))))
         if !entry.isValid() {
           Text("Each target is a percentage from 0 to 100, and together they can't pass 100%.")
-            .font(.caption).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+            .font(Studio.caption).foregroundStyle(Studio.caution).fixedSize(horizontal: false, vertical: true)
         }
-      }.formStyle(.grouped).disabled(model.saving).frame(maxHeight: 460)
+      }.ledgerForm().disabled(model.saving).frame(maxHeight: 460)
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
@@ -893,7 +894,7 @@ struct TargetsSheet: View {
         Button("Save targets") {
           let success = String(localized: "Allocation targets saved")
           Task { if await model.perform(entry.arguments(), success: success) { dismiss() } }
-        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }.prominentButton().keyboardShortcut(.defaultAction)
           .disabled(!model.canEdit || !entry.isValid())
       }
     }
@@ -930,7 +931,7 @@ struct RestoreBackupSheet: View {
       case .ready(let preview):
         comparison(preview)
       case .failed(let error):
-        Text(error).font(.callout).foregroundStyle(Studio.red).fixedSize(
+        Text(error).font(Studio.detail).foregroundStyle(Studio.loss).fixedSize(
           horizontal: false, vertical: true
         ).textSelection(.enabled)
         Button("Preview again") { draft.state = .checking }
@@ -971,7 +972,7 @@ struct RestoreBackupSheet: View {
       comparisonRow(
         String(localized: "Latest transaction date"), current: shownDate(preview.current.latestDate),
         backup: shownDate(preview.backup.latestDate))
-    }.font(.callout)
+    }.font(Studio.detail)
   }
 
   private func comparisonRow(_ metric: String, current: String, backup: String) -> some View {
@@ -1025,7 +1026,7 @@ struct ImportSheet: View {
       if let preview = model.importPreview {
         if let label = preview.localizedProfileLabel {
           (model.importProfile == "auto" ? Text("Detected format: \(label)") : Text("Read as: \(label)"))
-            .font(.callout).foregroundStyle(.secondary)
+            .font(Studio.detail).foregroundStyle(Studio.muted)
         }
         HStack(spacing: 24) {
           previewCount(String(localized: "New entries"), preview.added)
@@ -1033,7 +1034,7 @@ struct ImportSheet: View {
           previewCount(String(localized: "Skipped"), preview.skipped.count)
         }.padding(.vertical, 8)
         if !preview.accountsCreated.isEmpty {
-          Text("New accounts: \(preview.accountsCreated.formatted(.list(type: .and)))").font(.callout)
+          Text("New accounts: \(preview.accountsCreated.formatted(.list(type: .and)))").font(Studio.detail)
         }
         if let issues = preview.issues, !issues.isEmpty {
           skippedTable(issues)
@@ -1041,7 +1042,7 @@ struct ImportSheet: View {
           ScrollView {
             VStack(alignment: .leading, spacing: 8) {
               ForEach(preview.skipped) { issue in
-                Text("Line \(issue.line): \(issue.reason)").font(.caption).foregroundStyle(Studio.warn)
+                Text("Line \(issue.line): \(issue.reason)").font(Studio.caption).foregroundStyle(Studio.caution)
               }
             }
           }.frame(maxHeight: 160)
@@ -1051,12 +1052,12 @@ struct ImportSheet: View {
         }
         Text(
           "Only valid new rows will be imported. Skipped rows stay out of the ledger. A safety backup is taken before the import."
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(Studio.caption).foregroundStyle(Studio.muted)
       } else {
         Text(
           "Preview reads your broker's export, checks for duplicates, and lists any rows it can't use, without changing the ledger."
         )
-        .font(.callout).foregroundStyle(.secondary).padding(.vertical, 16)
+        .font(Studio.detail).foregroundStyle(Studio.muted).padding(.vertical, 16)
       }
       HStack {
         Button("Cancel") { model.closeImport() }.keyboardShortcut(.cancelAction).disabled(
@@ -1066,7 +1067,7 @@ struct ImportSheet: View {
         Button("Import \(model.importPreview?.added ?? 0) entries") {
           Task { await model.commitImport() }
         }
-        .buttonStyle(.borderedProminent).keyboardShortcut(model.importPreview == nil ? nil : .defaultAction)
+        .prominentButton().keyboardShortcut(model.importPreview == nil ? nil : .defaultAction)
         .disabled(!model.canEdit || (model.importPreview?.added ?? 0) == 0)
       }
     }
@@ -1085,7 +1086,7 @@ struct ImportSheet: View {
             Text("Field")
             Text("Value")
             Text("Reason")
-          }.font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          }.font(Studio.caption).foregroundStyle(Studio.muted)
           ForEach(issues) { issue in
             GridRow {
               Text("\(issue.line)").monospacedDigit()
@@ -1093,10 +1094,10 @@ struct ImportSheet: View {
               // Values come from the file and may be amounts; privacy mode hides them.
               Text(issue.value.isEmpty ? "—" : privacy ? Format.mask : issue.value)
                 .lineLimit(1).truncationMode(.middle).frame(maxWidth: 110, alignment: .leading)
-              Text(issue.localizedReason).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+              Text(issue.localizedReason).foregroundStyle(Studio.caution).fixedSize(horizontal: false, vertical: true)
             }
           }
-        }.font(.caption).textSelection(.enabled)
+        }.font(Studio.caption).textSelection(.enabled)
       }.frame(maxHeight: 180)
     }
   }
@@ -1108,16 +1109,16 @@ struct ImportSheet: View {
           privacy ? Text("Line \(row.line)") : Text("Line \(row.line): \(row.summary)")
         }
         if duplicates.count > 20 {
-          Text("…and \(duplicates.count - 20) more").foregroundStyle(.secondary)
+          Text("…and \(duplicates.count - 20) more").foregroundStyle(Studio.muted)
         }
-      }.font(.caption).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-    }.font(.callout)
+      }.font(Studio.caption).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+    }.font(Studio.detail)
   }
 
   private func previewCount(_ title: String, _ count: Int) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(count.formatted()).font(.title2).monospacedDigit()
-      Text(title).font(.caption).foregroundStyle(.secondary)
+      Text(title).font(Studio.caption).foregroundStyle(Studio.muted)
     }
   }
 }
@@ -1178,7 +1179,7 @@ struct WelcomeSheet: View {
           }
         }.disabled(!model.canEdit)
         Text("Each account keeps its own currency. Totals are converted to this one.")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(Studio.caption).foregroundStyle(Studio.muted)
       }
       Label {
         Text(
@@ -1186,7 +1187,7 @@ struct WelcomeSheet: View {
         ).fixedSize(horizontal: false, vertical: true)
       } icon: {
         Image(systemName: "lock.shield")
-      }.font(.callout).foregroundStyle(.secondary)
+      }.font(Studio.detail).foregroundStyle(Studio.muted)
       HStack {
         Spacer()
         Button("Not now") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -1210,16 +1211,16 @@ struct WelcomeSheet: View {
   ) -> some View {
     Button(action: action) {
       HStack(spacing: 14) {
-        Image(systemName: icon).font(.title2).frame(width: 30).foregroundStyle(.tint).accessibilityHidden(true)
+        Image(systemName: icon).font(.title2).frame(width: 30).foregroundStyle(Studio.muted).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
-          Text(title).font(.headline)
-          Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(
+          Text(title).font(Studio.body.weight(.medium))
+          Text(detail).font(Studio.detail).foregroundStyle(Studio.muted).fixedSize(
             horizontal: false, vertical: true)
         }
         Spacer(minLength: 0)
-        Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+        Image(systemName: "chevron.right").foregroundStyle(Studio.muted).accessibilityHidden(true)
       }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .background(Studio.raised, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(RoundedRectangle(cornerRadius: 10))
     }.buttonStyle(.plain)
   }
@@ -1233,16 +1234,17 @@ private struct SheetLayout<Content: View>: View {
   var body: some View {
     BoundedPanel(reservedHeight: 120) {
       VStack(alignment: .leading, spacing: 18) {
-        Text(title).font(.title2.weight(.semibold))
-        Text(subtitle).font(.callout).foregroundStyle(.secondary)
+        Text(title).font(Studio.sectionTitle)
+        Text(subtitle).font(Studio.detail).foregroundStyle(Studio.muted)
         if let error = model.operationError {
-          Text(error).font(.callout).foregroundStyle(Studio.red).fixedSize(
+          Text(error).font(Studio.detail).foregroundStyle(Studio.loss).fixedSize(
             horizontal: false, vertical: true
           ).textSelection(.enabled)
         }
         content
-      }.padding(28).frame(width: 520)
+      }.padding(Studio.margin).frame(width: 520).foregroundStyle(Studio.text)
     }
+    .background(Studio.background)
     .interactiveDismissDisabled(model.saving)
     .onAppear { model.operationError = nil }
     .onDisappear { model.operationError = nil }
@@ -1265,8 +1267,8 @@ private struct NumberField: View {
       TextField(title, text: $text)
     }
     if let hint = NumberInput.hint(text) {
-      Text(hint).font(.caption).foregroundStyle(
-        NumberInput.parse(text) == nil ? AnyShapeStyle(Studio.warn) : AnyShapeStyle(.secondary))
+      Text(hint).font(Studio.caption).foregroundStyle(
+        NumberInput.parse(text) == nil ? Studio.caution : Studio.muted)
     }
   }
 }

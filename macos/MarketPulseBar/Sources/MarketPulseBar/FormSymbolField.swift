@@ -167,14 +167,18 @@ struct FormSymbolField: View {
           use(suggestion)
         } label: {
           HStack(spacing: 8) {
-            Text(verbatim: suggestion.symbol).fontWeight(.medium)
+            Text(verbatim: suggestion.symbol).fontWeight(.medium).ink(Studio.text)
             if !suggestion.name.isEmpty {
-              Text(verbatim: suggestion.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+              Text(verbatim: suggestion.name).ink(Studio.muted).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 0)
           }
           .padding(.horizontal, 6).padding(.vertical, 3)
-          .background(chosen ? Studio.mint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+          .environment(\.backgroundProminence, chosen ? .increased : .standard)
+          .background(
+            chosen ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 5)
+          )
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -185,7 +189,7 @@ struct FormSymbolField: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
       }
     }
-    .font(.callout)
+    .font(Studio.detail)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Matching symbols")
   }

@@ -5,14 +5,14 @@ import SwiftUI
 /// The day under the pointer is kept apart, in an object only the chart and the line above it
 /// observe: moving the pointer redraws those two and never works the range out again.
 struct PortfolioValue: View {
-  @StateObject private var draft = PortfolioValueDraft()
   let history: [HistoryPoint]
   let base: String
   let privacy: Bool
+  @ObservedObject var draft: OverviewDraft
 
   var body: some View {
     let shown = privacy ? nil : Shown(history, days: draft.days)
-    Surface(String(localized: "Portfolio value"), trailing: String(localized: "\(base) · DAILY SNAPSHOTS")) {
+    VStack(alignment: .leading, spacing: 12) {
       // The change beside the range picker when there's room for a date range, else above it.
       // Chosen by width alone, so the layout stays put while the pointer moves.
       ViewThatFits(in: .horizontal) {
@@ -28,8 +28,7 @@ struct PortfolioValue: View {
       if let shown {
         chart(shown)
       } else {
-        ContentUnavailableView("Chart hidden in privacy mode", systemImage: "eye.slash").frame(
-          height: 215)
+        EmptyLine(String(localized: "Chart hidden in privacy mode"))
       }
     }
     // Privacy mode hides the chart, so when it shows again the pointer has long left it.
@@ -42,7 +41,7 @@ struct PortfolioValue: View {
       Text("3M").tag(90)
       Text("6M").tag(180)
       Text("1Y").tag(365)
-      Text("ALL").tag(0)
+      Text("All").tag(0)
     }.pickerStyle(.segmented).labelsHidden().fixedSize()
   }
 
@@ -50,18 +49,17 @@ struct PortfolioValue: View {
     if let shown {
       ValueChange(shown: shown, base: base, hover: draft.hover)
     } else {
-      Text("Values hidden").font(.system(size: 12)).foregroundStyle(Studio.muted)
+      Text("Values hidden").font(Studio.body).foregroundStyle(Studio.muted)
     }
   }
 
   @ViewBuilder private func chart(_ shown: Shown) -> some View {
     if shown.points.count < 2 {
-      ContentUnavailableView(
-        "Your history starts here", systemImage: "chart.xyaxis.line",
-        description: Text(
-          "MarketPulse saves a snapshot of your portfolio each day it runs with fresh prices. Your chart fills in from there."
-        )
-      ).frame(height: 215)
+      EmptyLine(
+        String(
+          localized:
+            "MarketPulse saves a snapshot of your portfolio each day it runs with fresh prices. Your chart fills in from there."
+        ))
     } else {
       ValueChart(shown: shown, base: base, hover: draft.hover)
     }
@@ -172,7 +170,7 @@ private struct ValueChange: View {
   @ObservedObject var hover: ValueHover
 
   var body: some View {
-    line.font(.system(size: 12)).lineLimit(1)
+    line.font(Studio.body).lineLimit(1)
   }
 
   private var line: Text {
@@ -206,7 +204,7 @@ private struct ValueChange: View {
       let pct = Format.pct(delta / abs(start) * 100)
       words = delta > 0 ? String(localized: "Up \(amount) (\(pct))") : String(localized: "Down \(amount) (\(pct))")
     }
-    return Text(words).foregroundStyle(Studio.trend(delta))
+    return Text(words).foregroundStyle(delta > 0 ? Studio.gain : Studio.loss)
   }
 }
 
@@ -225,12 +223,12 @@ private struct ValueChart: View {
       )
       .foregroundStyle(
         LinearGradient(
-          colors: [Studio.mint.opacity(0.22), Studio.mint.opacity(0.01)], startPoint: .top,
+          colors: [Studio.gain.opacity(0.14), Studio.gain.opacity(0)], startPoint: .top,
           endPoint: .bottom)
       )
       .accessibilityHidden(true)
       LineMark(x: .value("Date", point.date), y: .value("Value", point.value))
-        .foregroundStyle(Studio.mint).lineStyle(StrokeStyle(lineWidth: 2.5))
+        .foregroundStyle(Studio.gain).lineStyle(StrokeStyle(lineWidth: 2.25, lineJoin: .round))
         .accessibilityLabel(Spoken.day(point.id))
         .accessibilityValue(Format.money(point.value, base, privacy: false, decimals: 0))
     }
@@ -246,15 +244,14 @@ private struct ValueChart: View {
         AxisGridLine().foregroundStyle(Studio.line)
         AxisValueLabel {
           if let v = value.as(Double.self) {
-            Text(v, format: .number.notation(.compactName)).foregroundStyle(Studio.muted)
+            Text(v, format: .number.notation(.compactName)).font(Studio.caption).foregroundStyle(Studio.muted)
           }
         }
       }
     }
     .chartXAxis {
       AxisMarks(values: .automatic(desiredCount: 5)) { _ in
-        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).foregroundStyle(
-          Studio.muted)
+        AxisValueLabel(format: .dateTime.month(.abbreviated).day()).font(Studio.caption).foregroundStyle(Studio.muted)
       }
     }
     .frame(height: 215)
@@ -277,9 +274,9 @@ private struct ValueMarker: View {
       {
         Rectangle().fill(Studio.muted.opacity(0.6)).frame(width: 1, height: plot.height)
           .position(x: plot.minX + x, y: plot.midY)
-        // A ring in the panel's colour lifts the point off the line it sits on.
-        Circle().fill(Studio.mint).frame(width: 8, height: 8)
-          .overlay(Circle().stroke(Studio.panel, lineWidth: 2))
+        // A ring in the page's colour lifts the point off the line it sits on.
+        Circle().fill(Studio.gain).frame(width: 8, height: 8)
+          .overlay(Circle().stroke(Studio.background, lineWidth: 2))
           .position(x: plot.minX + x, y: plot.minY + y)
         ChartCalloutPlacement(x: plot.minX + x, y: plot.minY + y, area: plot) {
           ChartCallout(
@@ -328,8 +325,9 @@ private final class ValueHover: ObservableObject {
   }
 }
 
-private final class PortfolioValueDraft: ObservableObject {
+final class OverviewDraft: ObservableObject {
+  /// The chart's range, 0 for all of the history.
   @Published var days = 180
   /// Not published: only the views that show the hovered day observe it.
-  let hover = ValueHover()
+  fileprivate let hover = ValueHover()
 }

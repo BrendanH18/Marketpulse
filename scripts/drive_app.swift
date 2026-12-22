@@ -10,6 +10,9 @@ import ApplicationServices
 //   drive_app <pid> menu <menu> <item>        choose an enabled item from one of the app's menus
 //   drive_app <pid> press <label>             press the first enabled control with this label
 //   drive_app <pid> press-prefix <label>      ... whose label starts with this text
+//   drive_app <pid> select <text>             select the first table row that shows or reads this text
+//   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape
+//   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
 //   drive_app <pid> wait-gone <label>         wait until no control has this label
@@ -131,6 +134,17 @@ func windowNumber(_ pid: pid_t, matching bounds: CGRect) -> CGWindowID? {
   return nil
 }
 
+/// Every table's rows. SwiftUI's lists are outlines or tables, the sidebar's included.
+func tableRows(_ app: AXUIElement) -> [AXUIElement] {
+  let tables = scope(app).filter { [kAXTableRole, kAXOutlineRole].contains(text($0, kAXRoleAttribute) ?? "") }
+  return tables.flatMap { attribute($0, kAXRowsAttribute) as? [AXUIElement] ?? [] }
+}
+
+/// Everything a row reads, for finding one by any of its cells.
+func spoken(_ row: AXUIElement) -> String {
+  everything(under: row).flatMap(labels).filter { !$0.isEmpty }.joined(separator: ", ")
+}
+
 func menuItem(_ app: AXUIElement, menu name: String, item title: String) -> AXUIElement? {
   guard let menuBar = attribute(app, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) else {
     return nil
@@ -202,7 +216,11 @@ let app = AXUIElementCreateApplication(pid)
 let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
-let counts = ["menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2, "screen": 0..<1, "display": 2..<3]
+let keys: [String: CGKeyCode] = ["down": 125, "up": 126, "space": 49, "return": 36, "escape": 53]
+let counts = [
+  "menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2, "screen": 0..<1,
+  "display": 2..<3,
+]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
 
@@ -217,6 +235,20 @@ case "press", "press-prefix":
     controls(app, matching: match).first(where: isEnabled)
   }
   press(app, control, "\"\(labels(control).first ?? argument)\"")
+case "select":
+  let row = waitFor(app, "a row with \"\(argument)\"") { tableRows(app).first { spoken($0).contains(argument) } }
+  let result = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+  if result != .success { fail(app, "Selecting \"\(argument)\" failed (AXError \(result.rawValue)).") }
+  print("Selected \(spoken(row))")
+case "key":
+  guard let code = keys[argument] else { usage() }
+  for down in [true, false] {
+    CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.postToPid(pid)
+  }
+  print("Typed \(argument)")
+case "selected":
+  let selected = tableRows(app).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
+  print(selected.map(spoken).joined(separator: "\n"))
 case "wait-enabled":
   _ = waitFor(app, "\"\(argument)\" to be enabled") {
     controls(app, matching: { $0 == argument }).first(where: isEnabled)

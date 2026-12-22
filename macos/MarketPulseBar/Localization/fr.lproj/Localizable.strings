@@ -4,17 +4,13 @@
    `uv run --locked python scripts/check_localization.py` checks this file against the source. */
 
 /* ==== DesktopViews.swift, DesktopComponents.swift and the *Workspace.swift files ==== */
-"Actions for %@" = "Actions pour %@";
 "Couldn’t load your portfolio" = "Impossible de charger votre portefeuille";
 "Check the error above, then try refreshing your portfolio." = "Consultez le message d’erreur ci-dessus, puis essayez d’actualiser votre portefeuille.";
 "Clear search" = "Effacer la recherche";
 "Record a buy or import transactions to see your holdings." = "Inscrivez un achat ou importez des opérations pour afficher vos positions.";
 "No matching holdings" = "Aucune position correspondante";
-"No transactions yet" = "Aucune opération pour le moment";
 "Record a transaction or import a CSV to see activity here." = "Inscrivez une opération ou importez un fichier CSV pour afficher votre activité.";
-"Try another search or select a different account." = "Essayez une autre recherche ou sélectionnez un autre compte.";
 "Clear filters" = "Effacer les filtres";
-"1 position" = "1 position";
 "1 transaction · + money in, − money out, in original currency" = "1 opération · + entrées, − sorties, en devise d’origine";
 "Overview" = "Aperçu";
 "Holdings" = "Placements";
@@ -51,45 +47,24 @@
 "Import a CSV" = "Importer un CSV";
 "Search activity" = "Rechercher l’activité";
 "Search holdings" = "Rechercher les positions";
-"Refreshing portfolio…" = "Actualisation du portefeuille…";
 "Saving…" = "Enregistrement…";
 "Demo portfolio" = "Portefeuille de démonstration";
-"Local ledger" = "Registre local";
-"%@ · Quotes may be delayed" = "%@ · Les cours peuvent être différés";
-"Make room for your first investment" = "Faites place à votre premier placement";
 "Create an account, then record a transaction or import your broker's CSV." = "Créez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
 "Create an account" = "Créer un compte";
 "Other ways to start…" = "Autres façons de commencer…";
 "Net worth" = "Valeur nette";
-"Across 1 account" = "Dans 1 compte";
-"Across %lld accounts" = "Dans %lld comptes";
-"Today's change" = "Variation du jour";
-"%@ today" = "%@ aujourd’hui";
 "Unrealized gain" = "Gain non réalisé";
-"%@ on cost" = "%@ sur le coût";
-"Portfolio value" = "Valeur du portefeuille";
-"%@ · DAILY SNAPSHOTS" = "%@ · INSTANTANÉS QUOTIDIENS";
 "Values hidden" = "Valeurs masquées";
 "History range" = "Période";
 "1M" = "1M";
 "3M" = "3M";
 "6M" = "6M";
 "1Y" = "1A";
-"ALL" = "TOUT";
 "Chart hidden in privacy mode" = "Graphique masqué en mode confidentiel";
-"Your history starts here" = "Votre historique commence ici";
 "MarketPulse saves a snapshot of your portfolio each day it runs with fresh prices. Your chart fills in from there." = "MarketPulse enregistre un instantané de votre portefeuille chaque jour où il s’exécute avec des cours à jour. Votre graphique se remplit à partir de là.";
 "Portfolio value chart" = "Graphique de la valeur du portefeuille";
-"BY ASSET CLASS" = "PAR CATÉGORIE D’ACTIF";
 "Allocation values hidden" = "Valeurs de la répartition masquées";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
-"Allocation chart, %lld positions" = "Graphique de répartition, %lld positions";
-"positions" = "positions";
-"Your accounts" = "Vos comptes";
-"%lld TOTAL" = "%lld AU TOTAL";
-"Add your first account" = "Ajouter votre premier compte";
-"Recent activity" = "Activité récente";
-"YOUR RECORDED TRANSACTIONS" = "VOS OPÉRATIONS INSCRITES";
 "Record a transaction" = "Inscrire une opération";
 "Account #%lld" = "Compte n° %lld";
 "%@ units" = "%@ unités";
@@ -104,24 +79,17 @@
 "Property or other asset…" = "Immeuble ou autre actif…";
 "Add asset" = "Ajouter un actif";
 "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself." = "Ajoutez ce que le marché ne peut pas évaluer : un CPG ou une obligation évalués selon leurs intérêts, ou un actif que vous évaluez vous-même.";
-"%lld positions" = "%lld positions";
 "Asset" = "Actif";
 "Quantity" = "Quantité";
 "Price" = "Prix";
-"Value (%@)" = "Valeur (%@)";
-"Gain" = "Gain";
 "Today" = "Jour";
 "%@ · cached" = "%@ · en cache";
 "Record a valuation…" = "Inscrire une évaluation…";
 "Change asset class…" = "Changer la catégorie d’actif…";
-"No positions to show" = "Aucune position à afficher";
-"Update MarketPulse to set targets" = "Mettez MarketPulse à jour pour fixer des cibles";
 "This version of the engine doesn't report allocation targets." = "Cette version du moteur ne fournit pas de cibles de répartition.";
-"Set the mix you're aiming for" = "Fixez la répartition que vous visez";
 "Give each asset class a target percentage, and MarketPulse shows how far your portfolio is from it." = "Donnez un pourcentage cible à chaque catégorie d’actif, et MarketPulse montre l’écart de votre portefeuille.";
 "Set targets…" = "Fixer les cibles…";
 "Against your targets" = "Par rapport à vos cibles";
-"BY ASSET CLASS · %@" = "PAR CATÉGORIE D’ACTIF · %@";
 "Allocated: %@" = "Réparti : %@";
 "Change targets…" = "Modifier les cibles…";
 "Allocation hidden in privacy mode" = "Répartition masquée en mode confidentiel";
@@ -152,19 +120,13 @@
 "Transaction deleted" = "Opération supprimée";
 "Couldn't delete this transaction. Check the ledger and try again." = "Impossible de supprimer cette opération. Vérifiez le registre et réessayez.";
 "%@. Holdings, cost base, and gains are worked out again without it. This can't be undone." = "%@. Les positions, le PBR et les gains seront recalculés sans elle. Cette action est irréversible.";
-"%lld active accounts" = "%lld comptes actifs";
 "1 archived" = "1 archivé";
 "%lld archived" = "%lld archivés";
 "Archived accounts are listed in Settings › Data, to unarchive them" = "Les comptes archivés figurent dans Réglages › Données, pour les désarchiver";
 "Add account" = "Ajouter un compte";
-"Personal account" = "Compte personnel";
-"Holdings and cash are tracked · %@" = "Positions et encaisse suivies · %@";
-"Holdings are tracked; cash is excluded · %@" = "Positions suivies; encaisse exclue · %@";
-"Edit account…" = "Modifier le compte…";
 "Edit Account…" = "Modifier le compte…";
 "Edit %@" = "Modifier %@";
 "Contribution room" = "Droits de cotisation";
-"IN CAD · FROM THE ROOM YOU ENTERED" = "EN CAD · SELON LES DROITS SAISIS";
 "Historical exchange rates unavailable" = "Taux de change historiques indisponibles";
 "Enter the market price on in-kind transfers" = "Indiquez le prix du marché pour les transferts en nature";
 "From %@ on January 1, %@" = "À partir de %@ au 1er janvier %@";
@@ -183,10 +145,8 @@
 "Removed from watchlist" = "Retiré de la liste de suivi";
 "Remove %@" = "Retirer %@";
 "Remove %@ from watchlist" = "Retirer %@ de la liste de suivi";
-"Follow your next idea" = "Suivez votre prochaine idée";
 "Add a symbol to start your watchlist. Quote failures appear in Automation." = "Ajoutez un symbole pour commencer votre liste de suivi. Les cours introuvables apparaissent dans Automatisation.";
 "Price alerts" = "Alertes de prix";
-"CHECKED ON EACH REFRESH" = "VÉRIFIÉES À CHAQUE ACTUALISATION";
 "Create an alert to get notified when a price or daily change meets your threshold." = "Créez une alerte pour être averti quand un prix ou une variation quotidienne atteint votre seuil.";
 "Disabled" = "Désactivée";
 "Watching" = "Surveillée";
@@ -197,7 +157,6 @@
 "Income this year" = "Revenus cette année";
 "Recorded dividends, reinvestments, and interest" = "Dividendes, réinvestissements et intérêts inscrits";
 "Monthly income" = "Revenus mensuels";
-"LAST 12 MONTHS · %@" = "12 DERNIERS MOIS · %@";
 "Income hidden" = "Revenus masqués";
 "Monthly income chart" = "Graphique des revenus mensuels";
 "Amounts use today's exchange rates. Only income you've entered is included." = "Les montants utilisent les taux de change du jour. Seuls les revenus que vous avez inscrits sont inclus.";
@@ -223,7 +182,6 @@
 "Filing likely not required" = "Déclaration probablement non requise";
 "Filing requirement undetermined" = "Obligation de produire la déclaration indéterminée";
 "Needs attention" = "À vérifier";
-"MAY CHANGE THESE FIGURES" = "PEUT MODIFIER CES MONTANTS";
 "Net capital gain" = "Gain en capital net";
 "Proceeds %@ · Cost %@" = "Produit %@ · Coût %@";
 "Taxable capital gain" = "Gain en capital imposable";
@@ -239,15 +197,7 @@
 "1 sale is missing an exchange rate and a transfer price, so it's left out of these totals." = "Il manque un taux de change et un prix de transfert pour 1 vente, qui est donc exclue de ces totaux.";
 "%lld sales are missing an exchange rate or a transfer price, so they're left out of these totals." = "Il manque un taux de change ou un prix de transfert pour %lld ventes, qui sont donc exclues de ces totaux.";
 "Realized gains by security" = "Gains réalisés par titre";
-"%@ · %@ · POOLED COST BASE" = "%@ · %@ · PBR MOYEN";
-"WHY A LOSS DOESN'T COUNT" = "POURQUOI UNE PERTE NE COMPTE PAS";
 "A superficial loss is added to the cost base of the shares you bought back in taxable accounts, so it lowers your gain when you sell them. Shares bought back in a TFSA, RRSP, or FHSA don't get it, and the loss is lost." = "Une perte apparente s’ajoute au PBR des actions rachetées dans des comptes non enregistrés, ce qui réduit votre gain quand vous les vendez. Les actions rachetées dans un CELI, un REER ou un CELIAPP n’y ont pas droit, et la perte est perdue.";
-"SECURITY" = "TITRE";
-"SALES" = "VENTES";
-"PROCEEDS" = "PRODUIT";
-"COST BASE" = "PBR";
-"DENIED" = "REFUSÉ";
-"GAIN / LOSS" = "GAIN / PERTE";
 "Missing an exchange rate; left out of the totals" = "Taux de change manquant; exclu des totaux";
 "Missing an exchange rate" = "Taux de change manquant";
 "Missing a transfer price; left out of the totals" = "Prix de transfert manquant; exclu des totaux";
@@ -284,7 +234,6 @@
 "− %@ above the FHSA limits" = "− %@ au-delà des plafonds du CELIAPP";
 "Before year end" = "Avant la fin de l’année";
 "Couldn't work out what selling today would do. It needs today's prices; Recalculate to try again." = "Impossible d’estimer l’effet d’une vente aujourd’hui, qui exige les cours du jour. Recalculez pour réessayer.";
-"IF YOU SOLD EVERYTHING TODAY · %@" = "SI VOUS VENDIEZ TOUT AUJOURD’HUI · %@";
 "Last day to sell for %@: %@" = "Dernier jour de vente pour %@ : %@";
 "To keep a loss you take today, don't buy the same shares in any account before %@." = "Pour conserver une perte subie aujourd’hui, n’achetez pas les mêmes actions, dans aucun compte, avant le %@.";
 "%@ so far: net gain %@" = "%@ jusqu’ici : gain net de %@";
@@ -292,14 +241,12 @@
 "Denied: the part you can't claim, because you bought the same shares in the last 30 days." = "Refusé : la partie que vous ne pouvez pas déduire, parce que vous avez acheté les mêmes actions dans les 30 derniers jours.";
 "Some prices are cached, so these gains may be out of date." = "Certains cours sont en cache, alors ces gains peuvent être périmés.";
 "Worked out from prices when this report loaded; Recalculate for fresh ones. Nothing is sold or recorded." = "Calculé selon les cours au chargement de ce rapport; recalculez pour les mettre à jour. Rien n’est vendu ni inscrit.";
-"FULL LOSS FROM" = "PERTE ENTIÈRE DÈS";
 "Priced from a cached quote, so this may be out of date" = "Évalué selon un cours en cache, qui peut être périmé";
 "cached price" = "cours en cache";
 "full loss from %@" = "perte entière dès le %@";
 "No price" = "Aucun cours";
 "No exchange rate for the cost" = "Aucun taux de change pour le coût";
 "Your portfolio, kept current" = "Votre portefeuille, tenu à jour";
-"WHILE MARKETPULSE IS RUNNING" = "PENDANT QUE MARKETPULSE EST OUVERT";
 "Quote refresh" = "Actualisation des cours";
 "Every %lld seconds. Cached quotes remain available offline." = "Toutes les %lld secondes. Les cours en cache restent disponibles hors ligne.";
 "Daily snapshots" = "Instantanés quotidiens";
@@ -325,18 +272,14 @@
 "Quotes unavailable" = "Cours non disponibles";
 "Ledger checks" = "Vérifications du registre";
 "Quote providers" = "Fournisseurs de cours";
-"PRICES AND EXCHANGE RATES" = "COURS ET TAUX DE CHANGE";
 "The demo uses fictional prices, so no quote provider is contacted." = "La démo utilise des cours fictifs; aucun fournisseur n’est contacté.";
 "Provider status appears here after the next refresh." = "L’état des fournisseurs apparaîtra ici après la prochaine actualisation.";
 "Some prices or exchange rates are from the offline cache." = "Certains cours ou taux de change viennent du cache hors ligne.";
-"No fallback provider is set up. Add one in Settings to keep prices current when the primary can't be reached." = "Aucun fournisseur de relève n’est configuré. Ajoutez-en un dans Réglages pour garder les cours à jour si le principal est injoignable.";
 "Set Up…" = "Configurer…";
 "1 price is from the offline cache." = "1 cours vient du cache hors ligne.";
 "%lld prices are from the offline cache." = "%lld cours viennent du cache hors ligne.";
 "1 price is from the offline cache; it's from %@." = "1 cours vient du cache hors ligne (%@).";
 "%lld prices are from the offline cache; the oldest is from %@." = "%lld cours viennent du cache hors ligne (le plus ancien : %@).";
-"Primary" = "Principal";
-"Fallback" = "Relève";
 "Last success %@" = "Dernière réussite : %@";
 "Not used yet" = "Pas encore utilisé";
 "No successful refresh yet" = "Aucune actualisation réussie pour l’instant";
@@ -346,7 +289,6 @@
 "%@, fallback provider: %@" = "%@, fournisseur de relève : %@";
 "Last error: %@" = "Dernière erreur : %@";
 "Backups" = "Sauvegardes";
-"KEPT ON THIS MAC" = "CONSERVÉES SUR CE MAC";
 "The demo has no backups. Your own portfolio's backups appear here." = "La démo n’a pas de sauvegardes. Celles de votre propre portefeuille apparaissent ici.";
 "Backups appear here after the next refresh." = "Les sauvegardes apparaîtront ici après la prochaine actualisation.";
 "No backups yet. One is made each day once your portfolio has transactions, and before every import." = "Aucune sauvegarde pour l’instant. Une sauvegarde est faite chaque jour dès que votre portefeuille contient des opérations, et avant chaque importation.";
@@ -374,9 +316,7 @@
 
 /* ==== AutomationViews.swift, AutomationModels.swift (run history, backup check) ==== */
 "Recent runs" = "Exécutions récentes";
-"NEWEST FIRST" = "LES PLUS RÉCENTES D’ABORD";
 "Backup check" = "Vérification des sauvegardes";
-"READ-ONLY" = "LECTURE SEULE";
 "Run history appears here after the next refresh." = "L’historique des exécutions apparaîtra ici après la prochaine actualisation.";
 "No automation runs yet. Each refresh, and each marketpulse automation run, is listed here." = "Aucune exécution pour l’instant. Chaque actualisation, et chaque marketpulse automation run, est listée ici.";
 "%lld succeeded, %lld failed" = "%lld réussies, %lld en échec";
@@ -910,7 +850,6 @@
 "couldn't read the share count from the description" = "impossible de lire le nombre d’actions dans la description";
 
 /* ==== ShellBanner.swift, ShellSidebar.swift, DesktopViews.swift, StatusModel.swift (window shell) ==== */
-"Updated %@" = "Mis à jour %@";
 "Updated on %@" = "Mis à jour le %@";
 "The last automation run failed." = "La dernière exécution de l’automatisation a échoué.";
 /* TaxWorkspace.swift, rows in a narrow window */
@@ -936,10 +875,6 @@
 "%@, month to date" = "%@, depuis le début du mois";
 
 /* ==== TableSorting.swift, HoldingsWorkspace.swift, ActivityWorkspace.swift ==== */
-"Weight" = "Poids";
-"%@ of portfolio" = "%@ du portefeuille";
-"Value %@" = "Valeur %@";
-"Gain %@" = "Gain %@";
 "1 without a value, not counted" = "1 sans valeur, non comptée";
 "%lld without a value, not counted" = "%lld sans valeur, non comptées";
 "All types" = "Tous les types";
@@ -947,19 +882,11 @@
 "Deposits, withdrawals and fees" = "Dépôts, retraits et frais";
 "Transfers and adjustments" = "Transferts et ajustements";
 "Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations." = "Les revenus comprennent les dividendes réinvestis. Les ajustements sont les fractionnements, les remboursements de capital, les augmentations du PBR et les évaluations.";
-"Try another search, account or type." = "Essayez une autre recherche, un autre compte ou un autre type.";
 "Entry" = "Opération";
 
 /* ==== WatchlistWorkspace.swift, AllocationWorkspace.swift, AccountsWorkspace.swift ==== */
-"Now and target" = "Actuel et cible";
-"%@ now, target %@" = "%@ actuellement, cible %@";
-"%@ now, no target" = "%@ actuellement, aucune cible";
-"%@ against its target" = "%@ par rapport à sa cible";
-"1 SYMBOL" = "1 SYMBOLE";
-"%lld SYMBOLS" = "%lld SYMBOLES";
 "Create Alert…" = "Créer une alerte…";
 "Remove from Watchlist" = "Retirer de la liste de suivi";
-"%@ of net worth" = "%@ de la valeur nette";
 "Over-contributed by %@" = "Cotisation excédentaire de %@";
 "%@ of %@ used" = "%@ utilisés sur %@";
 "%@ room used" = "Droits %@ utilisés";
@@ -987,5 +914,86 @@
 "Enter a three-letter currency code, like CAD." = "Saisissez un code de devise à trois lettres, p. ex. CAD.";
 "Transfer %@ %@ from %@ to %@ at a market price of %@ = %@" = "Transfert de %@ %@ du compte %@ au compte %@ à un cours de %@ = %@";
 
+/* ==== The window (DesktopViews.swift, ShellSidebar.swift) ==== */
+"Performance" = "Rendement";
+"Records" = "Registre";
+"1 account, in %@" = "1 compte, en %@";
+"%lld accounts, in %@" = "%lld comptes, en %@";
+"1 account" = "1 compte";
+"%lld accounts" = "%lld comptes";
+"Since %@" = "Depuis le %@";
+"1 holding, in %@" = "1 position, en %@";
+"%lld holdings, in %@" = "%lld positions, en %@";
+"By asset class" = "Par catégorie d’actif";
+"1 symbol" = "1 symbole";
+"%lld symbols" = "%lld symboles";
+"1 transaction" = "1 opération";
+"%lld transactions" = "%lld opérations";
+"Last 12 months, in %@" = "12 derniers mois, en %@";
+"Taxable accounts, in CAD" = "Comptes imposables, en CAD";
+"Prices, snapshots, alerts and backups" = "Cours, instantanés, alertes et sauvegardes";
+"Record" = "Inscrire";
+"Details" = "Détails";
+"Hide details (⌥⌘I)" = "Masquer les détails (⌥⌘I)";
+"Show details (⌥⌘I)" = "Afficher les détails (⌥⌘I)";
+"Done" = "Terminé";
+"Refreshing…" = "Actualisation…";
+"Updated at %@" = "Mis à jour à %@";
+"No backup yet" = "Aucune sauvegarde";
+"Backed up today" = "Sauvegardé aujourd’hui";
+"Backed up yesterday" = "Sauvegardé hier";
+"Backed up on %@" = "Sauvegardé le %@";
+"Couldn't refresh" = "Actualisation impossible";
+"Last run failed" = "Échec du dernier passage";
+"Cached prices in use" = "Cours en cache utilisés";
+"Some prices are cached" = "Certains cours sont en cache";
+
+/* ==== Tables (LedgerColumns.swift) and the workspaces that use them ==== */
+"Sort by %@" = "Trier par %@";
+"Sorted, ascending" = "Trié, ordre croissant";
+"Sorted, descending" = "Trié, ordre décroissant";
+"Share" = "Part";
+"Tracked" = "Suivi";
+"Holdings and cash, in %@" = "Positions et espèces, en %@";
+"Holdings only, in %@" = "Positions seulement, en %@";
+"In CAD, from the room you entered" = "En CAD, selon les droits que vous avez saisis";
+"Holding" = "Position";
+"Gain on cost" = "Gain sur le coût";
+"Grouping" = "Regroupement";
+"Grouped by account" = "Regroupées par compte";
+"Not grouped" = "Non regroupées";
+"at %@" = "à %@";
+"%@, in %@" = "%@, dans %@";
+"Select a holding to see its details." = "Sélectionnez une position pour voir ses détails.";
+"Cost at today's rate" = "Coût au taux du jour";
+"Share of net worth" = "Part de la valeur nette";
+"All" = "Tout";
+"on cost" = "sur le coût";
+"Mix" = "Répartition";
+"Latest activity" = "Activité récente";
+"Nothing recorded yet." = "Rien d’inscrit pour le moment.";
+"Your returns over time will appear here." = "Vos rendements au fil du temps apparaîtront ici.";
+"Checked on each refresh" = "Vérifiées à chaque actualisation";
+"May change these figures" = "Peut modifier ces chiffres";
+"%@, in %@, pooled cost base" = "%@, en %@, PBR moyen";
+"Why a loss doesn't count" = "Pourquoi une perte ne compte pas";
+"Security" = "Titre";
+"Sales" = "Ventes";
+"Proceeds" = "Produit";
+"Cost base" = "PBR";
+"Denied" = "Refusé";
+"Gain or loss" = "Gain ou perte";
+"Full loss from" = "Perte entière dès le";
+"If you sold everything today, in %@" = "Si vous vendiez tout aujourd’hui, en %@";
+"While MarketPulse is running" = "Pendant que MarketPulse est ouvert";
+"Newest first" = "Du plus récent au plus ancien";
+"Read-only" = "Lecture seule";
+"Verify every backup" = "Vérifier toutes les sauvegardes";
+"No fallback provider is set up." = "Aucun fournisseur de secours n’est configuré.";
+"Add one in Settings to keep prices current when the primary can't be reached." = "Ajoutez-en un dans les réglages pour garder les cours à jour quand le fournisseur principal est injoignable.";
+"Prices and exchange rates" = "Cours et taux de change";
+"%@, primary" = "%@, principal";
+"%@, fallback" = "%@, de secours";
+"Kept on this Mac" = "Conservées sur ce Mac";
 
 /* ==== end ==== */

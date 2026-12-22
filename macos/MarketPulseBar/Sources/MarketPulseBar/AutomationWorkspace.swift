@@ -1,98 +1,116 @@
 import AppKit
 import SwiftUI
 
+final class AutomationDraft: ObservableObject {
+  @Published var showsAllRuns = false
+  @Published var showsAllBackups = false
+}
+
 struct AutomationWorkspace: View {
   @ObservedObject var model: StatusModel
+  @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 20) {
-        Surface(
-          String(localized: "Your portfolio, kept current"), trailing: String(localized: "WHILE MARKETPULSE IS RUNNING")
+    LedgerPage {
+      problems
+      LedgerSection(String(localized: "Your portfolio, kept current")) {
+        row(
+          "arrow.clockwise", String(localized: "Quote refresh"),
+          String(localized: "Every \(model.refreshSeconds) seconds. Cached quotes remain available offline.")
         ) {
-          automationRow(
-            "arrow.clockwise", String(localized: "Quote refresh"),
-            String(localized: "Every \(model.refreshSeconds) seconds. Cached quotes remain available offline."))
-          automationRow(
-            "chart.xyaxis.line", String(localized: "Daily snapshots"),
-            String(localized: "Fresh, complete valuations are saved automatically. Latest: \(latestSnapshot)."))
-          automationRow(
-            "bell", String(localized: "Price alerts"),
-            String(
-              localized:
-                "Checked each refresh, including symbols outside your watchlist. Alerts re-arm when the condition clears."
-            )
+          Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+        }
+        row(
+          "chart.xyaxis.line", String(localized: "Daily snapshots"),
+          String(localized: "Fresh, complete valuations are saved automatically. Latest: \(latestSnapshot).")
+        ) { EmptyView() }
+        row(
+          "bell", String(localized: "Price alerts"),
+          String(
+            localized:
+              "Checked each refresh, including symbols outside your watchlist. Alerts re-arm when the condition clears."
           )
-          automationRow(
-            "externaldrive.badge.checkmark", String(localized: "Daily safety backup"),
-            model.desktop?.automation.backup
-              ?? String(localized: "A backup is created once your ledger contains transactions."))
-          HStack {
-            Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
-            Button("Back up now") {
-              Task {
-                await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
-              }
-            }.disabled(!model.canEdit)
-          }
+        ) { EmptyView() }
+        row(
+          "externaldrive.badge.checkmark", String(localized: "Daily safety backup"),
+          model.desktop?.automation.backup
+            ?? String(localized: "A backup is created once your ledger contains transactions.")
+        ) {
+          Button("Back up now") {
+            Task {
+              await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
+            }
+          }.disabled(!model.canEdit)
         }
-        Surface(String(localized: "Recent runs"), trailing: String(localized: "NEWEST FIRST")) {
-          AutomationHistoryList(model: model)
-        }
-        QuoteProvidersPanel(model: model)
-        BackupsPanel(model: model, previewRestore: previewRestore)
-        Surface(String(localized: "Backup check"), trailing: String(localized: "READ-ONLY")) {
-          BackupVerificationPanel(model: model, verifier: model.backupVerifier)
-        }
-        Surface(String(localized: "Preferences")) {
-          automationRow(
-            "gearshape", String(localized: "Refresh interval, launch at login, and more"),
-            String(
-              localized:
-                "Change how often quotes refresh, whether MarketPulse opens when you log in, its appearance, and your portfolio's defaults in Settings."
-            )
+        LedgerNote(
+          String(
+            localized:
+              "Closing the portfolio window keeps the menu bar and automation running. Quitting the app stops them. For unattended runs, use marketpulse automation run --once with launchd or cron."
+          ))
+      } trailing: {
+        Text("While MarketPulse is running")
+      }
+      LedgerSection(String(localized: "Recent runs")) {
+        AutomationHistoryList(history: model.desktop?.automationHistory, draft: draft)
+      } trailing: {
+        Text("Newest first")
+      }
+      QuoteProvidersPanel(model: model)
+      BackupsPanel(model: model, draft: draft, previewRestore: previewRestore)
+      LedgerSection(String(localized: "Backup check")) {
+        BackupVerificationPanel(model: model, verifier: model.backupVerifier)
+      } trailing: {
+        Text("Read-only")
+      }
+      LedgerSection(String(localized: "Preferences")) {
+        row(
+          "gearshape", String(localized: "Refresh interval, launch at login, and more"),
+          String(
+            localized:
+              "Change how often quotes refresh, whether MarketPulse opens when you log in, its appearance, and your portfolio's defaults in Settings."
           )
+        ) {
           Button("Open Settings…") { model.showSettingsWindow() }
-          Text(
-            "Closing the portfolio window keeps the menu bar and automation running. Quitting the app stops them. For unattended runs, use marketpulse automation run --once with launchd or cron."
-          ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(
-            horizontal: false, vertical: true)
         }
-        Surface(String(localized: "About MarketPulse")) {
-          aboutRow(String(localized: "App"), appVersion)
-          aboutRow(
-            String(localized: "Backend"),
-            model.desktop?.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
-              ?? String(localized: "Version unavailable until the first refresh"))
-          aboutRow(String(localized: "Runs"), CLI.resolved.source.label)
-          Text(CLI.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
-            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-        }
-        if let errors = model.desktop?.automation.errors, !errors.isEmpty {
-          Surface(String(localized: "Needs attention")) {
-            ForEach(errors, id: \.self) {
-              Text($0).foregroundStyle(Studio.red).textSelection(.enabled)
-            }
-          }
-        }
-        if let errors = model.desktop?.automation.quoteErrors, !errors.isEmpty {
-          Surface(String(localized: "Quotes unavailable")) {
-            ForEach(errors, id: \.self) {
-              Text($0).foregroundStyle(Studio.warn).textSelection(.enabled)
-            }
-          }
-        }
-        if let warnings = model.desktop?.localizedWarnings, !warnings.isEmpty {
-          Surface(String(localized: "Ledger checks")) {
-            ForEach(warnings, id: \.self) {
-              Text($0).foregroundStyle(Studio.warn).textSelection(.enabled)
-            }
-          }
-        }
-      }.padding(.horizontal, 30).padding(.bottom, 24)
+      }
+      LedgerSection(String(localized: "About MarketPulse")) {
+        LedgerFact(name: String(localized: "App"), value: appVersion)
+        LedgerFact(
+          name: String(localized: "Backend"),
+          value: model.desktop?.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
+            ?? String(localized: "Version unavailable until the first refresh"))
+        LedgerFact(name: String(localized: "Runs"), value: CLI.resolved.source.label)
+        Text(CLI.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
+          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      }
     }
   }
+
+  /// What went wrong, first: it's why the sidebar sends the reader here.
+  @ViewBuilder private var problems: some View {
+    if let errors = model.desktop?.automation.errors, !errors.isEmpty {
+      problem(String(localized: "Needs attention"), errors, tint: Studio.loss)
+    }
+    if let errors = model.desktop?.automation.quoteErrors, !errors.isEmpty {
+      problem(String(localized: "Quotes unavailable"), errors, tint: Studio.caution)
+    }
+    if let warnings = model.desktop?.localizedWarnings, !warnings.isEmpty {
+      problem(String(localized: "Ledger checks"), warnings, tint: Studio.caution)
+    }
+  }
+
+  private func problem(_ title: String, _ lines: [String], tint: Color) -> some View {
+    LedgerSection(title) {
+      ForEach(lines, id: \.self) { line in
+        LedgerLine {
+          Image(systemName: "exclamationmark.triangle").foregroundStyle(tint).accessibilityHidden(true)
+          Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    }
+  }
+
   private var appVersion: String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
       ?? String(localized: "Development build")
@@ -100,22 +118,14 @@ struct AutomationWorkspace: View {
   private var latestSnapshot: String {
     model.desktop?.automation.snapshotDate.map(shownDay) ?? String(localized: "No snapshot yet")
   }
-  private func aboutRow(_ title: String, _ value: String) -> some View {
-    HStack {
-      Text(title).font(.system(size: 13, weight: .medium))
-      Spacer()
-      Text(value).font(.system(size: 12)).foregroundStyle(Studio.muted).textSelection(.enabled)
-    }
-  }
-  private func automationRow(_ icon: String, _ title: String, _ detail: String) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: icon).foregroundStyle(Studio.mint).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 6) {
-        Text(title).font(.system(size: 13, weight: .medium))
-        Text(detail).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(
-          horizontal: false, vertical: true)
-      }
-      Spacer()
+  private func row(
+    _ icon: String, _ title: String, _ detail: String, @ViewBuilder action: () -> some View
+  ) -> some View {
+    LedgerLine {
+      Image(systemName: icon).foregroundStyle(Studio.muted).frame(width: 20).accessibilityHidden(true)
+      LedgerLabel(title, detail: detail)
+      Spacer(minLength: 0)
+      action()
     }
   }
 }
@@ -127,35 +137,41 @@ private struct QuoteProvidersPanel: View {
   var body: some View {
     let payload = model.desktop
     let providers = payload?.providers ?? []
-    Surface(String(localized: "Quote providers"), trailing: String(localized: "PRICES AND EXCHANGE RATES")) {
+    LedgerSection(String(localized: "Quote providers")) {
       if providers.isEmpty {
-        Text(
+        EmptyLine(
           payload?.demo == true
             ? String(localized: "The demo uses fictional prices, so no quote provider is contacted.")
-            : String(localized: "Provider status appears here after the next refresh.")
-        ).font(.system(size: 11)).foregroundStyle(Studio.muted)
+            : String(localized: "Provider status appears here after the next refresh."))
       }
       ForEach(providers) { row($0) }
       if let automation = payload?.automation, let count = automation.staleCount, count > 0 {
-        Label(staleText(count, since: automation.staleSinceDate), systemImage: "wifi.exclamationmark")
-          .font(.system(size: 11)).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+        cached(staleText(count, since: automation.staleSinceDate))
       } else if payload?.automation.stale == true {  // only an exchange rate or watchlist price is cached
-        Label("Some prices or exchange rates are from the offline cache.", systemImage: "wifi.exclamationmark")
-          .font(.system(size: 11)).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
+        cached(String(localized: "Some prices or exchange rates are from the offline cache."))
       }
       if payload?.settings?.quoteProvidersAvailable?.isEmpty == false
         && !providers.contains(where: { !$0.primary })
       {
-        HStack {
-          Text(
-            "No fallback provider is set up. Add one in Settings to keep prices current when the primary can't be reached."
-          )
-          .font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-          Spacer()
+        LedgerLine {
+          LedgerLabel(
+            String(localized: "No fallback provider is set up."),
+            detail: String(
+              localized: "Add one in Settings to keep prices current when the primary can't be reached."))
+          Spacer(minLength: 0)
           Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(model.demo)
         }
       }
+    } trailing: {
+      Text("Prices and exchange rates")
     }
+  }
+
+  private func cached(_ text: String) -> some View {
+    LedgerLine {
+      Image(systemName: "wifi.exclamationmark").frame(width: 20).accessibilityHidden(true)
+      Text(text).fixedSize(horizontal: false, vertical: true)
+    }.foregroundStyle(Studio.caution)
   }
 
   private func staleText(_ count: Int, since: Date?) -> String {
@@ -171,28 +187,22 @@ private struct QuoteProvidersPanel: View {
   }
 
   private func row(_ p: QuoteProvider) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: symbol(p.health)).foregroundStyle(color(p.health)).frame(width: 24)
+    LedgerLine {
+      Image(systemName: symbol(p.health)).foregroundStyle(color(p.health)).frame(width: 20)
         .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 8) {
-          Text(p.label).font(.system(size: 13, weight: .medium))
-          Text(p.primary ? String(localized: "Primary") : String(localized: "Fallback")).font(
-            .system(size: 10, weight: .medium)
-          )
-          .foregroundStyle(Studio.muted).padding(.horizontal, 6).padding(.vertical, 2)
-          .overlay(RoundedRectangle(cornerRadius: 4).stroke(Studio.line))
-        }
-        Text(detail(p)).font(.system(size: 11)).foregroundStyle(Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 3) {
+        LedgerLabel(
+          p.primary
+            ? String(localized: "\(p.label), primary") : String(localized: "\(p.label), fallback"),
+          detail: detail(p))
         if let error = p.lastError, !error.isEmpty, p.health != .ok {
-          Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
+          Text(error).font(Studio.detail).foregroundStyle(Studio.loss).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      Spacer()
+      Spacer(minLength: 0)
       // The word, not just the colour, carries the status.
-      Text(p.health.label).font(.system(size: 11, weight: .medium)).foregroundStyle(color(p.health))
+      Text(p.health.label).font(Studio.detail).foregroundStyle(color(p.health))
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spoken(p))
@@ -233,9 +243,8 @@ private struct QuoteProvidersPanel: View {
 
   private func color(_ health: QuoteProvider.Health) -> Color {
     switch health {
-    case .ok: return Studio.mint
-    case .failing: return Studio.red
-    case .notTried, .notConfigured: return Studio.muted
+    case .ok, .notTried, .notConfigured: return Studio.muted
+    case .failing: return Studio.loss
     }
   }
 }
@@ -243,42 +252,37 @@ private struct QuoteProvidersPanel: View {
 /// The backups folder, with a restore preview for each backup.
 private struct BackupsPanel: View {
   @ObservedObject var model: StatusModel
+  @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
-  @StateObject private var draft = BackupsPanelDraft()
   private static let collapsedCount = 6
 
   var body: some View {
     let backups = model.desktop?.storage?.backups ?? []
     let folder = model.desktop?.storage?.backupDir
-    Surface(String(localized: "Backups"), trailing: String(localized: "KEPT ON THIS MAC")) {
+    LedgerSection(String(localized: "Backups")) {
       if model.demo {
-        Text("The demo has no backups. Your own portfolio's backups appear here.")
-          .foregroundStyle(Studio.muted)
+        EmptyLine(String(localized: "The demo has no backups. Your own portfolio's backups appear here."))
       } else if backups.isEmpty {
-        Text(
+        EmptyLine(
           folder == nil
             ? String(localized: "Backups appear here after the next refresh.")
             : String(
               localized:
                 "No backups yet. One is made each day once your portfolio has transactions, and before every import."
-            )
-        ).foregroundStyle(Studio.muted)
+            ))
       }
-      ForEach(draft.showAll ? backups : Array(backups.prefix(Self.collapsedCount))) { backup in
-        HStack(spacing: 14) {
-          Image(systemName: "externaldrive").foregroundStyle(Studio.mint).frame(width: 24)
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 4) {
-            Text(backup.when).font(.system(size: 13, weight: .medium))
-            Text(
+      ForEach(draft.showsAllBackups ? backups : Array(backups.prefix(Self.collapsedCount))) { backup in
+        LedgerLine {
+          LedgerLabel(
+            backup.when,
+            detail:
               "\(backup.reasonLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))"
-            ).font(.system(size: 11)).foregroundStyle(Studio.muted)
-          }
-          Spacer()
+          )
+          Spacer(minLength: 0)
           Button {
             if let folder { reveal(URL(fileURLWithPath: folder).appendingPathComponent(backup.name)) }
           } label: {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
           }.buttonStyle(.plain).help("Show \(backup.name) in Finder")
             .accessibilityLabel("Show the backup from \(backup.when) in Finder")
           Button("Restore…") {
@@ -288,28 +292,29 @@ private struct BackupsPanel: View {
             .accessibilityLabel("Restore the backup from \(backup.when)")
         }
       }
-      HStack {
+      HStack(spacing: 12) {
         if backups.count > Self.collapsedCount {
-          Button(draft.showAll ? String(localized: "Show fewer") : String(localized: "Show all \(backups.count)")) {
-            draft.showAll.toggle()
+          Button(
+            draft.showsAllBackups ? String(localized: "Show fewer") : String(localized: "Show all \(backups.count)")
+          ) {
+            draft.showsAllBackups.toggle()
           }
         }
         Button("Show in Finder") {
           if let folder { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
         }.disabled(folder.map { !FileManager.default.fileExists(atPath: $0) } ?? true)
-      }
-      Text(
-        "Restoring replaces your portfolio with the backup. Your current portfolio is backed up first, so a restore can be undone by restoring that backup. Settings aren't part of a backup and don't change."
-      ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(
-        horizontal: false, vertical: true)
+      }.padding(.top, 8)
+      LedgerNote(
+        String(
+          localized:
+            "Restoring replaces your portfolio with the backup. Your current portfolio is backed up first, so a restore can be undone by restoring that backup. Settings aren't part of a backup and don't change."
+        ))
+    } trailing: {
+      Text("Kept on this Mac")
     }
   }
 
   private func reveal(_ url: URL) {
     NSWorkspace.shared.activateFileViewerSelecting([url])
   }
-}
-
-private final class BackupsPanelDraft: ObservableObject {
-  @Published var showAll = false
 }

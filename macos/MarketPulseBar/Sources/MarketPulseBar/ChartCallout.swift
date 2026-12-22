@@ -10,18 +10,17 @@ struct ChartCallout: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(title).font(.system(size: 10)).foregroundStyle(Studio.muted)
-      Text(value).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(Studio.text)
+      Text(title).font(Studio.caption).foregroundStyle(Studio.muted)
+      Text(value).font(Studio.detail.weight(.medium)).monospacedDigit().foregroundStyle(Studio.text)
       if let note {
-        Text(note).font(.system(size: 10)).foregroundStyle(Studio.muted)
+        Text(note).font(Studio.caption).foregroundStyle(Studio.muted)
       }
     }
     .fixedSize()
     .padding(.horizontal, 8)
     .padding(.vertical, 6)
-    .background(Studio.panel, in: RoundedRectangle(cornerRadius: 6))
-    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Studio.line))
-    .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
+    .background(Studio.background, in: RoundedRectangle(cornerRadius: 6))
+    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Studio.rule))
     .accessibilityHidden(true)
   }
 }

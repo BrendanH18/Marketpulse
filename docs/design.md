@@ -39,10 +39,10 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 | `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
 | `fill` | `#157356` | `#157356` | The prominent button, under a white label |
 | `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
-| `rule` | `#8e8e94` | `#77777e` | Total rules, reference ticks |
+| `rule` | `#8b8b91` | `#77777e` | Total rules, reference ticks |
 
 Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
-`#2f6db5` / `#5c98de`, equity `#c08a2b` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, cash and
+`#2f6db5` / `#5c98de`, equity `#b68126` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, cash and
 anything else `#85858c` / `#8f8f96`.
 
 Text needs 4.5:1 on every surface it sits on, and marks 3:1, in both appearances

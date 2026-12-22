@@ -1,114 +1,121 @@
 import SwiftUI
 
+final class ActivityDraft: ObservableObject {
+  @Published var selection: Int?
+  @Published var search = ""
+  /// Newest first until a column header is clicked. The table keeps only the column clicked last.
+  @Published var sort = LedgerSort<ActivityColumn>.standard
+  @Published var kind = ActivityKind.all
+  @Published var deleting: DesktopTransaction?
+
+  private struct Question: Equatable {
+    let ledger: Int
+    let query: String
+    let account: Int
+    let kind: ActivityKind
+    let sort: LedgerSort<ActivityColumn>
+  }
+  private var answer: (question: Question, rows: [DesktopTransaction])?
+  private var searchText: (ledger: Int?, byEntry: [Int: String]) = (nil, [:])
+
+  /// The entries the filters let through, sorted. Kept until something they depend on changes: selecting a
+  /// row redraws the workspace, and going through thousands of entries for that would be felt.
+  func rows(_ payload: DesktopPayload, ledger: Int?, account: Int) -> [DesktopTransaction] {
+    let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    let question = ledger.map { Question(ledger: $0, query: query, account: account, kind: kind, sort: sort) }
+    if let question, let answer, answer.question == question { return answer.rows }
+    let text = query.isEmpty ? [:] : searchText(payload, ledger: ledger)
+    let matching = payload.activity.filter {
+      (account == 0 || $0.accountId == account) && kind.includes($0.type)
+        && (query.isEmpty || text[$0.id]?.localizedCaseInsensitiveContains(query) == true)
+    }
+    let rows = sort.sorted(matching, accounts: payload.accounts)
+    answer = question.map { ($0, rows) }
+    return rows
+  }
+
+  /// What a search looks through in each entry: everything its row shows, dates as shown included.
+  /// Kept until the ledger changes, since writing out thousands of dates on every keystroke is slow.
+  private func searchText(_ payload: DesktopPayload, ledger: Int?) -> [Int: String] {
+    if let ledger, ledger == searchText.ledger { return searchText.byEntry }
+    let accounts = Dictionary(payload.accounts.map { ($0.id, $0.name) }) { first, _ in first }
+    var days: [String: String] = [:]
+    var byEntry: [Int: String] = [:]
+    byEntry.reserveCapacity(payload.activity.count)
+    for t in payload.activity {
+      let day = days[t.date] ?? shownDay(t.date)
+      days[t.date] = day
+      // On separate lines, so a search never matches the end of one and the start of the next.
+      byEntry[t.id] = [
+        "\(t.date) \(t.symbol) \(t.type) \(TransactionEntry.label(t.type)) \(t.note)",
+        accounts[t.accountId] ?? accountName(t.accountId, payload), t.targetAccount, day,
+      ].joined(separator: "\n")
+    }
+    searchText = (ledger, byEntry)
+    return byEntry
+  }
+}
+
 struct ActivityWorkspace: View {
+  @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
   /// Not observed: the window redraws this workspace when the portfolio or `canEdit` changes.
   let model: StatusModel
+  @ObservedObject var draft: ActivityDraft
   let canEdit: Bool
-  @Binding var search: String
   @Binding var accountFilter: Int
   let edit: (DesktopTransaction) -> Void
-  @StateObject private var draft = ActivityWorkspaceDraft()
-  private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var filtered: Bool { !query.isEmpty || accountFilter != 0 || draft.kind != .all }
-  /// Goes through the whole ledger, so `body` asks once and passes the result around.
-  private func matching(_ query: String) -> [DesktopTransaction] {
-    let searchText = query.isEmpty ? [:] : draft.searchText(payload, ledger: model.taxKey)
-    let kind = draft.kind
-    let rows = payload.activity.filter {
-      (accountFilter == 0 || $0.accountId == accountFilter) && kind.includes($0.type)
-        && (query.isEmpty || searchText[$0.id]?.localizedCaseInsensitiveContains(query) == true)
+  private var filtered: Bool {
+    accountFilter != 0 || draft.kind != .all || !draft.search.trimmingCharacters(in: .whitespaces).isEmpty
+  }
+
+  /// Every column in a wide window, a line to a row. In a narrow one, the date, the entry with its account
+  /// and note under it, and the amount with its FX rate: the amount stays in sight.
+  private var folded: Bool { width - 2 * Studio.margin < 820 }
+
+  private var columns: LedgerColumns<ActivityColumn> {
+    let date = LedgerColumn<ActivityColumn>.text(.date, String(localized: "Date"), width: 84, sorts: .reverse)
+    let amount = LedgerColumn<ActivityColumn>.figure(.amount, String(localized: "Amount"), width: 120)
+    if folded {
+      return LedgerColumns([date, .text(.type, String(localized: "Entry"), sorts: .forward), amount])
     }
-    return draft.order.sorted(rows, accounts: payload.accounts)
-  }
-
-  /// The account and type filters, and Edit for the selected entry.
-  @ViewBuilder private func filters(_ selected: DesktopTransaction?) -> some View {
-    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-    typeFilter
-    editButton(selected)
-  }
-
-  @ViewBuilder private func editButton(_ selected: DesktopTransaction?) -> some View {
-    if let t = selected {
-      Button("Edit…") { edit(t) }.disabled(!editable(t))
-    } else {
-      // Keeps the button's room, so selecting a row never rewraps the bar.
-      Button("Edit…") {}.hidden().accessibilityHidden(true)
-    }
-  }
-
-  private var typeFilter: some View {
-    Picker("Type", selection: $draft.kind) {
-      ForEach(ActivityKind.allCases) { Text($0.label).tag($0) }
-    }.fixedSize()
-      .help("Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations.")
+    return LedgerColumns([
+      date,
+      .text(.type, String(localized: "Type"), width: 116, sorts: .forward),
+      .text(.symbol, String(localized: "Symbol"), width: 84, sorts: .forward),
+      .text(.account, String(localized: "Account"), sorts: .forward),
+      .text(.note, String(localized: "Note")),
+      // The rate the broker charged, on the entries that have one.
+      .figure(.rate, String(localized: "FX rate"), width: 132),
+      amount,
+    ])
   }
 
   var body: some View {
-    let query = self.query
-    let rows = matching(query)
-    let selected = draft.selection.flatMap { only([$0], in: rows) }
-    let described =
-      rows.count == 1
-      ? String(localized: "1 transaction · + money in, − money out, in original currency")
-      : String(localized: "\(rows.count) transactions · + money in, − money out, in original currency")
-    let count = Text(described).font(.system(size: 11)).foregroundStyle(Studio.muted)
-    VStack(alignment: .leading, spacing: 16) {
-      // On one line where it fits; in a narrow window the filters wrap and the count goes under them.
-      // The count wraps without `fixedSize`, for the reason given in `ShellBanner`.
+    let rows = draft.rows(payload, ledger: model.taxKey, account: accountFilter)
+    VStack(alignment: .leading, spacing: 0) {
       ViewThatFits(in: .horizontal) {
-        HStack {
-          filters(selected)
-          Spacer(minLength: 16)
-          count.lineLimit(1)
+        HStack(spacing: 12) {
+          filters
+          Spacer(minLength: 12)
+          search
+          editButton(rows)
         }
         VStack(alignment: .leading, spacing: 8) {
-          HStack { filters(selected) }
-          count
-        }
-        VStack(alignment: .leading, spacing: 8) {
-          AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-          HStack {
-            typeFilter
-            editButton(selected)
-          }
-          count
-        }
-      }.padding(.horizontal, 30)
-      table(rows).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
-        .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
-          if let t = only(ids, in: rows) {
-            Button("Edit…") { edit(t) }.disabled(!editable(t))
-            Button("Delete…", role: .destructive) { draft.deleting = t }.disabled(!canEdit)
-          }
-        } primaryAction: { ids in
-          if let t = only(ids, in: rows), editable(t) { edit(t) }
-        }
-        .onDeleteCommand {
-          if canEdit, let id = draft.selection, let t = only([id], in: rows) { draft.deleting = t }
-        }
-        .overlay {
-          if rows.isEmpty {
-            if !filtered {
-              ContentUnavailableView(
-                "No transactions yet", systemImage: "arrow.left.arrow.right",
-                description: Text("Record a transaction or import a CSV to see activity here."))
-            } else {
-              ContentUnavailableView {
-                Label("No matching activity", systemImage: "magnifyingglass")
-              } description: {
-                Text("Try another search, account or type.")
-              } actions: {
-                Button("Clear filters") {
-                  search = ""
-                  accountFilter = 0
-                  draft.kind = .all
-                }
-              }
-            }
+          HStack(spacing: 12) { filters }
+          HStack(spacing: 12) {
+            search
+            editButton(rows)
           }
         }
+      }.padding(.horizontal, Studio.margin).padding(.top, 12).padding(.bottom, 8)
+      if rows.isEmpty {
+        empty.padding(.horizontal, Studio.margin)
+        Spacer(minLength: 0)
+      } else {
+        table(rows)
+        LedgerNote(described(rows.count)).padding(.horizontal, Studio.margin).padding(.bottom, 10)
+      }
     }
     .confirmationDialog(
       "Delete this transaction?",
@@ -129,47 +136,84 @@ struct ActivityWorkspace: View {
         "\(describe(t)). Holdings, cost base, and gains are worked out again without it. This can't be undone."
       )
     }
-    .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
   }
 
-  /// Below this width the full table's columns don't all fit, so the compact one takes its place.
-  /// The window opens wide enough for the full table: 1,200 points with the sidebar showing.
-  static let compactBelow: CGFloat = 930
+  @ViewBuilder private var filters: some View {
+    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
+    Picker("Type", selection: $draft.kind) {
+      ForEach(ActivityKind.allCases) { Text($0.label).tag($0) }
+    }.labelsHidden().fixedSize()
+      .help("Income includes DRIPs. Adjustments are splits, returns of capital, cost base increases and valuations.")
+  }
 
-  /// Every column in a wide window. In a narrow one, the date, the entry with its account and note
-  /// under it, and the amount with its FX rate: the amount stays in sight.
-  @ViewBuilder private func table(_ rows: [DesktopTransaction]) -> some View {
-    if draft.compact {
-      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
-        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in Text(shownDay(t.date)) }
-          .width(min: 80, ideal: 90)
-        TableColumn("Entry", sortUsing: ActivityOrder(.type)) { t in entryCell(t) }.width(min: 150, ideal: 220)
-        // Amounts are in each entry's own currency, so they don't sort against each other.
-        TableColumn("Amount") { t in
-          VStack(alignment: .leading, spacing: 3) {
-            amountText(t)
-            if let rate = t.fxRateLabel {
-              Text(rate).font(.system(size: 10)).modifier(RowTint(Studio.muted)).lineLimit(1)
-            }
-          }.accessibilityElement(children: .combine)
-        }.width(min: 105, ideal: 130)
+  private var search: some View {
+    LedgerSearchField(prompt: String(localized: "Search activity"), text: $draft.search)
+  }
+
+  private func editButton(_ rows: [DesktopTransaction]) -> some View {
+    let selected = draft.selection.flatMap { only([$0], in: rows) }
+    return Button("Edit…") {
+      if let selected { edit(selected) }
+    }.disabled(selected.map { !editable($0) } ?? true)
+  }
+
+  private func described(_ count: Int) -> String {
+    count == 1
+      ? String(localized: "1 transaction · + money in, − money out, in original currency")
+      : String(localized: "\(count) transactions · + money in, − money out, in original currency")
+  }
+
+  @ViewBuilder private var empty: some View {
+    if filtered {
+      EmptyLine(String(localized: "No matching activity")) {
+        Button("Clear filters") {
+          draft.search = ""
+          accountFilter = 0
+          draft.kind = .all
+        }
       }
     } else {
-      Table(rows, selection: $draft.selection, sortOrder: $draft.sortOrder) {
-        TableColumn("Date", sortUsing: ActivityOrder(.date, .reverse)) { t in Text(shownDay(t.date)) }
-          .width(min: 85, ideal: 95)
-        TableColumn("Type", sortUsing: ActivityOrder(.type)) { t in
-          Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
-        }.width(min: 90, ideal: 105)
-        TableColumn("Symbol", sortUsing: ActivityOrder(.symbol)) { t in Text(t.symbol) }.width(min: 65, ideal: 80)
-        TableColumn("Account", sortUsing: ActivityOrder(.account)) { t in Text(verbatim: account(t)) }
-          .width(min: 150, ideal: 195)
-        // Amounts are in each entry's own currency, so they don't sort against each other.
-        TableColumn("Amount") { t in amountText(t) }.width(min: 105, ideal: 115)
-        // The rate the broker charged, on the entries that have one.
-        TableColumn("FX rate") { t in Text(t.fxRateLabel ?? "") }.width(min: 80, ideal: 125)
-        TableColumn("Note") { t in Text(t.note) }.width(min: 80, ideal: 95)
+      EmptyLine(String(localized: "Record a transaction or import a CSV to see activity here."))
+    }
+  }
+
+  private func table(_ rows: [DesktopTransaction]) -> some View {
+    LedgerTable(rows, columns: columns, selection: $draft.selection, sort: $draft.sort) { t, column in
+      cell(column, t)
+    }
+    .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
+      if let t = only(ids, in: rows) {
+        Button("Edit…") { edit(t) }.disabled(!editable(t))
+        Button("Delete…", role: .destructive) { draft.deleting = t }.disabled(!canEdit)
       }
+    } primaryAction: { ids in
+      if let t = only(ids, in: rows), editable(t) { edit(t) }
+    }
+    .onDeleteCommand {
+      if canEdit, let id = draft.selection, let t = only([id], in: rows) { draft.deleting = t }
+    }
+  }
+
+  @ViewBuilder private func cell(_ column: ActivityColumn, _ t: DesktopTransaction) -> some View {
+    let type = TransactionEntry.label(t.type)
+    switch column {
+    case .date: LedgerCell(shownDay(t.date), tint: Studio.muted)
+    case .type:
+      if folded {
+        LedgerCell(
+          t.symbol.isEmpty ? type : "\(type) \(t.symbol)",
+          detail: [account(t), t.note].filter { !$0.isEmpty }.joined(separator: " · "))
+      } else {
+        LedgerCell(type)
+      }
+    case .symbol: LedgerCell(t.symbol)
+    case .account: LedgerCell(account(t), tint: Studio.muted).help(account(t))
+    case .note: LedgerCell(t.note, tint: Studio.muted).help(t.note)
+    case .rate: LedgerCell(t.fxRateLabel ?? "", tint: Studio.muted)
+    case .amount:
+      // Ink whichever way the money goes: red is for losses.
+      LedgerCell(
+        activityAmount(t, privacy: payload.status.privacy), detail: folded ? t.fxRateLabel : nil)
     }
   }
 
@@ -177,22 +221,6 @@ struct ActivityWorkspace: View {
   private func account(_ t: DesktopTransaction) -> String {
     let source = accountName(t.accountId, payload)
     return t.targetAccount.isEmpty ? source : "\(source) → \(t.targetAccount)"
-  }
-
-  private func amountText(_ t: DesktopTransaction) -> some View {
-    Text(activityAmount(t, privacy: payload.status.privacy)).monospacedDigit().modifier(RowTint(activityColor(t)))
-  }
-
-  /// The compact table's entry: its type and symbol, with the account and note underneath.
-  private func entryCell(_ t: DesktopTransaction) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(spacing: 6) {
-        Text(TransactionEntry.label(t.type)).modifier(RowTint(Studio.mint))
-        if !t.symbol.isEmpty { Text(t.symbol).fontWeight(.medium) }
-      }
-      Text(verbatim: [account(t), t.note].filter { !$0.isEmpty }.joined(separator: " · "))
-        .font(.system(size: 10)).modifier(RowTint(Studio.muted)).lineLimit(1)
-    }.padding(.vertical, 4).accessibilityElement(children: .combine)
   }
 
   private func only(_ ids: Set<Int>, in rows: [DesktopTransaction]) -> DesktopTransaction? {
@@ -207,41 +235,5 @@ struct ActivityWorkspace: View {
       shownDay(t.date), [TransactionEntry.label(t.type), t.symbol].filter { !$0.isEmpty }.joined(separator: " "),
       activityAmount(t, privacy: payload.status.privacy), t.fxRateLabel ?? "", accountName(t.accountId, payload),
     ].filter { !$0.isEmpty }.joined(separator: " · ")
-  }
-}
-
-private final class ActivityWorkspaceDraft: ObservableObject {
-  @Published var selection: Int?
-  /// Newest first until a column header is clicked. The table keeps only the column clicked last.
-  @Published var order = ActivityOrder.standard
-  @Published var kind = ActivityKind.all
-  /// The window is narrower than `ActivityWorkspace.compactBelow`.
-  @Published var compact = false
-  var sortOrder: [ActivityOrder] {
-    get { [order] }
-    set { order = newValue.first ?? .standard }
-  }
-  @Published var deleting: DesktopTransaction?
-  private var searchText: (ledger: Int?, byEntry: [Int: String]) = (nil, [:])
-
-  /// What a search looks through in each entry: everything its row shows, dates as shown included.
-  /// Kept until the ledger changes, since writing out thousands of dates on every keystroke is slow.
-  func searchText(_ payload: DesktopPayload, ledger: Int?) -> [Int: String] {
-    if let ledger, ledger == searchText.ledger { return searchText.byEntry }
-    let accounts = Dictionary(payload.accounts.map { ($0.id, $0.name) }) { first, _ in first }
-    var days: [String: String] = [:]
-    var byEntry: [Int: String] = [:]
-    byEntry.reserveCapacity(payload.activity.count)
-    for t in payload.activity {
-      let day = days[t.date] ?? shownDay(t.date)
-      days[t.date] = day
-      // On separate lines, so a search never matches the end of one and the start of the next.
-      byEntry[t.id] = [
-        "\(t.date) \(t.symbol) \(t.type) \(TransactionEntry.label(t.type)) \(t.note)",
-        accounts[t.accountId] ?? accountName(t.accountId, payload), t.targetAccount, day,
-      ].joined(separator: "\n")
-    }
-    searchText = (ledger, byEntry)
-    return byEntry
   }
 }

@@ -7,7 +7,8 @@
 For each appearance (light, dark) the app is launched once; at each window size (800x680, the
 smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
 the portfolio window alone is saved as `<appearance>-<width>-<workspace>.png`, e.g.
-`light-800-overview.png`. At the widest size the Record Transaction sheet is saved too.
+`light-800-overview.png`. Then come the states in STATES, such as an open sheet or privacy mode, each
+at the sizes it names, as `<appearance>-<width>-<state>.png`.
 `index.md` in --out lists the files, with the size each window actually got: the app keeps its
 own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
 1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
@@ -46,7 +47,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 from pathlib import Path
@@ -72,7 +73,10 @@ from marketpulse.services import Tracker
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ID = "dev.marketpulse.app"
-WORKSPACES = ["Overview", "Holdings", "Allocation", "Activity", "Accounts", "Watchlist", "Income", "Tax", "Automation"]
+WORKSPACES = [  # in the sidebar's order
+    "Overview", "Performance", "Holdings", "Allocation", "Watchlist",
+    "Activity", "Accounts", "Income", "Tax", "Automation",
+]  # fmt: skip
 APPEARANCES = ["light", "dark"]
 SIZES = ["800x680", "1200x850", "1440x900"]
 DAYS = 400  # of price history; the first trade is a little after its start
@@ -98,6 +102,27 @@ LISTINGS: dict[str, tuple[str, str, str, str, float, float, float]] = {
     "COST": ("Costco Wholesale Corporation", "EQUITY", "NasdaqGS", "USD", 880.0, 951.0, 0.011),
     "USDCAD=X": ("USD/CAD", "CURRENCY", "CCY", "CAD", 1.358, 1.384, 0.003),
 }
+
+
+@dataclass(frozen=True)
+class State:
+    """Something to shoot besides a workspace as it opens. `steps` and `back` are drive_app commands, each
+    as it would be typed after the process id; `back` puts the app as it was for the next state."""
+
+    name: str
+    steps: list[str]
+    back: list[str]
+    sheet: bool = False  # shoot the open sheet rather than the window
+    widths: tuple[int, ...] = ()  # the widest one when empty
+
+
+# A line here is all a new state needs.
+STATES = [
+    State("holdings-details", ["workspace Holdings", "select NVDA"], ["key up"], widths=(1200, 1440)),
+    State("holdings-details", ["workspace Holdings", "select NVDA", "key space"], ["press Done"], True, (800,)),
+    State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
+    State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
+]
 
 
 def trading_days(today: date) -> list[date]:
@@ -466,13 +491,17 @@ def shoot(
                             shooter.capture(name, "", note, view=workspace, **meta)
                             if debug and workspace == WORKSPACES[0]:
                                 run("screencapture", "-x", out / f"debug-screen-{appearance}-{width}.png")
-                        if size == sizes[-1]:
-                            shooter.drive("menu", "File", "Record Transaction…")
-                            note = shooter.settle()
-                            sheet = f"{appearance}-{width}-record-transaction"
-                            shooter.capture(sheet, "sheet", note, view="Record Transaction sheet", **meta)
-                            shooter.drive("press", "Cancel", check=False)
-                            shooter.settle()
+                        for state in STATES:
+                            if int(width) not in (state.widths or (int(sizes[-1].split("x")[0]),)):
+                                continue
+                            for step in state.steps:
+                                shooter.drive(*shlex.split(step))
+                                note = shooter.settle()
+                            name = f"{appearance}-{width}-{state.name}"
+                            shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
+                            for step in state.back:
+                                shooter.drive(*shlex.split(step), check=False)
+                                shooter.settle()
                 except (RuntimeError, subprocess.SubprocessError) as e:
                     print(f"FAILED in {appearance}: {e}", flush=True)
                 finally:

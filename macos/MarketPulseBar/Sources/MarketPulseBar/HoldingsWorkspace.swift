@@ -1,125 +1,140 @@
 import SwiftUI
 
-struct HoldingsWorkspace: View {
-  @StateObject private var draft = HoldingsWorkspaceDraft()
-  let payload: DesktopPayload
-  @Binding var search: String
-  @Binding var accountFilter: Int
-  let canEdit: Bool
-  /// Opens an asset sheet, for the given symbol where it needs one.
-  let showSheet: (DesktopSheet, String) -> Void
-  /// The column headers' sort, kept across launches. Value, largest first, until one is clicked.
-  @AppStorage("holdingsSort") private var order = HoldingsOrder.standard
-  private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-  /// Weights are shares of net worth, so they mean something only while it's positive: at zero
-  /// the engine leaves them at 0, and below it they come out negative. As in Accounts.
-  private var weighted: Bool { (payload.status.netWorth ?? 0) > 0 }
-  /// Filters and sorts, so `body` asks once and passes the result around.
-  private func matching(_ query: String) -> [DesktopPosition] {
-    let order = self.order.sorting(weighted: weighted)
-    return payload.positions.filter {
-      (accountFilter == 0 || $0.accountId == accountFilter)
-        && (query.isEmpty
-          || "\($0.symbol) \($0.name) \($0.account) \($0.localizedAssetClass)".localizedCaseInsensitiveContains(query))
-    }
-    .sorted { order.compare($0, $1) == .orderedAscending }
-  }
-  /// The table keeps only the column clicked last: each comparator breaks its own ties.
-  private var sortOrder: Binding<[HoldingsOrder]> {
-    Binding(get: { [order] }, set: { order = $0.first ?? .standard })
-  }
-  private func asset(_ symbol: String) -> DesktopAsset? { payload.assets?.first { $0.symbol == symbol } }
+final class HoldingsDraft: ObservableObject {
+  @Published var selection: String?
+  @Published var search = ""
+}
 
-  /// The price's tooltip and spoken detail: how old a cached price is, and which provider
-  /// served it when that isn't the primary one. nil for a fresh price from the primary.
-  private func quoteNote(_ p: DesktopPosition) -> String? {
-    var parts: [String] = []
-    if p.stale {
-      parts.append(
-        p.quoteAgeSeconds.map {
-          String(localized: "Cached price from \(BridgeDate.relative(Date(timeIntervalSinceNow: -$0)))")
-        } ?? String(localized: "Cached price from the offline cache"))
+/// A holding, or the account the ones under it are in.
+private enum HoldingsRow: Identifiable {
+  case account(id: Int, name: String, sum: HoldingsSum)
+  case position(DesktopPosition)
+
+  var id: String {
+    switch self {
+    case .account(let id, _, _): "account \(id)"
+    case .position(let p): p.id
     }
-    // Without a provider list there's no telling which is primary, so say nothing.
-    if let source = p.quoteSource, !source.isEmpty, let primary = payload.primaryProvider, source != primary {
-      let fallback = payload.providers?.first { $0.name == source }?.role == "fallback"
-      let label = payload.providerLabel(source)
-      parts.append(
-        fallback
-          ? String(localized: "Price from \(label), the fallback provider") : String(localized: "Price from \(label)"))
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: ". ")
   }
 
-  @ViewBuilder private func positionActions(_ p: DesktopPosition) -> some View {
-    if asset(p.symbol)?.manual == true {
-      Button("Record a valuation…") { showSheet(.valuation, p.symbol) }.disabled(!canEdit)
-    }
-    Button("Change asset class…") { showSheet(.assetClass, p.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
-    Button("Foreign property (T1135)…") { showSheet(.foreignProperty, p.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
+  var isAccount: Bool {
+    if case .account = self { true } else { false }
   }
+}
 
-  /// The rows' count, value and gain in the base currency, and, under a filter, their share of
-  /// the portfolio when there are weights. Positions without a value are left out of the sums
-  /// and counted instead.
-  private func summary(_ rows: [DesktopPosition], filtered: Bool) -> Text {
-    let s = payload.status
-    var value = 0.0
-    var gain = 0.0
-    var weight = 0.0
-    var unvalued = 0
+/// What some holdings add up to, in the base currency. Those without a value are left out and counted
+/// instead.
+private struct HoldingsSum {
+  var value = 0.0
+  var gain = 0.0
+  var weight = 0.0
+  var valued = 0
+  var unvalued = 0
+
+  init(_ rows: [DesktopPosition]) {
     for p in rows {
       guard let v = p.value else {
         unvalued += 1
         continue
       }
+      valued += 1
       value += v
       gain += p.gain ?? 0
       weight += p.weight
     }
-    let count = rows.count == 1 ? String(localized: "1 position") : String(localized: "\(rows.count) positions")
-    var line = AttributedString(count)
-    func add(_ part: AttributedString) { line += AttributedString(" · ") + part }
-    if unvalued < rows.count {
-      add(AttributedString(String(localized: "Value \(Format.money(value, s.base, privacy: s.privacy))")))
-      let amount = Format.money(gain, s.base, privacy: s.privacy, sign: true)
-      var gained = AttributedString(String(localized: "Gain \(amount)"))
-      // Coloured like the Gain column, except in privacy mode.
-      if !s.privacy, let range = gained.range(of: amount) { gained[range].foregroundColor = Studio.trend(gain) }
-      add(gained)
-      if filtered && weighted {
-        let share = s.privacy ? Format.mask : shownPercent(weight)
-        add(AttributedString(String(localized: "\(share) of portfolio")))
-      }
+  }
+}
+
+struct HoldingsWorkspace: View {
+  @Environment(\.detailWidth) private var width
+  let payload: DesktopPayload
+  @ObservedObject var draft: HoldingsDraft
+  @Binding var accountFilter: Int
+  let canEdit: Bool
+  /// Opens an asset sheet, for the given symbol where it needs one.
+  let showSheet: (DesktopSheet, String) -> Void
+  let openDetails: () -> Void
+  /// The column headers' sort, kept across launches. Value, largest first, until one is clicked.
+  @AppStorage("holdingsSort") private var sort = LedgerSort<HoldingsColumn>.standard
+  @AppStorage("holdingsGrouped") private var grouped = true
+  private var query: String { draft.search.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var filtered: Bool { !query.isEmpty || accountFilter != 0 }
+  /// Weights are shares of net worth, so they mean something only while it's positive: at zero
+  /// the engine leaves them at 0, and below it they come out negative. As in Accounts.
+  private var weighted: Bool { (payload.status.netWorth ?? 0) > 0 }
+
+  /// Filters and sorts, so `body` asks once and passes the result around.
+  private func matching(_ query: String) -> [DesktopPosition] {
+    payload.positions.filter {
+      (accountFilter == 0 || $0.accountId == accountFilter)
+        && (query.isEmpty
+          || "\($0.symbol) \($0.name) \($0.account) \($0.localizedAssetClass)".localizedCaseInsensitiveContains(query))
     }
-    if unvalued == 1 {
-      add(AttributedString(String(localized: "1 without a value, not counted")))
-    } else if unvalued > 1 {
-      add(AttributedString(String(localized: "\(unvalued) without a value, not counted")))
-    }
-    return Text(line)
+    .sorted { sort.compare($0, $1) == .orderedAscending }
   }
 
-  /// The account filter and the asset menus.
-  @ViewBuilder private func controls(_ selected: DesktopPosition?) -> some View {
-    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-    Spacer(minLength: 16)
-    if let p = selected {
-      Menu {
-        positionActions(p)
-      } label: {
-        Image(systemName: "ellipsis.circle")
-      }.fixedSize().accessibilityLabel("Actions for \(p.symbol)").help("Actions for \(p.symbol)")
-    } else {
-      // Keeps the menu's room, so selecting a row never rewraps the bar.
-      Menu {
-        EmptyView()
-      } label: {
-        Image(systemName: "ellipsis.circle")
-      }.fixedSize().hidden().accessibilityHidden(true)
+  /// Under their accounts, the largest account first whatever the holdings are sorted by.
+  private func rows(_ positions: [DesktopPosition]) -> [HoldingsRow] {
+    guard grouped && accountFilter == 0 else { return positions.map(HoldingsRow.position) }
+    return Dictionary(grouping: positions, by: \.accountId)
+      .map { id, held in (id: id, name: held[0].account, held: held, sum: HoldingsSum(held)) }
+      .sorted { a, b in a.sum.value != b.sum.value ? a.sum.value > b.sum.value : a.id < b.id }
+      .flatMap { account in
+        [.account(id: account.id, name: account.name, sum: account.sum)] + account.held.map(HoldingsRow.position)
+      }
+  }
+
+  private var columns: LedgerColumns<HoldingsColumn> {
+    LedgerColumns(
+      [
+        .text(.symbol, String(localized: "Holding"), sorts: .forward),
+        .figure(.quantity, String(localized: "Quantity"), width: 112),
+        .figure(.value, String(localized: "Value"), width: 96, sorts: .reverse),
+        .figure(.gain, String(localized: "Gain on cost"), width: 96, from: 600, sorts: .reverse),
+        .figure(.today, String(localized: "Today"), width: 72, sorts: .reverse),
+      ], in: width - 2 * Studio.margin)
+  }
+
+  var body: some View {
+    let positions = matching(query)
+    VStack(alignment: .leading, spacing: 0) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) {
+          filters
+          Spacer(minLength: 12)
+          search
+          addAsset
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 12) { filters }
+          HStack(spacing: 12) {
+            search
+            addAsset
+          }
+        }
+      }.padding(.horizontal, Studio.margin).padding(.top, 12).padding(.bottom, 8)
+      if positions.isEmpty {
+        empty.padding(.horizontal, Studio.margin)
+        Spacer(minLength: 0)
+      } else {
+        table(positions)
+      }
     }
+  }
+
+  @ViewBuilder private var filters: some View {
+    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
+    Picker("Grouping", selection: $grouped) {
+      Text("Grouped by account").tag(true)
+      Text("Not grouped").tag(false)
+    }.labelsHidden().fixedSize().disabled(accountFilter != 0)
+  }
+
+  private var search: some View {
+    LedgerSearchField(prompt: String(localized: "Search holdings"), text: $draft.search)
+  }
+
+  private var addAsset: some View {
     Menu {
       Button("GIC or bond…") { showSheet(.fixedAsset, "") }
       Button("Property or other asset…") { showSheet(.manualAsset, "") }
@@ -131,157 +146,220 @@ struct HoldingsWorkspace: View {
       )
   }
 
-  var body: some View {
-    let query = self.query
-    let rows = matching(query)
-    let selected = rows.first { $0.id == draft.selection }
-    let totals = summary(rows, filtered: !query.isEmpty || accountFilter != 0)
-    let weighted = self.weighted
-    VStack(alignment: .leading, spacing: 16) {
-      // On one line where it fits, the totals under the controls in a narrow window. They wrap
-      // without `fixedSize`, for the reason given in `ShellBanner`.
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          controls(selected)
-          totals.foregroundStyle(Studio.muted).lineLimit(1)
+  @ViewBuilder private var empty: some View {
+    if filtered {
+      EmptyLine(String(localized: "No matching holdings")) {
+        Button("Clear filters") {
+          draft.search = ""
+          accountFilter = 0
         }
-        VStack(alignment: .leading, spacing: 8) {
-          HStack { controls(selected) }
-          totals.foregroundStyle(Studio.muted)
-        }
-      }.font(.system(size: 11)).padding(.horizontal, 30)
-      table(rows, weighted: weighted).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
-        .contextMenu(forSelectionType: DesktopPosition.ID.self) { ids in
-          if ids.count == 1, let p = rows.first(where: { ids.contains($0.id) }) {
-            positionActions(p)
-          }
-        }
-        .overlay {
-          if rows.isEmpty {
-            if query.isEmpty && accountFilter == 0 {
-              ContentUnavailableView(
-                "No positions to show", systemImage: "chart.pie",
-                description: Text("Record a buy or import transactions to see your holdings."))
-            } else {
-              NoFilterResults(
-                title: String(localized: "No matching holdings"), search: $search, account: $accountFilter)
-            }
-          }
-        }
-    }
-    .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
-  }
-
-  /// Below this width the full table's columns don't all fit, so the compact one takes its place.
-  /// The window opens wide enough for the full table: 1,200 points with the sidebar showing.
-  static let compactBelow: CGFloat = 980
-
-  /// Every column in a wide window. In a narrow one, the asset with its account, the value with
-  /// the quantity and price under it, then weight, gain and today: what matters most stays in sight.
-  @ViewBuilder private func table(_ rows: [DesktopPosition], weighted: Bool) -> some View {
-    if draft.compact {
-      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
-        // Fits the narrowest window: 800 points less the sidebar leaves about 600 for the table.
-        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in assetCell(p, account: true) }
-          .width(min: 120, ideal: 150)
-        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
-          valueCell(p)
-        }.width(min: 110, ideal: 125)
-        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in weightCell(p, weighted) }
-          .width(min: 50, ideal: 55)
-        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in gainCell(p) }.width(min: 85, ideal: 95)
-        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in todayCell(p) }
-          .width(min: 55, ideal: 60)
       }
     } else {
-      Table(rows, selection: $draft.selection, sortOrder: sortOrder) {
-        TableColumn("Asset", sortUsing: HoldingsOrder(.symbol)) { p in assetCell(p, account: false) }
-          .width(min: 140, ideal: 170)
-        TableColumn("Account", sortUsing: HoldingsOrder(.account)) { p in Text(p.account) }.width(min: 100, ideal: 120)
-        TableColumn("Quantity") { p in Text(quantity(p)).monospacedDigit() }.width(min: 70, ideal: 80)
-        TableColumn("Price") { p in
-          let shown = shownPrice(p)
-          let note = quoteNote(p)
-          Text(p.stale ? String(localized: "\(shown) · cached") : shown)
-            .modifier(RowTint(Studio.muted)).monospacedDigit()
-            .help(note ?? "")
-            // Spoken in words, so a cached price never depends on the muted tint or the dot.
-            .accessibilityLabel(note.map { "\(shown). \($0)" } ?? shown)
-        }.width(min: 110, ideal: 115)
-        TableColumn("Value (\(payload.status.base))", sortUsing: HoldingsOrder(.value, .reverse)) { p in
-          valueText(p)
-        }.width(min: 105, ideal: 115)
-        // Of the whole portfolio, whatever the filter: a position's weight doesn't change with it.
-        TableColumn("Weight", sortUsing: HoldingsOrder(.weight, .reverse)) { p in weightCell(p, weighted) }
-          .width(min: 60, ideal: 70)
-        TableColumn("Gain", sortUsing: HoldingsOrder(.gain, .reverse)) { p in gainCell(p) }.width(min: 95, ideal: 100)
-        TableColumn("Today", sortUsing: HoldingsOrder(.today, .reverse)) { p in todayCell(p) }
-          .width(min: 65, ideal: 75)
-      }
+      EmptyLine(String(localized: "Record a buy or import transactions to see your holdings."))
     }
   }
 
-  private func assetCell(_ p: DesktopPosition, account: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Text(p.symbol).fontWeight(.medium)
-      Text(p.name).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
-      let summary = asset(p.symbol)?.summary
-      // The compact table has no Account column, so the account goes on the summary's line.
-      let detail = [account ? p.account : nil, summary].compactMap { $0 }.joined(separator: " · ")
-      if !detail.isEmpty {
-        Text(detail).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1)
+  private func table(_ positions: [DesktopPosition]) -> some View {
+    let columns = self.columns
+    let sum = HoldingsSum(positions)
+    return LedgerTable(
+      rows(positions), columns: columns, selection: $draft.selection, sort: $sort, isGroup: \.isAccount
+    ) { row, column in
+      switch row {
+      case .account(_, let name, let sum): sumCell(column, name: name, sum: sum)
+      case .position(let p): positionCell(column, p)
       }
-    }.padding(.vertical, 6).accessibilityElement(children: .combine)
+    } total: { column in
+      sumCell(column, name: String(localized: "Total"), sum: sum, total: true)
+    }
+    .contextMenu(forSelectionType: String.self) { ids in
+      if ids.count == 1, let p = positions.first(where: { ids.contains($0.id) }) {
+        HoldingActions(payload: payload, position: p, canEdit: canEdit, showSheet: showSheet)
+      }
+    } primaryAction: { _ in
+      openDetails()
+    }
+    .onKeyPress(.space) {
+      guard draft.selection != nil else { return .ignored }
+      openDetails()
+      return .handled
+    }
   }
 
-  private func quantity(_ p: DesktopPosition) -> String {
-    payload.status.privacy ? Format.mask : p.quantity.formatted(.number.precision(.fractionLength(0...4)))
+  @ViewBuilder private func positionCell(_ column: HoldingsColumn, _ p: DesktopPosition) -> some View {
+    let s = payload.status
+    switch column {
+    case .symbol:
+      let account = grouped && accountFilter == 0 ? nil : p.account
+      LedgerCell(
+        p.symbol,
+        detail: [p.name, account, payload.asset(p.symbol)?.summary].compactMap { $0 }.filter { !$0.isEmpty }
+          .joined(separator: " · ")
+      ).help(p.name)
+    case .quantity:
+      let quantity = payload.shownQuantity(of: p)
+      let price = String(localized: "at \(payload.shownPrice(of: p))")
+      let note = payload.quoteNote(p)
+      LedgerCell(
+        quantity, detail: p.stale ? String(localized: "\(price) · cached") : price,
+        detailTint: p.stale ? Studio.caution : Studio.muted,
+        // In words, so a cached price never depends on its colour or the dot.
+        spoken: ["\(quantity) \(price)", note].compactMap { $0 }.joined(separator: ". ")
+      ).help(note ?? "")
+    case .value:
+      LedgerCell(Format.money(p.value, s.base, privacy: s.privacy), detail: share(p))
+    case .gain:
+      LedgerCell.change(
+        p.gain, Format.money(p.gain, s.base, privacy: s.privacy, sign: true), detail: p.gainPct.map(Format.pct),
+        privacy: s.privacy)
+    case .today:
+      LedgerCell.change(p.dayChangePct, p.dayChangePct.map(Format.pct) ?? "—")
+    }
+  }
+
+  /// The holding's part of net worth, whatever the filter: it doesn't change with it.
+  private func share(_ p: DesktopPosition) -> String? {
+    guard weighted && p.value != nil else { return nil }
+    return payload.status.privacy ? Format.mask : shownPercent(p.weight)
+  }
+
+  @ViewBuilder private func sumCell(
+    _ column: HoldingsColumn, name: String, sum: HoldingsSum, total: Bool = false
+  ) -> some View {
+    let s = payload.status
+    switch column {
+    case .symbol: LedgerCell(name, detail: total ? unvalued(sum) : nil)
+    case .value:
+      if sum.valued > 0 {
+        LedgerCell(
+          Format.money(sum.value, s.base, privacy: s.privacy),
+          detail: total && filtered && weighted ? (s.privacy ? Format.mask : shownPercent(sum.weight)) : nil)
+      }
+    case .gain:
+      if sum.valued > 0 {
+        LedgerCell.change(
+          sum.gain, Format.money(sum.gain, s.base, privacy: s.privacy, sign: true), privacy: s.privacy)
+      }
+    case .quantity, .today: EmptyView()
+    }
+  }
+
+  private func unvalued(_ sum: HoldingsSum) -> String? {
+    switch sum.unvalued {
+    case 0: nil
+    case 1: String(localized: "1 without a value, not counted")
+    default: String(localized: "\(sum.unvalued) without a value, not counted")
+    }
+  }
+}
+
+/// What can be changed about a holding's asset: in the table's context menu and in the details.
+struct HoldingActions: View {
+  let payload: DesktopPayload
+  let position: DesktopPosition
+  let canEdit: Bool
+  let showSheet: (DesktopSheet, String) -> Void
+
+  var body: some View {
+    if payload.asset(position.symbol)?.manual == true {
+      Button("Record a valuation…") { showSheet(.valuation, position.symbol) }.disabled(!canEdit)
+    }
+    Button("Change asset class…") { showSheet(.assetClass, position.symbol) }
+      .disabled(!canEdit || payload.assets == nil)
+    Button("Foreign property (T1135)…") { showSheet(.foreignProperty, position.symbol) }
+      .disabled(!canEdit || payload.assets == nil)
+  }
+}
+
+/// The selected holding, beside the table or over it.
+struct HoldingDetails: View {
+  let payload: DesktopPayload
+  @ObservedObject var draft: HoldingsDraft
+  let canEdit: Bool
+  let showSheet: (DesktopSheet, String) -> Void
+
+  var body: some View {
+    if let p = payload.positions.first(where: { $0.id == draft.selection }) {
+      let s = payload.status
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: p.name.isEmpty ? p.symbol : p.name).font(Studio.sectionTitle)
+              .accessibilityAddTraits(.isHeader)
+            Text("\(p.symbol), in \(p.account)").font(Studio.detail).foregroundStyle(Studio.muted)
+            Text(verbatim: Format.money(p.value, s.base, privacy: s.privacy))
+              .font(Studio.panelFigure).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).padding(.top, 8)
+            if let change = p.dayChangePct {
+              HStack(spacing: 4) {
+                ChangeText(change, Format.pct(change)).fontWeight(.medium)
+                Text("today").foregroundStyle(Studio.muted)
+              }.font(Studio.body)
+            }
+          }.textSelection(.enabled)
+          VStack(spacing: 0) { facts(p) }
+          VStack(alignment: .leading, spacing: 8) {
+            HoldingActions(payload: payload, position: p, canEdit: canEdit, showSheet: showSheet)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+      }
+    } else {
+      EmptyLine(String(localized: "Select a holding to see its details.")).padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+  }
+
+  @ViewBuilder private func facts(_ p: DesktopPosition) -> some View {
+    let s = payload.status
+    LedgerFact(name: String(localized: "Quantity"), value: payload.shownQuantity(of: p))
+    LedgerFact(name: String(localized: "Price"), value: payload.shownPrice(of: p), detail: payload.quoteNote(p))
+    LedgerFact(
+      name: String(localized: "Cost at today's rate"), value: Format.money(p.book, s.base, privacy: s.privacy))
+    LedgerFact(
+      name: String(localized: "Gain on cost"),
+      value: [Format.money(p.gain, s.base, privacy: s.privacy, sign: true), p.gainPct.map { "(\(Format.pct($0)))" }]
+        .compactMap { $0 }.joined(separator: " "),
+      tint: Studio.change(p.gain))
+    if (s.netWorth ?? 0) > 0 && p.value != nil {
+      LedgerFact(
+        name: String(localized: "Share of net worth"), value: s.privacy ? Format.mask : shownPercent(p.weight))
+    }
+    LedgerFact(
+      name: String(localized: "Asset class"), value: p.localizedAssetClass, detail: payload.asset(p.symbol)?.summary)
+  }
+}
+
+extension DesktopPayload {
+  func asset(_ symbol: String) -> DesktopAsset? { assets?.first { $0.symbol == symbol } }
+
+  func shownQuantity(of p: DesktopPosition) -> String {
+    status.privacy ? Format.mask : p.quantity.formatted(.number.precision(.fractionLength(0...4)))
   }
 
   /// The price with its currency. A manual price or accrued GIC price can be the entire asset
   /// value, so those are masked in privacy mode.
-  private func shownPrice(_ p: DesktopPosition) -> String {
-    payload.masksPrice(of: p) ? Format.mask : "\(Format.price(p.price)) \(p.currency)"
+  func shownPrice(of p: DesktopPosition) -> String {
+    masksPrice(of: p) ? Format.mask : "\(Format.price(p.price)) \(p.currency)"
   }
 
-  private func valueText(_ p: DesktopPosition) -> Text {
-    Text(Format.money(p.value, payload.status.base, privacy: payload.status.privacy)).monospacedDigit()
-  }
-
-  /// The compact table's value, with the quantity and price it comes from underneath.
-  private func valueCell(_ p: DesktopPosition) -> some View {
-    let holding = "\(quantity(p)) × \(shownPrice(p))"
-    let note = quoteNote(p)
-    return VStack(alignment: .leading, spacing: 3) {
-      valueText(p)
-      Text(p.stale ? String(localized: "\(holding) · cached") : holding)
-        .font(.system(size: 10)).modifier(RowTint(Studio.muted)).monospacedDigit().lineLimit(1)
+  /// The price's tooltip and spoken detail: how old a cached price is, and which provider
+  /// served it when that isn't the primary one. nil for a fresh price from the primary.
+  func quoteNote(_ p: DesktopPosition) -> String? {
+    var parts: [String] = []
+    if p.stale {
+      parts.append(
+        p.quoteAgeSeconds.map {
+          String(localized: "Cached price from \(BridgeDate.relative(Date(timeIntervalSinceNow: -$0)))")
+        } ?? String(localized: "Cached price from the offline cache"))
     }
-    .help(note ?? "")
-    .accessibilityElement(children: .combine)
-    // Spoken in words, as in the Price column.
-    .accessibilityHint(note ?? "")
+    // Without a provider list there's no telling which is primary, so say nothing.
+    if let source = p.quoteSource, !source.isEmpty, let primary = primaryProvider, source != primary {
+      let fallback = providers?.first { $0.name == source }?.role == "fallback"
+      let label = providerLabel(source)
+      parts.append(
+        fallback
+          ? String(localized: "Price from \(label), the fallback provider") : String(localized: "Price from \(label)"))
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: ". ")
   }
-
-  private func weightCell(_ p: DesktopPosition, _ weighted: Bool) -> some View {
-    let known = weighted && p.value != nil
-    let shown = !known ? "—" : payload.status.privacy ? Format.mask : shownPercent(p.weight)
-    return Text(shown).monospacedDigit()
-      .accessibilityLabel(known ? String(localized: "\(shown) of portfolio") : shown)
-  }
-
-  private func gainCell(_ p: DesktopPosition) -> some View {
-    Text(Format.money(p.gain, payload.status.base, privacy: payload.status.privacy, sign: true))
-      .modifier(RowTint(Studio.trend(p.gain))).monospacedDigit()
-  }
-
-  private func todayCell(_ p: DesktopPosition) -> some View {
-    Text(p.dayChangePct.map(Format.pct) ?? "—").modifier(RowTint(Studio.trend(p.dayChangePct))).monospacedDigit()
-  }
-}
-
-private final class HoldingsWorkspaceDraft: ObservableObject {
-  @Published var selection: String?
-  /// The window is narrower than `HoldingsWorkspace.compactBelow`.
-  @Published var compact = false
 }

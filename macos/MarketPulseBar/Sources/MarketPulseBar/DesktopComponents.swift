@@ -13,52 +13,130 @@ struct Gate<Key: Equatable & Sendable, Content: View>: View, Equatable {
   nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
 }
 
-struct Surface<Content: View>: View {
-  let title: String
-  let trailing: String
-  @ViewBuilder var content: Content
-  init(_ title: String, trailing: String = "", @ViewBuilder content: () -> Content) {
-    self.title = title
-    self.trailing = trailing
-    self.content = content()
-  }
+/// A workspace that scrolls: sections one under the other, inside the page's margins.
+struct LedgerPage<Content: View>: View {
+  @ViewBuilder let content: Content
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
-      HStack {
-        // The title keeps its room in a narrow column; the caption shortens instead.
-        Text(title).font(.system(size: 14, weight: .semibold)).layoutPriority(2)
-        Spacer(minLength: 12)
-        if !trailing.isEmpty {
-          Text(trailing).font(.system(size: 10)).foregroundStyle(Studio.muted).lineLimit(1).truncationMode(.tail)
-            .layoutPriority(1).help(trailing)
-        }
-      }
-      content
-    }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
-      .background(Studio.panel, in: RoundedRectangle(cornerRadius: 12))
-      .overlay(RoundedRectangle(cornerRadius: 12).stroke(Studio.line))
-      // A named group: without it, VoiceOver merges the combined rows inside into one element.
-      .accessibilityElement(children: .contain).accessibilityLabel(title)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 36) { content }
+        .font(Studio.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+    }
   }
 }
 
-struct Metric: View {
-  let title: String
-  let value: String
-  let detail: String
-  var color: Color = Studio.text
+/// A signed amount or percentage, already formatted: ink when it's up, red when it's down, muted when it
+/// isn't known. In a table, use `LedgerCell.change`.
+struct ChangeText: View {
+  let value: Double?
+  let shown: String
+  var privacy = false
+
+  init(_ value: Double?, _ shown: String, privacy: Bool = false) {
+    self.value = value
+    self.shown = shown
+    self.privacy = privacy
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text(title.localizedUppercase).font(.system(size: 9, weight: .medium)).tracking(1.3)
-        .foregroundStyle(Studio.muted)
-      // Scaled down rather than cut off when the column is narrow.
-      Text(value).font(.system(size: 25, weight: .medium)).monospacedDigit().foregroundStyle(color)
-        .lineLimit(1).minimumScaleFactor(0.5)
-      Text(detail).font(.system(size: 10)).foregroundStyle(Studio.muted)
-    }.frame(maxWidth: .infinity, alignment: .leading).padding(20).background(
-      Studio.panel, in: RoundedRectangle(cornerRadius: 10)
-    )
-    .accessibilityElement(children: .combine)
+    Text(verbatim: shown).monospacedDigit().ink(Studio.change(value, privacy: privacy))
+  }
+}
+
+/// An empty state: one sentence, and the one thing to do about it, where the first row would be.
+struct EmptyLine<Action: View>: View {
+  let text: String
+  @ViewBuilder let action: Action
+
+  init(_ text: String, @ViewBuilder action: () -> Action) {
+    self.text = text
+    self.action = action()
+  }
+
+  init(_ text: String) where Action == EmptyView {
+    self.init(text) { EmptyView() }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(verbatim: text).font(Studio.body).foregroundStyle(Studio.muted)
+        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 560, alignment: .leading)
+      action
+    }.padding(.vertical, 12)
+  }
+}
+
+/// How wide the open workspace is, without the sidebar or an open inspector. In steps of 20 points, so
+/// resizing the window redraws a workspace a few times rather than on every point.
+private struct DetailWidthKey: EnvironmentKey {
+  static let defaultValue: CGFloat = 1000
+}
+
+extension EnvironmentValues {
+  var detailWidth: CGFloat {
+    get { self[DetailWidthKey.self] }
+    set { self[DetailWidthKey.self] = newValue }
+  }
+}
+
+extension View {
+  /// The one prominent button of a page or a form.
+  func prominentButton() -> some View { buttonStyle(.borderedProminent).tint(Studio.fill) }
+
+  /// A sheet's fields, on the sheet's own background: a grouped form's is a slab of another white.
+  func ledgerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden) }
+
+  /// A text's colour in a row that can be selected: the selection's own colour while it is, since red
+  /// or ink can't be read on the accent colour.
+  func ink(_ color: Color) -> some View { modifier(LedgerInk(color: color)) }
+}
+
+private struct LedgerInk: ViewModifier {
+  @Environment(\.backgroundProminence) private var prominence
+  let color: Color
+  func body(content: Content) -> some View {
+    content.foregroundStyle(prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : color)
+  }
+}
+
+/// Shares of a whole as one bar, a colour to each asset class. What the shares leave of the 100% stays
+/// empty. The names and percentages beside it say the same, so VoiceOver skips it.
+struct ClassBar: View {
+  struct Part: Identifiable {
+    /// The class's key, which decides its colour.
+    let id: String
+    /// Percent of the whole.
+    let share: Double
+  }
+  let parts: [Part]
+  var height: CGFloat = 12
+
+  var body: some View {
+    GeometryReader { geometry in
+      let gap: CGFloat = 2
+      HStack(spacing: gap) {
+        ForEach(parts.filter { $0.share > 0 }) { part in
+          Rectangle().fill(Studio.assetClass(part.id))
+            .frame(width: max(1, geometry.size.width * min(part.share, 100) / 100 - gap))
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .frame(height: height).background(Studio.raised).clipShape(RoundedRectangle(cornerRadius: 4))
+    .accessibilityHidden(true)
+  }
+}
+
+/// An asset class's colour, beside its name.
+struct ClassSwatch: View {
+  let key: String
+
+  init(_ key: String) { self.key = key }
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 2).fill(Studio.assetClass(key)).frame(width: 9, height: 9).accessibilityHidden(true)
   }
 }
 
@@ -93,9 +171,6 @@ func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   }
   return Format.money(t.signedValue, t.currency, privacy: privacy, sign: t.direction != 0)
 }
-func activityColor(_ t: DesktopTransaction) -> Color {
-  t.direction == 0 ? Studio.muted : Studio.trend(t.signedValue)
-}
 
 struct AccountFilter: View {
   let accounts: [DesktopAccount]
@@ -104,39 +179,37 @@ struct AccountFilter: View {
     Picker("Account", selection: $selected) {
       Text("All accounts").tag(0)
       ForEach(accounts) { Text($0.name).tag($0.id) }
-    }
-    // As wide as before when there's room; narrower beside a search field in a 560-point column.
-    .frame(minWidth: 160, idealWidth: 240, maxWidth: 240).layoutPriority(1)
+    }.labelsHidden().fixedSize()
   }
 }
 
-struct NoFilterResults: View {
-  let title: String
-  @Binding var search: String
-  @Binding var account: Int
+/// The search field of a workspace's filter row. ⌘F goes to it, and Escape clears it, then leaves it.
+struct LedgerSearchField: View {
+  let prompt: String
+  @Binding var text: String
+  @FocusState private var focused: Bool
 
   var body: some View {
-    ContentUnavailableView {
-      Label(title, systemImage: "magnifyingglass")
-    } description: {
-      Text("Try another search or select a different account.")
-    } actions: {
-      Button("Clear filters") {
-        search = ""
-        account = 0
+    HStack(spacing: 6) {
+      Button {
+        focused = true
+      } label: {
+        Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
+      }.buttonStyle(.plain).keyboardShortcut("f").help("Find (⌘F)").accessibilityLabel("Find")
+      TextField(prompt, text: $text).textFieldStyle(.plain).font(Studio.body).focused($focused)
+        .onExitCommand {
+          if text.isEmpty { focused = false } else { text = "" }
+        }
+      if !text.isEmpty {
+        Button {
+          text = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill").foregroundStyle(Studio.muted)
+        }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
       }
     }
-  }
-}
-
-/// A table cell's colour, dropped while its row is selected so the text takes the selection's
-/// own (white on the accent colour) instead of green or red on blue.
-struct RowTint: ViewModifier {
-  @Environment(\.backgroundProminence) private var prominence
-  let color: Color
-  init(_ color: Color) { self.color = color }
-  func body(content: Content) -> some View {
-    if prominence == .increased { content } else { content.foregroundStyle(color) }
+    .padding(.horizontal, 8).padding(.vertical, 5).frame(minWidth: 130, maxWidth: 220)
+    .background(Studio.raised, in: RoundedRectangle(cornerRadius: 6))
   }
 }
 
@@ -147,7 +220,7 @@ struct RoomRemaining: View {
   var body: some View {
     if let remaining = room.remaining {
       Text(Format.money(remaining, "CAD", privacy: privacy))
-        .foregroundStyle(privacy ? Studio.muted : Studio.trend(remaining))
+        .foregroundStyle(Studio.change(remaining, privacy: privacy))
         .monospacedDigit()
     } else {
       let details = privacy ? "" : (room.missingFx ?? []).map { "\($0.currency) · \($0.date)" }.joined(separator: "\n")
@@ -160,7 +233,7 @@ struct RoomRemaining: View {
           Text("Historical exchange rates unavailable").help(details)
         }
       }
-      .foregroundStyle(Studio.warn)
+      .foregroundStyle(Studio.caution)
     }
   }
 }

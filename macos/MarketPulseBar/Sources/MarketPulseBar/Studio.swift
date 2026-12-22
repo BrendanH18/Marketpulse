@@ -1,29 +1,73 @@
 import AppKit
 import SwiftUI
 
-/// The portfolio window's palette. Each colour has a light and a dark value and follows the
-/// window's appearance, so Settings › Appearance needs no restart. `tests/test_palette_contrast.py`
-/// checks every text colour against both backgrounds; keep the `Color(light:dark:)` form.
+/// The Mac app's design tokens; docs/design.md says when to use each. Every colour has a light and a
+/// dark value and follows the window's appearance, so Settings › Appearance needs no restart.
+/// `tests/test_palette_contrast.py` reads them from here: keep the `Color(light:dark:)` form.
 enum Studio {
-  static let background = Color(light: "#f3f6f6", dark: "#101619")
-  static let panel = Color(light: "#ffffff", dark: "#171f23")
-  static let line = Color(
-    nsColor: dynamic(light: .black.withAlphaComponent(0.1), dark: .white.withAlphaComponent(0.08)))
-  static let text = Color(light: "#162125", dark: "#edf2f2")
-  static let muted = Color(light: "#56656c", dark: "#8d9ba3")
-  /// Light mint also stays legible on its own 10% tint (the demo and update banners).
-  static let mint = Color(light: "#157356", dark: "#9cdbc5")
-  /// Filled (prominent) buttons in the window. White labels need a dark fill in both appearances;
-  /// dark mode's light mint would leave them at about 3:1.
+  // MARK: Colours
+
+  static let background = Color(light: "#ffffff", dark: "#1e1e1f")
+  /// A hovered row, a field, the track of a segmented control or a bar.
+  static let raised = Color(light: "#f4f4f6", dark: "#29292b")
+  static let text = Color(light: "#1d1d1f", dark: "#f1f1f3")
+  static let muted = Color(light: "#5f5f66", dark: "#a9a9b0")
+  /// MarketPulse's own green: your line on a chart, the headline when it's up, the gained part of a bar.
+  static let gain = Color(light: "#127a56", dark: "#5fcba4")
+  static let loss = Color(light: "#c22a25", dark: "#ff8a80")
+  static let caution = Color(light: "#8a5700", dark: "#f0b14a")
+  /// The prominent button. Its white label needs a dark fill in both appearances.
   static let fill = Color(light: "#157356", dark: "#157356")
-  static let red = Color(light: "#b42d36", dark: "#f09696")
-  /// Cautions (cached quotes, ledger checks). System orange is unreadable on white.
-  static let warn = Color(light: "#965200", dark: "#ff9f0a")
-  static let colors = [
-    mint, Color(light: "#33689e", dark: "#89afd3"), Color(light: "#7158b0", dark: "#c7bae9"),
-    Color(light: "#8a670c", dark: "#dec795"), Color(light: "#5d7178", dark: "#83969d"),
-  ]
-  static func trend(_ value: Double?) -> Color { (value ?? 0) < 0 ? red : mint }
+  /// Hairlines between rows, and gridlines.
+  static let line = Color(light: "#e6e6e9", dark: "#353538")
+  /// The rules around a total, and reference ticks.
+  static let rule = Color(light: "#8b8b91", dark: "#77777e")
+
+  private static let etf = Color(light: "#2f6db5", dark: "#5c98de")
+  private static let equity = Color(light: "#b68126", dark: "#c6923c")
+  private static let fixedIncome = Color(light: "#8a4f9e", dark: "#b57bc4")
+  private static let otherClass = Color(light: "#85858c", dark: "#8f8f96")
+
+  /// An asset class's colour, by its key ("etf"), so a class keeps it whatever its rank. Always beside
+  /// the class's name: classes without a hue of their own share the grey.
+  static func assetClass(_ key: String) -> Color {
+    switch key {
+    case "etf": etf
+    case "equity": equity
+    case "fixed_income": fixedIncome
+    default: otherClass
+    }
+  }
+
+  /// A change's colour in a table: ink when it's up or none, red when it's down, muted when it isn't
+  /// known. Masked amounts are ink: red would have no minus sign beside it to say the same.
+  static func change(_ value: Double?, privacy: Bool = false) -> Color {
+    guard let value else { return muted }
+    return value < 0 && !privacy ? loss : text
+  }
+
+  // MARK: Type
+
+  /// The figure on the line, or on a page narrower than `twoColumns`.
+  static let figure = Font.system(size: 52, weight: .semibold)
+  static let figureNarrow = Font.system(size: 44, weight: .semibold)
+  /// The figure at the top of a panel.
+  static let panelFigure = Font.system(size: 28, weight: .semibold)
+  static let sectionTitle = Font.system(size: 15, weight: .semibold)
+  static let body = Font.system(size: 13)
+  /// The second line of a row.
+  static let detail = Font.system(size: 12)
+  /// Column headers, axes and help. Nothing is smaller.
+  static let caption = Font.system(size: 11, weight: .medium)
+
+  // MARK: Space
+
+  /// The page's left and right margin.
+  static let margin: CGFloat = 28
+  /// Between two columns of sections, and between sections one above the other.
+  static let gap: CGFloat = 48
+  /// The page width from which it has two columns: about a 960-point window, less the sidebar.
+  static let twoColumns: CGFloat = 740
 
   static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
     NSColor(name: nil) { appearance in

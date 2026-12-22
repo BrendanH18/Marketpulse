@@ -1,25 +1,29 @@
 import SwiftUI
 
+/// In the sidebar's order, which ⌘1 to ⌘9 follow.
 enum Workspace: String, CaseIterable, Identifiable {
   case overview = "Overview"
+  case performance = "Performance"
   case holdings = "Holdings"
   case allocation = "Allocation"
+  case watchlist = "Watchlist"
   case activity = "Activity"
   case accounts = "Accounts"
-  case watchlist = "Watchlist"
   case income = "Income"
   case tax = "Tax"
   case automation = "Automation"
   var id: String { rawValue }
-  /// The name shown in the sidebar, header and menus. `rawValue` stays English: it's an identifier.
+  /// The name shown in the sidebar, the window's title and the menus. `rawValue` stays English: it's an
+  /// identifier.
   var title: String {
     switch self {
     case .overview: return String(localized: "Overview")
+    case .performance: return String(localized: "Performance")
     case .holdings: return String(localized: "Holdings")
     case .allocation: return String(localized: "Allocation")
+    case .watchlist: return String(localized: "Watchlist")
     case .activity: return String(localized: "Activity")
     case .accounts: return String(localized: "Accounts")
-    case .watchlist: return String(localized: "Watchlist")
     case .income: return String(localized: "Income")
     case .tax: return String(localized: "Tax")
     case .automation: return String(localized: "Automation")
@@ -27,149 +31,117 @@ enum Workspace: String, CaseIterable, Identifiable {
   }
   var icon: String {
     switch self {
-    case .overview: return "square.grid.2x2"
-    case .holdings: return "chart.pie"
-    case .allocation: return "scope"
+    case .overview: return "chart.xyaxis.line"
+    case .performance: return "chart.line.uptrend.xyaxis"
+    case .holdings: return "list.bullet"
+    case .allocation: return "chart.pie"
+    case .watchlist: return "star"
     case .activity: return "arrow.left.arrow.right"
     case .accounts: return "building.columns"
-    case .watchlist: return "star"
-    case .income: return "arrow.down.to.line"
+    case .income: return "banknote"
     case .tax: return "percent"
     case .automation: return "bolt"
     }
   }
-  /// The sidebar's groups, in `allCases` order, which ⌘1 to ⌘9 follow.
-  static let groups: [[Workspace]] = [
-    [.overview, .holdings, .allocation, .activity, .accounts],
-    [.watchlist, .income, .tax],
-    [.automation],
-  ]
+  /// There are nine digits: the tenth workspace, Automation, has none.
+  var shortcut: KeyboardShortcut? {
+    guard let index = Self.allCases.firstIndex(of: self), index < 9 else { return nil }
+    return KeyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+  }
+  /// The sidebar's groups. Automation follows them on its own.
+  static let portfolio: [Workspace] = [.overview, .performance, .holdings, .allocation, .watchlist]
+  static let records: [Workspace] = [.activity, .accounts, .income, .tax]
+
+  /// One line under the window's title. Counts and what the page covers, never an amount: it stays in
+  /// privacy mode.
+  func subtitle(_ p: DesktopPayload) -> String {
+    let base = p.status.base
+    switch self {
+    case .overview:
+      return p.accounts.count == 1
+        ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
+    case .performance:
+      return p.status.history.first.flatMap { Format.noon($0.date) }
+        .map { String(localized: "Since \(ChartDay.short($0))") } ?? ""
+    case .holdings:
+      return p.positions.count == 1
+        ? String(localized: "1 holding, in \(base)") : String(localized: "\(p.positions.count) holdings, in \(base)")
+    case .allocation: return String(localized: "By asset class")
+    case .watchlist:
+      let count = p.watchlistSymbols?.count ?? p.status.watchlist.count
+      return count == 1 ? String(localized: "1 symbol") : String(localized: "\(count) symbols")
+    case .activity:
+      return p.activity.count == 1
+        ? String(localized: "1 transaction") : String(localized: "\(p.activity.count) transactions")
+    case .accounts:
+      return p.accounts.count == 1 ? String(localized: "1 account") : String(localized: "\(p.accounts.count) accounts")
+    case .income: return String(localized: "Last 12 months, in \(base)")
+    case .tax: return String(localized: "Taxable accounts, in CAD")
+    case .automation: return String(localized: "Prices, snapshots, alerts and backups")
+    }
+  }
 }
 
 enum DesktopSheet: String, Identifiable {
   case transaction, editTransaction, account, editAccount, room, alert, welcome
   case fixedAsset, manualAsset, valuation, assetClass, foreignProperty, targets, restoreBackup
+  /// What a wide window shows beside the workspace.
+  case details
   var id: String { rawValue }
 }
 
 struct PortfolioWindow: View {
   @StateObject private var draft = PortfolioWindowDraft()
-  @FocusState private var searchFocused: Bool
+  /// The details panel opens with the selection until it's closed, and then stays closed.
+  @AppStorage("showsDetails") private var showsDetails = true
   @ObservedObject var model: StatusModel
+  /// The narrowest window with room for the details beside a workspace.
+  static let wide: CGFloat = 960
 
   var body: some View {
     // The rule misreads SwiftUI's labeled trailing closures (`detail:`) on this view as mixed arguments.
     // swift-format-ignore: OnlyOneTrailingClosureArgument
     NavigationSplitView {
-      sidebar
-        .navigationSplitViewColumnWidth(min: 170, ideal: 195, max: 240)
+      ShellSidebar(model: model, section: $draft.section)
+        .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 240)
     } detail: {
       VStack(spacing: 0) {
-        header
-        if let error = model.errorMessage {
-          ShellBanner(
-            text: error, icon: "exclamationmark.triangle", tint: Studio.red,
-            dismiss: model.operationError == nil ? nil : { model.operationError = nil })
-        }
-        if let message = model.message {
-          // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
-          ShellBanner(
-            text: message, icon: "checkmark.circle", tint: Studio.mint, dismiss: { model.message = nil }
-          )
-          .onHover { model.holdMessage(.pointer, $0) }
-        }
-        if model.showUpdateBanner, let update = model.availableUpdate {
-          ShellBanner(
-            text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
-            tint: Studio.mint,
-            actions: [
-              ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
-              ShellBannerAction(
-                String(localized: "Copy Install Command"),
-                help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
-              ) { model.copyInstallCommand() },
-            ],
-            dismissHelp: String(localized: "Hide until the next version"),
-            dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
-        }
-        if let payload = model.desktop {
-          if payload.demo {
-            ShellBanner(
-              text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
-              tint: Studio.mint,
-              actions: model.demoOnly
-                ? []
-                : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
-          }
-          if model.showsStaleQuotes {
-            ShellBanner(
-              text: String(localized: "Cached quotes are in use. Values may be out of date."),
-              icon: "wifi.exclamationmark", tint: Studio.warn)
-          }
-          if !payload.warnings.isEmpty {
-            ShellBanner(
-              text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
-              tint: Studio.warn)
-          }
-          Gate(key: workspaceKey) { workspace(payload) }.equatable()
-        } else if model.loading {
-          Spacer()
-          ProgressView("Opening your portfolio…")
-          Spacer()
-        } else {
-          ContentUnavailableView {
-            Label("Couldn’t load your portfolio", systemImage: "chart.xyaxis.line")
-          } description: {
-            Text("Check the error above, then try refreshing your portfolio.")
-          } actions: {
-            Button("Try again") { model.refresh() }
+        banners
+        DetailColumn(metrics: draft.detail) {
+          if let payload = model.desktop {
+            Gate(key: workspaceKey) { workspace(payload) }.equatable()
+          } else if model.loading {
+            ProgressView("Opening your portfolio…")
+          } else {
+            ContentUnavailableView {
+              Label("Couldn’t load your portfolio", systemImage: "chart.xyaxis.line")
+            } description: {
+              Text("Check the error above, then try refreshing your portfolio.")
+            } actions: {
+              Button("Try again") { model.refresh() }
+            }
           }
         }
-        footer
       }
+      // On the content alone: over the whole window it also coloured the sidebar's selected row.
+      .foregroundStyle(Studio.text)
       .background(Studio.background)
+      .inspector(isPresented: detailsShown) {
+        if let payload = model.desktop {
+          details(payload).inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+        }
+      }
+      .navigationTitle(section.title)
+      .navigationSubtitle(model.desktop.map(section.subtitle) ?? "")
+      .toolbar { toolbar }
     }
-    .tint(Studio.mint)
-    .foregroundStyle(Studio.text)
     // Every workspace lays out in a 560-point detail column: 800 less the widest sidebar.
     .frame(minWidth: 800, minHeight: 680)
-    .toolbar {
-      ToolbarItemGroup {
-        Button {
-          model.togglePrivacy()
-        } label: {
-          Image(systemName: (model.status?.privacy ?? false) ? "eye.slash" : "eye")
-        }
-        .help("Toggle privacy mode")
-        .accessibilityLabel(
-          (model.status?.privacy ?? false) ? String(localized: "Show amounts") : String(localized: "Hide amounts")
-        )
-        .disabled(!model.canEdit)
-        Button {
-          model.refresh()
-        } label: {
-          Image(systemName: "arrow.clockwise")
-        }
-        // Not disabled while one runs: the button would flicker on every timed refresh.
-        .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio")
-        Button {
-          draft.sheet = .transaction
-        } label: {
-          Label("Record transaction", systemImage: "plus")
-        }
-        .help("Record transaction (⌘N)").disabled(!model.canEdit)
-        // Menu bar installs have no File menu, so the window offers the same commands.
-        Menu {
-          Button("Import CSV…") { model.chooseImport() }.disabled(!model.canEdit)
-          Button("Export Ledger…") { model.exportLedger() }.disabled(!model.canEdit)
-          Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
-          Divider()
-          Button("Settings…") { model.showSettingsWindow() }
-        } label: {
-          Label("More", systemImage: "ellipsis.circle")
-        }
-        .help("More")
-      }
+    .onGeometryChange(for: Bool.self) {
+      $0.size.width >= Self.wide
+    } action: { wide in
+      draft.wide = wide
+      if wide && draft.sheet == .details { draft.sheet = nil }
     }
     .sheet(
       item: $draft.sheet,
@@ -191,6 +163,8 @@ struct PortfolioWindow: View {
       case .assetClass: AssetClassSheet(model: model, symbol: draft.assetSymbol)
       case .foreignProperty: ForeignPropertySheet(model: model, symbol: draft.assetSymbol)
       case .targets: TargetsSheet(model: model)
+      case .details:
+        if let payload = model.desktop { DetailsSheet { details(payload) } }
       case .restoreBackup:
         if let selection = draft.pendingRestore {
           RestoreBackupSheet(model: model, backup: selection.backup, path: selection.path)
@@ -261,53 +235,145 @@ struct PortfolioWindow: View {
     draft.sheet = .welcome
   }
 
-  private var sidebar: some View {
-    let badges = WorkspaceBadges(model: model)
-    return List(selection: $draft.section) {
-      ForEach(Workspace.groups, id: \.self) { group in
-        Section {
-          ForEach(group) { item in
-            ShellSidebarRow(workspace: item, badges: badges).tag(item)
-          }
-        }
+  @ViewBuilder private var banners: some View {
+    if let error = model.errorMessage {
+      ShellBanner(
+        text: error, icon: "exclamationmark.triangle", tint: Studio.loss,
+        dismiss: model.operationError == nil ? nil : { model.operationError = nil })
+    }
+    if let message = model.message {
+      // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
+      ShellBanner(text: message, icon: "checkmark.circle", dismiss: { model.message = nil })
+        .onHover { model.holdMessage(.pointer, $0) }
+    }
+    if model.showUpdateBanner, let update = model.availableUpdate {
+      ShellBanner(
+        text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
+        actions: [
+          ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
+          ShellBannerAction(
+            String(localized: "Copy Install Command"),
+            help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
+          ) { model.copyInstallCommand() },
+        ],
+        dismissHelp: String(localized: "Hide until the next version"),
+        dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
+    }
+    if let payload = model.desktop {
+      if payload.demo {
+        ShellBanner(
+          text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
+          actions: model.demoOnly
+            ? []
+            : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
       }
-    }.listStyle(.sidebar)
+      if model.showsStaleQuotes {
+        ShellBanner(
+          text: String(localized: "Cached quotes are in use. Values may be out of date."),
+          icon: "wifi.exclamationmark", tint: Studio.caution)
+      }
+      if !payload.warnings.isEmpty {
+        ShellBanner(
+          text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
+          tint: Studio.caution)
+      }
+    }
   }
 
-  private var header: some View {
-    HStack(alignment: .center) {
-      // In a narrow window the search field shrinks first, then the title shortens: they never overlap.
-      Text(section.title).font(.system(size: 22, weight: .semibold)).lineLimit(1).layoutPriority(2)
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: 16)
-      if section == .holdings || section == .activity {
-        HStack {
-          let search = section == .activity ? $draft.activitySearch : $draft.holdingsSearch
-          Button {
-            searchFocused = true
-          } label: {
-            Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
-          }.buttonStyle(.plain).keyboardShortcut("f").help("Find (⌘F)").accessibilityLabel("Find")
-          TextField(
-            section == .activity ? String(localized: "Search activity") : String(localized: "Search holdings"),
-            text: search
-          ).textFieldStyle(.plain).focused($searchFocused)
-            .onExitCommand {
-              if search.wrappedValue.isEmpty { searchFocused = false } else { search.wrappedValue = "" }
-            }
-          if !search.wrappedValue.isEmpty {
-            Button {
-              search.wrappedValue = ""
-            } label: {
-              Image(systemName: "xmark.circle.fill")
-            }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
-          }
-        }.padding(.horizontal, 10).padding(.vertical, 7).frame(minWidth: 140, maxWidth: 210).background(
-          Studio.panel, in: RoundedRectangle(cornerRadius: 8)
-        ).layoutPriority(1)
+  @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    ToolbarItemGroup {
+      let privacy = model.status?.privacy ?? false
+      Button {
+        model.togglePrivacy()
+      } label: {
+        Image(systemName: privacy ? "eye.slash" : "eye")
       }
-      // The search field's height, so the title stays put from one workspace to the next.
-    }.frame(height: 32).padding(.horizontal, 30).padding(.top, 14).padding(.bottom, 16)
+      .help("Toggle privacy mode")
+      .accessibilityLabel(privacy ? String(localized: "Show amounts") : String(localized: "Hide amounts"))
+      .disabled(!model.canEdit)
+      Button {
+        model.refresh()
+      } label: {
+        Image(systemName: "arrow.clockwise")
+      }
+      // Not disabled while one runs: the button would flicker on every timed refresh.
+      .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio")
+      // Menu bar installs have no File menu, so the window offers the same commands.
+      Menu {
+        Button("Import CSV…") { model.chooseImport() }.disabled(!model.canEdit)
+        Button("Export Ledger…") { model.exportLedger() }.disabled(!model.canEdit)
+        Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
+        Divider()
+        Button("Settings…") { model.showSettingsWindow() }
+      } label: {
+        Label("More", systemImage: "ellipsis")
+      }
+      .menuIndicator(.hidden).help("More")
+    }
+    groupGap
+    ToolbarItem {
+      Button {
+        draft.sheet = .transaction
+      } label: {
+        Label("Record", systemImage: "plus").labelStyle(.titleAndIcon)
+      }
+      .help("Record transaction (⌘N)").accessibilityLabel("Record transaction").disabled(!model.canEdit)
+    }
+    if let selected = draft.hasDetails {
+      groupGap
+      ToolbarItem {
+        Button(action: toggleDetails) {
+          Label("Details", systemImage: "sidebar.trailing")
+        }
+        .help(
+          detailsShown.wrappedValue
+            ? String(localized: "Hide details (⌥⌘I)") : String(localized: "Show details (⌥⌘I)")
+        )
+        .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!selected)
+      }
+    }
+  }
+
+  /// Splits the toolbar's glass into groups. An SDK older than macOS 26 doesn't have it, and `menubar
+  /// install` builds with whichever one the Mac has.
+  @ToolbarContentBuilder private var groupGap: some ToolbarContent {
+    #if compiler(>=6.2)
+      if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
+    #else
+      ToolbarItemGroup {}
+    #endif
+  }
+
+  // MARK: Details
+
+  private var detailsShown: Binding<Bool> {
+    Binding(
+      get: { draft.wide && draft.hasDetails == true && showsDetails },
+      // Also when the panel is dragged shut.
+      set: { showsDetails = $0 })
+  }
+
+  private func toggleDetails() {
+    if draft.wide { showsDetails.toggle() } else { draft.sheet = draft.sheet == .details ? nil : .details }
+  }
+
+  /// Space, Return or a double-click on a row.
+  private func openDetails() {
+    if draft.wide { showsDetails = true } else { draft.sheet = .details }
+  }
+
+  /// What the open workspace says about its selection.
+  @ViewBuilder private func details(_ p: DesktopPayload) -> some View {
+    switch section {
+    case .holdings:
+      HoldingDetails(
+        payload: p, draft: draft.holdings, canEdit: model.canEdit,
+        showSheet: { sheet, symbol in
+          draft.assetSymbol = symbol
+          draft.sheet = sheet
+        })
+    default: EmptyView()
+    }
   }
 
   private var section: Workspace { draft.section ?? .overview }
@@ -332,23 +398,31 @@ struct PortfolioWindow: View {
     switch section {
     case .overview:
       OverviewWorkspace(
-        payload: p, newAccount: { draft.sheet = .account },
+        payload: p, draft: draft.overview, newAccount: { draft.sheet = .account },
         newTransaction: { draft.sheet = .transaction }, welcome: { draft.sheet = .welcome },
-        canEdit: model.canEdit)
+        show: { draft.section = $0 }, canEdit: model.canEdit)
+    case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
     case .holdings:
       HoldingsWorkspace(
-        payload: p, search: $draft.holdingsSearch, accountFilter: $draft.accountFilter, canEdit: model.canEdit,
+        payload: p, draft: draft.holdings, accountFilter: $draft.accountFilter, canEdit: model.canEdit,
         showSheet: { sheet, symbol in
           draft.assetSymbol = symbol
           draft.sheet = sheet
-        })
+        }, openDetails: openDetails)
     case .allocation:
       AllocationWorkspace(
-        payload: p, canEdit: model.canEdit, setTargets: { draft.sheet = .targets },
+        payload: p, draft: draft.allocation, canEdit: model.canEdit, setTargets: { draft.sheet = .targets },
         showHoldings: { draft.section = .holdings })
+    case .watchlist:
+      WatchlistWorkspace(
+        model: model, draft: draft.watchlist,
+        addAlert: { symbol in
+          draft.alertSymbol = symbol
+          draft.sheet = .alert
+        })
     case .activity:
       ActivityWorkspace(
-        payload: p, model: model, canEdit: model.canEdit, search: $draft.activitySearch,
+        payload: p, model: model, draft: draft.activity, canEdit: model.canEdit,
         accountFilter: $draft.accountFilter,
         edit: { t in
           draft.editing = t
@@ -356,7 +430,7 @@ struct PortfolioWindow: View {
         })
     case .accounts:
       AccountsWorkspace(
-        payload: p, canEdit: model.canEdit, add: { draft.sheet = .account },
+        payload: p, draft: draft.accounts, canEdit: model.canEdit, add: { draft.sheet = .account },
         edit: { account in
           draft.editingAccount = account
           draft.sheet = .editAccount
@@ -366,75 +440,37 @@ struct PortfolioWindow: View {
           draft.sheet = .room
         },
         showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
-    case .watchlist:
-      WatchlistWorkspace(
-        model: model,
-        addAlert: { symbol in
-          draft.alertSymbol = symbol
-          draft.sheet = .alert
-        })
-    case .income: IncomeWorkspace(payload: p)
+    case .income: IncomeWorkspace(payload: p, draft: draft.income)
     case .tax:
       TaxWorkspace(
-        model: model, payload: p,
+        model: model, payload: p, draft: draft.tax,
         edit: { t in
           draft.editing = t
           draft.sheet = .editTransaction
         })
     case .automation:
-      AutomationWorkspace(model: model) { backup, path in
+      AutomationWorkspace(model: model, draft: draft.automation) { backup, path in
         draft.pendingRestore = (backup, path)
         draft.sheet = .restoreBackup
       }
     }
   }
-
-  private var footer: some View {
-    HStack(spacing: 8) {
-      Circle().fill(model.errorMessage != nil ? Studio.red : Studio.mint).frame(width: 5, height: 5)
-        .accessibilityHidden(true)
-      // A word space apart, as one line of text would be.
-      HStack(spacing: 3) {
-        Text(
-          model.loading
-            ? String(localized: "Refreshing portfolio…")
-            : model.saving
-              ? String(localized: "Saving…")
-              : model.demo ? String(localized: "Demo portfolio") : String(localized: "Local ledger")
-        ).layoutPriority(2)
-        if let date = model.lastUpdated {
-          // "Updated 3 minutes ago", kept current; the exact time in the tooltip.
-          TimelineView(.periodic(from: .now, by: 30)) { context in
-            Text(verbatim: "· " + String(localized: "Updated \(BridgeDate.relative(date, now: context.date))"))
-          }
-          .help(String(localized: "Updated on \(date.formatted(date: .abbreviated, time: .standard))"))
-          .layoutPriority(2)
-        }
-      }.layoutPriority(2)
-      Spacer(minLength: 12)
-      // The first to shorten in a narrow window.
-      Text("\(model.status?.base ?? "CAD") · Quotes may be delayed").layoutPriority(1)
-    }.font(.system(size: 10)).lineLimit(1).foregroundStyle(Studio.muted).padding(.horizontal, 30)
-      .padding(.vertical, 8)
-      .overlay(alignment: .top) { Rectangle().fill(Studio.line).frame(height: 1) }
-  }
 }
 
-private final class PortfolioWindowDraft: ObservableObject {
-  @Published var sheet: DesktopSheet?
-  @Published var pendingRestore: (backup: BackupInfo, path: String)?
-  /// The entry the `.editTransaction` sheet changes.
-  @Published var editing: DesktopTransaction?
-  /// The account the `.editAccount` sheet changes.
-  @Published var editingAccount: DesktopAccount?
-  /// The type the `.room` sheet opens on.
-  @Published var roomType = "TFSA"
-  /// The symbol the `.valuation`, `.assetClass` and `.foreignProperty` sheets change.
-  @Published var assetSymbol = ""
-  /// The symbol the `.alert` sheet starts with, from a watchlist row ("" for none).
-  @Published var alertSymbol = ""
-  @Published var section: Workspace? = .overview
-  @Published var holdingsSearch = ""
-  @Published var activitySearch = ""
-  @Published var accountFilter = 0
+/// A workspace's details over it, in a window too narrow to have them beside it.
+private struct DetailsSheet<Content: View>: View {
+  @Environment(\.dismiss) private var dismiss
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(spacing: 0) {
+      content.frame(maxHeight: .infinity)
+      HStack {
+        Spacer()
+        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+      }.padding(Studio.gap / 4)
+    }
+    .foregroundStyle(Studio.text).background(Studio.background)
+    .frame(width: 400, height: 560)
+  }
 }
