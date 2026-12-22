@@ -76,12 +76,15 @@ struct HoldingsWorkspace: View {
   /// Under their accounts, the largest account first whatever the holdings are sorted by.
   private func rows(_ positions: [DesktopPosition]) -> [HoldingsRow] {
     guard grouped && accountFilter == 0 else { return positions.map(HoldingsRow.position) }
-    return Dictionary(grouping: positions, by: \.accountId)
-      .map { id, held in (id: id, name: held[0].account, held: held, sum: HoldingsSum(held)) }
-      .sorted { a, b in a.sum.value != b.sum.value ? a.sum.value > b.sum.value : a.id < b.id }
-      .flatMap { account in
-        [.account(id: account.id, name: account.name, sum: account.sum)] + account.held.map(HoldingsRow.position)
-      }
+    let accounts = Dictionary(grouping: positions, by: \.accountId).map { id, held in
+      (id: id, held: held, sum: HoldingsSum(held))
+    }
+    var rows: [HoldingsRow] = []
+    for account in accounts.sorted(by: { ($0.sum.value, $1.id) > ($1.sum.value, $0.id) }) {
+      rows.append(.account(id: account.id, name: account.held[0].account, sum: account.sum))
+      rows += account.held.map(HoldingsRow.position)
+    }
+    return rows
   }
 
   private var columns: LedgerColumns<HoldingsColumn> {
