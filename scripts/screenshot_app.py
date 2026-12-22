@@ -19,7 +19,8 @@ of Yahoo, so nothing is fetched, and the prices it saves are stamped as just fet
 launch. The app itself must not reach the network either:
 
 - `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
-  refresh (`desktop snapshot --fresh`) into `desktop snapshot --cached`, the saved prices;
+  refresh (`desktop snapshot --fresh`, with any other options) into `desktop snapshot --cached`,
+  the saved prices;
 - the proxy variables name a port nothing listens on, so any other request (the Tax workspace's
   quotes, for one) fails at once and the engine falls back to the saved prices, marked cached;
 - the update check reads a local feed that names this version.
@@ -405,8 +406,12 @@ def shoot(
         wrapper.write_text(
             "#!/bin/sh\n"
             "# The app's refresh reads the prices saved on this computer; every other command runs as is.\n"
-            'if [ $# -eq 3 ] && [ "$1 $2 $3" = "desktop snapshot --fresh" ]; then\n'
-            "  set -- desktop snapshot --cached\n"
+            'if [ "$1 $2" = "desktop snapshot" ]; then\n'
+            "  for argument; do\n"
+            "    shift\n"
+            '    [ "$argument" = --fresh ] && argument=--cached\n'
+            '    set -- "$@" "$argument"\n'
+            "  done\n"
             "fi\n"
             f'exec {shlex.quote(str(cli))} "$@"\n'
         )
