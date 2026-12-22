@@ -140,32 +140,42 @@ v99.0.0.
 
 ## Workspaces
 
-- **Overview:** net worth, daily change, unrealized gain, snapshot history,
-  asset allocation, account balances, and recent activity. Above the value chart,
+The sidebar lists the workspaces: your portfolio first, then its records, then Automation. The
+lines at its bottom say when prices were last updated and when the portfolio was last backed
+up, or that a refresh or a save is running. When something needs a look, such as a failed
+refresh or prices from the offline cache, a line with a warning sign says so; click it to open
+**Automation**. The button beside the window's own hides the sidebar (⌃⌘S). [Mac app
+design](design.md) explains how the window is laid out.
+
+- **Overview:** net worth, daily change, gain on cost, snapshot history, account balances,
+  asset mix and latest activity. Above the value chart,
   the change in net worth over the chosen range (or since the first snapshot, if the history
   is shorter; if the latest snapshot is more than a few days old, it names the first and
   last days instead). It includes deposits and withdrawals, so it isn't a return. Point at the chart
   to see a day's date and value, and the change from the start of the range to that day.
-  Point at a slice of the allocation chart, or its row in the legend, to see that class's
-  share.
-- **Holdings:** search, account filters, and native/base currency labels. Click a
-  column header to sort by asset, account, value, weight, gain or today's change; the
+- **Performance:** what your holdings have gained or lost on their cost.
+- **Holdings:** what you own, grouped by account with a subtotal for each, or in one list. Each
+  row gives the quantity and price, the value and its share of your net worth, the gain on cost
+  and today's change; the last row adds up the holdings shown and says how many
+  have no value and aren't counted. Click a column header to sort, within each account when
+  they're grouped; the
   app remembers your choice. Sorted by a number, positions without one stay at the bottom
-  either way. **Weight**
-  is each position's share of your net worth, also with an account filter on; when net
-  worth is zero or negative, weights show "—". A line
-  above the table totals the value and gain of the positions shown, and says how many
-  have no value and aren't counted. Privacy mode masks weights and totals. In a narrow
-  window the table keeps Asset, Value, Weight, Gain and Today, with the account under the
-  asset and the quantity and price under the value. Holdings and Activity each remember their own search while the window is open.
-  Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear search** keeps the selected account. **Clear filters**
+  either way. The share is always of your whole net worth, also with an account filter on; when net
+  worth is zero or negative, it's left out. Privacy mode masks shares and totals.
+  Select a holding to open its details beside the table: its cost, its price and how old that
+  is, its asset class, and the actions for it. The toolbar's last button (⌥⌘I) closes the
+  details and brings them back. In a window narrower than 960 points they open over the table,
+  with that button, Space, Return or a double-click, and the table leaves out the gain on cost
+  when there's no room for it.
+  Holdings and Activity each remember their own search while the window is open.
+  Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear filters**
   on an empty result returns to all accounts and clears the current search.
   Missing prices remain unavailable rather than becoming zero.
   **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or
   bond**, valued by the interest it earns from its start date to maturity, or a
   **property or other asset** you value yourself, with its asset class. The symbol is a
-  short code of your own and can't be one already in your portfolio. Select a row and open its actions menu, or right-click it,
-  to **Record a valuation…** of an asset you value yourself (its value is the latest
+  short code of your own and can't be one already in your portfolio. In a holding's details, or by right-clicking its row,
+  you can **Record a valuation…** of an asset you value yourself (its value is the latest
   one), to **Change asset class…** of any symbol, which moves it in Allocation, or to set
   whether it counts toward the T1135 estimate in Tax with **Foreign property (T1135)…**
   ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default: market-priced
@@ -175,8 +185,7 @@ v99.0.0.
 - **Allocation:** each asset class against the targets you set with **Set targets…**
   (`marketpulse allocation --target`): its share now, its target, the drift in
   percentage points, and the amount to add or reduce to reach the target at today's
-  prices. A bar shows each class's share with a mark at its target, in the caution
-  colour when it's 5 or more points away. When a negative balance, such as overdrawn cash,
+  prices. Two bars, one over the other, compare the mix now with the mix you aim for. When a negative balance, such as overdrawn cash,
   puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. These are suggestions only; MarketPulse never places trades. Targets can't add
   up to more than 100%; saving replaces them all, and clearing every field removes them.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
@@ -212,9 +221,8 @@ v99.0.0.
   over-contributed; privacy mode hides it. With more than one account, each account
   shows its share of net worth, unless an account's balance is negative.
 - **Watchlist:** add/remove symbols and create/delete price or daily-change alerts.
-  Right-click a symbol to create an alert or remove it. An alert's status (Watching,
-  Triggered or Disabled) shows as a coloured label, and the sidebar counts triggered
-  alerts.
+  Right-click a symbol to create an alert or remove it. Each alert says whether it's Watching,
+  Triggered or Disabled, and the sidebar counts triggered alerts.
 - **Income:** recorded monthly distributions and interest, converted at current FX,
   with the 12-month total and monthly average. Point at a month to see its amount; the
   current month is drawn lighter, as month to date.
@@ -349,12 +357,16 @@ which includes contributions; they are not a time-weighted return chart.
 
 | Shortcut | Does |
 | --- | --- |
-| ⌘1 to ⌘9 | Overview, Holdings, Allocation, Activity, Accounts, Watchlist, Income, Tax, Automation (**Workspace** menu) |
+| ⌘1 to ⌘9 | Overview, Performance, Holdings, Allocation, Watchlist, Activity, Accounts, Income, Tax (**Workspace** menu, which also has Automation) |
 | ⌘N | Record a transaction (**File** menu), from anywhere in the app |
 | ⌘R | Refresh (**Workspace** menu) |
 | ⇧⌘H | Hide or show amounts (privacy mode) |
 | ⌘I / ⌘E | Import a CSV / export the ledger |
 | ⌘0 | Open the portfolio window |
+| ⌘F | Search in **Holdings** or **Activity** |
+| ⌥⌘I | Show or hide the selected holding's details |
+| ⌃⌘S | Show or hide the sidebar (**View** menu) |
+| Space / Return | Open the selected holding's details; Return edits the selected transaction in **Activity** |
 | ⌘, | Settings |
 | Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** (asks first) |
@@ -364,7 +376,7 @@ and field. VoiceOver names every icon-only button, reads each chart as a summary
 value history's start, end, change in words, low and high; each asset class's share;
 income's total and best month) with each point or bar available on its own, and reads an
 account, recent transaction, or tax row as one line. The Holdings and Activity tables read
-row by row with their column headings, and a holding's symbol, name, and details are one cell. Gains and losses always
+row by row, each figure after its column's name. Gains and losses always
 carry a sign or the words "gain"/"loss", never colour alone. The window's text colours
 meet WCAG AA contrast (4.5:1) in light and dark appearance, including on tinted banners;
 `tests/test_palette_contrast.py` keeps it that way. The app has no animations of its own,
@@ -375,8 +387,8 @@ while the pointer is over them), and errors stay until you close them.
 ## Automation
 
 When it opens, and after every change you make, the app shows your ledger straight away
-with the prices it already has, then refreshes them in the background (the footer says
-"Refreshing portfolio…"). Saving never waits for the network, and you can keep working
+with the prices it already has, then refreshes them in the background (the bottom of the sidebar says
+"Refreshing…"). Saving never waits for the network, and you can keep working
 during a refresh.
 
 While the app runs, every refresh checks quotes and alerts, records a daily

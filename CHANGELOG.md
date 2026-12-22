@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Mac app's window has a new design, like a well-kept ledger: ruled lines instead of
+  cards, figures in columns under their headers, and totals ruled off. The sidebar puts your
+  portfolio first and its records under it, says when prices were updated and when the
+  portfolio was backed up, and can be hidden. ⌘1 to ⌘9 follow its new order.
+- Select a holding in the Mac app to see its details beside the table, or over it in a narrow
+  window. Holdings are grouped by account with a subtotal for each, or shown as one list.
+- A **Performance** workspace in the Mac app, for now with the gain on cost.
 - Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
   on a transfer an excluded sale lists in Tax, changes its price, the price's currency
   and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
@@ -21,19 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
   requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
 - Point at the Mac app's charts for details: the value chart shows a day's date and value,
-  the allocation chart a class's share, and the income chart a month's amount. Above the
+  and the income chart a month's amount. Above the
   value chart, the change in net worth over the chosen range (deposits and withdrawals
   included, so it isn't a return). Income adds the 12-month total and monthly average, with
   the current month drawn lighter as month to date.
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
-  your choice. Holdings gains a **Weight** column (share of net worth) and a line totalling
+  your choice. Holdings gains each position's share of net worth and a row totalling
   the value and gain of the positions shown. Activity filters by type: buys and sells,
   income, deposits, withdrawals and fees, or transfers and adjustments.
 - Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
   XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
   price alert forms suggest symbols you hold, watch or have traded as you type, without going
   online.
-- Allocation in the Mac app shows each class as a bar against its target, and Accounts shows
+- Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
   the contribution room used against the room available, and each account's share of net
   worth.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
@@ -45,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already has and refreshes them in the background, and a form closes as soon as its entry is
   saved. Amounts hide the moment you ask. Charts, tables and search do much less work on
   each redraw.
-- Simpler menus in the Mac app. The sidebar is just the workspaces, in three groups; import,
+- Simpler menus in the Mac app. The sidebar is just the workspaces; import,
   export, the terminal and Settings moved to a **…** menu in the toolbar. The menu bar popover
   is narrower and unboxed, lists an alert only once it has triggered, and keeps the terminal,
   Settings and Quit in its own **…** menu.
@@ -57,18 +64,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Commands start with less work, and long tables such as `activity --all` and `realized`
   take far less work to print. Their output is unchanged.
 - The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
-  cards, panels and filter bars rearrange instead of clipping, and Tax's tables show each
+  sections and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name. In a narrow window Holdings and Activity show
-  fewer columns, so value, gain and amount stay in sight: Holdings puts the account under the
-  asset and the quantity and price under the value; Activity puts the account and note under
+  fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
+  holding's details, and Activity puts the account and note under
   the entry and the FX rate under the amount. Income's month labels name the year only at
   January.
 - The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
-  fills in the symbol, and alerts show their status as a coloured label. Every notice above a
+  fills in the symbol. Every notice above a
   workspace has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
-  few seconds and are read out by VoiceOver; errors stay until you close them. The footer
-  says how long ago the portfolio was updated.
+  few seconds and are read out by VoiceOver; errors stay until you close them.
 - The Mac app's forms open with the cursor in the first field you need, and the price alert
   and account forms say what's missing before you can save.
 - The terminal app opens on your saved ledger and prices straight away, then refreshes in the

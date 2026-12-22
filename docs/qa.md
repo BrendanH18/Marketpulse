@@ -65,11 +65,14 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 1. **Launch.** Desktop mode: the portfolio window opens by itself and the app has
    its Dock icon (dark teal square, mint heartbeat line). Menu bar mode: no window
    at launch. On a second launch the portfolio appears in under a second, while the
-   footer still says "Refreshing portfolio…", with no cached-quotes warning during
-   that refresh. The sidebar has three groups (Overview to Accounts, Watchlist to Tax,
-   Automation) and nothing below them.
-2. **Overview.** Metrics show values. "Your accounts" lists only Everyday TFSA and
-   Cash Account. Recent activity shows + / − signs. A warning says "Archived account
+   bottom of the sidebar still says "Refreshing…", with no cached-quotes warning during
+   that refresh. The sidebar has three groups (Overview to Watchlist; Activity to Tax, under
+   "Records"; Automation), and at the bottom "Updated at …" and "Backed up …". The open
+   workspace's name is white on the accent colour while the sidebar has the focus, and dark on
+   grey otherwise.
+2. **Overview.** The net worth and both changes under it show values. **Accounts** lists only
+   Everyday TFSA and Cash Account, and its last row, ruled off, gives their total. **Latest
+   activity** shows + / − signs. A warning says "Archived account
    Old RRSP still holds investments or cash…". Charts or their empty states render
    without clipping. Above the value chart, "Up …" or "Down …" with a percentage and
    "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest snapshot
@@ -77,22 +80,25 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    shows a line, a dot and a callout with that day's date and value that stays inside the
    chart at both ends, and the line above changes to "… from <date> to <date>"; moving off
    clears it. With the pointer resting on the chart, changing the range with the keyboard
-   hides the line, dot and callout until the pointer moves. Pointing at an allocation slice or its legend row dims the other classes and
-   shows the class's share in the middle.
+   hides the line, dot and callout until the pointer moves. **Mix** names each class beside
+   its colour, with its share. **Performance** shows the same gain on cost.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
-   and choose **Clear filters** to restore all rows and accounts. No striped empty rows below the data.
-   Value is sorted largest first, with an arrow on its header. Clicking Asset sorts A–Z, a
-   second click Z–A; Weight, Gain and Today sort largest first, and a position with no price
-   stays at the bottom both ways. Quit and reopen: the last sort is kept. The line above the
-   table reads "N positions · Value … · Gain …"; with the account filter on, it adds "…% of
-   portfolio". Privacy mode masks Weight and the totals.
+   and choose **Clear filters** to restore all rows and accounts.
+   Holdings are grouped by account, each with a subtotal in bold that can't be selected.
+   Value is sorted largest first within each account, with an arrow on its header. Clicking
+   Holding sorts A–Z, a second click Z–A; Gain on cost and Today sort largest first, and a
+   position with no price stays at the bottom both ways. **Not grouped** makes it one list. Quit
+   and reopen: the last sort and grouping are kept. The last row reads "Total"; with the
+   account filter on, the share of net worth follows its value. Privacy mode masks shares and totals.
+   Select a holding: its details open beside the table, ↑ and ↓ move the selection past the
+   subtotals, and the details follow. ⌥⌘I closes them and brings them back.
 4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
-   the split shows "×2". No Old RRSP rows. The header reads "+ money in, − money out".
+   the split shows "×2". No Old RRSP rows. The line under the table reads "+ money in, − money out".
    Clicking Date sorts oldest first, a second click back to newest first; Type, Symbol and
    Account sort too, with entries that have no symbol last. Type › Income leaves only the
-   dividend (and any interest or DRIP), and the count follows. With a type chosen, search
+   dividend (and any interest or DRIP), and the count under the table follows. With a type chosen, search
    `no-such-entry`: **Clear filters** resets the search, the account and the type.
 5. **Accounts.** Exactly the two active accounts, and a "1 archived" link (no names).
    Each shows "…% of net worth" under its value (masked in privacy mode). A contribution
@@ -104,8 +110,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
    Watched symbols are rows in one panel; right-click one for **Create Alert…** (the form
    opens with that symbol filled in and the cursor in the threshold) and **Remove from
-   Watchlist**. Each alert shows Watching, Triggered or Disabled as a coloured
-   label, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
+   Watchlist**. Each alert says Watching, Triggered (with a bell in the caution colour) or
+   Disabled, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
    form opens with the cursor in Symbol and says "Enter the symbol to watch." until there is
    one.
 7. **Income.** Month labels read like "Nov 25". A line above the chart gives the 12-month
@@ -165,9 +171,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     unreadable contrast. Note anything that looks unfinished. Confirmations such as
     "Transaction recorded" close by themselves after about 5 seconds, but not while the
     pointer is over them; errors stay until you close them. Every banner (error,
-    confirmation, update, demo, cached quotes, ledger warning) lines up with the title. The
-    footer reads "Updated just now", then "Updated 1 minute ago" without a refresh, with the
-    exact time in its tooltip.
+    confirmation, update, demo, cached quotes, ledger warning) lines up with the page under it. The
+    bottom of the sidebar gives the time of the last update, with its date and seconds in the
+    tooltip.
 15. **Failed transaction save.** With a QA-only CLI wrapper, let a transaction
     command finish successfully, then return an error. Save a fictional deposit:
     the sheet closes, the message reads "Transaction recorded. Its confirmation
@@ -210,7 +216,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       importing adds the rows and creates their accounts.
     - Rebuild with `--empty`, then **Create your first account:** the account form opens,
       and the new account appears on Overview. Changing **Show totals in** to USD before
-      that changes the footer to "USD".
+      that makes Overview's subtitle end "in USD".
     With the seeded ledger (no `--empty`), the welcome never appears by itself. With the
     **Record transaction** sheet open, **Help › Welcome to MarketPulse** shows the welcome
     as soon as you cancel that sheet, not on top of it.
@@ -249,7 +255,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       In Light, visit every workspace and open each sheet (⌘N, New account, Create alert,
       Import, Welcome): all text, chart colours, warnings ("Archived account Old RRSP…")
       and errors are readable. The menu bar popover keeps its terminal theme.
-    - **Portfolio:** **Show totals in** USD changes the footer to "USD". **Default
+    - **Portfolio:** **Show totals in** USD makes Overview's subtitle end "in USD". **Default
       account** Cash Account preselects it in ⌘N. **Hide amounts** masks amounts as
       "••••", the same as the eye button. `marketpulse config` (with the QA app's
       `MARKETPULSE_CONFIG`) shows the new values.
@@ -420,22 +426,22 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
     ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
     target, the drift, and "Add …" or "Reduce by …", and the note says these are
-    suggestions only. Each class has a bar with a mark at its target, in the caution colour
-    when the drift is 5 points or more, like the Drift column. Privacy mode hides the table.
+    suggestions only. Two bars compare the mix now with the targets, a colour to each class.
+    Privacy mode hides the table and the bars.
     Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
-    disappear, a note says why, the numbers and the drift colouring stay, and no account in
+    disappear, a note says why, the numbers stay, and no account in
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
-26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to each workspace in sidebar order, and the
-    **Workspace** menu lists them, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
+26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
+    **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
     saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
     refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
     Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
-    Income chart its total and highest month. A Holdings row's asset cell, an Overview
-    account or recent-activity row, and a Tax security row each read as one line, with
+    Income chart its total and highest month. A Holdings row (each figure after its
+    column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
     "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
     reports no errors on any workspace.
 
@@ -464,18 +470,18 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
-    the footer stays at the bottom. Overview's cards and panels stack, the Holdings and
-    Activity filter bars wrap, Allocation lists each class as a block, and the Holdings and
-    Activity title never collides with the search field. Holdings shows Asset, Value, Weight,
-    Gain and Today, with the account under the asset and the quantity and price under the
-    value; Activity shows Date, Entry and Amount, with the account and note under the entry
-    and the FX rate under the amount. Both still sort by their headers, and selecting a row
-    doesn't move the table. At the size the window opens at (1,200 points) both tables show
-    every column without scrolling sideways. Income's month labels fit under the bars. In Tax, the realized-gains and **Before year end** tables
-    show each row's amounts on lines under its name, with no column headers, and the year
-    row's buttons show only their icons. Then make the window 1400 points or wider: Overview has
-    three cards across and its panels side by side, accounts sit two to a row, and each
-    filter bar is one line.
+    the sidebar's status lines stay at the bottom. Overview's sections stack, and the filter
+    bars of Holdings and Activity take two lines. Holdings shows Holding, Quantity, Value and
+    Today, with the gain on cost once there's room; Activity shows Date, Entry and Amount, with
+    the account and note under the entry and the FX rate under the amount. Both still sort by
+    their headers. Select a holding and press Space: its details open over the table, and
+    widening the window past 960 points closes them there and shows them beside it. At the
+    size the window opens at (1,200 points) both tables show
+    every column. Income's month labels fit under the bars. In Tax, the realized-gains and
+    **Before year end** tables keep the gain or loss in its column and put the other amounts
+    under each name. Then make the window 1400 points or wider: Overview has
+    two sections side by side, and each filter bar is one line. Hide the sidebar with the button
+    beside the window's own, and bring it back.
 
 Quit the QA app with ⌘Q when done.
 
@@ -483,13 +489,15 @@ Quit the QA app with ⌘Q when done.
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus the Record Transaction sheet, on
-a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
+1440×900, plus a few states (a holding's details, privacy mode, the demo, the Record
+Transaction sheet), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
 the size the window actually got. Download them with
 `gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
-terminal needs the Screen Recording and Accessibility permissions). They show only the top of
-each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
+terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
+French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
+it and back, each a command of `scripts/drive_app.swift`, and the window widths to take it at.
+They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds
 

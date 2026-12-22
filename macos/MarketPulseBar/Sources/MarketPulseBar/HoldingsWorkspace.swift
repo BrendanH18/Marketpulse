@@ -206,7 +206,7 @@ struct HoldingsWorkspace: View {
       LedgerCell(
         quantity, detail: p.stale ? String(localized: "\(price) · cached") : price,
         detailTint: p.stale ? Studio.caution : Studio.muted,
-        // In words, so a cached price never depends on its colour or the dot.
+        // In words, so a cached price never depends on its colour.
         spoken: ["\(quantity) \(price)", note].compactMap { $0 }.joined(separator: ". ")
       ).help(note ?? "")
     case .value:

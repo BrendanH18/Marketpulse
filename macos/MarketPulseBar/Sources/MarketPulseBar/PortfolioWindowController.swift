@@ -10,12 +10,10 @@ final class PortfolioWindowController: NSWindowController {
     let host = NSHostingController(rootView: PortfolioWindow(model: model))
     // NSHostingView alone drops SwiftUI toolbars, which hold refresh, privacy and ⌘N.
     host.sceneBridgingOptions = [.toolbars, .title]
-    let window = NSWindow(contentViewController: host)
+    let window = LedgerWindow(contentViewController: host)
     window.title = "MarketPulse"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
-    // A page's own rules are enough. Left to the system, one shows up under some workspaces' toolbar only.
-    window.titlebarSeparatorStyle = .none
     window.tabbingMode = .disallowed
     window.setContentSize(NSSize(width: 1200, height: 850))
     window.center()
@@ -32,6 +30,15 @@ final class PortfolioWindowController: NSWindowController {
     showWindow(nil)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate()
+  }
+}
+
+/// Without the title bar's own line: SwiftUI sets that style again and again, so the line came and went
+/// as workspaces and sheets opened, and a page's own rules are enough.
+private final class LedgerWindow: NSWindow {
+  override var titlebarSeparatorStyle: NSTitlebarSeparatorStyle {
+    get { .none }
+    set {}
   }
 }
 
