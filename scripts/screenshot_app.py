@@ -3,6 +3,7 @@
     uv run --locked python scripts/screenshot_app.py --app path/to/MarketPulse.app --out shots
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --language fr         # in French
 
 For each appearance (light, dark) the app is launched once; at each window size (800x680, the
 smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
@@ -129,6 +130,7 @@ STATES = [
         widths=(800,),
     ),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
+    State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
 ]
 
@@ -387,11 +389,15 @@ def size_arg(text: str) -> str:
 class Shooter:
     """Drives one running copy of the app and saves its window."""
 
-    def __init__(self, driver: Path, pid: int, out: Path, debug: bool):
+    def __init__(self, driver: Path, pid: int, out: Path, debug: bool, words: dict[str, str] | None = None):
         self.driver, self.pid, self.out, self.debug = driver, pid, out, debug
+        self.words = words or {}  # the app's language, by the English that the steps are written in
         self.rows: list[dict[str, str]] = []
 
     def drive(self, *args: str, check: bool = True) -> str:
+        if args[0] == "workspace":
+            args = ("menu", "Workspace", *args[1:])
+        args = (args[0], *(self.words.get(arg, arg) for arg in args[1:]))
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
@@ -422,8 +428,22 @@ class Shooter:
         self.rows.append({"file": "", "note": f"not captured: {why.splitlines()[0]}", **row})
 
 
+def french() -> dict[str, str]:
+    """The app's own translations, and the names of the system's menus."""
+    strings = ROOT / "macos" / "MarketPulseBar" / "Localization" / "fr.lproj" / "Localizable.strings"
+    text = r'"((?:[^"\\]|\\.)*)"'
+    pairs = re.findall(f"^{text} = {text};", strings.read_text(encoding="utf-8"), re.MULTILINE)
+    return {"File": "Fichier", "Help": "Aide", **dict(pairs)}
+
+
 def shoot(
-    app: Path, out: Path, appearances: list[str], sizes: list[str], display: str | None, debug: bool
+    app: Path,
+    out: Path,
+    appearances: list[str],
+    sizes: list[str],
+    display: str | None,
+    debug: bool,
+    language: str = "en",
 ) -> list[dict[str, str]]:
     binary = app / "Contents" / "MacOS" / "MarketPulseBar"
     cli = app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse"
@@ -480,12 +500,12 @@ def shoot(
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
                 restamp(data, providers)
-                # English, with Canadian number formats, and scroll bars that show only while scrolling, as
-                # on a Mac with a trackpad, for this process only.
-                command = [str(binary), "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
+                # With Canadian number formats, and scroll bars that show only while scrolling, as on a Mac
+                # with a trackpad, for this process only.
+                command = [str(binary), "-AppleLanguages", f"({language})", "-AppleLocale", f"{language}_CA"]
                 command += ["-AppleShowScrollBars", "WhenScrolling"]
                 process = subprocess.Popen(command, env=env, cwd="/")
-                shooter = Shooter(driver, process.pid, out, debug)
+                shooter = Shooter(driver, process.pid, out, debug, french() if language == "fr" else None)
                 try:
                     shooter.settle()  # the window is up
                     wait_for_backend(quiet=1.0)  # and has shown the ledger, then refreshed
@@ -515,7 +535,6 @@ def shoot(
                                 shooter.missed(name, str(e), view=state.name, **meta)
                             else:
                                 shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
-                                print("TEMP", shooter.drive("selected", check=False))
                             for step in state.back:
                                 shooter.drive(*shlex.split(step), check=False)
                                 shooter.settle()
@@ -563,6 +582,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="Where to save the PNGs and index.md (created if missing).")
     parser.add_argument("--appearance", nargs="+", choices=APPEARANCES, default=APPEARANCES)
     parser.add_argument("--size", nargs="+", type=size_arg, default=SIZES, help="Window sizes in points.")
+    parser.add_argument("--language", choices=["en", "fr"], default="en", help="The app's language.")
     parser.add_argument(
         "--display",
         type=size_arg,
@@ -597,7 +617,7 @@ def main() -> None:
     out: Path = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug)
+    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug, args.language)
     seconds = time.monotonic() - started
     write_index(out, rows, seconds)
     saved = len([r for r in rows if r["file"]])

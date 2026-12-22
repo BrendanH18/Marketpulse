@@ -378,7 +378,7 @@ struct LedgerFact: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      LedgerLabel(name, detail: detail)
+      LedgerLabel(name, detail: detail, tint: Studio.muted)
       Spacer(minLength: 0)
       Text(verbatim: value).monospacedDigit().foregroundStyle(tint)
         .multilineTextAlignment(.trailing).textSelection(.enabled)
@@ -394,17 +394,19 @@ struct LedgerFact: View {
 struct LedgerLabel: View {
   let text: String
   var detail: String?
+  var tint: Color
   var detailTint: Color
 
-  init(_ text: String, detail: String? = nil, detailTint: Color = Studio.muted) {
+  init(_ text: String, detail: String? = nil, tint: Color = Studio.text, detailTint: Color = Studio.muted) {
     self.text = text
     self.detail = detail
+    self.tint = tint
     self.detailTint = detailTint
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(verbatim: text).font(Studio.body)
+      Text(verbatim: text).font(Studio.body).foregroundStyle(tint)
       if let detail, !detail.isEmpty {
         Text(verbatim: detail).font(Studio.detail).foregroundStyle(detailTint)
           .fixedSize(horizontal: false, vertical: true)

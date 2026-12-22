@@ -90,7 +90,7 @@ struct AccountsWorkspace: View {
               a.name,
               detail: [
                 DesktopAccount.typeLabel(a.type), a.institution, columns.contains(.tracking) ? "" : tracking(a),
-              ].filter { !$0.isEmpty }.joined(separator: " · "))
+              ].filter { !$0.isEmpty }.joined(separator: " · "), detailLines: columns.contains(.tracking) ? 1 : 2)
           case .tracking: LedgerCell(tracking(a), tint: Studio.muted)
           case .share: LedgerCell(netWorthShare(row).map { privacy ? Format.mask : $0 } ?? "—")
           case .value: LedgerCell(Format.money(row?.value ?? 0, base, privacy: privacy))

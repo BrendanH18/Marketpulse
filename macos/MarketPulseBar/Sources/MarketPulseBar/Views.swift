@@ -22,6 +22,7 @@ struct MarketPulseBarApp: App {
       CommandGroup(after: .newItem) {
         LedgerFileCommands(model: delegate.model)
       }
+      SidebarCommands()
       CommandMenu("Workspace") {
         WorkspaceCommands(model: delegate.model)
       }

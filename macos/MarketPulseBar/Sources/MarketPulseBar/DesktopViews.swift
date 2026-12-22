@@ -467,7 +467,7 @@ private struct DetailsSheet<Content: View>: View {
       content.frame(maxHeight: .infinity)
       HStack {
         Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).tint(Studio.fill)
       }.padding(Studio.gap / 4)
     }
     .foregroundStyle(Studio.text).background(Studio.background)

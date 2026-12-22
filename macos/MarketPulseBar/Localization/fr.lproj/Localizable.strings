@@ -34,6 +34,8 @@
 "Cached quotes are in use. Values may be out of date." = "Des cours en cache sont utilisés. Les valeurs peuvent être périmées.";
 "Opening your portfolio…" = "Ouverture de votre portefeuille…";
 "Try again" = "Réessayer";
+"Toggle sidebar" = "Afficher ou masquer la barre latérale";
+"Toggle sidebar (⌃⌘S)" = "Afficher ou masquer la barre latérale (⌃⌘S)";
 "Toggle privacy mode" = "Activer ou désactiver le mode confidentiel";
 "Show amounts" = "Afficher les montants";
 "Hide amounts" = "Masquer les montants";

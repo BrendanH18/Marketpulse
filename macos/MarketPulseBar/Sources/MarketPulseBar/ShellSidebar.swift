@@ -19,6 +19,16 @@ struct ShellSidebar: View {
       }
     }
     .listStyle(.sidebar)
+    .toolbar {
+      // SwiftUI adds this button to a window of its own, but not to one that AppKit made.
+      ToolbarItem {
+        Button {
+          NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+        } label: {
+          Label("Toggle sidebar", systemImage: "sidebar.leading")
+        }.help("Toggle sidebar (⌃⌘S)")
+      }
+    }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       ShellStatusLines(status: status) { section = .automation }
     }

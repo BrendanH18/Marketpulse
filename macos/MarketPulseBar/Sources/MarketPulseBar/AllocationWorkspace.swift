@@ -51,7 +51,7 @@ struct AllocationWorkspace: View {
         } trailing: {
           HStack(spacing: 12) {
             Text("Allocated: \(shownPercent(payload.targets?.map(\.weight).reduce(0, +) ?? 0))")
-            Button("Change targets…", action: setTargets).disabled(!canEdit)
+            Button("Change targets…", action: setTargets).foregroundStyle(Studio.text).disabled(!canEdit)
           }
         }
       }

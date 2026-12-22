@@ -70,8 +70,6 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
         }
       }
       .listStyle(.inset).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 1)
-      // The first row goes right under the header's hairline.
-      .contentMargins(.top, 0, for: .scrollContent)
       if let total {
         LedgerTotalRow(columns, cell: total).padding(.bottom, 16).modifier(edges.inset)
       }

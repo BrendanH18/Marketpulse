@@ -14,6 +14,8 @@ final class PortfolioWindowController: NSWindowController {
     window.title = "MarketPulse"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
+    // A page's own rules are enough. Left to the system, one shows up under some workspaces' toolbar only.
+    window.titlebarSeparatorStyle = .none
     window.tabbingMode = .disallowed
     window.setContentSize(NSSize(width: 1200, height: 850))
     window.center()
