@@ -906,3 +906,21 @@ def demo_tax() -> dict:
     """The demo portfolio's tax report, from the same fictional ledger as `demo_snapshot`."""
     with demo_tracker() as tracker:
         return {**tax_report(tracker), "demo": True}
+
+
+def demo_performance() -> dict:
+    """The demo portfolio's returns; the same fictional ledger and history as `demo_snapshot`."""
+    from .desktop_reports import performance_report
+
+    with demo_tracker() as tracker:
+        tracker.backfill()
+        tracker.valuation()  # today's value, as `demo_snapshot` records it
+        return performance_report(tracker, demo=True)
+
+
+def demo_invest(amount: float, *, from_cash: bool = False) -> dict:
+    """A plan for new money in the demo portfolio, against its own targets."""
+    from .desktop_reports import invest_report
+
+    with demo_tracker() as tracker:
+        return invest_report(tracker, amount, from_cash=from_cash, demo=True)

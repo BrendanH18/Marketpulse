@@ -1115,6 +1115,37 @@ def rebalance_table(rows: Sequence[RebalanceRow], base: str, *, privacy: bool = 
     return t
 
 
+def invest_table(plan: dict, *, privacy: bool = False) -> RenderableType:
+    """`allocation --invest`: what each asset class gets, and where that leaves it."""
+    base = plan["base_currency"]
+    source = "of your cash" if plan["from_cash"] else "of new money"
+    t = table(
+        "Class",
+        ("Invest", "right"),
+        ("Weight now", "right"),
+        ("Weight after", "right"),
+        ("Target", "right"),
+        title=f"Investing {fmt.money(plan['amount'], base, privacy=privacy)} {source}",
+    )
+    for r in plan["rows"]:
+        t.add_row(
+            Text(r["label"], style="bright"),
+            Text(fmt.money(r["invest"], base, privacy=privacy) if r["invest"] else DASH, style="accent"),
+            Text(fmt.pct(r["weight"], sign=False)),
+            Text(fmt.pct(r["weight_after"], sign=False)),
+            Text(fmt.pct(r["target"], sign=False) if r["target"] else DASH, style="muted"),
+        )
+    notes = []
+    if plan["unassigned"]:
+        left = fmt.money(plan["unassigned"], base, privacy=privacy)
+        notes.append(f"{left} has no target: your targets add up to {plan['targets_total']:g}%.")
+    if not plan["complete"]:
+        notes.append("Holdings without a price are left out of the weights.")
+    if plan["stale"]:
+        notes.append("Some prices are out of date.")
+    return Group(t, *(Text(note, style="warn") for note in notes))
+
+
 def search_table(results: Sequence[SearchResult]) -> Table:
     t = table("Symbol", "Name", "Exchange", "Type")
     for r in results:

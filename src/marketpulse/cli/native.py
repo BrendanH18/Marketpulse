@@ -144,6 +144,44 @@ def desktop_tax(app: App, demo: bool) -> None:
         os._exit(0)
 
 
+@desktop.command("performance")
+@click.option("--demo", is_flag=True, help="The fictional demo portfolio's returns; no real ledger or network access.")
+@click.pass_obj
+def desktop_performance(app: App, demo: bool) -> None:
+    """JSON returns and the saved history behind them, from saved prices. Records nothing."""
+    from ..desktop import demo_performance
+    from ..desktop_reports import performance_report
+
+    try:
+        payload = demo_performance() if demo else performance_report(app.reader())
+    except (ValueError, OSError) as e:
+        fail(str(e))
+    click.echo(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+
+
+@desktop.command("invest")
+@click.argument("amount")
+@click.option("--from-cash", is_flag=True, help="Invest cash the portfolio already holds, instead of new money.")
+@click.option("--demo", is_flag=True, help="Plan for the fictional demo portfolio; no real ledger or network access.")
+@click.pass_obj
+def desktop_invest(app: App, amount: str, from_cash: bool, demo: bool) -> None:
+    """JSON plan: how to divide AMOUNT over the asset classes to get nearest your targets without selling."""
+    from ..desktop import demo_invest
+    from ..desktop_reports import invest_report
+
+    try:
+        value = float(amount)
+    except ValueError:
+        value = 0.0  # refused like any other amount that can't be invested
+    try:
+        payload = (
+            demo_invest(value, from_cash=from_cash) if demo else invest_report(app.reader(), value, from_cash=from_cash)
+        )
+    except (ValueError, OSError) as e:
+        fail(str(e))
+    click.echo(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+
+
 @desktop.command("tax-csv")
 @click.option("-y", "--year", type=int, default=None, help="Only this year's dispositions.")
 @click.argument("path", type=click.Path(dir_okay=False, path_type=Path))
