@@ -126,7 +126,7 @@ struct TransactionSheet: View {
       }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
-          .font(Studio.caption).foregroundStyle(Studio.muted)
+          .font(Studio.note).foregroundStyle(Studio.muted)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving || draft.request != nil)
@@ -263,7 +263,7 @@ struct TransactionSheet: View {
   }
 
   private func caption(_ text: String) -> some View {
-    Text(text).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.note).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
   }
 }
 
@@ -310,7 +310,7 @@ struct AccountSheet: View {
         Toggle("Track cash balance", isOn: $draft.cash)
         Text(
           "When enabled, record deposits and withdrawals so purchases and sales are reflected in cash. Otherwise, only holdings are included."
-        ).font(Studio.caption).foregroundStyle(Studio.muted)
+        ).font(Studio.note).foregroundStyle(Studio.muted)
       }.ledgerForm().disabled(model.saving)
         .onAppear {
           if let editing, !draft.loaded {
@@ -408,12 +408,12 @@ struct RoomSheet: View {
           ForEach(years, id: \.self) { Text(String($0)).tag($0) }
         }
         NumberField(title: String(localized: "Room in CAD"), text: $draft.amount)
-        Text(explanation).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(
+        Text(explanation).font(Studio.note).foregroundStyle(Studio.muted).fixedSize(
           horizontal: false, vertical: true)
         if let saved {
           Text(
             "Replaces the room you entered before: \(Format.money(saved.startingRoom, "CAD", privacy: model.status?.privacy ?? false)) on January 1, \(String(saved.asOfYear))."
-          ).font(Studio.caption).foregroundStyle(Studio.muted)
+          ).font(Studio.note).foregroundStyle(Studio.muted)
         }
       }.ledgerForm().disabled(model.saving)
         .onAppear {
@@ -538,7 +538,7 @@ struct AlertSheet: View {
           }
         }
       if let problem {
-        Text(problem).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+        Text(problem).font(Studio.note).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
@@ -674,7 +674,7 @@ struct AssetSheet: View {
         }
       if draft.request != nil && !model.saving {
         Text("The save outcome is unknown. Retry the same entry before changing or closing it.")
-          .font(Studio.caption).foregroundStyle(Studio.muted)
+          .font(Studio.note).foregroundStyle(Studio.muted)
       }
       HStack {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving || draft.request != nil)
@@ -707,7 +707,7 @@ struct AssetSheet: View {
   }
 
   private func caption(_ text: String) -> some View {
-    Text(text).font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Studio.note).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
   }
 
   private func caution(_ text: String) -> some View {
@@ -816,7 +816,7 @@ struct ForeignPropertySheet: View {
         }.pickerStyle(.radioGroup)
         if pool != symbol {
           Text("\(symbol) shares \(pool)'s cost base, so this setting is saved on \(pool) and applies to both.")
-            .font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+            .font(Studio.note).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
         }
       }.ledgerForm().disabled(model.saving)
         .onAppear {
@@ -1052,7 +1052,7 @@ struct ImportSheet: View {
         }
         Text(
           "Only valid new rows will be imported. Skipped rows stay out of the ledger. A safety backup is taken before the import."
-        ).font(Studio.caption).foregroundStyle(Studio.muted)
+        ).font(Studio.note).foregroundStyle(Studio.muted)
       } else {
         Text(
           "Preview reads your broker's export, checks for duplicates, and lists any rows it can't use, without changing the ledger."
@@ -1111,7 +1111,7 @@ struct ImportSheet: View {
         if duplicates.count > 20 {
           Text("…and \(duplicates.count - 20) more").foregroundStyle(Studio.muted)
         }
-      }.font(Studio.caption).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+      }.font(Studio.note).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
     }.font(Studio.detail)
   }
 
@@ -1179,7 +1179,7 @@ struct WelcomeSheet: View {
           }
         }.disabled(!model.canEdit)
         Text("Each account keeps its own currency. Totals are converted to this one.")
-          .font(Studio.caption).foregroundStyle(Studio.muted)
+          .font(Studio.note).foregroundStyle(Studio.muted)
       }
       Label {
         Text(
@@ -1267,7 +1267,7 @@ private struct NumberField: View {
       TextField(title, text: $text)
     }
     if let hint = NumberInput.hint(text) {
-      Text(hint).font(Studio.caption).foregroundStyle(
+      Text(hint).font(Studio.note).foregroundStyle(
         NumberInput.parse(text) == nil ? Studio.caution : Studio.muted)
     }
   }

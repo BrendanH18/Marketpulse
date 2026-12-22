@@ -57,8 +57,10 @@ enum Studio {
   static let body = Font.system(size: 13)
   /// The second line of a row.
   static let detail = Font.system(size: 12)
-  /// Column headers, axes and help. Nothing is smaller.
+  /// Column headers and axes. Nothing is smaller.
   static let caption = Font.system(size: 11, weight: .medium)
+  /// Sentences of small print: help under a field, a note under a table.
+  static let note = Font.system(size: 11)
 
   // MARK: Space
 

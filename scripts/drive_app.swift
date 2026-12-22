@@ -10,7 +10,9 @@ import ApplicationServices
 //   drive_app <pid> menu <menu> <item>        choose an enabled item from one of the app's menus
 //   drive_app <pid> press <label>             press the first enabled control with this label
 //   drive_app <pid> press-prefix <label>      ... whose label starts with this text
-//   drive_app <pid> select <text>             select the first table row that shows or reads this text
+//   drive_app <pid> select <text>             select the first table row that shows or reads this text, and
+//                                             put the keyboard's focus on its table
+//   drive_app <pid> deselect <text>           take the selection off that row
 //   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape
 //   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
@@ -134,10 +136,10 @@ func windowNumber(_ pid: pid_t, matching bounds: CGRect) -> CGWindowID? {
   return nil
 }
 
-/// Every table's rows. SwiftUI's lists are outlines or tables, the sidebar's included.
-func tableRows(_ app: AXUIElement) -> [AXUIElement] {
-  let tables = scope(app).filter { [kAXTableRole, kAXOutlineRole].contains(text($0, kAXRoleAttribute) ?? "") }
-  return tables.flatMap { attribute($0, kAXRowsAttribute) as? [AXUIElement] ?? [] }
+/// Every table with its rows. SwiftUI's lists are outlines or tables, the sidebar's included.
+func tables(_ app: AXUIElement) -> [(table: AXUIElement, rows: [AXUIElement])] {
+  scope(app).filter { [kAXTableRole, kAXOutlineRole].contains(text($0, kAXRoleAttribute) ?? "") }
+    .map { ($0, attribute($0, kAXRowsAttribute) as? [AXUIElement] ?? []) }
 }
 
 /// Everything a row reads, for finding one by any of its cells.
@@ -235,11 +237,19 @@ case "press", "press-prefix":
     controls(app, matching: match).first(where: isEnabled)
   }
   press(app, control, "\"\(labels(control).first ?? argument)\"")
-case "select":
-  let row = waitFor(app, "a row with \"\(argument)\"") { tableRows(app).first { spoken($0).contains(argument) } }
-  let result = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+case "select", "deselect":
+  let (table, row) = waitFor(app, "a row with \"\(argument)\"") { () -> (AXUIElement, AXUIElement)? in
+    for (table, rows) in tables(app) {
+      if let row = rows.first(where: { spoken($0).contains(argument) }) { return (table, row) }
+    }
+    return nil
+  }
+  let selecting = command == "select"
+  if selecting { AXUIElementSetAttributeValue(table, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+  let value: CFBoolean = selecting ? kCFBooleanTrue : kCFBooleanFalse
+  let result = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, value)
   if result != .success { fail(app, "Selecting \"\(argument)\" failed (AXError \(result.rawValue)).") }
-  print("Selected \(spoken(row))")
+  print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
 case "key":
   guard let code = keys[argument] else { usage() }
   for down in [true, false] {
@@ -247,7 +257,7 @@ case "key":
   }
   print("Typed \(argument)")
 case "selected":
-  let selected = tableRows(app).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
+  let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
   print(selected.map(spoken).joined(separator: "\n"))
 case "wait-enabled":
   _ = waitFor(app, "\"\(argument)\" to be enabled") {

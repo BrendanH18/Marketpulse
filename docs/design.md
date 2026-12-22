@@ -5,6 +5,7 @@
 The app reads like a well-kept ledger: ruled lines instead of cards, figures in columns that
 add up, and one large number that sits on the line of your net worth. Read this before you
 change how a screen looks. The tokens live in `Studio.swift` and the shared pieces in
+`LedgerColumns.swift` (sections, rows, columns, totals), `LedgerTable.swift` (long tables) and
 `DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
 
 ## Rules
@@ -56,7 +57,8 @@ Selection and focus use the reader's own accent colour, with the system's label 
 | Section title | 15 | Semibold |
 | Body and figures | 13 | Regular, totals semibold |
 | Second line | 12 | Regular, `muted` |
-| Column header, axis, help | 11 | Medium, `muted` |
+| Column header, axis | 11 | Medium, `muted` |
+| Help, note | 11 | Regular, `muted` |
 
 SF Pro throughout. Spacing steps are 4, 8, 12, 20, 28 and 48; the content margin is 28 and the gap
 between columns 48. One-line rows are 28 points high, two-line rows 46, a total 36.

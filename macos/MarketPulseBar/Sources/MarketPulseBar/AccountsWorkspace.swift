@@ -43,7 +43,7 @@ struct AccountsWorkspace: View {
               archived == 1 ? String(localized: "1 archived") : String(localized: "\(archived) archived"),
               action: showArchived
             )
-            .buttonStyle(.link).help("Archived accounts are listed in Settings › Data, to unarchive them")
+            .linkButton().help("Archived accounts are listed in Settings › Data, to unarchive them")
           }
           Spacer()
           Button("Add account", systemImage: "plus", action: add).disabled(!canEdit)

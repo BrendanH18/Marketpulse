@@ -98,7 +98,7 @@ struct TaxWorkspace: View {
       ForEach(tax.localizedNotes, id: \.self) { note in
         Label(note, systemImage: "info.circle")
       }
-    }.font(Studio.caption).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
+    }.font(Studio.note).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
   }
 
   private func controls(years: [Int], selectedYear: Int?, year: TaxYearReport?) -> some View {
@@ -188,24 +188,15 @@ struct TaxWorkspace: View {
     }
     let sales = Dictionary(grouping: year.rows, by: \.symbol)
     LedgerSection(String(localized: "Realized gains by security")) {
-      // Every figure's column is measured from the right, so the triangle takes its room from the name.
-      LedgerHeader(gainColumns).padding(.top, 8).padding(.leading, Self.indent)
+      LedgerHeader(gainColumns).padding(.top, 8)
       ForEach(year.securities) { security in
-        DisclosureGroup(
-          isExpanded: Binding(
-            get: { draft.expanded.contains(security.symbol) },
-            set: { open in
-              if open { draft.expanded.insert(security.symbol) } else { draft.expanded.remove(security.symbol) }
-            })
-        ) {
-          ForEach(sales[security.symbol] ?? []) { row in
-            dispositionRow(row, base)
-          }.padding(.leading, Self.indent)
-        } label: {
-          securityRow(security, base)
+        let open = draft.expanded.contains(security.symbol)
+        securityRow(security, base, open: open)
+        if open {
+          ForEach(sales[security.symbol] ?? []) { dispositionRow($0, base) }
+            // Every other column is measured from the right, so this moves the name alone.
+            .padding(.leading, Self.indent)
         }
-        .padding(.vertical, 2)
-        .overlay(alignment: .top) { Hairline(color: Studio.line) }
       }
     } trailing: {
       Text("\(String(year.year)), in \(base), pooled cost base")
@@ -231,7 +222,7 @@ struct TaxWorkspace: View {
     }
   }
 
-  /// What a disclosure triangle takes.
+  /// How far in a security's sales are: the room its triangle takes.
   private static let indent: CGFloat = 20
 
   private var gainColumns: LedgerColumns<TaxColumn> {
@@ -263,23 +254,33 @@ struct TaxWorkspace: View {
     Label(missing.excluded(count), systemImage: "exclamationmark.triangle")
   }
 
-  private func securityRow(_ s: TaxSecurity, _ base: String) -> some View {
+  /// A security's totals. A click anywhere on it shows its sales, or hides them.
+  private func securityRow(_ s: TaxSecurity, _ base: String, open: Bool) -> some View {
     let sales = s.dispositions == 1 ? String(localized: "1 sale") : String(localized: "\(s.dispositions) sales")
-    return LedgerRow(gainColumns, ruled: false) { column in
-      switch column {
-      case .name:
-        HStack(spacing: 6) {
-          LedgerCell(
-            s.symbol, detail: folded ? foldedAmounts([sales], s.proceeds, s.acb, s.denied, base) : nil, detailLines: 2)
-          if s.missingFx > 0 {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(Studio.caution).help(s.missing.help)
+    return Button {
+      if open { draft.expanded.remove(s.symbol) } else { draft.expanded.insert(s.symbol) }
+    } label: {
+      LedgerRow(gainColumns) { column in
+        switch column {
+        case .name:
+          HStack(spacing: 0) {
+            Image(systemName: "chevron.right").font(Studio.caption).foregroundStyle(Studio.muted)
+              .rotationEffect(.degrees(open ? 90 : 0)).frame(width: Self.indent, alignment: .leading)
+            LedgerCell(
+              s.symbol, detail: folded ? foldedAmounts([sales], s.proceeds, s.acb, s.denied, base) : nil, detailLines: 2
+            )
+            if s.missingFx > 0 {
+              Image(systemName: "exclamationmark.triangle").foregroundStyle(Studio.caution).help(s.missing.help)
+                .padding(.leading, 6)
+            }
           }
+        case .sales: LedgerCell("\(s.dispositions)", tint: Studio.muted)
+        default: amountCell(column, s.proceeds, s.acb, s.denied, s.netGain, base)
         }
-      case .sales: LedgerCell("\(s.dispositions)", tint: Studio.muted)
-      default: amountCell(column, s.proceeds, s.acb, s.denied, s.netGain, base)
-      }
+      }.contentShape(Rectangle())
     }
-    .accessibilityElement(children: .ignore)
+    .buttonStyle(.plain)
+    .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
     .accessibilityLabel(
       [
         s.symbol, sales, s.missingFx > 0 ? s.missing.spoken : nil,

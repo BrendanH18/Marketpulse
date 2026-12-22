@@ -68,6 +68,8 @@ final class DetailMetrics: ObservableObject {
 
 /// Measures the workspace's column and passes its width down as `detailWidth`. The panel beside it isn't
 /// counted. It measures before the portfolio has loaded, so a table is built once, at the right width.
+/// The workspace is an overlay, so its own smallest size never counts for the window's: a text or a
+/// row of controls that doesn't fit would push the sidebar and the toolbar out of the window.
 struct DetailColumn<Content: View>: View {
   @ObservedObject var metrics: DetailMetrics
   let content: Content
@@ -78,9 +80,12 @@ struct DetailColumn<Content: View>: View {
   }
 
   var body: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .environment(\.detailWidth, metrics.width)
+    Color.clear
+      .overlay {
+        content
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .environment(\.detailWidth, metrics.width)
+      }
       .onGeometryChange(for: CGFloat.self) {
         ($0.size.width / DetailMetrics.step).rounded(.down) * DetailMetrics.step
       } action: {

@@ -226,6 +226,8 @@
 "You sold %@, bought %@ within 30 days before or after, and held %@ 30 days later." = "Vous avez vendu %@, acheté %@ dans les 30 jours avant ou après, et détenu %@ 30 jours plus tard.";
 "The 30 days aren't over yet, so this can still change." = "Les 30 jours ne sont pas écoulés, alors cela peut encore changer.";
 "Enter your TFSA, RRSP, or FHSA room in Accounts to see what's left." = "Saisissez vos droits CELI, REER ou CELIAPP dans Comptes pour voir ce qu’il reste.";
+"Collapsed" = "Réduit";
+"Expanded" = "Développé";
 "Confirm the figures against CRA My Account before contributing." = "Vérifiez les montants dans Mon dossier de l’ARC avant de cotiser.";
 "%@ on January 1, %@" = "%@ au 1er janvier %@";
 "+ %@ new room" = "+ %@ de nouveaux droits";

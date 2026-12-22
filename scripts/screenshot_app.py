@@ -118,8 +118,16 @@ class State:
 
 # A line here is all a new state needs.
 STATES = [
-    State("holdings-details", ["workspace Holdings", "select NVDA"], ["key up"], widths=(1200, 1440)),
-    State("holdings-details", ["workspace Holdings", "select NVDA", "key space"], ["press Done"], True, (800,)),
+    State(
+        "holdings-details", ["workspace Holdings", "select AAPL", "key down"], ["deselect NVDA"], widths=(1200, 1440)
+    ),
+    State(
+        "holdings-details",
+        ["workspace Holdings", "select NVDA", "key space"],
+        ["press Done", "deselect NVDA"],
+        sheet=True,
+        widths=(800,),
+    ),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
 ]
@@ -404,11 +412,14 @@ class Shooter:
             number = self.drive("window-id", *([target] if target else [])).splitlines()[-1]
             run("screencapture", "-x", "-o", f"-l{number}", path, capture_output=True, timeout=30)
         except (RuntimeError, subprocess.SubprocessError) as e:
-            note = f"{note}; not captured: {e}".strip("; ")
-            print(f"FAILED {path.name}: {e}", flush=True)
+            self.missed(name, f"{note}; {e}".strip("; "), **row)
         else:
             print(f"Saved {path.name}" + (f" ({note})" if note else ""), flush=True)
-        self.rows.append({"file": path.name if path.exists() else "", "note": note, **row})
+            self.rows.append({"file": path.name, "note": note, **row})
+
+    def missed(self, name: str, why: str, **row: str) -> None:
+        print(f"FAILED {name}: {why}", flush=True)
+        self.rows.append({"file": "", "note": f"not captured: {why.splitlines()[0]}", **row})
 
 
 def shoot(
@@ -494,11 +505,17 @@ def shoot(
                         for state in STATES:
                             if int(width) not in (state.widths or (int(sizes[-1].split("x")[0]),)):
                                 continue
-                            for step in state.steps:
-                                shooter.drive(*shlex.split(step))
-                                note = shooter.settle()
                             name = f"{appearance}-{width}-{state.name}"
-                            shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
+                            try:
+                                for step in state.steps:
+                                    shooter.drive(*shlex.split(step))
+                                    note = shooter.settle()
+                            except RuntimeError as e:
+                                # The next ones may still work.
+                                shooter.missed(name, str(e), view=state.name, **meta)
+                            else:
+                                shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
+                                print("TEMP", shooter.drive("selected", check=False))
                             for step in state.back:
                                 shooter.drive(*shlex.split(step), check=False)
                                 shooter.settle()

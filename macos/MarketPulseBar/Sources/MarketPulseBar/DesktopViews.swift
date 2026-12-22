@@ -349,8 +349,8 @@ struct PortfolioWindow: View {
   private var detailsShown: Binding<Bool> {
     Binding(
       get: { draft.wide && draft.hasDetails == true && showsDetails },
-      // Also when the panel is dragged shut.
-      set: { showsDetails = $0 })
+      // False when the panel is dragged shut, but also when it closes because nothing is selected.
+      set: { if draft.wide && draft.hasDetails == true { showsDetails = $0 } })
   }
 
   private func toggleDetails() {

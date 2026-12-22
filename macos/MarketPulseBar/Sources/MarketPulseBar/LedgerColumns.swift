@@ -363,7 +363,7 @@ struct LedgerLine<Content: View>: View {
   var body: some View {
     HStack(spacing: 12) { content }
       .font(Studio.body)
-      .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 6)
       .overlay(alignment: .top) { Hairline(color: Studio.line) }
   }
@@ -442,7 +442,7 @@ struct LedgerNote: View {
   }
 
   var body: some View {
-    Text(verbatim: text).font(Studio.caption).foregroundStyle(tint).textSelection(.enabled)
+    Text(verbatim: text).font(Studio.note).foregroundStyle(tint).textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: 640, alignment: .leading)
       .padding(.top, 10)

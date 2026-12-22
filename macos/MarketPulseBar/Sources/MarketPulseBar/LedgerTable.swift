@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// A long table with a selection: the columns of LedgerColumns.swift over a `List`, which draws only the
-/// rows on screen and brings the arrow keys, type to select, the selection's own colours and VoiceOver's
-/// row navigation. `Table` can't be used for these: its headers stay on the left before macOS 15,
+/// rows on screen and brings the arrow keys, the selection's own colours and VoiceOver's row navigation. `Table` can't be used for these: its headers stay on the left before macOS 15,
 /// whatever the figures under them do, and it has no rows of another kind.
 ///
 ///   LedgerTable(rows, columns: columns, selection: $draft.selection, sort: sort, isGroup: \.isAccount) { row, column in
@@ -71,6 +70,8 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
         }
       }
       .listStyle(.inset).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 1)
+      // The first row goes right under the header's hairline.
+      .contentMargins(.top, 0, for: .scrollContent)
       if let total {
         LedgerTotalRow(columns, cell: total).padding(.bottom, 16).modifier(edges.inset)
       }

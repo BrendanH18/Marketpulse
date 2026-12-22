@@ -85,6 +85,9 @@ extension View {
   /// The one prominent button of a page or a form.
   func prominentButton() -> some View { buttonStyle(.borderedProminent).tint(Studio.fill) }
 
+  /// A button that reads as a link, in a line of muted text or on its own.
+  func linkButton() -> some View { buttonStyle(.link).foregroundStyle(Color(nsColor: .linkColor)) }
+
   /// A sheet's fields, on the sheet's own background: a grouped form's is a slab of another white.
   func ledgerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden) }
 

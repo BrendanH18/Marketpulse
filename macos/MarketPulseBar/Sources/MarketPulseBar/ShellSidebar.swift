@@ -10,12 +10,12 @@ struct ShellSidebar: View {
     let status = ShellStatus(model: model)
     let alerts = model.desktop?.alerts.filter { $0.active && !$0.triggeredAt.isEmpty }.count ?? 0
     List(selection: $section) {
-      ForEach(Workspace.portfolio) { row($0, alerts: alerts, status: status) }
+      ForEach(Workspace.portfolio) { row($0, alerts: alerts, status: status).tag($0) }
       Section("Records") {
-        ForEach(Workspace.records) { row($0, alerts: alerts, status: status) }
+        ForEach(Workspace.records) { row($0, alerts: alerts, status: status).tag($0) }
       }
       Section {
-        row(.automation, alerts: alerts, status: status)
+        row(.automation, alerts: alerts, status: status).tag(Workspace.automation)
       }
     }
     .listStyle(.sidebar)

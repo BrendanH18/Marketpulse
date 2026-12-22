@@ -162,7 +162,7 @@ struct OverviewWorkspace: View {
       }
     } trailing: {
       if payload.activity.count > 4 {
-        Button("Show all \(payload.activity.count)") { show(.activity) }.buttonStyle(.link)
+        Button("Show all \(payload.activity.count)") { show(.activity) }.linkButton()
       }
     }
   }
