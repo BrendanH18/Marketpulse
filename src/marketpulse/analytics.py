@@ -49,6 +49,20 @@ def external_flows(transactions: Sequence[Transaction], accounts: dict[int, Acco
     return flows
 
 
+def flows_by_day(
+    flows: Sequence[tuple[str, float, str]], convert: Callable[[float, str], float | None]
+) -> list[tuple[str, float]] | None:
+    """`external_flows` added up for each day that has any, oldest first. None when one can't be
+    converted: leaving it out would make the money it brought in look like a gain."""
+    days: dict[str, float] = {}
+    for day, amount, currency in flows:
+        converted = convert(amount, currency)
+        if converted is None:
+            return None
+        days[day] = days.get(day, 0.0) + converted
+    return sorted(days.items())
+
+
 # ── Returns ───────────────────────────────────────────────────────────────────
 
 

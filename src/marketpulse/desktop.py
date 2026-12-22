@@ -21,6 +21,19 @@ from .automation import TRIGGER_APP, history_summary, last_report, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
 from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
+from .desktop_portfolio import (
+    NO_HOLDINGS,
+    account_figures,
+    archived_ids,
+    attention,
+    cash_rows,
+    flow_rows,
+    income_and_gains,
+    income_other,
+    money,
+    rounded,
+    securities,
+)
 from .files import open_private_text
 from .ledger import LedgerIssue
 from .market import CachedMarket, MarketData, MarketError
@@ -118,7 +131,7 @@ def _payload(
     status["fired"] = fired
     # Archived accounts never appear in the app (valuation already leaves out their
     # holdings); their own transactions are hidden too, though the ledger keeps them.
-    archived = {i for i, a in amap.items() if a.archived}
+    archived = archived_ids(ledger)
     # It covers all an activity row is made of: the entries, the names of their accounts and which of
     # those are archived, and restores. So an app that still has it needs none of the rows again.
     revision = _ledger_revision(tracker, generation, ledger)
@@ -132,6 +145,10 @@ def _payload(
             valued[t.symbol] = t.date
     valued.update({symbol: day for symbol, (day, _) in state.valuations.items()})
     warnings = warning_items(state.issues, view)
+    room = [r for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)]
+    drifts = rebalance(view.by_class, targets, view.net_worth) if targets else []
+    figures = account_figures(view)
+    by_symbol, elsewhere = income_and_gains(ledger, archived, date.today())
     return {
         "version": 2,
         "demo": False,
@@ -143,8 +160,14 @@ def _payload(
         # Each with the revision an edit, archive or unarchive sends back (`accounts edit --revision`).
         "accounts": [
             # `registered`: tax-sheltered, so an in-kind transfer across that line needs a market price.
-            {**asdict(a), "registered": a.type.registered, "revision": a.revision(generation)}
-            for a in tracker.store.accounts()
+            {
+                **asdict(a),
+                "registered": a.type.registered,
+                "revision": a.revision(generation),
+                **figures.get(a.saved_id, NO_HOLDINGS),
+            }
+            for a in amap.values()
+            if not a.archived
         ],
         "archived_accounts": archived_accounts(amap, generation),
         "positions": [
@@ -155,15 +178,19 @@ def _payload(
                 "symbol": p.symbol,
                 "name": p.name,
                 "asset_class": p.asset_class.label,
+                "kind": p.kind.value,
                 "quantity": p.quantity,
+                "average_cost": rounded(p.avg_cost, 6),  # per unit, in `currency`
                 "price": p.price,
                 "currency": p.currency,
                 "value": p.value_base,
                 "book": p.book_base,
                 "gain": p.gain_base,
                 "gain_pct": p.gain_pct,
+                "day_change": money(p.day_change_base),
                 "day_change_pct": p.day_change_pct,
                 "weight": p.weight,
+                "first_date": p.first_date,
                 "stale": p.stale,
                 # Who supplied the price ("" for manual and fixed-income assets) and how old it is.
                 "quote_source": p.quote.source if p.quote else "",
@@ -171,21 +198,24 @@ def _payload(
             }
             for p in view.positions
         ],
+        "securities": securities(tracker.store, ledger, view, by_symbol),
+        "income_other": income_other(elsewhere, view.fx),
+        "cash": cash_rows(view),
+        "flows": flow_rows(ledger, view.fx),
+        "attention": attention(tracker.store, view, room, drifts, valued, date.today()),
         "activity": [activity_row(t, amap, generation) for t in visible],
         "activity_unchanged": unchanged,
         "allocation": [asdict(b) for b in view.by_class],
         # Asset-class targets (`allocation --target`) and how far the portfolio is from each, as
         # `marketpulse allocation` shows them. Suggestions only: MarketPulse never trades.
         "targets": [{"bucket": k, "weight": w} for k, w in targets.items()],
-        "rebalance": [{**asdict(r), "drift": r.drift} for r in rebalance(view.by_class, targets, view.net_worth)]
-        if targets
-        else [],
+        "rebalance": [{**asdict(r), "drift": r.drift} for r in drifts],
         "assets": [asset_row(a, valued) for a in tracker.store.assets().values()],
         # Listings linked into one ACB pool (`marketpulse tax link`), as `tax links --json` lists
         # them. Tax reads a linked listing's settings, such as its T1135 one, from its pool.
         "identical_property": [{"symbol": s, "pool": p} for s, p in sorted(tracker.store.identical_property().items())],
         "income_months": [{"date": d, "value": v} for d, v in income_by_month(state, view.fx.convert)],
-        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)],
+        "room": [asdict(r) for r in room],
         "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],
         "automation": report,
         # The newest recorded cycles (this one included) and totals over every kept run.
@@ -691,7 +721,8 @@ def activity_row(t: Transaction, accounts: dict[int, Account], generation: str =
         **values,
         "value": t.gross_value,
         "direction": t.cash_direction,
-        "target_account": target.name if target else "",
+        # Empty for an archived account too: nothing names one but Settings.
+        "target_account": target.name if target and not target.archived else "",
         # Sent back with an edit or delete (`txn edit --revision`), which is refused if the entry changed.
         "revision": record_revision(values, generation),
     }

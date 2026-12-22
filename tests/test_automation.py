@@ -430,8 +430,10 @@ def test_desktop_bridge_hides_archived_accounts(tracker):
     assert {p["account_id"] for p in payload["positions"]} == {active.saved_id}
     assert {t["account_id"] for t in payload["activity"]} == {active.saved_id}
     assert [a["name"] for a in payload["status"]["accounts"]] == ["Investing"]
-    # The active account's own transfer keeps its destination; value left in the archived account is flagged.
-    assert next(t for t in payload["activity"] if t["type"] == "TRANSFER")["target_account"] == "Old RRSP"
+    # The active account's own transfer stays, without the archived account's name; its id says there is one.
+    transfer = next(t for t in payload["activity"] if t["type"] == "TRANSFER")
+    assert (transfer["target_account"], transfer["target_account_id"]) == ("", old.saved_id)
+    # Value left in the archived account is flagged.
     assert payload["status"]["net_worth"] == pytest.approx(270)  # only the active account's 1 AAPL @ 270
     assert any("Archived account Old RRSP still holds" in w for w in payload["warnings"])
     assert payload["automation"]["snapshot_date"] is None
