@@ -182,16 +182,19 @@ struct LedgerRow<ID: Hashable, Cell: View>: View {
   var ruled: Bool
   /// VoiceOver reads the row as one element. Turn it off for a row with buttons, which it would hide.
   var combined: Bool
+  /// Over and under the text.
+  var padding: CGFloat
   let cell: (ID) -> Cell
 
   init(
     _ columns: LedgerColumns<ID>, strong: Bool = false, ruled: Bool = true, combined: Bool = true,
-    @ViewBuilder cell: @escaping (ID) -> Cell
+    padding: CGFloat = 6, @ViewBuilder cell: @escaping (ID) -> Cell
   ) {
     self.columns = columns
     self.strong = strong
     self.ruled = ruled
     self.combined = combined
+    self.padding = padding
     self.cell = cell
   }
 
@@ -203,7 +206,7 @@ struct LedgerRow<ID: Hashable, Cell: View>: View {
           .environment(\.ledgerPlace, LedgerPlace(column: column.title, alignment: column.alignment, strong: strong))
       }
     }
-    .padding(.vertical, 6)
+    .padding(.vertical, padding)
     .overlay(alignment: .top) { if ruled { Hairline(color: Studio.line) } }
     .accessibilityElement(children: combined ? .combine : .contain)
   }

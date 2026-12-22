@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// A long table with a selection: the columns of LedgerColumns.swift over a `List`, which draws only the
-/// rows on screen and brings the arrow keys, the selection's own colours and VoiceOver's row navigation. `Table` can't be used for these: its headers stay on the left before macOS 15,
-/// whatever the figures under them do, and it has no rows of another kind.
+/// A long table with a selection: the columns of LedgerColumns.swift in a `Table`, which draws only the
+/// rows on screen and brings the arrow keys, the selection's own colours and VoiceOver's row navigation.
+/// The `Table` has a single column, a whole `LedgerRow`, under a header of ours: its own headers stay on
+/// the left before macOS 15, whatever the figures under them do. Not a `List`: that one measures every
+/// row it holds, and took seconds to open 5,000 of them where this takes a quarter of one.
 ///
 ///   LedgerTable(rows, columns: columns, selection: $draft.selection, sort: sort, isGroup: \.isAccount) { row, column in
 ///     switch column { … }  // a LedgerCell, or any view
@@ -10,20 +12,21 @@ import SwiftUI
 ///   .contextMenu(forSelectionType: Row.ID.self) { ids in … } primaryAction: { ids in … }
 ///
 /// `rows` are drawn in the order given: sort them by the order `sort` holds. A group row names the rows
-/// under it, in bold, and can't be selected. The total stays at the bottom while the rows scroll.
+/// under it, in bold, and can't be selected; leave `isGroup` out for a table of thousands of rows. The
+/// total stays at the bottom while the rows scroll.
 struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: View {
   @StateObject private var edges = LedgerTableEdges()
   let rows: [Row]
   let columns: LedgerColumns<ID>
   @Binding var selection: Row.ID?
   var sort: Binding<LedgerSort<ID>>?
-  let isGroup: (Row) -> Bool
+  let isGroup: ((Row) -> Bool)?
   let cell: (Row, ID) -> Cell
   let total: ((ID) -> Total)?
 
   init(
     _ rows: [Row], columns: LedgerColumns<ID>, selection: Binding<Row.ID?>, sort: Binding<LedgerSort<ID>>? = nil,
-    isGroup: @escaping (Row) -> Bool = { _ in false }, @ViewBuilder cell: @escaping (Row, ID) -> Cell,
+    isGroup: ((Row) -> Bool)? = nil, @ViewBuilder cell: @escaping (Row, ID) -> Cell,
     @ViewBuilder total: @escaping (ID) -> Total
   ) {
     self.rows = rows
@@ -37,7 +40,7 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
 
   init(
     _ rows: [Row], columns: LedgerColumns<ID>, selection: Binding<Row.ID?>, sort: Binding<LedgerSort<ID>>? = nil,
-    isGroup: @escaping (Row) -> Bool = { _ in false }, @ViewBuilder cell: @escaping (Row, ID) -> Cell
+    isGroup: ((Row) -> Bool)? = nil, @ViewBuilder cell: @escaping (Row, ID) -> Cell
   ) where Total == EmptyView {
     self.rows = rows
     self.columns = columns
@@ -54,22 +57,20 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
       LedgerHeader(columns, sort: sort).padding(.top, 4)
         .overlay(alignment: .bottom) { Hairline(color: Studio.line) }
         .modifier(edges.inset)
-      List(selection: $selection) {
-        ForEach(rows) { row in
-          let group = isGroup(row)
-          LedgerRow(columns, strong: group, ruled: !group && row.id != first) { cell(row, $0) }
-            .padding(.top, group && row.id != first ? 14 : 0)
-            .onGeometryChange(for: LedgerTableEdges.Span.self) {
-              let frame = $0.frame(in: .global)
-              return LedgerTableEdges.Span(left: frame.minX, right: frame.maxX)
-            } action: {
-              edges.row = $0
-            }
-            .selectionDisabled(group)
-            .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+      Group {
+        if let isGroup {
+          Table(of: Row.self, selection: $selection) {
+            column(first: first)
+          } rows: {
+            ForEach(rows) { TableRow($0).selectionDisabled(isGroup($0)) }
+          }
+        } else {
+          // Rows given one by one, as above, are all gone through on every change: with 20,000 of them,
+          // moving the selection took 200 ms instead of 5.
+          Table(rows, selection: $selection) { column(first: first) }
         }
       }
-      .listStyle(.inset).scrollContentBackground(.hidden).environment(\.defaultMinListRowHeight, 1)
+      .tableStyle(.inset(alternatesRowBackgrounds: false)).tableColumnHeaders(.hidden).scrollContentBackground(.hidden)
       if let total {
         LedgerTotalRow(columns, cell: total).padding(.bottom, 16).modifier(edges.inset)
       }
@@ -82,9 +83,24 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
     }
     .padding(.horizontal, Studio.margin - LedgerTableEdges.usual)
   }
+
+  private func column(first: Row.ID?) -> some TableColumnContent<Row, Never> {
+    TableColumn("") { row in
+      let group = isGroup?(row) ?? false
+      // The table draws the hairlines, and has 4 points of its own over and under each row.
+      LedgerRow(columns, strong: group, ruled: false, padding: 2) { cell(row, $0) }
+        .padding(.top, group && row.id != first ? 14 : 0)
+        .onGeometryChange(for: LedgerTableEdges.Span.self) {
+          let frame = $0.frame(in: .global)
+          return LedgerTableEdges.Span(left: frame.minX, right: frame.maxX)
+        } action: {
+          edges.row = $0
+        }
+    }
+  }
 }
 
-/// Where the list puts its rows. It insets them by an amount that depends on the version of macOS, and on
+/// Where the table puts its rows. It insets them by an amount that depends on the version of macOS, and on
 /// the scroll bar when that's always shown, so the header and the total follow the rows.
 @MainActor
 private final class LedgerTableEdges: ObservableObject {
