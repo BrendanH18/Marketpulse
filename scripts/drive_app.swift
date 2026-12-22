@@ -245,7 +245,13 @@ case "select", "deselect":
     return nil
   }
   let selecting = command == "select"
-  if selecting { AXUIElementSetAttributeValue(table, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+  if selecting {
+    // A key typed next goes to the focus, which can take a moment to move here.
+    _ = waitFor(app, "the table to take the keyboard's focus") { () -> Bool? in
+      AXUIElementSetAttributeValue(table, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+      return (attribute(table, kAXFocusedAttribute) as? Bool) == true ? true : nil
+    }
+  }
   let value: CFBoolean = selecting ? kCFBooleanTrue : kCFBooleanFalse
   let result = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, value)
   if result != .success { fail(app, "Selecting \"\(argument)\" failed (AXError \(result.rawValue)).") }

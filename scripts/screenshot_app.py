@@ -397,7 +397,8 @@ class Shooter:
     def drive(self, *args: str, check: bool = True) -> str:
         if args[0] == "workspace":
             args = ("menu", "Workspace", *args[1:])
-        args = (args[0], *(self.words.get(arg, arg) for arg in args[1:]))
+        if args[0] != "key":
+            args = (args[0], *(self.words.get(arg, arg) for arg in args[1:]))
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
