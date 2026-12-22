@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
+from itertools import accumulate, pairwise
 from pathlib import Path
 from time import monotonic
 
@@ -20,7 +21,7 @@ from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, reb
 from .automation import TRIGGER_APP, history_summary, last_report, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
-from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
+from .db import BACKUP_DIRNAME, AutomationRun, Store, list_backups, managed_backup_error
 from .desktop_portfolio import (
     NO_HOLDINGS,
     account_figures,
@@ -759,14 +760,32 @@ class DemoMarket(MarketData):
         return out, {s: "No demo quote" for s in symbols if s not in out}
 
     def daily_closes(self, symbol: str, start: str, *, timeout: float | None = None) -> tuple[dict[str, float], str]:
-        """A fictional, gently rising USD/CAD rate, so the demo's tax report has trade-date FX."""
-        if symbol != "USDCAD=X":
+        """Fictional closes since `start`, the same on every run: for USD/CAD a gently rising rate, so the
+        demo's tax report has trade-date FX, and for the demo's holdings a walk that passes through the
+        prices they were traded at and ends on the quotes above."""
+        import random
+
+        first, today = date.fromisoformat(start), date.today()
+        days = max((today - first).days, 1)
+        if symbol == "USDCAD=X":
+            return {
+                (first + timedelta(days=i)).isoformat(): round(1.34 + 0.03 * i / days, 4) for i in range(days + 1)
+            }, "CAD"
+        quote = self.quotes([symbol])[0].get(symbol)
+        if quote is None:
             raise MarketError(f"No demo history for {symbol}")
-        first = date.fromisoformat(start)
-        days = max((date.today() - first).days, 1)
-        return {
-            (first + timedelta(days=i)).isoformat(): round(1.34 + 0.03 * i / days, 4) for i in range(days + 1)
-        }, "CAD"
+        trades = self.store.transactions(symbol=symbol) if self.store else []
+        traded = {(date.fromisoformat(t.date) - first).days: t.price for t in trades if t.price}
+        pins = {0: quote.prev_close, **traded, days - 1: quote.prev_close, days: quote.price}
+        walk = random.Random(symbol)
+        closes = {}
+        for (a, begins), (b, ends) in pairwise(sorted(pins.items())):
+            steps = list(accumulate(walk.gauss(0, 0.009) for _ in range(b - a)))
+            for i, wandered in enumerate([0.0, *steps]):
+                along = i / (b - a)
+                close = begins * (ends / begins) ** along * math.exp(wandered - along * steps[-1])
+                closes[(first + timedelta(days=a + i)).isoformat()] = round(close, 4)
+        return closes, quote.currency
 
 
 @contextmanager
@@ -835,7 +854,6 @@ def demo_tracker() -> Iterator[Tracker]:
                     )
                 )
             # A GIC valued by accrual, and targets for the Allocation workspace.
-            gic_start = date.today() - timedelta(days=200)
             store.upsert_asset(
                 Asset(
                     symbol="GIC-DEMO",
@@ -844,15 +862,15 @@ def demo_tracker() -> Iterator[Tracker]:
                     asset_class=AssetClass.FIXED_INCOME,
                     currency="CAD",
                     rate=4.1,
-                    start_date=gic_start.isoformat(),
-                    maturity_date=(gic_start + timedelta(days=730)).isoformat(),
+                    start_date=start,
+                    maturity_date=(date.fromisoformat(start) + timedelta(days=730)).isoformat(),
                 )
             )
             store.add_transaction(
                 Transaction(
                     account_id=rrsp.saved_id,
                     type=TxnType.BUY,
-                    date=gic_start.isoformat(),
+                    date=start,
                     symbol="GIC-DEMO",
                     quantity=1,
                     price=8000,
@@ -870,20 +888,7 @@ def demo_tracker() -> Iterator[Tracker]:
 def demo_snapshot() -> dict:
     """Never open the user's ledger, fetch quotes, or send notifications."""
     with demo_tracker() as tracker:
-        store = tracker.store
-        view = tracker.valuation(record=False)
-        for i in range(180):
-            value = view.net_worth * (0.82 + 0.18 * i / 180 + 0.011 * math.sin(i / 9))
-            store.upsert_snapshot(
-                Snapshot(
-                    (date.today() - timedelta(days=180 - i)).isoformat(),
-                    value,
-                    view.invested,
-                    view.invested,
-                    "CAD",
-                    {"fictional": True},
-                )
-            )
+        tracker.backfill()
         # Same serializer, with notifications suppressed by having no demo alerts.
         payload = snapshot(tracker)
         payload["demo"] = True

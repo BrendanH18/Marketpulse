@@ -4,6 +4,7 @@ what isn't known instead of leaving it out, and never name an archived account. 
 import json
 from dataclasses import replace
 from datetime import date, timedelta
+from itertools import pairwise
 
 import pytest
 from conftest import add_txn
@@ -305,3 +306,32 @@ def test_the_worst_comes_first_and_an_alert_stays_until_it_is_reset(tracker, sto
     args = items[1]["args"]
     assert (args["symbol"], args["alert_id"]) == ("XEQT.TO", alert.saved_id) and args["triggered_at"]
     assert desktop.cached_snapshot(tracker)["attention"] == items
+
+
+# ── the demo ──────────────────────────────────────────────────────────────────
+
+
+def test_the_demo_values_each_day_at_prices_that_fit_its_entries(monkeypatch):
+    def refuse(*args, **kwargs):
+        pytest.fail("the demo made a request")
+
+    monkeypatch.setattr("marketpulse.market.CurlTransport.get_json", refuse)
+    with desktop.demo_tracker() as tracker:
+        for t in tracker.store.transactions():
+            if t.quantity and t.symbol != "GIC-DEMO":
+                closes, _ = tracker.market.daily_closes(t.symbol, ago(180))
+                assert closes[t.date] == pytest.approx(t.price, rel=0.01), t.symbol
+                assert closes[ago(0)] == tracker.market.quotes([t.symbol])[0][t.symbol].price
+        tracker.backfill()
+        saved = [s for s in tracker.store.snapshots() if s.date < ago(0)]
+    # A value for each day until today, and none moves by more than a market does, whatever was put in.
+    assert [s.date for s in saved] == [ago(n) for n in range(180, 0, -1)]
+    for old, new in pairwise(saved):
+        assert abs(new.net_worth - old.net_worth - (new.contributions - old.contributions)) < 0.04 * old.net_worth
+    payload = desktop.demo_snapshot()
+    history = payload["status"]["history"]
+    assert [row["value"] for row in history[:-1]] == pytest.approx([s.net_worth for s in saved], abs=0.01)
+    assert history[-1] == {"date": ago(0), "value": payload["status"]["net_worth"]}
+    assert payload["status"]["history"] == desktop.demo_snapshot()["status"]["history"]
+    assert [item["code"] for item in payload["attention"]] == ["off_target"]
+    assert all(row["day_change"] is not None for row in payload["securities"])
