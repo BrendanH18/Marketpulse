@@ -75,6 +75,20 @@ class App:
             self.restore_id = self._tracker.store.restore_id
         return self._tracker
 
+    def reader(self) -> Tracker:
+        """The tracker for a command that only reads and has to be quick: it leaves the daily backup to
+        whatever opens the ledger next."""
+        from ..services import Tracker
+
+        if self._tracker is None:
+            self._tracker = Tracker.open(self.config, backup=False)
+        return self._tracker
+
+    def close(self) -> None:
+        """Close the ledger, if it was opened: SQLite then folds its write-ahead log back into it."""
+        if self._tracker is not None:
+            self._tracker.store.close()
+
     @property
     def store(self) -> Store:
         return self.tracker.store

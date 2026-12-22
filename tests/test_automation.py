@@ -27,8 +27,8 @@ def test_windows_notifications_are_a_noop(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("Windows notifications must not try to launch POSIX commands")
 
-    monkeypatch.setattr("marketpulse.alerts.shutil.which", unexpected)
-    monkeypatch.setattr("marketpulse.alerts.subprocess.run", unexpected)
+    monkeypatch.setattr("shutil.which", unexpected)
+    monkeypatch.setattr("subprocess.run", unexpected)
     assert notify("MarketPulse", "Fictional alert") is False
 
 

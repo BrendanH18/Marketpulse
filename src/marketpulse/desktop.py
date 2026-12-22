@@ -6,14 +6,13 @@ import hashlib
 import json
 import math
 import os
-import platform
+import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import __version__
@@ -56,20 +55,32 @@ def plan_still_running() -> bool:
     return any(t.name == PLAN_THREAD and t.is_alive() for t in threading.enumerate())
 
 
-def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
+def snapshot(tracker: Tracker, *, fresh: bool = False, known_revision: str = "") -> dict:
     """Everything the app shows, after a refresh: new prices, an alert check, today's snapshot
-    and the daily backup."""
+    and the daily backup. `known_revision` is the `ledger_revision` of the payload the app holds."""
     # Read before anything the app shows: a restore during the snapshot then makes its activity
     # revisions stale, so nothing shown from the replaced ledger can be edited or deleted.
     generation = tracker.store.restore_id
     cycle = run_cycle(tracker, fresh=fresh, trigger=TRIGGER_APP)
-    # Read again, after the cycle's quote fetch, to include anything recorded while it waited.
-    ledger = tracker.read_ledger()
+    # Read again if another process wrote anything while the cycle waited for quotes. What the cycle
+    # itself writes is never an entry or an account.
+    ledger = cycle.ledger
+    if tracker.store.data_version != ledger.version:
+        ledger = tracker.read_ledger()
     # Alerts were already evaluated by the cycle; report what it fired, as `status --json` does.
-    return _payload(tracker, generation, ledger, cycle.view, cycle.report, fired=cycle.report["fired"], cached=False)
+    return _payload(
+        tracker,
+        generation,
+        ledger,
+        cycle.view,
+        cycle.report,
+        fired=cycle.report["fired"],
+        cached=False,
+        known_revision=known_revision,
+    )
 
 
-def cached_snapshot(tracker: Tracker) -> dict:
+def cached_snapshot(tracker: Tracker, *, known_revision: str = "") -> dict:
     """The same payload from the ledger and the prices already on this computer, so the app can
     show itself at launch, or a change it just saved, without waiting for the network.
 
@@ -79,7 +90,16 @@ def cached_snapshot(tracker: Tracker) -> dict:
     tracker = Tracker(tracker.store, market, tracker.config)
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
-    return _payload(tracker, ledger.restore_id, ledger, view, last_report(tracker), fired=[], cached=True)
+    return _payload(
+        tracker,
+        ledger.restore_id,
+        ledger,
+        view,
+        last_report(tracker),
+        fired=[],
+        cached=True,
+        known_revision=known_revision,
+    )
 
 
 def _payload(
@@ -91,6 +111,7 @@ def _payload(
     *,
     fired: list[str],
     cached: bool,
+    known_revision: str,
 ) -> dict:
     txns, amap, state = ledger.transactions, ledger.accounts, ledger.state
     status = tracker.status_payload(view, history_days=None, evaluate_alerts=False)
@@ -98,8 +119,11 @@ def _payload(
     # Archived accounts never appear in the app (valuation already leaves out their
     # holdings); their own transactions are hidden too, though the ledger keeps them.
     archived = {i for i, a in amap.items() if a.archived}
-    # Hidden entries still contribute to the Tax revision. Serialize and hash each entry once.
-    rows = [activity_row(t, amap, generation) for t in txns]
+    # It covers all an activity row is made of: the entries, the names of their accounts and which of
+    # those are archived, and restores. So an app that still has it needs none of the rows again.
+    revision = _ledger_revision(tracker, generation, ledger)
+    unchanged = known_revision == revision
+    visible = [] if unchanged else [t for t in reversed(txns) if t.account_id not in archived]
     targets = tracker.store.targets()
     # What each manual asset's value rests on: the valuation pricing uses, else the latest purchase.
     valued: dict[str, str] = {}
@@ -147,7 +171,8 @@ def _payload(
             }
             for p in view.positions
         ],
-        "activity": [row for row in reversed(rows) if row["account_id"] not in archived],
+        "activity": [activity_row(t, amap, generation) for t in visible],
+        "activity_unchanged": unchanged,
         "allocation": [asdict(b) for b in view.by_class],
         # Asset-class targets (`allocation --target`) and how far the portfolio is from each, as
         # `marketpulse allocation` shows them. Suggestions only: MarketPulse never trades.
@@ -168,10 +193,10 @@ def _payload(
         # Yahoo, then the fallback provider when one is set up, with each one's latest attempt.
         "providers": [asdict(st) for st in tracker.market.provider_status()],
         # Which engine answered: the app shows it, and release builds check it matches the tag.
-        "backend": {"version": __version__, "python": platform.python_version()},
+        "backend": {"version": __version__, "python": sys.version.split()[0]},
         "storage": storage_info(tracker.store),
         "settings": settings_info(tracker),
-        "ledger_revision": _ledger_revision(tracker, generation, [row["revision"] for row in rows]),
+        "ledger_revision": revision,
         # English text, as before; `warning_items` has the same warnings with codes for the app.
         "warnings": [w["text"] for w in warnings],
         "warning_items": warnings,
@@ -215,16 +240,16 @@ def ledger_revision(tracker: Tracker, generation: str = "") -> str:
     """Changes whenever anything a tax report reads does, archived accounts and their entries
     included (the snapshot leaves those out): the app reloads its Tax workspace only then.
     That includes the day: room rolls over on January 1, and superficial-loss windows close."""
-    return _ledger_revision(tracker, generation, [t.revision(generation) for t in tracker.store.transactions()])
+    return _ledger_revision(tracker, generation, tracker.read_ledger())
 
 
-def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: list[str]) -> str:
-    """Use the same transaction revisions as Activity when assembling a snapshot."""
+def _ledger_revision(tracker: Tracker, generation: str, ledger: LedgerRead) -> str:
     store = tracker.store
     parts = [
         date.today().isoformat(),
-        *transaction_revisions,
-        *(a.revision(generation) for a in store.accounts(include_archived=True)),
+        generation,
+        ledger.digest,
+        *(a.revision(generation) for a in ledger.accounts.values()),
         json.dumps(sorted(store.rooms().items())),
         tracker.base,
         repr(tracker.config.capital_gains_inclusion),
@@ -243,8 +268,8 @@ def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: l
     if priced_otherwise := sorted(a.symbol for a in store.assets().values() if a.kind is not AssetKind.MARKET):
         parts.append(json.dumps(priced_otherwise))
     # Linked symbols share an ACB pool, so linking or unlinking changes the tax figures.
-    if links := store.identical_property():
-        parts.append(json.dumps(sorted(links.items())))
+    if ledger.identical:
+        parts.append(json.dumps(sorted(ledger.identical.items())))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
@@ -717,6 +742,8 @@ class DemoMarket(MarketData):
 def demo_tracker() -> Iterator[Tracker]:
     """A fictional portfolio in a temporary folder. Never opens the user's ledger, fetches
     quotes, or sends notifications; the folder is deleted afterwards."""
+    from tempfile import TemporaryDirectory
+
     with TemporaryDirectory(prefix="marketpulse-demo-") as tmp:
         store = Store(Path(tmp) / "demo.db")
         try:

@@ -607,8 +607,9 @@ def _refusal(app: App, before: list[Transaction], after: list[Transaction], chan
 
 def _deletion_problem(app: App, ids: list[int], revision: str | None = None) -> str | None:
     """Why deleting all of `ids` together would be refused, or None."""
+    symbols = [t.symbol for txn_id in ids[1:] if (t := app.store.get_transaction(txn_id))]
     try:
-        before = app.tracker._stored(ids[0], revision)
+        before = app.tracker._stored(ids[0], revision, *symbols)
     except ValueError as e:
         return str(e)
     gone = set(ids)
@@ -841,8 +842,7 @@ def txn_delete(app: App, txn_ids: tuple[int, ...], yes: bool, revision: str | No
     if revision is not None and len(ids) > 1:
         raise click.UsageError("--revision needs a single transaction id.")
     restore_id = app.store.restore_id
-    txns = app.store.transactions()
-    by_id = {t.id: t for t in txns}
+    by_id = {t.id: t for txn_id in ids if (t := app.store.get_transaction(txn_id))}
     missing = next((txn_id for txn_id in ids if txn_id not in by_id), None)
     if missing is not None:
         fail(f"No transaction #{missing}.")
@@ -951,10 +951,9 @@ def txn_edit(
     result doesn't add up, e.g. a sale of more than was held then, or a later sale that
     would lose the shares it needs."""
     restore_id = app.store.restore_id
-    match = [t for t in app.store.transactions() if t.id == txn_id]
-    if not match:
+    t = app.store.get_transaction(txn_id)
+    if t is None:
         fail(f"No transaction #{txn_id}.")
-    t = match[0]
     original = replace(t)
     if revision is None:
         # Every field of `t` is written back, so an edit made elsewhere since it was read (while a
@@ -1017,7 +1016,7 @@ def _edit_dry_run(app: App, original: Transaction, edited: Transaction, revision
         edited.currency = app.tracker.transaction_currency(edited)
         edited.validate()
         edited.check_fx_rate()
-        before = app.tracker._stored(edited.saved_id, revision)
+        before = app.tracker._stored(edited.saved_id, revision, edited.symbol)
     except ValueError as e:
         problem: str | None = str(e)
     else:

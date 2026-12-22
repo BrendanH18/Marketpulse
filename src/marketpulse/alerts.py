@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 import sys
 from datetime import datetime
 from time import monotonic
@@ -46,6 +44,9 @@ def notify(title: str, message: str, subtitle: str = "") -> bool:
     """Best-effort macOS/Linux notification; Windows currently has no notification backend.
 
     A refresh waits for this, once per alert fired, so after a timeout the others are skipped."""
+    import shutil
+    import subprocess
+
     global _hung_until
     if sys.platform == "win32" or monotonic() < _hung_until:
         return False

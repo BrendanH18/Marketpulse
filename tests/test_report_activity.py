@@ -11,7 +11,7 @@ from click.testing import CliRunner
 from marketpulse.cli import main
 from marketpulse.cli.base import App
 from marketpulse.cli.report_activity import SOURCES, load_source
-from marketpulse.db import Store
+from marketpulse.db import Store, transactions_from
 from marketpulse.models import Account, Transaction, TxnType
 
 
@@ -65,13 +65,12 @@ def activity_app(tracker, monkeypatch):
 def test_activity_reports_without_replay_or_writes(source, expected, activity_app, fake, monkeypatch):
     store = activity_app.store
     changes = store._conn.total_changes
-    decode = store._txn
 
-    def decode_visible(row):
-        assert row["symbol"] != "HIDDEN.TO"
-        return decode(row)
+    def decode_visible(rows):
+        assert not any("HIDDEN.TO" in row for row in rows)
+        return transactions_from(rows)
 
-    monkeypatch.setattr(store, "_txn", decode_visible)
+    monkeypatch.setattr("marketpulse.db.transactions_from", decode_visible)
     monkeypatch.setattr(store, "ledger", lambda: pytest.fail("activity reports should not replay the ledger"))
     result = CliRunner().invoke(main, ["report", source])
     assert result.exit_code == 0, result.output
