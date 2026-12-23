@@ -753,6 +753,10 @@ private func checkHoldings(_ data: Data) throws {
   let owners = whole.payload.accountsByValue
   precondition(owners.map(\.id) == [3, 1] && owners.map(whole.payload.value) == [5088.41, 2000.01])
   precondition(owners.map(whole.payload.dayPct) == [nil, 0.2])
+  // An entry that names a symbol starts in the only account that holds it.
+  precondition(
+    ["GIC", "HOME", "BOTH", ""].map { whole.payload.usualAccount(for: $0, narrowedTo: 3) } == ["1", "3", "3", "3"])
+  precondition(whole.payload.usualAccount(for: "BOTH", narrowedTo: 1) == "1")
   precondition(owners.map(whole.payload.share) == ["50.9%", "20.0%"] && whole.payload.sharesTotal == "100%")
 
   // Filtered, the total is of the rows shown, with their part of net worth.

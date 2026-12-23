@@ -302,7 +302,9 @@ struct TransactionSheet: View {
       return
     }
     if let prefill { draft.load(prefill) }
-    if draft.account.isEmpty { draft.account = model.desktop?.usualAccount(narrowedTo: accountFilter) ?? "" }
+    if draft.account.isEmpty {
+      draft.account = model.desktop?.usualAccount(for: draft.symbol, narrowedTo: accountFilter) ?? ""
+    }
     chooseTarget()
     goToFirstEmpty()
   }
@@ -602,16 +604,5 @@ private final class TransactionSheetDraft: ObservableObject {
     note = ""
     splitNew = "2"
     splitOld = "1"
-  }
-}
-
-extension DesktopPayload {
-  /// The account a new entry starts in: the only one, the one the window is narrowed to, the one named in
-  /// Settings › Portfolio, or the one the latest entry went to.
-  func usualAccount(narrowedTo filter: Int) -> String {
-    if accounts.count == 1 { return String(accounts[0].id) }
-    let latest = activity.max { $0.id < $1.id }?.accountId
-    return [filter, settings?.defaultAccountId, latest].compactMap { $0 }
-      .first { id in accounts.contains { $0.id == id } }.map(String.init) ?? ""
   }
 }

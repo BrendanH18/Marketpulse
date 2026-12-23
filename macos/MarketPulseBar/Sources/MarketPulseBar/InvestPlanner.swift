@@ -34,6 +34,9 @@ final class AllocationDraft: ObservableObject {
     }
   }
 
+  /// For another portfolio: an amount typed for one says nothing about the other.
+  func clear() { (amount, fromCash, plan, problem, answered) = ("", false, nil, nil, nil) }
+
   private func keep(_ plan: InvestPlan?, problem: String?, for question: Question) {
     (self.plan, self.problem, answered) = (plan, problem, question)
   }

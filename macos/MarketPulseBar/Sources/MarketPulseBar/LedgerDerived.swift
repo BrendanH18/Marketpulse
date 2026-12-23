@@ -64,6 +64,16 @@ extension DesktopPayload {
 
   /// A share of net worth, given in percent. Privacy mode masks it: with one amount known, it gives away the others.
   func shownShare(_ weight: Double) -> String { status.privacy ? Format.mask : shownPercent(weight) }
+
+  /// The account a new entry starts in: the only one, the only one that holds its symbol, the one the window is
+  /// narrowed to, the one named in Settings › Portfolio, or the one the latest entry went to.
+  func usualAccount(for symbol: String = "", narrowedTo filter: Int = 0) -> String {
+    if accounts.count == 1 { return String(accounts[0].id) }
+    let holders = Set(positions.lazy.filter { $0.symbol == symbol }.map(\.accountId))
+    let latest = activity.max { $0.id < $1.id }?.accountId
+    return [holders.count == 1 ? holders.first : nil, filter, settings?.defaultAccountId, latest].compactMap { $0 }
+      .first { id in accounts.contains { $0.id == id } }.map(String.init) ?? ""
+  }
 }
 
 /// The sum of some rows of the Holdings table, in the base currency.

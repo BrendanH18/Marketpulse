@@ -83,7 +83,7 @@ struct AssetSheet: View {
     .onAppear {
       guard !draft.loaded else { return }
       draft.loaded = true
-      draft.account = model.desktop?.usualAccount(narrowedTo: accountFilter) ?? ""
+      draft.account = model.desktop?.usualAccount(for: symbol, narrowedTo: accountFilter) ?? ""
       DispatchQueue.main.async { focus = kind == "VALUE" ? .value : .symbol }
     }
   }

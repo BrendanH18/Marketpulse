@@ -274,7 +274,7 @@ design](design.md) explains how the window is laid out.
     your targets without selling anything, the shares you would end up with, and how many points off you
     would then be. **From my cash** does the same with cash you already have. When your targets come to less
     than 100%, the part without a class is on a row of its own. **Record a purchase…** opens the transaction form
-    for you to fill in. Escape clears the amount. It's `marketpulse allocation --invest` in the app.
+    for you to fill in. Escape clears the amount, and so does starting or leaving the demo. It's `marketpulse allocation --invest` in the app.
   - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
     cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay.
 - **Activity:** every transaction, newest first, a line each: its date, type, symbol, quantity and
@@ -373,8 +373,8 @@ form, and the menu beside them has the rest: withdrawal, interest, fee, reinvest
 transfer between your accounts, stock split (new shares for old, such as 2 for 1, or 1 for 10 for a
 consolidation) and return of capital. The form shows only the fields that type uses.
 
-- **Account:** your only one, the one Holdings or Activity is narrowed to, the default one from
-  **Settings › Portfolio**, or the one your latest entry is in.
+- **Account:** your only one, the only one that holds the symbol when the form opens with one, the one Holdings or
+  Activity is narrowed to, the default one from **Settings › Portfolio**, or the one your latest entry is in.
 - **Symbol:** as you type, it suggests symbols you hold, watch or have traded, without going online. Click
   one, or use ↓ and ↑ and press Return.
 - **Quantity:** for a sale or a transfer, how many the account holds, and **All** to fill that in.

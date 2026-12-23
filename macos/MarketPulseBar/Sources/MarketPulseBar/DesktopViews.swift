@@ -539,6 +539,7 @@ private struct WindowRequests: ViewModifier {
         // An archived account no longer filters Holdings and Activity.
         if draft.accountFilter != 0 && ids?.contains(draft.accountFilter) != true { draft.accountFilter = 0 }
       }
+      .onChange(of: model.demo) { draft.allocation.clear() }
       .onChange(of: model.workspaceRequest, initial: true) { _, request in
         guard let request else { return }
         draft.palette.close()

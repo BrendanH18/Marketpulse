@@ -463,13 +463,13 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     points off you'd be instead of now. Type another digit: the rows stay until the new ones replace
     them, with no spinner. Switch to **From my cash**, and enter more than Cash Account holds: it says
     how much there is. Letters get "Enter a number, like 12.5." Escape empties the field. **Record a
-    buy…** opens a blank form set to Buy; cancel it, and Activity has nothing new. Privacy mode hides
+    purchase…** opens a blank form set to Buy; cancel it, and Activity has nothing new. Privacy mode hides
     the whole workspace but **Change targets…**.
     Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
     disappear, a note says why, the numbers stay, and no account in
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     shows the mix alone and offers **Set targets…** again. In the demo, Allocation shows the demo's
-    targets with the fictional GIC under Fixed Income, the planner works, and **Add asset**, **Change
+    targets with the fictional GIC under Fixed Income, the planner is empty and works, and **Add asset**, **Change
     targets…** and **Record a purchase…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
@@ -530,7 +530,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     open a holding (Holdings opens with its details), an account, an entry (Activity opens with it
     selected) and **Show all in Activity**. ⌘K again lists them under **Recent**, without the entry.
     `buy 10 xeqt 35.10` and Return: the form opens with Buy, 10, XEQT.TO and 35.10 filled in and
-    nothing is saved until **Save**. `acheter 2 aapl` and `deposit 500 in tfsa` work the same way.
+    nothing is saved until **Save**. When only one account holds the symbol, it's the one chosen. `acheter 2 aapl` and `deposit 500 in tfsa` work the same way.
     A click beside the panel closes it. With a form open, ⌘K does nothing. Privacy mode leaves the
     amounts out. In the demo there's no **Recent**, and nothing that records, imports or exports.
     With VoiceOver, typing says how many results there are and reads the chosen one, and so do the

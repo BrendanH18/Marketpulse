@@ -374,11 +374,9 @@ extension DesktopAsset {
 }
 
 extension HoldingsBook {
-  /// The form to start a trade of a symbol from: in the account given, or the only one that holds it.
+  /// The form to start a trade of a symbol from, which chooses the account when none is given.
   func trade(_ symbol: String, account: Int?) -> TransactionEntry {
-    let holders = payload.positions.filter { $0.symbol == symbol }.map(\.accountId)
-    let account = account ?? (holders.count == 1 ? holders[0] : nil)
-    return TransactionEntry(type: "BUY", account: account.map(String.init) ?? "", symbol: symbol)
+    TransactionEntry(type: "BUY", account: account.map(String.init) ?? "", symbol: symbol)
   }
 }
 

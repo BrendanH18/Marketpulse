@@ -190,7 +190,7 @@ struct PaletteCatalog {
     if symbol.held { items.append(record("SELL", String(localized: "Record a sale of \(name)…"))) }
     if symbol.priced {
       items.append(
-        PaletteItem("alert \(name)", "bell", String(localized: "Create an alert for \(name)…")) { _, window in
+        PaletteItem("alert \(name)", "bell", String(localized: "New alert for \(name)…")) { _, window in
           window.alertSymbol = name
           window.sheet = .alert
         })
