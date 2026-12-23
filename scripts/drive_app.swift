@@ -163,6 +163,15 @@ func popoverNumber(_ pid: pid_t) -> CGWindowID? {
   return nil
 }
 
+/// Whether one of the app's menus is open. An open menu isn't in the accessibility tree, but it's a window.
+func menuIsOpen(_ pid: pid_t) -> Bool {
+  let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+  return (list as? [[String: Any]] ?? []).contains { info in
+    (info[kCGWindowOwnerPID as String] as? Int) == Int(pid)
+      && (info[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.popUpMenuWindow))
+  }
+}
+
 /// Every table with its rows. SwiftUI's lists are outlines or tables, the sidebar's included.
 func tables(_ app: AXUIElement) -> [(table: AXUIElement, rows: [AXUIElement])] {
   scope(app).filter { [kAXTableRole, kAXOutlineRole].contains(text($0, kAXRoleAttribute) ?? "") }
@@ -409,10 +418,12 @@ case "choose":
   }
   guard let bounds = frame(control) else { fail(app, "\"\(argument)\" isn't anywhere on the screen.") }
   // As a person does it, since an open menu isn't in the accessibility tree: a click opens it, the first
-  // word of an item selects that one (a space would choose it), and Return chooses it.
+  // word of an item selects that one (a space would choose it), and Return chooses it. Typed any earlier,
+  // the word goes to the text field that has the keyboard's focus.
   let place = CGPoint(x: bounds.midX, y: bounds.midY)
+  _ = waitFor(app, "the last menu to close") { menuIsOpen(pid) ? nil : true }
   mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
-  Thread.sleep(forTimeInterval: 0.5)
+  _ = waitFor(app, "the \"\(argument)\" menu to open") { menuIsOpen(pid) ? true : nil }
   for character in rest[1].prefix(while: { $0 != " " }) { type(app, pid, character) }
   strike(app, pid, keys["return"]!)
   // Out of the way, or the control's tooltip shows.
