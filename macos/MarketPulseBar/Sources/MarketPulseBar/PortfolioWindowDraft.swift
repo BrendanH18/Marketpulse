@@ -51,11 +51,18 @@ final class PortfolioWindowDraft: ObservableObject {
   @Published var assetSymbol = ""
   /// The symbol the `.alert` sheet starts with, from a watchlist row ("" for none).
   @Published var alertSymbol = ""
+  /// The alert the `.alert` sheet changes, or nil for a new one.
+  @Published var editingAlert: DesktopAlert?
 
   // MARK: Going somewhere
 
   /// Opens `place` with what it names selected, and nothing filtered out of the way.
   func show(_ place: Place) {
+    // Details in a sheet of their own stay for another entry's or account's, and make way for a list.
+    switch place {
+    case .workspace, .activity: closeDetails()
+    case .holding, .account, .transaction: break
+    }
     switch place {
     case .workspace(let workspace):
       section = workspace
@@ -64,7 +71,7 @@ final class PortfolioWindowDraft: ObservableObject {
       holdings.show(symbol: symbol)
       section = .holdings
     case .account(let id):
-      accounts.selection = id
+      accounts.requested = id
       section = .accounts
     case .transaction(let id):
       accountFilter = 0
@@ -77,6 +84,24 @@ final class PortfolioWindowDraft: ObservableObject {
     }
   }
 
+  /// Holdings or Activity, for one account.
+  func show(_ workspace: Workspace, account: Int) {
+    if workspace == .activity { activity.show() } else { holdings.search = "" }
+    accountFilter = account
+    show(.workspace(workspace))
+  }
+
+  /// The income in Activity that matches a search.
+  func show(income search: String) {
+    accountFilter = 0
+    activity.show(search: search, kind: .income)
+    show(.workspace(.activity))
+  }
+
+  func closeDetails() {
+    if sheet == .details { sheet = nil }
+  }
+
   /// Opens the transaction form, filled in with `entry`. Nothing is saved until the form is.
   func record(_ entry: TransactionEntry? = nil) {
     prefill = entry
@@ -86,10 +111,14 @@ final class PortfolioWindowDraft: ObservableObject {
   // MARK: Details
 
   @Published private var holdingSelected = false
+  @Published private var entrySelected = false
+  @Published private var accountSelected = false
 
   init() {
     // The window redraws when something becomes selected, not each time the selection moves.
     holdings.$selection.map { $0 != nil }.removeDuplicates().assign(to: &$holdingSelected)
+    activity.$selection.map { !$0.isEmpty }.removeDuplicates().assign(to: &$entrySelected)
+    accounts.$selection.map { $0 != nil }.removeDuplicates().assign(to: &$accountSelected)
   }
 
   /// Whether the open workspace has something selected to show the details of, or nil when it has no
@@ -97,6 +126,8 @@ final class PortfolioWindowDraft: ObservableObject {
   var hasDetails: Bool? {
     switch section {
     case .holdings: holdingSelected
+    case .activity: entrySelected
+    case .accounts: accountSelected
     default: nil
     }
   }

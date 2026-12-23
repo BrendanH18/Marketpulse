@@ -69,13 +69,17 @@ enum Workspace: String, CaseIterable, Identifiable {
     case .allocation: return String(localized: "By asset class")
     case .watchlist:
       let count = p.watchlistSymbols?.count ?? p.status.watchlist.count
+      if count == 0 { return "" }
       return count == 1 ? String(localized: "1 symbol") : String(localized: "\(count) symbols")
     case .activity:
+      if p.activity.isEmpty { return "" }
       return p.activity.count == 1
         ? String(localized: "1 transaction") : String(localized: "\(p.activity.count) transactions")
     case .accounts:
-      return p.accounts.count == 1 ? String(localized: "1 account") : String(localized: "\(p.accounts.count) accounts")
-    case .income: return String(localized: "Last 12 months, in \(base)")
+      if p.accounts.isEmpty { return "" }
+      return p.accounts.count == 1
+        ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
+    case .income: return String(localized: "Dividends and interest, in \(base)")
     case .tax: return String(localized: "Taxable accounts, in CAD")
     case .automation: return String(localized: "Prices, snapshots, alerts and backups")
     }
@@ -118,7 +122,10 @@ struct PortfolioWindow: View {
       // On the content alone: over the whole window it also coloured the sidebar's selected row.
       .foregroundStyle(Studio.text)
       .background(Studio.background)
-      .inspector(isPresented: detailsShown) { detailsPanel.inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
+      .inspector(isPresented: detailsShown) {
+        detailsPanel.foregroundStyle(Studio.text).background(Studio.background)
+          .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+      }
       .modifier(WindowTitle(model: model, section: section))
       .toolbar { toolbar }
     }
@@ -134,6 +141,7 @@ struct PortfolioWindow: View {
       item: $draft.sheet,
       onDismiss: {
         draft.pendingRestore = nil
+        draft.editingAlert = nil
         presentWelcome()
       }
     ) { item in
@@ -143,7 +151,7 @@ struct PortfolioWindow: View {
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)
       case .room: RoomSheet(model: model, type: draft.roomType)
-      case .alert: AlertSheet(model: model, symbol: draft.alertSymbol)
+      case .alert: AlertSheet(model: model, symbol: draft.alertSymbol, editing: draft.editingAlert)
       case .fixedAsset: AssetSheet(model: model, kind: "FIXED")
       case .manualAsset: AssetSheet(model: model, kind: "MANUAL")
       case .valuation: AssetSheet(model: model, kind: "VALUE", symbol: draft.assetSymbol)
@@ -276,14 +284,37 @@ struct PortfolioWindow: View {
   @ViewBuilder private func details(_ p: DesktopPayload) -> some View {
     switch section {
     case .holdings:
-      HoldingDetails(
-        payload: p, menu: model.menu, draft: draft.holdings,
-        showSheet: { sheet, symbol in
-          draft.assetSymbol = symbol
-          draft.sheet = sheet
-        })
+      VStack(spacing: 0) {
+        HoldingDetails(
+          payload: p, menu: model.menu, draft: draft.holdings,
+          showSheet: { sheet, symbol in
+            draft.assetSymbol = symbol
+            draft.sheet = sheet
+          })
+        DetailsFooter {}
+      }
+    case .activity: ActivityDetails(payload: p, model: model, draft: draft.activity, actions: activityActions)
+    case .accounts:
+      AccountDetails(
+        payload: p, draft: draft.accounts, edit: edit,
+        record: { draft.record(TransactionEntry(account: String($0.id))) }, open: draft.show,
+        show: draft.show(_:account:))
     default: EmptyView()
     }
+  }
+
+  private var activityActions: ActivityActions {
+    ActivityActions(
+      edit: { t in
+        draft.editing = t
+        draft.sheet = .editTransaction
+      }, duplicate: { draft.record(TransactionEntry(again: $0)) }, show: draft.show, openDetails: openDetails,
+      toggleDetails: toggleDetails, closeDetails: draft.closeDetails)
+  }
+
+  private func edit(_ account: DesktopAccount) {
+    draft.editingAccount = account
+    draft.sheet = .editAccount
   }
 
   private var section: Workspace { draft.section ?? .overview }
@@ -312,29 +343,31 @@ struct PortfolioWindow: View {
         payload: p, quotes: model.status?.watchlist ?? [], awaitsPrices: model.awaitsWatchlistPrices, model: model,
         draft: draft.watchlist,
         addAlert: { symbol in
+          draft.editingAlert = nil
           draft.alertSymbol = symbol
           draft.sheet = .alert
-        })
+        },
+        editAlert: { alert in
+          draft.editingAlert = alert
+          draft.sheet = .alert
+        }, show: draft.show)
     case .activity:
       ActivityWorkspace(
         payload: p, model: model, draft: draft.activity, accountFilter: $draft.accountFilter,
-        edit: { t in
-          draft.editing = t
-          draft.sheet = .editTransaction
-        })
+        actions: activityActions)
     case .accounts:
       AccountsWorkspace(
-        payload: p, draft: draft.accounts, add: { draft.sheet = .account },
-        edit: { account in
-          draft.editingAccount = account
-          draft.sheet = .editAccount
-        },
+        payload: p, menu: model.menu, draft: draft.accounts, add: { draft.sheet = .account }, edit: edit,
         setRoom: { type in
           draft.roomType = type
           draft.sheet = .room
         },
-        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
-    case .income: IncomeWorkspace(payload: p, draft: draft.income)
+        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) },
+        show: draft.show(_:account:), openDetails: openDetails, toggleDetails: toggleDetails)
+    case .income:
+      IncomeWorkspace(
+        payload: p, draft: draft.income, show: draft.show, showEntries: draft.show(income:),
+        record: { draft.record(TransactionEntry(type: "DIVIDEND")) })
     case .tax:
       TaxWorkspace(
         payload: p, report: model.taxReport, model: model, draft: draft.tax,
@@ -353,21 +386,26 @@ struct PortfolioWindow: View {
   }
 }
 
-/// A workspace's details over it, in a window too narrow to have them beside it.
+/// A workspace's details over it, in a window too narrow to have them beside it. Their `DetailsFooter` has
+/// the button that closes them. So do Escape, and Space, which opened them.
 private struct DetailsSheet<Content: View>: View {
   @Environment(\.dismiss) private var dismiss
   @ViewBuilder let content: Content
 
   var body: some View {
-    VStack(spacing: 0) {
-      content.frame(maxHeight: .infinity)
-      HStack {
-        Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).tint(Studio.fill)
-      }.padding(Studio.gap / 4)
-    }
-    .foregroundStyle(Studio.text).background(Studio.background)
-    .frame(width: 400, height: 560)
+    content
+      .environment(\.closeDetails, dismiss.callAsFunction)
+      .background {
+        Group {
+          Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+          // With the keyboard's focus on a button, Space presses that button.
+          if !NSApp.isFullKeyboardAccessEnabled {
+            Button("Done") { dismiss() }.keyboardShortcut(.space, modifiers: [])
+          }
+        }.opacity(0).accessibilityHidden(true)
+      }
+      .foregroundStyle(Studio.text).background(Studio.background)
+      .frame(width: 400, height: 580)
   }
 }
 

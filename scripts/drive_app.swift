@@ -13,7 +13,16 @@ import ApplicationServices
 //   drive_app <pid> select <text>             select the first table row that shows or reads this text, and
 //                                             put the keyboard's focus on its table
 //   drive_app <pid> deselect <text>           take the selection off that row
-//   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape
+//   drive_app <pid> choose <control> <item>   open this control's menu and choose an item from it
+//   drive_app <pid> key <name>                type a key into the app: down, up, left, right, home, end, tab,
+//                                             space, return, escape, delete, find (⌘F) or extend (⇧↓)
+//   drive_app <pid> focus <label>             put the keyboard's focus on the control that starts with <label>
+//   drive_app <pid> type <text>               type text into the field with the keyboard's focus
+//   drive_app <pid> adjust <label> up|down    do what VoiceOver's up or down does to a control
+//   drive_app <pid> hover <x> <y>             move the pointer over the portfolio window, to a place given in
+//                                             percent of its width and height
+//   drive_app <pid> click <x> <y>             ... and click there
+//   drive_app <pid> drag <label> <label>      drag one control onto another
 //   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
@@ -194,12 +203,56 @@ func press(_ app: AXUIElement, _ element: AXUIElement, _ what: String) {
   print("Pressed \(what)")
 }
 
+/// Waits until the app is in front, where the keys and the mouse go.
+func waitForFront(_ app: AXUIElement) {
+  _ = waitFor(app, "the app to come to the front") { () -> Bool? in
+    (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
+  }
+}
+
+/// Types a key into the app. `change` sees the event before it goes.
+func strike(_ pid: pid_t, _ code: CGKeyCode, _ change: (CGEvent) -> Void = { _ in }) {
+  for down in [true, false] {
+    if let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) {
+      change(event)
+      event.postToPid(pid)
+    }
+    // An event can be lost when the process that posted it ends right away.
+    Thread.sleep(forTimeInterval: 0.1)
+  }
+}
+
+func typeText(_ pid: pid_t, _ text: String) {
+  for character in text {
+    let units = Array(String(character).utf16)
+    strike(pid, 0) { $0.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+  }
+}
+
 /// A spinner, or a progress bar that doesn't know how far it is. A bar with a value is a chart.
 func isLoading(_ element: AXUIElement) -> Bool {
   switch text(element, kAXRoleAttribute) ?? "" {
   case kAXBusyIndicatorRole: return true
   case kAXProgressIndicatorRole: return attribute(element, kAXValueAttribute) == nil
   default: return false
+  }
+}
+
+/// Where to press the mouse on the control that `label` starts, or is all of.
+func center(_ app: AXUIElement, _ label: String, exactly: Bool = false) -> CGPoint {
+  waitFor(app, "a control \(exactly ? "named" : "that starts with") \"\(label)\"") {
+    controls(app, matching: { exactly ? $0 == label : $0.hasPrefix(label) }).lazy.filter(isEnabled)
+      .compactMap(frame).first.map { CGPoint(x: $0.midX, y: $0.midY) }
+  }
+}
+
+/// Posts mouse events the app gets as if from the mouse, a moment apart: a click or a drag made all at once
+/// is taken for something else.
+func mouse(_ events: [(CGEventType, CGPoint)]) {
+  for (type, point) in events {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.1)
   }
 }
 
@@ -218,10 +271,13 @@ let app = AXUIElementCreateApplication(pid)
 let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
-let keys: [String: CGKeyCode] = ["down": 125, "up": 126, "space": 49, "return": 36, "escape": 53]
+let keys: [String: CGKeyCode] = [
+  "down": 125, "up": 126, "left": 123, "right": 124, "home": 115, "end": 119, "tab": 48, "space": 49, "return": 36,
+  "escape": 53, "delete": 51, "find": 3, "extend": 125,
+]
 let counts = [
-  "menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2, "screen": 0..<1,
-  "display": 2..<3,
+  "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2,
+  "screen": 0..<1, "display": 2..<3, "hover": 2..<3, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
@@ -258,15 +314,60 @@ case "select", "deselect":
   print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
 case "key":
   guard let code = keys[argument] else { usage() }
-  _ = waitFor(app, "the app to come to the front") { () -> Bool? in
-    (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
-  }
-  for down in [true, false] {
-    CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.postToPid(pid)
-    // An event can be lost when the process that posted it ends right away.
-    Thread.sleep(forTimeInterval: 0.1)
+  waitForFront(app)
+  strike(pid, code) {
+    if argument == "find" { $0.flags = .maskCommand }
+    if argument == "extend" { $0.flags = .maskShift }
   }
   print("Typed \(argument)")
+case "type":
+  waitForFront(app)
+  typeText(pid, argument)
+  print("Typed \"\(argument)\"")
+case "focus":
+  _ = waitFor(app, "\"\(argument)\" to take the keyboard's focus") { () -> Bool? in
+    guard let control = controls(app, matching: { $0.hasPrefix(argument) }).first(where: isEnabled) else { return nil }
+    AXUIElementSetAttributeValue(control, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    return (attribute(control, kAXFocusedAttribute) as? Bool) == true ? true : nil
+  }
+  print("Focused \"\(argument)\"")
+case "adjust":
+  guard ["up", "down"].contains(rest[1]) else { usage() }
+  let control = waitFor(app, "\"\(argument)\"") { controls(app, matching: { $0.hasPrefix(argument) }).first }
+  let action = rest[1] == "up" ? kAXIncrementAction : kAXDecrementAction
+  let result = AXUIElementPerformAction(control, action as CFString)
+  if result != .success { fail(app, "Adjusting \"\(argument)\" failed (AXError \(result.rawValue)).") }
+  print("Adjusted \(labels(control).joined(separator: ": "))")
+case "hover", "click":
+  guard let across = Double(rest[0]), let down = Double(rest[1]) else { usage() }
+  let bounds = waitFor(app, "the portfolio window") { portfolioWindow(app).flatMap(frame) }
+  let place = CGPoint(x: bounds.minX + bounds.width * across / 100, y: bounds.minY + bounds.height * down / 100)
+  // In two steps, as a pointer arrives: a view can miss a move that starts inside it.
+  mouse([(.mouseMoved, CGPoint(x: place.x - 3, y: place.y)), (.mouseMoved, place)])
+  if command == "click" { mouse([(.leftMouseDown, place), (.leftMouseUp, place)]) }
+  print("\(command == "click" ? "Clicked" : "Pointed") at \(Int(place.x)),\(Int(place.y))")
+case "drag":
+  let (from, to) = (center(app, argument), center(app, rest[1]))
+  mouse([(.mouseMoved, from), (.leftMouseDown, from)])
+  mouse(
+    (1...12).map { CGFloat($0) / 12 }.map {
+      (.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * $0, y: from.y + (to.y - from.y) * $0))
+    })
+  mouse([(.leftMouseUp, to), (.mouseMoved, .zero)])
+  print("Dragged \(argument) to \(rest[1])")
+case "choose":
+  // As a person does: SwiftUI's menus don't show their items to accessibility. Typing the first word of an
+  // item highlights it. A space would choose the highlighted one.
+  waitForFront(app)
+  let place = center(app, argument, exactly: true)
+  mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
+  Thread.sleep(forTimeInterval: 0.5)
+  typeText(pid, String(rest[1].prefix { $0 != " " }))
+  strike(pid, 36)
+  _ = waitFor(app, "\"\(argument)\" to be \(rest[1])") {
+    controls(app, matching: { $0 == argument }).first { everything(under: $0).flatMap(labels).contains(rest[1]) }
+  }
+  print("Chose \(rest[1]) in \(argument)")
 case "selected":
   let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
   print(selected.map(spoken).joined(separator: "\n"))

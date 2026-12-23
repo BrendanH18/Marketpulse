@@ -489,9 +489,22 @@ struct AlertSheet: View {
   @ObservedObject var model: StatusModel
   /// A symbol to start with (from the Watchlist, say), filled in once when the sheet opens.
   var symbol = ""
+  /// An existing alert to change with `marketpulse alerts edit`, instead of adding a new one. Its symbol stays.
+  var editing: DesktopAlert? = nil
   @Environment(\.dismiss) private var dismiss
   @FocusState private var symbolFocused: Bool
   @FocusState private var thresholdFocused: Bool
+  private var arguments: [String] {
+    let threshold = NumberInput.cli(draft.threshold)
+    if let editing {
+      return [
+        "alerts", "edit", "--condition", draft.condition, "--threshold", threshold, "--note", draft.note, "--",
+        String(editing.id),
+      ]
+    }
+    let symbol = draft.symbol.trimmingCharacters(in: .whitespaces).uppercased()
+    return ["alerts", "add", "--note", draft.note, "--", symbol, draft.condition, threshold]
+  }
   /// Why the alert can't be created yet, shown instead of leaving Create alert disabled unexplained.
   private var problem: String? {
     if draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -506,13 +519,15 @@ struct AlertSheet: View {
   }
   var body: some View {
     SheetLayout(
-      title: String(localized: "Keep an eye on a price"),
-      subtitle: String(localized: "Alerts are checked while the app or automation runner is active."), model: model
+      title: editing == nil ? String(localized: "New price alert") : String(localized: "Edit price alert"),
+      subtitle: String(localized: "Checked at each refresh, while MarketPulse or its scheduled run is active."),
+      model: model
     ) {
       Form {
         FormSymbolField(
           text: $draft.symbol, highlight: $draft.suggestion, focus: $symbolFocused, desktop: model.desktop,
-          priced: true)
+          priced: true
+        ).disabled(editing != nil)
         Picker("Condition", selection: $draft.condition) {
           Text("Price at or above").tag("above")
           Text("Price at or below").tag("below")
@@ -528,9 +543,14 @@ struct AlertSheet: View {
         .onAppear {
           guard !draft.loaded else { return }
           draft.loaded = true
-          draft.symbol = symbol
+          draft.symbol = editing?.symbol ?? symbol
+          if let editing {
+            draft.condition = editing.condition
+            draft.threshold = NumberInput.editable(editing.threshold)
+            draft.note = editing.note
+          }
           // Start where there's something to type: the threshold when the symbol came filled in.
-          let prefilled = !symbol.trimmingCharacters(in: .whitespaces).isEmpty
+          let prefilled = !draft.symbol.trimmingCharacters(in: .whitespaces).isEmpty
           DispatchQueue.main.async {
             if prefilled {
               thresholdFocused = true
@@ -546,14 +566,11 @@ struct AlertSheet: View {
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         Spacer()
         if model.saving { ProgressView().controlSize(.small) }
-        Button("Create alert") {
+        Button(editing == nil ? String(localized: "Create alert") : String(localized: "Save changes")) {
           Task {
             if await model.perform(
-              [
-                "alerts", "add", "--note", draft.note, "--",
-                draft.symbol.trimmingCharacters(in: .whitespaces).uppercased(), draft.condition,
-                NumberInput.cli(draft.threshold),
-              ], success: String(localized: "Price alert created"))
+              arguments,
+              success: editing == nil ? String(localized: "Price alert created") : String(localized: "Alert updated"))
             {
               dismiss()
             }

@@ -188,45 +188,66 @@ design](design.md) explains how the window is laid out.
   prices. Two bars, one over the other, compare the mix now with the mix you aim for. When a negative balance, such as overdrawn cash,
   puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. These are suggestions only; MarketPulse never places trades. Targets can't add
   up to more than 100%; saving replaces them all, and clearing every field removes them.
-- **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
-  Capital letters and accents make no difference.
-  Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
-  adjustments), and click the Date, Type, Symbol or Account header to sort. **Clear
-  filters** on an empty result also resets the type. In a narrow window the table keeps
-  Date, Entry (the type and symbol, with the account and note under them) and Amount (with
-  the FX rate under it); Entry sorts by type.
-  Amounts appear in the original currency,
-  signed from the account's point of view: **+** money in (sells, deposits,
-  income), **−** money out (buys, withdrawals, fees). DRIPs and transfers move
-  shares rather than cash and carry no sign; splits show their ratio. Right-click an
-  entry to **Edit…** (or double-click it) or **Delete…** (or select it and press Delete).
-  The selected row also has an **Edit…** button. Edit opens the transaction form filled in; the type is fixed, so delete the entry and
-  record a new one to change it. Buys, sells, deposits, withdrawals, dividends,
-  interest, and fees can be edited. A transfer's market price, the price's currency,
-  and the FX rate can be edited; to change its accounts, symbol, quantity, date, or note,
-  delete it and record it again. DRIPs, splits, and returns of capital can
-  be deleted and recorded again. Any entry can be deleted, after a confirmation. A
-  change that would leave a sale of more than was held at the time is refused, with the
-  reason, and nothing is changed.
-- **Accounts:** create accounts, and **Edit account…** (or right-click) to rename one or
-  change its type, currency, institution, or cash tracking. **Archive…** in the same
-  sheet hides an account after a confirmation that says what will happen. If the account
-  was changed in another window, or the portfolio restored from a backup, since the sheet
-  opened, the change is refused and nothing is saved. Contribution
-  room for TFSA, RRSP, and FHSA shows what's left; **Set…** or **Update…** enters the
-  room CRA reported for January 1 of a year (`marketpulse accounts room`), in Canadian
-  dollars. Foreign-currency cash contributions and eligible TFSA withdrawals
-  use historical CAD exchange rates. Accounts and Tax show room as unavailable
-  if a required rate is missing. A bar shows the room used since January 1 of the year
-  you entered against the room available, in the caution colour when you've
-  over-contributed; privacy mode hides it. With more than one account, each account
-  shows its share of net worth, unless an account's balance is negative.
-- **Watchlist:** add/remove symbols and create/delete price or daily-change alerts.
-  Right-click a symbol to create an alert or remove it. Each alert says whether it's Watching,
-  Triggered or Disabled, and the sidebar counts triggered alerts.
-- **Income:** recorded monthly distributions and interest, converted at current FX,
-  with the 12-month total and monthly average. Point at a month to see its amount; the
-  current month is drawn lighter, as month to date.
+- **Activity:** every transaction, newest first, a line each: its date, type, symbol, quantity and
+  price, account, note, and amount in the currency it was in, with the exchange rate your broker
+  charged under it when one was recorded. **+** is money that came into the account (sells, deposits,
+  income) and **−** money that left it (buys, withdrawals, fees). Reinvested dividends and transfers move
+  shares rather than cash, so they have no sign. A narrower window leaves out the note, and the
+  narrowest puts each transaction on two lines. With one account, or filtered to one, its name isn't
+  repeated on every line.
+  - Filter by account, by type and by date (this year, the last 12 months, or any year with an entry),
+    or search by symbol, type, note, account name, or date (as displayed or YYYY-MM-DD). Capital letters
+    and accents make no difference. Click the Date, Type, Symbol or Account header to sort.
+  - The line under the table counts what's listed, and adds up the money in and out when it's all in one
+    currency. Select several rows with ⇧ or ⌘ to add up only those.
+  - Select a transaction for its details: everything recorded about it, and links to its holding and to
+    everything about its symbol. They're beside the table, or over it when the window is under 960 points
+    wide.
+  - **Edit…** opens it in the form it was recorded with; so does double-clicking it. The type can't
+    change. Buys, sells, deposits, withdrawals, dividends, interest and fees can be edited; of a transfer,
+    only its market price, the price's currency and the FX rate. To change anything else, delete the entry
+    and record it again.
+  - **Duplicate…** opens the form with the same details, dated today and without that day's exchange
+    rate. Nothing is recorded until you save.
+  - **Delete…**, or the Delete key, removes it after a confirmation. A change that would leave a sale of
+    more than was held at the time is refused, with the reason, and nothing is changed. All three are also
+    in the row's right-click menu.
+- **Accounts:** each account with its type and institution, what its holdings and its cash are worth,
+  today's change, its gain on cost, its share of net worth and its value, ruled off with your net worth.
+  A narrower window leaves out holdings and cash, then the gain. "—" means that a price or an exchange
+  rate is missing. Shares are left out when there's one account, or while an account's balance is
+  negative.
+  - Select an account for its details: its cash in each currency, the contribution room left for its type,
+    and its largest holdings and latest transactions. Click one of those to open it.
+  - **Edit…** renames it or changes its type, currency, institution, or cash tracking. **Archive…** in the
+    same sheet hides an account after a confirmation that says what will happen. If the account was changed
+    in another window, or the portfolio restored from a backup, since the sheet opened, the change is
+    refused and nothing is saved.
+  - **Contribution room** shows what's left for a TFSA, RRSP and FHSA, over a bar of what was used since
+    January 1 of the year you entered. It's red when you've over-contributed, and privacy mode hides it.
+    **Set…** or **Update…** enters the room CRA reported for January 1 of a year (`marketpulse accounts
+    room`), in Canadian dollars. Foreign-currency cash contributions and eligible TFSA withdrawals use
+    historical CAD exchange rates; if one is missing, Accounts and Tax say so instead of showing room.
+- **Watchlist:** the symbols you follow, with today's prices as a line, today's change and the price.
+  Beside each, how many you own, and how far its price is from the nearest of your alerts on it ("4.9%
+  below your 150.00 alert").
+  - Add a symbol at the end of the list. Ones the app already knows are suggested as you type, without
+    going online.
+  - Drag a row, or press ⌥↑ and ⌥↓, to put the list in the order you like. The menu bar and the terminal
+    use the same order.
+  - Press Delete, or right-click, to remove a symbol. **Undo** in the message that follows puts it back
+    where it was.
+  - **Alerts** are under the list, each in words with its note, the price now, and whether it's being
+    watched, was triggered (and when), or is paused. A triggered alert starts watching again by itself once
+    the price is back on the other side. Double-click one to change its level or its note, and right-click
+    to pause or delete it. The sidebar counts triggered alerts.
+- **Income:** dividends, reinvested dividends and interest, at today's exchange rates: this year's
+  total, the last 12 months' and what that makes a month.
+  - The chart has a bar for each of 12 months. The current one is lighter, since it isn't over. Point at a
+    month, or use ← and →, to read its amount above the chart, and click it to list its entries in Activity.
+  - **By holding** says where it came from: over the last 12 months, as a yield on what you paid, as a share
+    of the total, and since your first entry. Click a holding to open it. Income in a currency without an
+    exchange rate is left out, and a note says which.
 - **Tax:** capital gains for each year with a sale in a taxable account, with the same
   figures as `marketpulse tax`: pooled cost base across your taxable accounts, and
   each trade day's exchange rate. It shows the net and taxable capital gain, any
@@ -324,8 +345,9 @@ Edits and deletes send the activity row's `revision` (`txn edit --revision`, `tx
 changed since it was loaded" instead of being overwritten; refresh and try again.
 
 Each activity row also carries `fx_rate`: the rate the broker charged (CAD per unit), recorded with
-`--fx-rate`, or `null`. Activity shows it in its **FX rate** column ("1.3612 CAD per USD"), and
-the delete confirmation names it.
+`--fx-rate`, or `null`. Activity shows it under the amount ("1.3612 CAD per USD"), and
+the delete confirmation names it. `value` is unsigned, and `direction` is 1 for money that came into the
+account, -1 for money that left it, and 0 for an entry that moves none.
 
 The transaction form has an optional **FX rate to CAD** field for a buy, sell, DRIP, deposit,
 withdrawal, in-kind transfer or return of capital whose currency isn't CAD (it shows while the
@@ -365,17 +387,20 @@ which includes contributions; they are not a time-weighted return chart.
 | ⌘I / ⌘E | Import a CSV / export the ledger |
 | ⌘0 | Open the portfolio window |
 | ⌘F | Search in **Holdings** or **Activity** |
-| ⌥⌘I | Show or hide the selected holding's details |
+| ⌥⌘I | Show or hide the details of what's selected in **Holdings**, **Activity** or **Accounts** |
 | ⌃⌘S | Show or hide the sidebar (**View** menu) |
-| Space / Return | Open the selected holding's details; Return edits the selected transaction in **Activity** |
+| Space / Return | Open the details of what's selected, or the alert to edit; Return edits the selected transaction in **Activity** |
+| ⌥↑ / ⌥↓ | Move the selected symbol up or down in **Watchlist** |
+| ← / → | Go from month to month in **Income**'s chart; Return lists that month's entries |
 | ⌘, | Settings |
 | Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
-| Delete | Delete the selected transaction in **Activity** (asks first) |
+| Delete | Delete the selected transaction in **Activity** or alert (asks first), or remove the selected symbol from **Watchlist** |
 
 With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button
 and field. VoiceOver names every icon-only button, reads each chart as a summary (the
 value history's start, end, change in words, low and high; each asset class's share;
-income's total and best month) with each point or bar available on its own, and reads an
+income's total and best month, then a month at a time as you adjust it) with each point of the value
+history available on its own, and reads an
 account, recent transaction, or tax row as one line. The Holdings and Activity tables read
 row by row, each figure after its column's name. Gains and losses always
 carry a sign or the words "gain"/"loss", never colour alone. The window's text colours

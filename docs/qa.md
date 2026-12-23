@@ -94,29 +94,38 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    account filter on, the share of net worth follows its value. Privacy mode masks shares and totals.
    Select a holding: its details open beside the table, ↑ and ↓ move the selection past the
    subtotals, and the details follow. ⌥⌘I closes them and brings them back.
-4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
-   the split shows "×2". No Old RRSP rows. The line under the table reads "+ money in, − money out".
+4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive; the split reads
+   "2 for 1" under Quantity. No Old RRSP rows. The line under the table counts the transactions; choose
+   an account whose entries are all in one currency, and it adds up the money in and out.
    Clicking Date sorts oldest first, a second click back to newest first; Type, Symbol and
-   Account sort too, with entries that have no symbol last. Type › Income leaves only the
-   dividend (and any interest or DRIP), and the count under the table follows. With a type chosen, search
-   `no-such-entry`: **Clear filters** resets the search, the account and the type.
-5. **Accounts.** Exactly the two active accounts, and a "1 archived" link (no names).
-   Each shows "…% of net worth" under its value (masked in privacy mode). A contribution
-   room row with room entered shows a bar and "… of … used"; privacy mode hides the bar.
+   Account sort too, with entries that have no symbol last. **Dividends and interest** leaves only the
+   dividend (and any interest or reinvested dividend), and the count follows. So does **This year**. With
+   a type chosen, search `no-such-entry`: **Clear filters** resets the search, the account, the type and the
+   dates. Select two rows with ⌘: the line and the details say how many, and what they add up to in
+   one currency.
+5. **Accounts.** Exactly the two active accounts, ruled off with the net worth, and a "1 archived account"
+   link (no name). The columns add up. Selecting an account opens its details; its holdings and
+   transactions open from there, selected, and **Show in Holdings** filters by it. Space closes the
+   details and opens them again, and Escape clears the selection. A contribution room row with room entered
+   shows a bar and "… used of …"; privacy mode hides the bar.
 6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
    "Getting its price…" until the refresh ends; a made-up symbol then says "No price yet"
-   and can be removed. In Create alert, threshold
+   and can be removed. **Undo** in the message puts a symbol back where it was. Drag a row to
+   another place: a line shows where it goes, and the order is still there after a refresh and in the menu
+   bar. ⌥↑ and ⌥↓ move the selected one. In **New alert…**, threshold
    `12,5` shows "Enter a number, like 12.5." (on an English system) and disables
-   Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
-   Watched symbols are rows in one panel; right-click one for **Create Alert…** (the form
-   opens with that symbol filled in and the cursor in the threshold) and **Remove from
-   Watchlist**. Each alert says Watching, Triggered (with a bell in the caution colour) or
-   Disabled, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
+   Create; `1,000` shows "Reads as 1,000". Create an alert, double-click it, change its level and save: the
+   list and the symbol's "… alert" follow. **Pause** it by right-clicking, then delete it.
+   Right-click a symbol for **New alert…** (the form opens with that symbol filled in and the cursor in the
+   threshold). Each alert says Watching, Triggered (with a bell in the caution colour) or
+   Paused, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
    form opens with the cursor in Symbol and says "Enter the symbol to watch." until there is
    one.
-7. **Income.** Month labels read like "Nov 25". A line above the chart gives the 12-month
-   total and the monthly average (masked in privacy mode). Pointing at a bar shows its month
-   and amount; the current month is lighter and its callout says "Month to date".
+7. **Income.** The figure is this year's, and the sentence under it gives the last 12 months and the
+   monthly average (masked in privacy mode, which hides the chart). **By holding** adds up to the same last
+   12 months. Pointing at a bar puts that month in the sentence, and so do ← and → once the chart has the
+   focus; the current month is lighter, with "so far" under it. Clicking a month lists its entries in
+   Activity, and clicking a holding opens it.
 8. **Automation.** "Back up now" shows "Safety backup created". **About MarketPulse**
    shows the app version, "MarketPulse <version> · Python <version>" for the backend,
    and Runs: "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override".
@@ -286,33 +295,35 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     no longer add up…" and the buy is still listed. Select the fee and press Delete: the
     confirmation names it (its date, "Fee", the amount, "Cash Account"); **Cancel** changes nothing,
     **Delete** removes it and the totals refresh. On the split, **Edit…** is disabled and
-    **Delete…** isn't (don't delete it). In the demo, both are disabled.
+    **Delete…** isn't (don't delete it). **Duplicate…** on the dividend opens the form with the same
+    account, symbol and amount and today's date; **Cancel**. The details have the same three buttons. In the
+    demo, all are disabled.
     - **FX rate.** Edit the AAPL sell again: **FX rate to CAD** is empty. Enter 1.3612 and
-      save: Activity's **FX rate** column reads "1.3612 CAD per USD". Edit it again: the field
+      save: Activity reads "1.3612 CAD per USD" under the amount. Edit it again: the field
       reads 1.3612. Type `EUR` as the currency: the sheet says "This entry has an FX rate for
       USD, and this edit changes its currency to EUR. Enter a new rate, or remove it." and
       **Save changes** is disabled. Type `CAD`: the field disappears; **Cancel**. Edit it once
-      more, clear the rate and save: the column is empty. Press ⌘N: a Buy of AAPL in Cash
+      more, clear the rate and save: the line is gone. Press ⌘N: a Buy of AAPL in Cash
       Account with the currency blank shows the field, and entering a rate says "Enter the currency this FX rate
       converts, or clear the rate."; a rate of 0 says "FX rate must be a positive number.";
       Dividend shows no field; **Cancel**.
 
-22. **Manage accounts and contribution room.** In **Accounts**, **Edit account…** on Cash
-    Account opens "Edit account" with Cash Account, NONREG, USD and **Track cash balance**
-    on. Rename it to `everyday tfsa` and **Save changes**: the sheet says "An account named
+22. **Manage accounts and contribution room.** In **Accounts**, select Cash Account; **Edit…** in its
+    details, or from its right-click menu, opens "Edit account" with Cash Account, NONREG, USD and
+    **Track cash balance** on. Rename it to `everyday tfsa` and **Save changes**: the sheet says "An account named
     'everyday tfsa' already exists." and nothing changes. Pick another type: a caution
     about tax and contribution room appears; pick NONREG again. Rename it to `Spending`
     and save: the window says "Account updated" and Overview, Holdings, Activity and the
-    ⌘N picker show Spending. **Edit account…** › **Archive…**: the confirmation says
+    ⌘N picker show Spending. **Edit…** › **Archive…**: the confirmation says
     Spending will be hidden everywhere and left out of totals, that its transactions are
     kept, and that snapshots pause while it still holds investments or cash. **Cancel**
     changes nothing. Archive it: Spending is gone from every workspace, picker and the menu
     bar, a warning says it still holds investments or cash, and the link reads "2
-    archived". The link opens **Settings › Data**, where **Archived accounts (2)** expands
+    archived accounts". The link opens **Settings › Data**, where **Archived accounts (2)** expands
     to Old RRSP and Spending; **Unarchive** Spending brings it back everywhere. Under
     **Contribution room**, TFSA reads "Not set yet"; **Set…**, keep this year, enter
-    `7000`, **Save room**: the row reads "From 7,000.00 on January 1, <year>" with 7,000.00
-    remaining. **Update…** opens with that year and 7000 filled in. In the demo, Edit,
+    `7000`, **Save room**: the row reads "$7,000.00 on Jan 1, <year>" and "$7,000.00
+    left". **Update…** opens with that year and 7000 filled in. In the demo, Edit,
     Archive and Set are disabled.
 
 23. **Tax.** Open **Tax**. After "Working out your capital gains…", the latest sale's year is
@@ -394,18 +405,18 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     says "Not recorded: on <date>, transfer of 99.0000 AAPL exceeds … held." Set Quantity
     to 1: before saving, the line above **Save** reads "Transfer 1 AAPL from Spending to
     Everyday TFSA at a market price of 230.00 … = 230.00 …" (between two non-registered
-    accounts it would say "… at their cost base"). Save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
-    230.00 USD" with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
-    Spending back to Cash Account and check that "Cash Account → Everyday TFSA" fits at
-    the default window size. Check that a populated FX rate and a short note are readable
-    there too. Restore the Spending name. Record a
+    accounts it would say "… at their cost base"). Save: Activity shows a Transfer of AAPL, 1 at 230.00,
+    "Spending → Everyday TFSA" and 230.00 USD with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
+    Spending back to Cash Account and check that "Cash Account → Everyday TFSA" is in the row's tooltip
+    and details, whole. Check that a populated FX rate and a short note are readable
+    at the default window size. Restore the Spending name. Record a
     **Reinvested dividend (DRIP)** in Everyday TFSA of 0.5 `XEQT.TO` at 31: Activity shows
-    "DRIP" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA:
+    "Reinvested dividend" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA:
     with 1 and 1, Save is disabled; with 2 and 1, the caption says what the current
-    quantity becomes. Save: Activity shows ×2, and Holdings shows twice the units at the same
+    quantity becomes. Save: Activity shows "2 for 1", and Holdings shows twice the units at the same
     cost. A split of XEQT.TO in Spending says "Spending holds no XEQT.TO now…", and
     saving it says "Not recorded: on <date>, split of XEQT.TO with nothing held." Record a
-    **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "ROC" and
+    **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "Return of capital" and
     +12.50 CAD, and XEQT.TO's cost in Holdings is 12.50 lower. Right-click each new entry:
     **Delete…** is enabled, and **Edit…** is enabled only on the transfer. Edit the transfer:
     only the price, its currency and the FX rate can change; set the price to 231 and save,
@@ -437,10 +448,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
     **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
     saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
-    refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
+    refresh and **…** buttons, the same three in the menu bar popover, a transaction's delete button in its details, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
     Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
-    Income chart its total and highest month. A Holdings row (each figure after its
+    Income chart its total and highest month, then a month at a time as you adjust it. A Holdings row (each figure after its
     column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
     "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
     reports no errors on any workspace.
@@ -470,11 +481,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
-    the sidebar's status lines stay at the bottom. Overview's sections stack, and the filter
-    bars of Holdings and Activity take two lines. Holdings shows Holding, Quantity, Value and
+    the sidebar's status lines stay at the bottom. Overview's sections stack. Holdings shows Holding, Quantity, Value and
     Today, with the gain on cost once there's room; Activity shows Date, Entry and Amount, with
-    the account and note under the entry and the FX rate under the amount. Both still sort by
-    their headers. Select a holding and press Space: its details open over the table, and
+    the quantity, account and note under the entry and the FX rate under the amount. Both still sort by
+    their headers. Select a holding, a transaction or an account and press Space: its details open over the table, and
     widening the window past 960 points closes them there and shows them beside it. At the
     size the window opens at (1,200 points) both tables show
     every column. Income's month labels fit under the bars. In Tax, the realized-gains and
@@ -489,14 +499,16 @@ Quit the QA app with ⌘Q when done.
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (a holding's details, privacy mode, the demo, the Record
-Transaction sheet), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
-the size the window actually got. Download them with
+1440×900, plus a few states (the details beside a table, filters, privacy mode, the demo, some
+sheets), on a fictional offline ledger. Then come a few workspaces on smaller ledgers: an empty one, a new
+one, one with problems to put right and one with every type of transaction (`scripts/screenshot_app.py`).
+Its `index.md` lists each shot with the size the window actually got. Download them with
 `gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
 terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
 French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
-it and back, each a command of `scripts/drive_app.swift`, and the window widths to take it at.
+it and back, each a command of `scripts/drive_app.swift`, the window widths to take it at, and `once`
+if dark mode would show nothing new. For another ledger, add it to `OTHER_LEDGERS`.
 They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds

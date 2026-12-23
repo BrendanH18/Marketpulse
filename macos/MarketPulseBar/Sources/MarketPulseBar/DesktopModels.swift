@@ -93,6 +93,14 @@ struct TransactionEntry {
     default: return type.capitalized
     }
   }
+  /// For a table with room for it: `label` without its abbreviations.
+  static func words(_ type: String) -> String {
+    switch type {
+    case "DRIP": return String(localized: "Reinvested dividend")
+    case "ROC": return String(localized: "Return of capital")
+    default: return label(type)
+    }
+  }
   /// For the form's type picker.
   static func title(_ type: String) -> String {
     switch type {
@@ -764,12 +772,15 @@ struct DesktopAccount: Decodable, Identifiable, Hashable {
   /// Sent back with an edit or archive, which the engine refuses if the account changed since.
   /// Absent from older engines.
   let revision: String?
-  /// Today's change, the unrealized gain and the cash, in the base currency. nil when a price or an
-  /// exchange rate is missing, and from older engines.
+  /// What it's worth, today's change, the unrealized gain and the cash, in the base currency. nil when a
+  /// price or an exchange rate is missing, and from older engines.
+  let value: Double?
   let dayChange: Double?
   let gain: Double?
   let gainPct: Double?
   let cash: Double?
+  /// What it holds is worth, without its cash.
+  let holdings: Double?
   /// Percent of net worth.
   let weight: Double?
   /// `accounts edit` options that make the change apply only to the account as shown.
@@ -1347,6 +1358,19 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
     case "up_pct": return String(localized: "\(symbol) up \(percent) today")
     case "down_pct": return String(localized: "\(symbol) down \(percent) today")
     default: return description
+    }
+  }
+
+  /// The condition as a person says it: "NVDA at or above 164.00".
+  var words: String {
+    let price = Format.unitPrice(threshold)
+    let percent = (threshold / 100).formatted(.percent.precision(.fractionLength(0...2)))
+    switch condition {
+    case "above": return String(localized: "\(symbol) at or above \(price)")
+    case "below": return String(localized: "\(symbol) at or below \(price)")
+    case "up_pct": return String(localized: "\(symbol) up \(percent) or more in a day")
+    case "down_pct": return String(localized: "\(symbol) down \(percent) or more in a day")
+    default: return localizedDescription
     }
   }
 }

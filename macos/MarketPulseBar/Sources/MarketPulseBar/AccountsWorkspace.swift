@@ -2,18 +2,26 @@ import SwiftUI
 
 final class AccountsDraft: ObservableObject {
   @Published var selection: Int?
+  /// An account to select once the workspace has its rows.
+  @Published var requested: Int?
 }
 
-private enum AccountsColumn { case account, tracking, share, value, edit }
+private enum AccountsColumn { case account, holdings, cash, today, gain, share, value }
 
 struct AccountsWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
+  let menu: MenuState
   @ObservedObject var draft: AccountsDraft
   let add: () -> Void
   let edit: (DesktopAccount) -> Void
   let setRoom: (String) -> Void
   let showArchived: () -> Void
+  /// Holdings or Activity, for one account.
+  let show: (Workspace, Int) -> Void
+  let openDetails: () -> Void
+  let toggleDetails: () -> Void
+
   /// Room types worth showing: ones with room entered, or an account that uses them. With
   /// neither, all of them, so room can be entered before the account is opened.
   private var roomTypes: [String] {
@@ -24,146 +32,268 @@ struct AccountsWorkspace: View {
   }
 
   private var columns: LedgerColumns<AccountsColumn> {
-    LedgerColumns(
+    let share: [LedgerColumn<AccountsColumn>] =
+      payload.sharesNetWorth ? [.figure(.share, String(localized: "Share"), width: 56)] : []
+    return LedgerColumns(
       [
         .text(.account, String(localized: "Account")),
-        .text(.tracking, String(localized: "Tracked"), from: 760),
-        .figure(.share, String(localized: "Share"), width: 64),
-        .figure(.value, String(localized: "Value"), width: 120),
-        .figure(.edit, "", width: 64),
-      ], in: width - 2 * Studio.margin)
+        .figure(.holdings, String(localized: "Holdings"), width: 104, from: 800),
+        .figure(.cash, String(localized: "Cash"), width: 96, from: 800),
+        .figure(.today, String(localized: "Today"), width: 88),
+        .figure(.gain, String(localized: "Gain on cost"), width: 100, from: 600),
+      ] + share + [.figure(.value, String(localized: "Value"), width: 108)], in: width - 2 * Studio.margin)
   }
 
   var body: some View {
-    let privacy = payload.status.privacy
     LedgerPage {
-      VStack(alignment: .leading, spacing: 16) {
-        HStack {
-          if let archived = payload.archivedAccounts?.count, archived > 0 {
-            Button(
-              archived == 1 ? String(localized: "1 archived") : String(localized: "\(archived) archived"),
-              action: showArchived
-            )
-            .linkButton().help("Archived accounts are listed in Settings › Data, to unarchive them")
+      if payload.accounts.isEmpty {
+        VStack(alignment: .leading, spacing: 12) {
+          EmptyLine(
+            String(localized: "Add an account for each place you invest: a TFSA, an RRSP, a brokerage account.")
+          ) {
+            Button("Add account…", action: add).prominentButton().needsEditing()
           }
-          Spacer()
-          Button("Add account", systemImage: "plus", action: add).needsEditing()
+          archived
         }
-        accounts(privacy: privacy)
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          accounts
+          HStack(spacing: 20) {
+            Button("Add account…", systemImage: "plus", action: add).needsEditing()
+            archived
+          }.padding(.top, 14)
+        }
       }
-      LedgerSection(String(localized: "Contribution room")) {
-        ForEach(roomTypes, id: \.self) { type in
-          let room = payload.room.first { $0.accountType == type }
-          roomRow(type, room, privacy: privacy) {
+      room
+    }
+    .onChange(of: draft.requested, initial: true) { _, id in
+      guard let id else { return }
+      draft.requested = nil
+      guard payload.accounts.contains(where: { $0.id == id }) else { return }
+      draft.selection = id
+      openDetails()
+    }
+  }
+
+  @ViewBuilder private var archived: some View {
+    if let count = payload.archivedAccounts?.count, count > 0 {
+      Button(
+        count == 1 ? String(localized: "1 archived account") : String(localized: "\(count) archived accounts"),
+        action: showArchived
+      )
+      .linkButton().help("Archived accounts are listed in Settings › Data, to unarchive them")
+    }
+  }
+
+  private var accounts: some View {
+    let columns = self.columns
+    // Largest first, as on Overview.
+    let sorted = payload.accounts.sorted {
+      (payload.value(of: $0) ?? -.infinity) > (payload.value(of: $1) ?? -.infinity)
+    }
+    return VStack(alignment: .leading, spacing: 0) {
+      LedgerHeader(columns)
+      LedgerList(
+        sorted, columns: columns, selection: $draft.selection, open: { _ in openDetails() }, peek: toggleDetails
+      ) {
+        cell($1, $0)
+      } menu: { a in
+        Button("Edit…") { edit(a) }.needsEditing(menu)
+        Divider()
+        Button("Show in Holdings") { show(.holdings, a.id) }
+        Button("Show in Activity") { show(.activity, a.id) }
+      }
+      LedgerTotalRow(columns) { total($0) }
+      // An account's value leaves out the same, so it can have one while its holdings don't.
+      if payload.accounts.contains(where: { payload.value(of: $0) == nil || ($0.value != nil && $0.holdings == nil) }) {
+        LedgerNote(
+          String(localized: "Net worth leaves out what has no price or no exchange rate."), tint: Studio.caution)
+      }
+    }
+    .accessibilityElement(children: .contain).accessibilityLabel("Accounts")
+  }
+
+  @ViewBuilder private func cell(_ column: AccountsColumn, _ a: DesktopAccount) -> some View {
+    let (base, privacy) = (payload.status.base, payload.status.privacy)
+    switch column {
+    case .account:
+      LedgerCell(a.name, detail: a.place)
+    case .holdings: figure(a.holdings, base, privacy: privacy)
+    case .cash:
+      if a.trackCash {
+        figure(a.cash, base, privacy: privacy)
+      } else {
+        LedgerCell(String(localized: "Not tracked"), tint: Studio.muted)
+      }
+    case .today:
+      LedgerCell.change(
+        a.dayChange, Format.money(a.dayChange, base, privacy: privacy, sign: true),
+        detail: a.dayChange == nil ? nil : payload.dayPct(of: a).map(Format.pct), privacy: privacy)
+    case .gain:
+      LedgerCell.change(
+        a.gain, Format.money(a.gain, base, privacy: privacy, sign: true), detail: a.gainPct.map(Format.pct),
+        privacy: privacy)
+    case .share: LedgerCell(payload.share(of: a) ?? "—")
+    case .value: figure(payload.value(of: a), base, privacy: privacy)
+    }
+  }
+
+  /// Red below zero, as overdrawn cash is.
+  private func figure(_ value: Double?, _ base: String, privacy: Bool) -> some View {
+    let tint = value.map { $0 < 0 && !privacy ? Studio.loss : Studio.text } ?? Studio.muted
+    return LedgerCell(Format.money(value, base, privacy: privacy), tint: tint)
+      .help(value == nil ? String(localized: "A price or an exchange rate is missing.") : "")
+  }
+
+  @ViewBuilder private func total(_ column: AccountsColumn) -> some View {
+    let s = payload.status
+    switch column {
+    case .account: LedgerCell(String(localized: "Net worth"))
+    case .holdings: sum(payload.accounts.map(\.holdings))
+    case .cash:
+      let tracked = payload.accounts.filter(\.trackCash)
+      if !tracked.isEmpty { sum(tracked.map(\.cash)) }
+    case .today:
+      LedgerCell.change(
+        s.dayChange, Format.money(s.dayChange, s.base, privacy: s.privacy, sign: true),
+        detail: s.dayChange == nil ? nil : Format.pct(s.dayChangePct), privacy: s.privacy)
+    case .gain:
+      LedgerCell.change(
+        s.unrealized, Format.money(s.unrealized, s.base, privacy: s.privacy, sign: true),
+        detail: s.unrealized == nil ? nil : Format.pct(s.unrealizedPct), privacy: s.privacy)
+    case .share:
+      if payload.accounts.allSatisfy({ payload.share(of: $0) != nil }) { LedgerCell(100.formatted(.percent)) }
+    case .value: figure(s.netWorth, s.base, privacy: s.privacy)
+    }
+  }
+
+  /// What a column adds up to; "—" when one of its rows isn't known.
+  private func sum(_ values: [Double?]) -> some View {
+    let known = values.compactMap { $0 }
+    return figure(
+      known.count == values.count ? known.reduce(0, +) : nil, payload.status.base, privacy: payload.status.privacy)
+  }
+
+  // MARK: Contribution room
+
+  private enum RoomColumn { case plan, room, action }
+
+  private var room: some View {
+    let columns = LedgerColumns<RoomColumn>(
+      [
+        .text(.plan, ""), .text(.room, "", width: width - 2 * Studio.margin < 600 ? 220 : 280),
+        .figure(.action, "", width: 108),
+      ])
+    let privacy = payload.status.privacy
+    return LedgerSection(String(localized: "Contribution room")) {
+      ForEach(roomTypes, id: \.self) { type in
+        let room = payload.room.first { $0.accountType == type }
+        LedgerRow(columns, combined: false, padding: 10) { column in
+          switch column {
+          case .plan: LedgerLabel(DesktopAccount.typeLabel(type), detail: from(room, privacy: privacy))
+          case .room:
+            if let room { AccountsRoom(room: room, privacy: privacy) }
+          case .action:
             Button(room == nil ? String(localized: "Set…") : String(localized: "Update…")) { setRoom(type) }
-              .needsEditing().controlSize(.small)
+              .needsEditing()
               .accessibilityLabel(
                 room == nil
                   ? String(localized: "Set \(DesktopAccount.typeLabel(type)) room")
                   : String(localized: "Update \(DesktopAccount.typeLabel(type)) room"))
           }
         }
-        // Room entered in the terminal for other types (e.g. RESP) is shown, not edited here.
-        ForEach(payload.room.filter { !ContributionRoom.types.contains($0.accountType) }) { r in
-          roomRow(r.accountType, r, privacy: privacy) { EmptyView() }
-        }
-        LedgerNote(
-          String(
-            localized:
-              "Deposits to your accounts of each type are subtracted. Confirm the figures against CRA My Account before contributing."
-          ))
-      } trailing: {
-        Text("In CAD, from the room you entered")
       }
-    }
-  }
-
-  private func accounts(privacy: Bool) -> some View {
-    let columns = self.columns
-    let base = payload.status.base
-    return LedgerSection(String(localized: "Accounts"), columns: columns) {
-      ForEach(payload.accounts) { a in
-        let row = payload.status.accounts.first { $0.name == a.name }
-        LedgerRow(columns, combined: false) { column in
+      // Room entered in the terminal for other types (e.g. RESP) is shown, not edited here.
+      ForEach(payload.room.filter { !ContributionRoom.types.contains($0.accountType) }) { room in
+        LedgerRow(columns, combined: false, padding: 10) { column in
           switch column {
-          case .account:
-            LedgerCell(
-              a.name,
-              detail: [
-                DesktopAccount.typeLabel(a.type), a.institution, columns.contains(.tracking) ? "" : tracking(a),
-              ].filter { !$0.isEmpty }.joined(separator: " · "), detailLines: columns.contains(.tracking) ? 1 : 2)
-          case .tracking: LedgerCell(tracking(a), tint: Studio.muted)
-          case .share: LedgerCell(netWorthShare(row).map { privacy ? Format.mask : $0 } ?? "—")
-          case .value: LedgerCell(Format.money(row?.value ?? 0, base, privacy: privacy))
-          case .edit:
-            Button("Edit…") { edit(a) }.needsEditing().controlSize(.small).accessibilityLabel("Edit \(a.name)")
-          }
-        }
-        .contentShape(Rectangle())
-        .modifier(AccountMenu { edit(a) })
-      }
-      if !payload.accounts.isEmpty {
-        LedgerTotalRow(columns) { column in
-          switch column {
-          case .account: LedgerCell(String(localized: "Net worth"))
-          case .value: LedgerCell(Format.money(payload.status.netWorth, base, privacy: privacy))
-          case .tracking, .share, .edit: EmptyView()
+          case .plan: LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: from(room, privacy: privacy))
+          case .room: AccountsRoom(room: room, privacy: privacy)
+          case .action: EmptyView()
           }
         }
       }
+      LedgerNote(
+        String(
+          localized:
+            "In Canadian dollars. Deposits to your accounts of each type are subtracted from the room you entered. Check CRA My Account before you contribute."
+        ))
     }
   }
 
-  private func tracking(_ a: DesktopAccount) -> String {
-    a.trackCash
-      ? String(localized: "Holdings and cash, in \(a.currency)") : String(localized: "Holdings only, in \(a.currency)")
-  }
-
-  private func roomRow(
-    _ type: String, _ room: ContributionRoom?, privacy: Bool, @ViewBuilder action: () -> some View
-  ) -> some View {
-    LedgerLine {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 12) {
-          LedgerLabel(
-            DesktopAccount.typeLabel(type),
-            detail: room.map {
-              let start = Format.money($0.startingRoom, "CAD", privacy: privacy)
-              return String(localized: "From \(start) on January 1, \(String($0.asOfYear))")
-            } ?? String(localized: "Not set yet"))
-          Spacer(minLength: 0)
-          if let room { RoomRemaining(room: room, privacy: privacy) }
-          action()
-        }
-        // Proportions reveal what amounts hide, so privacy mode hides the bar too.
-        if !privacy, let room, let usage = AccountsRoomUsage(room) {
-          AccountsRoomBar(usage: usage, type: type)
-        }
-      }
-    }
-  }
-
-  /// The account's share of net worth ("23.4%"), when there's more than one account to share a
-  /// positive net worth and every share lies between 0 and 100%. An account in debt (overdrawn
-  /// cash) has a negative share and pushes the others' past the whole, which reads as nonsense, so
-  /// then no row shows one. The tolerance absorbs rounding left in a cash balance.
-  private func netWorthShare(_ row: AccountRow?) -> String? {
-    guard let row, payload.accounts.count > 1, (payload.status.netWorth ?? 0) > 0,
-      payload.status.accounts.allSatisfy({ (-0.05...100.05).contains($0.weight) })
-    else { return nil }
-    return shownPercent(row.weight)
+  /// "$14,000.00 on Jan 1, 2025 + $7,000.00 of new limits": the room there was before any of it was used.
+  private func from(_ room: ContributionRoom?, privacy: Bool) -> String {
+    guard let room else { return String(localized: "Not set yet") }
+    func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: privacy) }
+    var parts = [
+      String(localized: "\(money(room.startingRoom)) on \(LedgerDate.shown("\(room.asOfYear)-01-01"))")
+    ]
+    if let limits = room.newLimits, limits > 0 { parts.append(String(localized: "\(money(limits)) of new limits")) }
+    if let back = room.withdrawalsAddedBack, back > 0 { parts.append(String(localized: "\(money(back)) withdrawn")) }
+    let sum = parts.joined(separator: " + ")
+    guard let lost = room.forfeited, lost > 0 else { return sum }
+    return sum + " − " + String(localized: "\(money(lost)) over the plan's limits")
   }
 }
 
-/// Reads `canEdit` itself: a menu takes what's disabled in it from the view it's attached to.
-private struct AccountMenu: ViewModifier {
-  @Environment(\.canEdit) private var canEdit
-  let edit: () -> Void
+/// What's left of a plan's room, a bar of what was used, and how much that is.
+private struct AccountsRoom: View {
+  let room: ContributionRoom
+  let privacy: Bool
 
-  init(edit: @escaping () -> Void) { self.edit = edit }
+  var body: some View {
+    let usage = AccountsRoomUsage(room)
+    VStack(alignment: .leading, spacing: 6) {
+      left
+      // Proportions reveal what amounts hide, so privacy mode hides the bar too.
+      if let usage, !privacy {
+        GeometryReader { bar in
+          ZStack(alignment: .leading) {
+            Capsule().fill(Studio.raised)
+            Capsule().fill(usage.over ? Studio.loss : Studio.muted).frame(width: bar.size.width * usage.fraction)
+          }
+        }.frame(height: 4).accessibilityHidden(true)
+      }
+      if let usage {
+        Text(verbatim: used(usage)).font(Studio.detail).foregroundStyle(Studio.muted)
+      }
+    }
+    .monospacedDigit()
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
 
-  func body(content: Content) -> some View {
-    content.contextMenu { Button("Edit Account…", action: edit).disabled(!canEdit) }
+  @ViewBuilder private var left: some View {
+    if let remaining = room.remaining {
+      let amount = Format.money(abs(remaining), "CAD", privacy: privacy)
+      Text(remaining < 0 ? String(localized: "\(amount) over-contributed") : String(localized: "\(amount) left"))
+        .fontWeight(.semibold).foregroundStyle(remaining < 0 ? Studio.loss : Studio.text)
+    } else {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(verbatim: "—").foregroundStyle(Studio.muted)
+        Text(verbatim: missing).font(Studio.detail).foregroundStyle(Studio.caution)
+          .fixedSize(horizontal: false, vertical: true).help(rates)
+      }
+    }
+  }
+
+  private var missing: String {
+    let prices = (room.missingTransferValues ?? 0) > 0
+    let reasons = [
+      prices ? String(localized: "Enter the market price of its in-kind transfers.") : nil,
+      !prices || room.missingFx?.isEmpty == false
+        ? String(localized: "Exchange rates for some of its dates aren't available.") : nil,
+    ]
+    return reasons.compactMap { $0 }.joined(separator: " ")
+  }
+
+  private var rates: String {
+    privacy ? "" : (room.missingFx ?? []).map { "\($0.currency) · \($0.date)" }.joined(separator: "\n")
+  }
+
+  private func used(_ usage: AccountsRoomUsage) -> String {
+    func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: privacy) }
+    return String(localized: "\(money(usage.used)) used of \(money(max(0, usage.available)))")
   }
 }
 
@@ -190,31 +320,147 @@ private struct AccountsRoomUsage {
   var fraction: Double { over ? 1 : min(max(used / available, 0), 1) }
 }
 
-/// A slim bar of room used, and the figures in words beside it.
-private struct AccountsRoomBar: View {
-  let usage: AccountsRoomUsage
-  let type: String
-
-  private var caption: String {
-    func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: false) }
-    if usage.over { return String(localized: "Over-contributed by \(money(-usage.remaining))") }
-    return String(localized: "\(money(usage.used)) of \(money(usage.available)) used")
-  }
+/// The selected account, beside the table or over it.
+struct AccountDetails: View {
+  let payload: DesktopPayload
+  @ObservedObject var draft: AccountsDraft
+  let edit: (DesktopAccount) -> Void
+  let record: (DesktopAccount) -> Void
+  let open: (Place) -> Void
+  /// Holdings or Activity, for one account.
+  let show: (Workspace, Int) -> Void
 
   var body: some View {
-    HStack(spacing: 12) {
-      GeometryReader { geo in
-        ZStack(alignment: .leading) {
-          Capsule().fill(Studio.raised)
-          Capsule().fill(usage.over ? Studio.caution : Studio.muted).frame(width: geo.size.width * usage.fraction)
+    if let a = payload.accounts.first(where: { $0.id == draft.selection }) {
+      let s = payload.status
+      DetailsPage {
+        DetailsHeading(
+          title: a.name, subtitle: a.place, figure: Format.money(payload.value(of: a), s.base, privacy: s.privacy)
+        ) {
+          if let change = a.dayChange {
+            DayChangeLine(change: change, percent: payload.dayPct(of: a), base: s.base, privacy: s.privacy)
+          }
         }
-      }.frame(height: 4)
-      Text(caption).font(Studio.detail).monospacedDigit()
-        .foregroundStyle(usage.over ? Studio.caution : Studio.muted)
-        .lineLimit(1).layoutPriority(1)
+        VStack(spacing: 0) { facts(a) }
+        holdings(a)
+        activity(a)
+      } actions: {
+        Group {
+          Button("Record transaction…") { record(a) }
+          Button("Edit…") { edit(a) }.accessibilityLabel("Edit \(a.name)")
+        }.needsEditing()
+      }
+    } else {
+      DetailsPage {
+        EmptyLine(String(localized: "Select an account to see its details."))
+      } actions: {
+        EmptyView()
+      }
     }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(String(localized: "\(DesktopAccount.typeLabel(type)) room used"))
-    .accessibilityValue(caption)
+  }
+
+  @ViewBuilder private func facts(_ a: DesktopAccount) -> some View {
+    let (base, privacy) = (payload.status.base, payload.status.privacy)
+    if a.trackCash {
+      LedgerFact(name: String(localized: "Holdings"), value: Format.money(a.holdings, base, privacy: privacy))
+      let balances = (payload.cash ?? []).filter { $0.accountId == a.id && $0.amount != 0 }
+      if balances.isEmpty {
+        LedgerFact(name: String(localized: "Cash"), value: Format.money(a.cash, base, privacy: privacy))
+      }
+      ForEach(balances) { balance in
+        LedgerFact(
+          name: balances.count == 1 ? String(localized: "Cash") : String(localized: "Cash in \(balance.currency)"),
+          value: Format.money(balance.amount, balance.currency, privacy: privacy),
+          tint: balance.amount < 0 && !privacy ? Studio.loss : Studio.text,
+          detail: balance.currency == base
+            ? nil : balance.value.map { String(localized: "\(Format.money($0, base, privacy: privacy)) in \(base)") })
+      }
+    } else {
+      LedgerFact(
+        name: String(localized: "Cash"), value: String(localized: "Not tracked"),
+        detail: String(localized: "Its value is its holdings alone"))
+    }
+    LedgerFact(
+      name: String(localized: "Gain on cost"),
+      value: [Format.money(a.gain, base, privacy: privacy, sign: true), a.gainPct.map { "(\(Format.pct($0)))" }]
+        .compactMap { $0 }.joined(separator: " "), tint: Studio.change(a.gain, privacy: privacy))
+    if let share = payload.share(of: a) { LedgerFact(name: String(localized: "Share of net worth"), value: share) }
+    LedgerFact(name: String(localized: "Currency"), value: a.currency)
+    if let room = payload.room.first(where: { $0.accountType == a.type }), let remaining = room.remaining {
+      let amount = Format.money(abs(remaining), "CAD", privacy: privacy)
+      LedgerFact(
+        name: String(localized: "\(DesktopAccount.typeLabel(a.type)) room"),
+        value: remaining < 0 ? String(localized: "\(amount) over-contributed") : String(localized: "\(amount) left"),
+        tint: remaining < 0 ? Studio.loss : Studio.text)
+    }
+  }
+
+  /// Its five largest.
+  @ViewBuilder private func holdings(_ a: DesktopAccount) -> some View {
+    let s = payload.status
+    let held = payload.positions.filter { $0.accountId == a.id }.sorted { ($0.value ?? -1) > ($1.value ?? -1) }
+    if !held.isEmpty {
+      LedgerSection(held.count > 5 ? String(localized: "Largest holdings") : String(localized: "Holdings")) {
+        ForEach(held.prefix(5)) { p in
+          DetailsLink(name: p.symbol, detail: p.name, value: Format.money(p.value, s.base, privacy: s.privacy)) {
+            open(.holding(p.symbol))
+          }
+        }
+      } trailing: {
+        more(held.count, String(localized: "Show in Holdings"), .holdings, a)
+      }
+    }
+  }
+
+  /// Its latest five.
+  @ViewBuilder private func activity(_ a: DesktopAccount) -> some View {
+    let entries = payload.activity.filter { $0.accountId == a.id || $0.targetAccountId == a.id }
+    if !entries.isEmpty {
+      LedgerSection(String(localized: "Latest activity")) {
+        ForEach(entries.prefix(5)) { t in
+          DetailsLink(
+            name: t.title, detail: shownDay(t.date), value: activityAmount(t, privacy: payload.status.privacy)
+          ) {
+            open(.transaction(t.id))
+          }
+        }
+      } trailing: {
+        more(entries.count, String(localized: "Show in Activity"), .activity, a)
+      }
+    }
+  }
+
+  /// Leads to the list these are part of.
+  private func more(_ count: Int, _ all: String, _ workspace: Workspace, _ a: DesktopAccount) -> some View {
+    Button(count > 5 ? String(localized: "Show all \(count)") : all) { show(workspace, a.id) }.linkButton()
+  }
+}
+
+extension DesktopAccount {
+  /// "TFSA, Wealthsimple".
+  fileprivate var place: String { [Self.typeLabel(type), institution].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
+extension DesktopPayload {
+  /// An engine from before `accounts` had values lists them by name under `status`.
+  fileprivate func value(of a: DesktopAccount) -> Double? { a.value ?? row(a)?.value }
+
+  /// The day's change, in percent.
+  fileprivate func dayPct(of a: DesktopAccount) -> Double? { row(a)?.dayChangePct }
+
+  private func row(_ a: DesktopAccount) -> AccountRow? { status.accounts.first { $0.name == a.name } }
+
+  /// There's more than one account to share a positive net worth, and every share lies between 0 and 100%. An
+  /// account in debt (overdrawn cash) has a negative share and pushes the others' past the whole, which reads
+  /// as nonsense, so then no row shows one. The tolerance absorbs rounding left in a cash balance.
+  fileprivate var sharesNetWorth: Bool {
+    accounts.count > 1 && (status.netWorth ?? 0) > 0
+      && status.accounts.allSatisfy { (-0.05...100.05).contains($0.weight) }
+  }
+
+  /// The account's share of net worth ("23.4%"), masked in privacy mode.
+  fileprivate func share(of a: DesktopAccount) -> String? {
+    guard sharesNetWorth, let weight = a.weight ?? row(a)?.weight else { return nil }
+    return status.privacy ? Format.mask : shownPercent(weight)
   }
 }

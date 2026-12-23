@@ -17,16 +17,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with each holding's share of net worth and a total. Select one to see its details beside the
   table, or over it in a narrow window.
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
-  your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
-  or transfers and adjustments.
+  your choice.
+- Activity in the Mac app reads like a statement, a line for each entry with its quantity, note and
+  exchange rate. Filter it by type and by date, and it adds up the money in and out of what's
+  listed. Select an entry to see everything recorded about it, and **Duplicate…** it to record
+  the same again today.
+- Accounts in the Mac app is one table that adds up to your net worth. Select an account to see its
+  cash, contribution room, largest holdings and latest entries.
+- Income in the Mac app says what each holding paid you, over the last 12 months and in all, and its
+  yield on what you paid for it. Click a month or a holding to see more.
+- The Mac app's Watchlist shows how many of each symbol you own and how far its price is from
+  your alert. Drag symbols into the order you like, and undo removing one. Price alerts can be edited and
+  paused.
 - A **Performance** workspace in the Mac app, for now with the gain on cost.
 - Point at the Mac app's charts for details: the value chart shows a day's date and value,
   and the income chart a month's amount. Above the value chart, the change in net worth over
   the chosen range (deposits and withdrawals included, so it isn't a return). Income adds the
-  12-month total and monthly average, with the current month drawn lighter as month to date.
+  12-month total and monthly average, with the current month drawn lighter.
 - Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
-  the contribution room used against the room available, and each account's share of net
-  worth.
+  the contribution room used against the room available.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
   last run failed or any price or exchange rate came from the offline cache.
 - Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
@@ -77,10 +86,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sections and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name. In a narrow window Holdings and Activity show
   fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
-  holding's details, and Activity puts the account and note under the entry and the FX rate
-  under the amount. Income's month labels name the year only at January.
-- The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
-  fills in the symbol. Every notice above a workspace has the same look, and long ones wrap.
+  holding's details, and Activity puts the quantity, account and note under the entry and the FX
+  rate under the amount.
+- Every notice above a workspace in the Mac app has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them.
 - The Mac app's forms open with the cursor in the first field you need, and the price alert

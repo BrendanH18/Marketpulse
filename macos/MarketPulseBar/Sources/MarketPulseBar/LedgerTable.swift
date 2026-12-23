@@ -11,18 +11,26 @@ import SwiftUI
 ///   } total: { column in … }
 ///   .contextMenu(forSelectionType: Row.ID.self) { ids in … } primaryAction: { ids in … }
 ///
-/// `rows` are drawn in the order given: sort them by the order `sort` holds. A group row names the rows
+/// The selection is one row's ID, or a set of them where several can be selected, which a table with groups
+/// can't. `rows` are drawn in the order given: sort them by the order `sort` holds. A group row names the rows
 /// under it, in bold, and can't be selected; leave `isGroup` out for a table of thousands of rows. The
 /// total stays at the bottom while the rows scroll.
 struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: View {
   @StateObject private var edges = LedgerTableEdges()
   let rows: [Row]
   let columns: LedgerColumns<ID>
-  @Binding var selection: Row.ID?
+  let selection: Selection
   var sort: Binding<LedgerSort<ID>>?
   let isGroup: ((Row) -> Bool)?
   let cell: (Row, ID) -> Cell
   let total: ((ID) -> Total)?
+  /// A row to scroll to, for one that was asked for by name rather than clicked.
+  var revealed: Row.ID?
+
+  enum Selection {
+    case one(Binding<Row.ID?>)
+    case several(Binding<Set<Row.ID>>)
+  }
 
   init(
     _ rows: [Row], columns: LedgerColumns<ID>, selection: Binding<Row.ID?>, sort: Binding<LedgerSort<ID>>? = nil,
@@ -31,7 +39,7 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
   ) {
     self.rows = rows
     self.columns = columns
-    _selection = selection
+    self.selection = .one(selection)
     self.sort = sort
     self.isGroup = isGroup
     self.cell = cell
@@ -44,10 +52,24 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
   ) where Total == EmptyView {
     self.rows = rows
     self.columns = columns
-    _selection = selection
+    self.selection = .one(selection)
     self.sort = sort
     self.isGroup = isGroup
     self.cell = cell
+    total = nil
+  }
+
+  init(
+    _ rows: [Row], columns: LedgerColumns<ID>, selection: Binding<Set<Row.ID>>,
+    sort: Binding<LedgerSort<ID>>? = nil, revealed: Row.ID? = nil, @ViewBuilder cell: @escaping (Row, ID) -> Cell
+  ) where Total == EmptyView {
+    self.rows = rows
+    self.columns = columns
+    self.selection = .several(selection)
+    self.sort = sort
+    self.revealed = revealed
+    self.cell = cell
+    isGroup = nil
     total = nil
   }
 
@@ -57,17 +79,29 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
       LedgerHeader(columns, sort: sort).padding(.top, 4)
         .overlay(alignment: .bottom) { Hairline(color: Studio.line) }
         .modifier(edges.inset)
-      Group {
-        if let isGroup {
-          Table(of: Row.self, selection: $selection) {
-            column(first: first)
-          } rows: {
-            ForEach(rows) { TableRow($0).selectionDisabled(isGroup($0)) }
+      ScrollViewReader { scroller in
+        Group {
+          switch selection {
+          case .one(let selection):
+            if let isGroup {
+              Table(of: Row.self, selection: selection) {
+                column(first: first)
+              } rows: {
+                ForEach(rows) { TableRow($0).selectionDisabled(isGroup($0)) }
+              }
+            } else {
+              // Rows given one by one, as above, are all gone through on every change: with 20,000 of them,
+              // moving the selection took 200 ms instead of 5.
+              Table(rows, selection: selection) { column(first: first) }
+            }
+          case .several(let selection):
+            Table(rows, selection: selection) { column(first: first) }
           }
-        } else {
-          // Rows given one by one, as above, are all gone through on every change: with 20,000 of them,
-          // moving the selection took 200 ms instead of 5.
-          Table(rows, selection: $selection) { column(first: first) }
+        }
+        .onChange(of: revealed, initial: true) { _, row in
+          guard let row else { return }
+          // Once the table has its rows.
+          DispatchQueue.main.async { scroller.scrollTo(row, anchor: .center) }
         }
       }
       .tableStyle(.inset(alternatesRowBackgrounds: false)).tableColumnHeaders(.hidden).scrollContentBackground(.hidden)

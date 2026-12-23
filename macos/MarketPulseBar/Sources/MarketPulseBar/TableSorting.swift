@@ -54,7 +54,7 @@ extension LedgerSort where ID == HoldingsColumn {
 }
 
 enum ActivityColumn: String {
-  case date, type, symbol, account, note, rate, amount
+  case date, type, symbol, quantity, account, note, amount
 }
 
 extension LedgerSort where ID == ActivityColumn {
@@ -67,7 +67,7 @@ extension LedgerSort where ID == ActivityColumn {
   func sorted(_ rows: [DesktopTransaction], accounts: [DesktopAccount]) -> [DesktopTransaction] {
     switch column {
     case .type:
-      let labels = Dictionary(Set(rows.map(\.type)).map { ($0, TransactionEntry.label($0)) }) { first, _ in first }
+      let labels = Dictionary(Set(rows.map(\.type)).map { ($0, TransactionEntry.words($0)) }) { first, _ in first }
       return ranked(rows, keys: rows.map { labels[$0.type] ?? $0.type })
     case .symbol:
       return ranked(rows, keys: rows.map(\.symbol))
@@ -75,7 +75,7 @@ extension LedgerSort where ID == ActivityColumn {
       let names = Dictionary(accounts.map { ($0.id, $0.name) }) { first, _ in first }
       return ranked(rows, keys: rows.map { names[$0.accountId] ?? String(localized: "Account #\($0.accountId)") })
     // Amounts are in each entry's own currency, so they don't sort against each other.
-    case .date, .note, .rate, .amount:
+    case .date, .quantity, .note, .amount:
       return order == .reverse ? rows : rows.reversed()
     }
   }
@@ -107,8 +107,8 @@ enum ActivityKind: String, CaseIterable, Identifiable {
     switch self {
     case .all: String(localized: "All types")
     case .trades: String(localized: "Buys and sells")
-    case .income: String(localized: "Income")
-    case .cash: String(localized: "Deposits, withdrawals and fees")
+    case .income: String(localized: "Dividends and interest")
+    case .cash: String(localized: "Deposits, withdrawals, fees")
     case .adjustments: String(localized: "Transfers and adjustments")
     }
   }

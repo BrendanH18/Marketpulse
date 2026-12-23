@@ -5,7 +5,8 @@
 The app reads like a well-kept ledger: ruled lines instead of cards, figures in columns that
 add up, and one large number that sits on the line of your net worth. Read this before you
 change how a screen looks. The tokens live in `Studio.swift` and the shared pieces in
-`LedgerColumns.swift` (sections, rows, columns, totals), `LedgerTable.swift` (long tables) and
+`LedgerColumns.swift` (sections, rows, columns, totals), `LedgerTable.swift` (long tables),
+`LedgerList.swift` (short ones with a selection, and what's in a details panel) and
 `DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
 
 ## Rules
@@ -100,6 +101,17 @@ buttons to their label.
 | Automation | Is it all still running? |
 
 An empty state is one sentence and one button where the first row would be, without an illustration.
+
+## Rows you can select
+
+- A table of any length that has the page to itself is a `LedgerTable`. One short enough to draw whole, on a
+  page with other sections, is a `LedgerList`: the same keys, selection colours and context menu, inside the
+  page's own scrolling. Its rows can also be put in another order.
+- What's selected in Holdings, Activity or Accounts has details: beside the workspace from 960 points of
+  window, over it below that. `DetailsPage` lays them out: a `DetailsHeading`, `LedgerFact`s, sections whose
+  rows are `DetailsLink`s, and at the bottom, always in sight, what can be done with it.
+- Something that's done on a row can be undone from the message that says so (`perform(…, undo:)`), or asks
+  first when it can't be. A change that shows by itself, such as a new order, has no message.
 
 ## What redraws, and when
 

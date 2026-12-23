@@ -112,6 +112,37 @@ extension EnvironmentValues {
   }
 }
 
+private struct CloseDetailsKey: EnvironmentKey {
+  static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+  /// Closes the details when they're a sheet over the workspace; nil when they're beside it.
+  var closeDetails: (() -> Void)? {
+    get { self[CloseDetailsKey.self] }
+    set { self[CloseDetailsKey.self] = newValue }
+  }
+}
+
+/// The bottom of a details panel, in sight while the rest scrolls: what can be done with the selection, and
+/// "Done" when the panel is a sheet.
+struct DetailsFooter<Actions: View>: View {
+  @Environment(\.closeDetails) private var close
+  @ViewBuilder let actions: Actions
+
+  var body: some View {
+    HStack(spacing: 8) {
+      actions
+      Spacer(minLength: 0)
+      if let close {
+        Button("Done", action: close).keyboardShortcut(.defaultAction).tint(Studio.fill)
+      }
+    }
+    .padding(.horizontal, 20).padding(.vertical, 12)
+    .overlay(alignment: .top) { Hairline(color: Studio.line) }
+  }
+}
+
 extension View {
   /// The one prominent button of a page or a form.
   func prominentButton() -> some View { buttonStyle(.borderedProminent).tint(Studio.fill) }
@@ -174,13 +205,15 @@ struct ClassSwatch: View {
   }
 }
 
-private let ledgerDayParser = Date.ParseStrategy(
-  format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)", timeZone: .autoupdatingCurrent)
+private let dayThisYear = Date.FormatStyle.dateTime.month(.abbreviated).day()
+private let dayOfAnyYear = dayThisYear.year()
 
-/// A ledger day ("2026-11-05") in the user's date format, or as sent when it doesn't parse.
+/// A ledger day ("2026-11-05") as people read it: "Nov 5" this year and "Nov 5, 2025" in another one, in the
+/// user's language. As sent when it isn't a day.
 func shownDay(_ raw: String) -> String {
-  guard let date = try? Date(raw, strategy: ledgerDayParser) else { return raw }
-  return date.formatted(date: .numeric, time: .omitted)
+  guard let date = LedgerDate.date(raw) else { return raw }
+  let thisYear = LedgerDate.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
+  return date.formatted(thisYear ? dayThisYear : dayOfAnyYear)
 }
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
@@ -199,6 +232,8 @@ func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
 /// and share-only entries (DRIP, transfers) carry no sign.
 func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   if t.type == "SPLIT" { return t.ratio > 0 ? "×\(t.ratio.formatted())" : "—" }
+  // What one unit is worth, which is all a valuation records.
+  if t.type == "VALUATION" { return Format.money(t.price, t.currency, privacy: privacy) }
   // Without a market price a transfer has no value to show, only what moved.
   if t.type == "TRANSFER" && t.price == 0 {
     return unitCount(t.quantity, t.quantity.formatted(.number.precision(.fractionLength(0...4))), privacy: privacy)
@@ -214,6 +249,45 @@ struct AccountFilter: View {
       Text("All accounts").tag(0)
       ForEach(accounts) { Text($0.name).tag($0.id) }
     }.labelsHidden().fixedSize()
+  }
+}
+
+/// Something that narrows a table, reading as what it's set to: "All accounts", with a chevron. Quieter than a
+/// row of pop-up buttons, and narrow enough for three of them and a search on one line.
+struct FilterMenu<Value: Hashable>: View {
+  struct Option: Identifiable {
+    let id: Value
+    /// Already in the user's language.
+    let label: String
+  }
+  /// What it chooses, for the tooltip and VoiceOver.
+  let name: String
+  let options: [Option]
+  @Binding var selection: Value
+
+  init(_ name: String, selection: Binding<Value>, options: [Option]) {
+    self.name = name
+    self.options = options
+    _selection = selection
+  }
+
+  var body: some View {
+    let shown = options.first { $0.id == selection }?.label ?? ""
+    Menu {
+      Picker(selection: $selection) {
+        ForEach(options) { Text(verbatim: $0.label).tag($0.id) }
+      } label: {
+        Text(verbatim: name)
+      }.pickerStyle(.inline).labelsHidden()
+    } label: {
+      HStack(spacing: 4) {
+        Text(verbatim: shown).font(Studio.body).foregroundStyle(Studio.text)
+        Image(systemName: "chevron.up.chevron.down").font(Studio.caption).imageScale(.small)
+          .foregroundStyle(Studio.muted)
+      }.padding(.vertical, 4).contentShape(Rectangle())
+    }
+    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    .help(name).accessibilityLabel(name).accessibilityValue(shown)
   }
 }
 

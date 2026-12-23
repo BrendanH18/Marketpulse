@@ -102,8 +102,13 @@ struct ShellBanners: View {
     }
     if let message = model.message {
       // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
-      ShellBanner(text: message, icon: "checkmark.circle", dismiss: { model.message = nil })
-        .onHover { model.holdMessage(.pointer, $0) }
+      ShellBanner(
+        text: message, icon: "checkmark.circle",
+        actions: model.undo.map {
+          [ShellBannerAction(String(localized: "Undo"), disabled: !model.canEdit, action: $0)]
+        } ?? [], dismiss: { model.message = nil }
+      )
+      .onHover { model.holdMessage(.pointer, $0) }
     }
     if model.showUpdateBanner, let update = model.availableUpdate {
       ShellBanner(
