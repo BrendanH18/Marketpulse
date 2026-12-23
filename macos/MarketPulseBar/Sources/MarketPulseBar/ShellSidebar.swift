@@ -12,8 +12,11 @@ struct ShellSidebar: View {
     let alerts = model.desktop?.alerts.filter { $0.active && !$0.triggeredAt.isEmpty }.count ?? 0
     List(selection: $section) {
       ForEach(Workspace.portfolio) { row($0, alerts: alerts, status: status).tag($0) }
-      Section("Records") {
+      Section {
         ForEach(Workspace.records) { row($0, alerts: alerts, status: status).tag($0) }
+      } header: {
+        // The system's own grey for it is too faint to read.
+        Text("Records").foregroundStyle(Studio.muted)
       }
       Section {
         row(.automation, alerts: alerts, status: status).tag(Workspace.automation)

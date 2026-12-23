@@ -37,22 +37,25 @@ panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (for
 | `raised` | `#f4f4f6` | `#29292b` | Hovered row, field, segmented track |
 | `panel` | `#ffffff` | `#2e2e31` | What lies over the window: the command palette |
 | `text` | `#1d1d1f` | `#f1f1f3` | Text and figures |
-| `muted` | `#5f5f66` | `#a9a9b0` | Second lines, headers, axes |
+| `muted` | `#5f5f66` | `#b4b4bb` | Second lines, headers, axes |
 | `gain` | `#127a56` | `#5fcba4` | Your line, the headline when up, the gained part of a bar |
-| `loss` | `#c22a25` | `#ff8a80` | Losses |
-| `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
+| `loss` | `#b82622` | `#ff9a92` | Losses |
+| `caution` | `#885500` | `#f0b14a` | Triggered alerts, cached prices |
 | `fill` | `#157356` | `#157356` | The prominent button, under a white label |
 | `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
 | `panelLine` | `#dcdce0` | `#4a4a4e` | The same on a panel, and around it |
 | `rule` | `#8b8b91` | `#77777e` | Total rules, reference ticks |
 
 Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
-`#2f6db5` / `#5c98de`, equity `#b68126` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, cash and
-anything else `#85858c` / `#8f8f96`.
+`#2f6db5` / `#5c98de`, equity `#b68126` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, funds
+`#004f6a` / `#8ce3f8`, crypto `#8f1340` / `#eda6c1`, real estate `#666820` / `#b5d160`, cash and anything
+else `#85858c` / `#8f8f96`. Any two can end up side by side, so a new one also has to be told apart from all the
+others, by people who see red and green alike too.
 
 Text needs 4.5:1 on every surface it sits on, and marks 3:1, in both appearances
-(`tests/test_palette_contrast.py`). Don't use `.secondary` for text: at 50% black it's about 4:1.
-Selection and focus use the reader's own accent colour, with the system's label colours.
+(`tests/test_palette_contrast.py`). A selected row is a surface too: the system fills it with grey while the
+keyboard's focus is elsewhere, and its text keeps its colours. Don't use `.secondary` for text: at 50% black
+it's about 4:1. Selection and focus use the reader's own accent colour, with the system's label colours.
 
 | Role | Size | Weight |
 | --- | --- | --- |
