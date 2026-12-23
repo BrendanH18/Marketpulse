@@ -132,6 +132,7 @@ STATES = [
         widths=(800,),
     ),
     State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("overview-all", ["workspace Overview", "press All"], ["press 6M"], widths=(1200,)),
     State(
         "overview-keyboard",
         ["workspace Overview", "click 90 30", "key left", "key left"],

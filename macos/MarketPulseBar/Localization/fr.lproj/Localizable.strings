@@ -77,6 +77,7 @@
 "1 other" = "1 autre";
 "%lld others" = "%lld autres";
 "Exchange rates and cash" = "Taux de change et espèces";
+"Rounding" = "Arrondi";
 "The rest of today's change, with exchange rates and interest." = "Le reste de la variation du jour, y compris les taux de change et les intérêts.";
 "Total today" = "Total du jour";
 "Since the markets' last close. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";

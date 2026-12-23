@@ -99,7 +99,7 @@ struct ValueLineChart: View {
   private var hasLine: Bool { points.count > 1 }
 
   var body: some View {
-    let room = FigureRoom(samples.map(text))
+    let room = FigureRoom(samples.map(text), line: hasLine)
     GeometryReader { proxy in
       content(size: proxy.size, figures: room.figures(in: proxy.size.width))
     }
@@ -277,8 +277,11 @@ private struct FigureRoom {
   private var stacked: CGFloat = 0
   private var oneLine: CGFloat = 0
   private var notes = 0
+  /// There's a line to leave room to.
+  private let line: Bool
 
-  init(_ texts: [ValueLineText]) {
+  init(_ texts: [ValueLineText], line: Bool) {
+    self.line = line
     for text in texts {
       wide = max(wide, Studio.width(of: text.figure, size: 52, weight: .semibold))
       narrow = max(narrow, Studio.width(of: text.figure, size: 44, weight: .semibold))
@@ -293,13 +296,13 @@ private struct FigureRoom {
 
   /// The band's height without a line in it.
   var height: CGFloat {
-    ValueLineGeometry.blockStart.y + size(narrow: false, stacked: notes > 1, width: .infinity).height + 24
+    ValueLineGeometry.blockStart.y + size(narrow: false, stacked: false, width: .infinity).height + 24
   }
 
   func figures(in width: CGFloat) -> FigureLayout {
     let small = width < Studio.twoColumns
     // Beside each other only when they leave the line about half of the width to itself.
-    let below = notes > 1 && (small || max(oneLine, wide) > width * 0.52)
+    let below = notes > 1 && line && (small || max(oneLine, wide) > width * 0.52)
     return FigureLayout(narrow: small, stacked: below, size: size(narrow: small, stacked: below, width: width))
   }
 

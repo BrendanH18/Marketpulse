@@ -226,11 +226,7 @@ struct OverviewWorkspace: View {
           if let rest = moved.others, others > 0 || rest != 0 {
             LedgerRow(columns) { column in
               switch column {
-              case .symbol:
-                LedgerCell(
-                  others == 0
-                    ? String(localized: "Exchange rates and cash")
-                    : others == 1 ? String(localized: "1 other") : String(localized: "\(others) others"))
+              case .symbol: LedgerCell(otherMoves(others, rest))
               case .price: LedgerCell("")
               case .holding: LedgerCell.change(rest, money(rest, sign: true), privacy: s.privacy)
               }
@@ -250,6 +246,16 @@ struct OverviewWorkspace: View {
             ))
         }
       }
+    }
+  }
+
+  /// What the rest of the day's change comes from.
+  private func otherMoves(_ holdings: Int, _ amount: Double) -> String {
+    switch holdings {
+    case 0 where abs(amount) < 0.05: String(localized: "Rounding")
+    case 0: String(localized: "Exchange rates and cash")
+    case 1: String(localized: "1 other")
+    default: String(localized: "\(holdings) others")
     }
   }
 
