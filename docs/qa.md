@@ -346,8 +346,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     in item 22; the sell edited in item 21).
     Its gain is positive, and **Net capital gain** matches the year's "Net gain" from
     `MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run marketpulse tax`
-    (live exchange rates, so compare the two, not a fixed figure). **Taxable capital
-    gain** is half of it. Expand AAPL: the sale shows "Sale · 2 units · USD at" a rate.
+    (live exchange rates, so compare the two, not a fixed figure). Proceeds less cost base, plus
+    denied losses, adds up to it, and **Taxable capital gain** is half of it. Expand AAPL: the sale shows "Sale · 2 units · USD at" a rate.
     MSFT in the archived Old RRSP never appears. **Contribution room** shows the TFSA
     room from item 22 with how it was worked out. The notes at the bottom say the figures
     are estimates and not tax advice. **Export CSV…** suggests
@@ -358,12 +358,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     its expanded detail shows "0.000125 units", preserving every decimal, and privacy
     still masks it. In the demo, **NVDA** has 2 sales across the available years (use the
     year picker if they fall in different years), the first marked superficial, and
-    **Denied losses** explains it ("bought 15 within 30 days … held 65"); **Export CSV…**
+    **Denied losses** explains it ("bought 15 within 30 days before or after, and still held 65 at the end"); **Export CSV…**
     is disabled.
-    - **Before year end:** Below the year's gains, **Before year end** shows the last
-      day to sell for this year, the date to wait for before buying back, and the net
-      gain so far, matching `marketpulse tax plan` against the same scratch data and
-      config. AAPL in Spending is listed with its cost base and gain or loss. In the scratch
+    - **Before year end:** Below the year's sales, **Before year end** shows the last
+      day to sell for this year and, once something is at a loss, the date to wait for before buying back,
+      matching `marketpulse tax plan` against the same scratch data and
+      config. With another year chosen at the top, it also gives this year's net gain so far. AAPL in Spending is listed with its cost base and gain or loss. In the scratch
       ledger, record a deposit of CAD 1,000 and a buy of 10 XEQT.TO at CAD 60 in
       Spending, both dated 60 days ago (XEQT.TO trades well below 60), then a buy of 2
       XEQT.TO in Everyday TFSA dated today. After Tax reloads, XEQT.TO is listed
@@ -382,7 +382,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       In the same scratch ledger, run `marketpulse transfer XEQT.TO 1 --from
       Spending --to TFSA --price 0 --currency CAD --quiet` to simulate a transfer
       saved without a market price. Both views should ask for that price. In
-      **Activity**, choose **Edit…** on that transfer: the sheet says only the market
+      **Activity**, or under **Needs attention** in Tax, choose **Edit…** on that transfer: the sheet says only the market
       price, its currency and the FX rate can change, the accounts, date, symbol, quantity
       and note are text, and **Save changes** asks for a price above zero until there is one. Enter 42 and save. Confirm the remaining room reappears with another $42
       deducted. Then run `marketpulse transfer XEQT.TO 1 --from TFSA --to Spending
@@ -395,8 +395,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       listed once, the capital-gains area says "No sales in taxable accounts this
       year", and the CSV export button is absent. Match the peak recorded cost in
       CAD against `marketpulse tax foreign-property --year YYYY` with the same
-      scratch data and config. With privacy on, the cost and filing status both
-      show ••••.
+      scratch data and config. With privacy on, the cost shows •••• and the filing status isn't shown.
     - Record a foreign holding in the scratch ledger using a fictional trade currency
       with no exchange rate. Recalculate and verify that the estimate warns about
       the missing rate. If the recorded cost is below the filing threshold, the
