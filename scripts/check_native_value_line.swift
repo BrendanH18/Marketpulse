@@ -195,6 +195,12 @@ private func checkAxes() {
   let low = ValueLineGeometry([points, little], shown: 0..<397, size: size, block: block)
   let under = low.nameSpots([points, little], shown: 0..<397)!.under
   precondition(under < low.y(1_000) && under < low.plot.maxY - 10, "\(under) in \(low.plot)")
+  // One that stays at its highest has its name left of the range picker, not under it.
+  let rising = points.enumerated().map { ValuePoint(date: $1.date, value: min(60_000 + 200 * Double($0), 99_000))! }
+  let wide = CGSize(width: 1232, height: 350)
+  let high = ValueLineGeometry([rising, money], shown: 0..<397, size: wide, block: block)
+  precondition(high.y(rising[396].value) < ValueLineGeometry.head + 24)
+  precondition(high.nameSpots([rising, money], shown: 0..<397)!.x < wide.width - ValueLineGeometry.picker)
   precondition(spots.nameSpots([points, points], shown: 0..<397) == nil)
   precondition(spots.nameSpots([points], shown: 0..<397) == nil)
 }

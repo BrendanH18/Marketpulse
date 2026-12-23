@@ -160,7 +160,7 @@ extension View {
   func prominentButton() -> some View { buttonStyle(.borderedProminent).tint(Studio.fill) }
 
   /// A button that reads as a link, in a line of muted text or on its own.
-  func linkButton() -> some View { buttonStyle(.link).foregroundStyle(Color(nsColor: .linkColor)) }
+  func linkButton() -> some View { modifier(LinkButton()) }
 
   /// A sheet's fields, on the sheet's own background: a grouped form's is a slab of another white.
   func ledgerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden) }
@@ -168,6 +168,14 @@ extension View {
   /// A text's colour in a row that can be selected: the selection's own colour while it is, since red
   /// or ink can't be read on the accent colour.
   func ink(_ color: Color) -> some View { modifier(LedgerInk(color: color)) }
+}
+
+private struct LinkButton: ViewModifier {
+  @Environment(\.isEnabled) private var isEnabled
+  func body(content: Content) -> some View {
+    content.buttonStyle(.link)
+      .foregroundStyle(Color(nsColor: isEnabled ? .linkColor : .disabledControlTextColor))
+  }
 }
 
 private struct LedgerInk: ViewModifier {

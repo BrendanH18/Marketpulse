@@ -130,6 +130,8 @@ struct ValueLineGeometry: Equatable {
   static let gutter: CGFloat = 66
   /// Over the plot, for the range picker.
   static let head: CGFloat = 46
+  /// From the band's right edge to left of the range picker, with room for a line's name beside it.
+  static let picker: CGFloat = 320
   /// Under the plot, for the dates and the ticks on the rule.
   static let foot: CGFloat = 26
   /// Where the block starts, and the highest it goes.
@@ -275,14 +277,22 @@ struct ValueLineGeometry: Equatable {
     guard lines.count > 1 else { return nil }
     let (main, other) = (lines[0], lines[1])
     let start = max(size.width * 0.4, block.maxX + 80)
-    var widest: (index: Int, gap: CGFloat)?
-    for index in shown {
-      let x = self.x(main[index].day)
-      guard x > start, x < plot.maxX - 90 else { continue }
-      let gap = abs(y(main[index].value) - y(other[index].value))
-      if gap > (widest?.gap ?? 24) { widest = (index, gap) }
+    func widestGap(where fits: (Int) -> Bool) -> (index: Int, gap: CGFloat)? {
+      var widest: (index: Int, gap: CGFloat)?
+      for index in shown {
+        let x = self.x(main[index].day)
+        guard x > start, x < plot.maxX - 90 else { continue }
+        let gap = abs(y(main[index].value) - y(other[index].value))
+        if gap > (widest?.gap ?? 24) && fits(index) { widest = (index, gap) }
+      }
+      return widest
     }
-    guard let widest else { return nil }
+    // A line often ends at its highest, right under the range picker. Its name goes beside the picker then.
+    let clear = widestGap { index in
+      self.x(main[index].day) < size.width - Self.picker
+        || min(y(main[index].value), y(other[index].value)) > Self.head + 24
+    }
+    guard let widest = clear ?? widestGap(where: { _ in true }) else { return nil }
     let x = self.x(main[widest.index].day)
     let near = shown.filter { abs(self.x(main[$0].day) - x) < 60 }
     func reach(_ line: [ValuePoint]) -> (top: CGFloat, bottom: CGFloat) {

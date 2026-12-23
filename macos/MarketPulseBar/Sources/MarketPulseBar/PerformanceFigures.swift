@@ -186,7 +186,7 @@ extension PerformanceReport {
     }
     return ReturnMeasure(
       String(localized: "Time-weighted return, per year"), annual,
-      detail: String(localized: "Ignores when you added money, as a fund's does"),
+      detail: String(localized: "Ignores when you added money, as funds report theirs"),
       help: String(localized: "\(Format.pct(timeWeighted.totalPct)) in all since \(since)"))
   }
 
