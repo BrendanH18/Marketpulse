@@ -126,8 +126,8 @@ struct ValueScale: Equatable {
 /// opens upward only as far as it takes for the line to pass under the block, and when there's room to spare
 /// the block comes down to meet it. So the two never touch, whatever the range's shape.
 struct ValueLineGeometry: Equatable {
-  /// Right of today's dot, for the value axis.
-  static let gutter: CGFloat = 66
+  /// Right of today's dot, for the value axis: the margin and "102.5K" clear of the dot, or "102,5 k" in French.
+  static let gutter: CGFloat = 80
   /// Over the plot, for the range picker.
   static let head: CGFloat = 46
   /// From the band's right edge to left of the range picker, with room for a line's name beside it.

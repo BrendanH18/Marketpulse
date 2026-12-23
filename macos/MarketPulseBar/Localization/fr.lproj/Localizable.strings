@@ -256,7 +256,7 @@
 "Current portfolio" = "Portefeuille actuel";
 "Backup" = "Sauvegarde";
 "Transactions" = "Opérations";
-"Latest transaction date" = "Date de la dernière opération";
+"Latest transaction date" = "Dernière opération";
 "Couldn't read the restore preview." = "Impossible de lire l’aperçu de la restauration.";
 
 /* ==== AutomationViews.swift, AutomationModels.swift (run history, backup check) ==== */
@@ -687,9 +687,9 @@
 "DRIP" = "Réinvest.";
 "Transfer" = "Transfert";
 "Split" = "Fractionnement";
-"ROC" = "Remb. de capital";
+"ROC" = "Remb. capital";
 "Valuation" = "Évaluation";
-"ACB increase" = "Hausse du PBR";
+"ACB increase" = "Hausse PBR";
 "Cost base increase" = "Hausse du PBR";
 "Reinvested dividend (DRIP)" = "Réinvestissement des dividendes";
 "Transfer in kind" = "Transfert en nature";
