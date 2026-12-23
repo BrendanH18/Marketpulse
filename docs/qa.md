@@ -100,68 +100,82 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    trade…** opens the form with the symbol and the account filled in. Space and ⌥⌘I close the
    details and bring them back, and Escape clears the selection. Select a cash row: its balance and
    exchange rate.
-4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
-   the split shows "×2". No Old RRSP rows. The line under the table reads "+ money in, − money out".
+4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive; the split reads
+   "2 for 1" under Quantity. No Old RRSP rows. The line under the table counts the transactions; choose
+   an account whose entries are all in one currency, and it adds up the money in and out.
    Clicking Date sorts oldest first, a second click back to newest first; Type, Symbol and
-   Account sort too, with entries that have no symbol last. Type › Income leaves only the
-   dividend (and any interest or DRIP), and the count under the table follows. With a type chosen, search
-   `no-such-entry`: **Clear filters** resets the search, the account and the type.
-5. **Accounts.** Exactly the two active accounts, and a "1 archived" link (no names).
-   Each shows "…% of net worth" under its value (masked in privacy mode). A contribution
-   room row with room entered shows a bar and "… of … used"; privacy mode hides the bar.
+   Account sort too, with entries that have no symbol last. **Dividends and interest** leaves only the
+   dividend (and any interest or reinvested dividend), and the count follows. So does **This year**. With
+   a type chosen, search `no-such-entry`: **Clear filters** resets the search, the account, the type and the
+   dates. Select two rows with ⌘: the line and the details say how many, and what they add up to in
+   one currency.
+5. **Accounts.** Exactly the two active accounts, ruled off with the net worth, and a "1 archived account"
+   link (no name). The columns add up, to a cent or so of rounding. Selecting an account opens its details;
+   its holdings and transactions open from there, selected, and **Show in Holdings** filters by it. Space
+   closes the details and opens them again, and Escape clears the selection. A contribution room row with
+   room entered shows a bar and "… used of …"; privacy mode hides the bar.
 6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
    "Getting its price…" until the refresh ends; a made-up symbol then says "No price yet"
-   and can be removed. In Create alert, threshold
+   and can be removed. **Undo** in the message puts a symbol back where it was. Drag a row to
+   another place: a line shows where it goes, and the order is still there after a refresh and in the menu
+   bar. ⌥↑ and ⌥↓ move the selected one. In **New alert…**, threshold
    `12,5` shows "Enter a number, like 12.5." (on an English system) and disables
-   Create; `1,000` shows "Reads as 1,000". Create an alert, then delete it.
-   Watched symbols are rows in one panel; right-click one for **Create Alert…** (the form
-   opens with that symbol filled in and the cursor in the threshold) and **Remove from
-   Watchlist**. Each alert says Watching, Triggered (with a bell in the caution colour) or
-   Disabled, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
+   Create; `1,000` shows "Reads as 1,000". Create an alert, double-click it, change its level and save: the
+   list and the symbol's "… alert" follow. **Pause** it by right-clicking, then delete it.
+   Right-click a symbol for **New alert…** (the form opens with that symbol filled in and the cursor in the
+   threshold). Each alert says Watching, Triggered (with a bell in the caution colour) or
+   Paused, and the sidebar's Watchlist shows a count while an alert has triggered. The alert
    form opens with the cursor in Symbol and says "Enter the symbol to watch." until there is
    one.
-7. **Income.** Month labels read like "Nov 25". A line above the chart gives the 12-month
-   total and the monthly average (masked in privacy mode). Pointing at a bar shows its month
-   and amount; the current month is lighter and its callout says "Month to date".
-8. **Automation.** "Back up now" shows "Safety backup created". **About MarketPulse**
-   shows the app version, "MarketPulse <version> · Python <version>" for the backend,
-   and Runs: "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override".
-   **Recent runs** lists the refreshes newest first, each "App refresh" and "Succeeded",
-   with totals above ("N runs kept · N succeeded, 0 failed"). (None says "Backup taken":
+7. **Income.** The figure is this year's, and the sentence under it gives the last 12 months and the
+   monthly average (masked in privacy mode, which hides the chart). **By holding** adds up to the same last
+   12 months. Pointing at a bar puts that month in the sentence, and so do ← and → once the chart has the
+   focus; the current month is lighter, with "so far" under it. Clicking a month lists its entries in
+   Activity, and clicking a holding opens it.
+8. **Automation.** **While MarketPulse is open** says "Prices are current", when they were checked and how
+   often they refresh, that today's value is saved, how many price alerts are on and when the last backup was
+   made. **Back up now** shows "Safety backup created", and the new backup is first under **Backups**.
+   **Recent runs** lists the refreshes newest first, each "App refresh" and "Succeeded", with "N runs kept"
+   above and what it did, such as "Prices refreshed". (None says it took a backup:
    opening the ledger takes the daily backup before a run can, so a run takes it only when
    that startup backup was skipped; the bridge check covers the label.) Run `marketpulse automation run --once --quiet`
    with the QA app's environment and refresh: a new "Automation runner" entry appears in
    Recent runs.
    **Verify backups** shows a spinner and "Verifying backups…" while the window stays
-   usable, then an overall result ("All N backups can be restored.", or "The backup can be
-   restored." for one) and a row per backup with its date, reason, file name and "Can be restored".
-9. **Record a transaction (⌘N).** The account picker has no Old RRSP. Record a BUY
-   of AAPL in Everyday TFSA with the currency left blank ("Automatic"); Activity
-   shows it in US dollars, negative. The sheet opens with the cursor in Symbol. Typing `aa`
+   usable, then "Can be restored" in a **Check** column on every row and an overall result under the table
+   ("All N backups can be restored.", or "The backup can be restored." for one). At the end, **For scripts** says
+   "Bundled with the app" with `--bundled`, otherwise "MARKETPULSE_CLI override", and **About MarketPulse**
+   the app version and "MarketPulse <version> · Python <version>" for the engine.
+9. **Record a transaction (⌘N).** The sheet opens on Buy with the cursor in Symbol, and the account chosen is the
+   last one used. The account picker has no Old RRSP. Typing `aa`
    suggests AAPL under the field: click it, or press ↓ then Return, and the field reads AAPL
-   without saving. Once the entry can be saved, the line above **Save** reads like "Buy 1
-   AAPL at 230.00 = 230.00 in Everyday TFSA" (no currency code while it's blank; with USD
-   typed, "… USD"), and privacy mode masks its amounts. The sheet closes as soon as the entry is saved, even
+   without saving. In Everyday TFSA, which is in Canadian dollars, a currency field then appears showing USD, and
+   **Use** with the last price beside Price fills it in when clicked. Record 1 AAPL at 230 with the currency
+   left blank: the line ruled off above the buttons reads "Buy 1 AAPL at 230.00 USD", "in Everyday TFSA" and
+   "230.00 USD", privacy mode masks its amounts, and Activity shows the buy in US dollars, negative. **Save
+   transaction** with an empty form says what's missing beside each field and saves nothing. Choose Sell
+   and AAPL: Quantity says how many are held, and **All** fills them in; Deposit leaves only an
+   amount; the menu beside them has the other types. **Save and add another** (⇧⌘Return) says what was saved
+   and empties the form, with the same type, account and date. The sheet closes as soon as the entry is saved, even
    with Wi-Fi off or a refresh running. **File › Record Transaction…** opens the same sheet,
    also with the window closed.
 10. **Import (⌘I).** Choose the sample CSV path the script printed (⌘⇧G to type
-    the path), Broker format Auto-detect, default account Everyday TFSA, Preview:
-    "Detected format: Generic CSV", 2 new, 0 duplicates, 2 skipped, new account New
-    FHSA. The Skipped lines table shows line 3 (account, Old RRSP, archived) and
-    line 5 (date, 2024-13-40, invalid date). Import shows "Imported 2 entries…".
-    Previewing again shows 0 new, 2 duplicates, and the Duplicates disclosure lists
+    the path): the preview comes by itself. With Broker format Auto-detect and default account Everyday
+    TFSA it says "Detected format: Generic CSV", 2 new transactions, 2 lines that can't be read, and new account New
+    FHSA. **Skipped lines** shows line 3 (account, Old RRSP, archived) and
+    line 5 (date, 2024-13-40, invalid date). **Import 2 transactions** shows "Imported 2 entries…".
+    The same file again shows 0 new and "2 are already in your ledger.", and **Already in your ledger (2)** lists
     lines 2 and 4 with a one-line summary each.
     - **Questrade:** import the printed `questrade-export.csv` with Auto-detect and
       "Use accounts named in the CSV": "Detected format: Questrade", 8 new, 3 skipped
       (line 6 amount -22.00 reversal; lines 8 and 12 type, with the reason), new
       accounts Questrade Individual TFSA 90001234 and Questrade Individual margin 90005678.
       Import, then check Holdings: XEQT.TO 100 in the TFSA, AAPL 3 in the margin account.
-    - **Wealthsimple:** choose `wealthsimple-export.csv`, Broker format Questrade,
-      Preview: the error says the file doesn't look like a Questrade export. Switch to
-      Auto-detect, default account Everyday TFSA, Preview: "Detected format:
+    - **Wealthsimple:** choose `wealthsimple-export.csv`, Broker format Questrade: the error says the file doesn't look like a Questrade export. Switch to
+      Auto-detect, default account Everyday TFSA: "Detected format:
       Wealthsimple", 7 new, 2 skipped (lines 6 NRT and 9 LOAN). Import, then check
       Activity shows BUY XEQT.TO and BUY AAPL in CAD.
-    - With privacy on, the Value column and duplicate summaries are masked.
+    - With privacy on, what the lines hold and the duplicate summaries are masked.
 11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
     back restores them.
 12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
@@ -214,7 +228,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 17. **First-run onboarding.** Build with `--empty` and launch. The window opens with
     a **Welcome to MarketPulse** sheet offering **Create your first account**, **Import
     a CSV**, and **Explore a demo portfolio**, and saying the portfolio stays on this
-    Mac in the scratch `data` folder the script printed. The copy has no terminal
+    Mac, in the scratch `data` folder the script printed, and when the app goes online. The copy has no terminal
     commands. **Not now** closes it, and relaunching (quit with ⌘Q first) doesn't show
     it again; **Help › Welcome to MarketPulse** does. Then, from the welcome each time:
     - **Explore a demo portfolio:** a "Demo portfolio · Fictional data · Read-only" banner
@@ -233,7 +247,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 18. **Restore a backup.** In **Automation**, **Back up now**, then record a deposit
     (⌘N). **Backups** lists the new backup first ("Backed up by you"), with its date,
-    time, and size. The magnifying glass shows it selected in Finder. Click **Restore…**
+    time, and size. **Show in Finder** in its right-click menu selects it there. Click **Restore…**
     and check the comparison: both ledgers show the same account count (including the
     archived account), the current ledger has one more transaction, and the dates match
     the latest entry in each ledger. The preview says your current portfolio is saved
@@ -247,7 +261,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     `data/backups` folder only, create `marketpulse-20000101-000000-manual.db` containing
     plain text, refresh, and select **Restore…** on that backup. The preview shows the
     validation error, Restore is unavailable, and **Cancel** closes the preview. Choose
-    **Backup check › Verify backups**: the overall result says "1 of N backups can't be
+    **Verify backups**: the overall result says "1 of N backups can't be
     restored.", that file's row says "Can't be restored" with the reason, the others say
     "Can be restored", and the folder holds the same files as before (no `-wal` or `-shm`
     files beside the backups). In the demo, **Backups** says the demo has none, and
@@ -257,8 +271,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     General, Appearance, Portfolio, and Data tabs; **Settings…** in the popover's **…** menu and
     **Automation › Open Settings…** bring back the same window. Each of the following applies without
     a restart:
-    - **General:** set **Refresh quotes every** to 2 minutes; **Automation** now says
-      "Every 120 seconds". Set the menu bar to **A symbol's price**, enter `xeqt.to`, and
+    - **General:** set **Refresh prices every** to 2 minutes; **Automation** now says
+      "Refreshes every 2 minutes." Set the menu bar to **A symbol's price**, enter `xeqt.to`, and
       **Set**: the menu bar shows XEQT.TO's price. Leave **Launch at login** off.
     - **Appearance:** **Light** turns the portfolio window, Settings, and the ⌘N sheet
       light; **Dark** turns them dark; **System** follows System Settings › Appearance.
@@ -269,25 +283,25 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       account** Cash Account preselects it in ⌘N. **Hide amounts** masks amounts as
       "••••", the same as the eye button. `marketpulse config` (with the QA app's
       `MARKETPULSE_CONFIG`) shows the new values.
-    - **Data:** the portfolio path is the scratch `data` folder; **Reveal in Finder**
-      selects it. **Show Backups…** opens **Automation**.
+    - **Data:** the portfolio path is the scratch `data` folder; **Show in Finder**
+      selects it. **Show backups** opens **Automation**.
     Quit and relaunch: every setting is kept. In the demo, General, Appearance, and Portfolio say
-    "Settings are read-only" and their controls are disabled.
+    that settings are read-only and their controls are disabled.
 
 20. **Update check.** The QA app reads the fictional release in the scratch folder's
     `update-feed.json` (v99.0.0) instead of GitHub. After launch, the window shows
-    "MarketPulse 99.0.0 is available." with **Release Notes** and **Copy Install Command**;
+    "MarketPulse 99.0.0 is available." with **Release notes** and **Copy install command**;
     the app menu has **Update Available: MarketPulse 99.0.0…** and the popover has a
-    "MarketPulse 99.0.0 is available" line. **Copy Install Command** says it was copied,
+    "MarketPulse 99.0.0 is available" line. **Copy install command** says it was copied,
     and the clipboard holds `curl -fsSL https://github.com/BrendanH18/Marketpulse/releases/download/v99.0.0/install.sh | bash -s -- --version v99.0.0`
     (don't run it). Closing the banner (×) hides it in all three places, also after a
     relaunch; **Check for Updates…** brings it back and Settings says "MarketPulse 99.0.0
     is available." Turn off **Check for updates automatically**: the banner and menu item
-    disappear and **Check Now** is disabled. In the demo, no banner appears.
+    disappear and **Check now** is disabled. In the demo, no banner appears.
 
 21. **Edit and delete transactions.** In **Activity**, right-click the AAPL sell (Cash
     Account) and choose **Edit…**. The sheet reads "Edit transaction" with Type "Sell"
-    (disabled), Quantity 1, Price 230, currency USD, and the sale's date. Set Quantity to 10
+    (as text), Quantity 1, Price (USD) 230, and the sale's date. Set Quantity to 10
     and **Save changes**: the sheet says "Not saved: on <date>, sell of 10.0000 AAPL exceeds
     5.0000 held." and Activity is unchanged. Set it to 2 and save: the window says
     "Transaction updated" and the sale shows +460.00 USD. Double-click the dividend: the
@@ -296,33 +310,35 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     no longer add up…" and the buy is still listed. Select the fee and press Delete: the
     confirmation names it (its date, "Fee", the amount, "Cash Account"); **Cancel** changes nothing,
     **Delete** removes it and the totals refresh. On the split, **Edit…** is disabled and
-    **Delete…** isn't (don't delete it). In the demo, both are disabled.
-    - **FX rate.** Edit the AAPL sell again: **FX rate to CAD** is empty. Enter 1.3612 and
-      save: Activity's **FX rate** column reads "1.3612 CAD per USD". Edit it again: the field
-      reads 1.3612. Type `EUR` as the currency: the sheet says "This entry has an FX rate for
-      USD, and this edit changes its currency to EUR. Enter a new rate, or remove it." and
-      **Save changes** is disabled. Type `CAD`: the field disappears; **Cancel**. Edit it once
-      more, clear the rate and save: the column is empty. Press ⌘N: a Buy of AAPL in Cash
-      Account with the currency blank shows the field, and entering a rate says "Enter the currency this FX rate
-      converts, or clear the rate."; a rate of 0 says "FX rate must be a positive number.";
-      Dividend shows no field; **Cancel**.
+    **Delete…** isn't (don't delete it). **Duplicate…** on the dividend opens the form with the same
+    account, symbol and amount and today's date; **Cancel**. The details have the same three buttons. In the
+    demo, all are disabled.
+    - **FX rate.** Edit the AAPL sell again: **Different currency or rate** shows USD and an empty **FX
+      rate to CAD**. Enter 1.3612 and
+      save: Activity reads "1.3612 CAD per USD" under the amount. Edit it again: the field
+      reads 1.3612. Type `EUR` as the currency: **Save changes** says "This entry has an FX rate for
+      USD, and this edit changes its currency to EUR. Enter a new rate, or remove it." under the rate and
+      nothing is saved. Type `CAD`: the field disappears; **Cancel**. Edit it once
+      more, clear the rate and save: the line is gone. Press ⌘N: a Buy of AAPL in Everyday TFSA
+      shows the field, with USD worked out beside **Currency**; a rate of 0 says "FX rate must be a positive
+      number." when you save. Dividend shows no such field; **Cancel**.
 
-22. **Manage accounts and contribution room.** In **Accounts**, **Edit account…** on Cash
-    Account opens "Edit account" with Cash Account, NONREG, USD and **Track cash balance**
-    on. Rename it to `everyday tfsa` and **Save changes**: the sheet says "An account named
+22. **Manage accounts and contribution room.** In **Accounts**, select Cash Account; **Edit…** in its
+    details, or from its right-click menu, opens "Edit account" with Cash Account, NONREG, USD and
+    **Track cash balance** on. Rename it to `everyday tfsa` and **Save changes**: the sheet says "An account named
     'everyday tfsa' already exists." and nothing changes. Pick another type: a caution
     about tax and contribution room appears; pick NONREG again. Rename it to `Spending`
     and save: the window says "Account updated" and Overview, Holdings, Activity and the
-    ⌘N picker show Spending. **Edit account…** › **Archive…**: the confirmation says
+    ⌘N picker show Spending. **Edit…** › **Archive…**: the confirmation says
     Spending will be hidden everywhere and left out of totals, that its transactions are
     kept, and that snapshots pause while it still holds investments or cash. **Cancel**
     changes nothing. Archive it: Spending is gone from every workspace, picker and the menu
     bar, a warning says it still holds investments or cash, and the link reads "2
-    archived". The link opens **Settings › Data**, where **Archived accounts (2)** expands
+    archived accounts". The link opens **Settings › Data**, where **Archived accounts (2)** expands
     to Old RRSP and Spending; **Unarchive** Spending brings it back everywhere. Under
     **Contribution room**, TFSA reads "Not set yet"; **Set…**, keep this year, enter
-    `7000`, **Save room**: the row reads "From 7,000.00 on January 1, <year>" with 7,000.00
-    remaining. **Update…** opens with that year and 7000 filled in. In the demo, Edit,
+    `7000`, **Save room**: the row reads "$7,000.00 on Jan 1, <year>" and "$7,000.00
+    left". **Update…** opens with that year and 7000 filled in. In the demo, Edit,
     Archive and Set are disabled.
 
 23. **Tax.** Open **Tax**. After "Working out your capital gains…", the latest sale's year is
@@ -330,8 +346,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     in item 22; the sell edited in item 21).
     Its gain is positive, and **Net capital gain** matches the year's "Net gain" from
     `MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run marketpulse tax`
-    (live exchange rates, so compare the two, not a fixed figure). **Taxable capital
-    gain** is half of it. Expand AAPL: the sale shows "Sale · 2 units · USD at" a rate.
+    (live exchange rates, so compare the two, not a fixed figure). Proceeds less cost base, plus
+    denied losses, adds up to it, and **Taxable capital gain** is half of it. Expand AAPL: the sale shows "Sale · 2 units · USD at" a rate.
     MSFT in the archived Old RRSP never appears. **Contribution room** shows the TFSA
     room from item 22 with how it was worked out. The notes at the bottom say the figures
     are estimates and not tax advice. **Export CSV…** suggests
@@ -342,12 +358,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     its expanded detail shows "0.000125 units", preserving every decimal, and privacy
     still masks it. In the demo, **NVDA** has 2 sales across the available years (use the
     year picker if they fall in different years), the first marked superficial, and
-    **Denied losses** explains it ("bought 15 within 30 days … held 65"); **Export CSV…**
+    **Denied losses** explains it ("bought 15 within 30 days before or after, and still held 65 at the end"); **Export CSV…**
     is disabled.
-    - **Before year end:** Below the year's gains, **Before year end** shows the last
-      day to sell for this year, the date to wait for before buying back, and the net
-      gain so far, matching `marketpulse tax plan` against the same scratch data and
-      config. AAPL in Spending is listed with its cost base and gain or loss. In the scratch
+    - **Before year end:** Below the year's sales, **Before year end** shows the last
+      day to sell for this year and, once something is at a loss, the date to wait for before buying back,
+      matching `marketpulse tax plan` against the same scratch data and
+      config. With another year chosen at the top, it also gives this year's net gain so far. AAPL in Spending is listed with its cost base and gain or loss. In the scratch
       ledger, record a deposit of CAD 1,000 and a buy of 10 XEQT.TO at CAD 60 in
       Spending, both dated 60 days ago (XEQT.TO trades well below 60), then a buy of 2
       XEQT.TO in Everyday TFSA dated today. After Tax reloads, XEQT.TO is listed
@@ -366,10 +382,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       In the same scratch ledger, run `marketpulse transfer XEQT.TO 1 --from
       Spending --to TFSA --price 0 --currency CAD --quiet` to simulate a transfer
       saved without a market price. Both views should ask for that price. In
-      **Activity**, choose **Edit…** on that transfer: the sheet says only the market
+      **Activity**, or under **Needs attention** in Tax, choose **Edit…** on that transfer: the sheet says only the market
       price, its currency and the FX rate can change, the accounts, date, symbol, quantity
-      and note are disabled, and **Save changes** stays disabled until the price is above
-      zero. Enter 42 and save. Confirm the remaining room reappears with another $42
+      and note are text, and **Save changes** asks for a price above zero until there is one. Enter 42 and save. Confirm the remaining room reappears with another $42
       deducted. Then run `marketpulse transfer XEQT.TO 1 --from TFSA --to Spending
       --price 0 --currency CAD --quiet` and `marketpulse sell XEQT.TO 1 30 -a Spending
       -c CAD --quiet`: Tax leaves that sale out of the totals and lists the transfer with
@@ -380,8 +395,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       listed once, the capital-gains area says "No sales in taxable accounts this
       year", and the CSV export button is absent. Match the peak recorded cost in
       CAD against `marketpulse tax foreign-property --year YYYY` with the same
-      scratch data and config. With privacy on, the cost and filing status both
-      show ••••.
+      scratch data and config. With privacy on, the cost shows •••• and the filing status isn't shown.
     - Record a foreign holding in the scratch ledger using a fictional trade currency
       with no exchange rate. Recalculate and verify that the estimate warns about
       the missing rate. If the recorded cost is below the filing threshold, the
@@ -395,35 +409,35 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       the QA app's data and config. Set it back to **Decide by listing**: the estimate
       returns to what it was. In the demo, the action is disabled.
 
-24. **Transfers, DRIPs, splits, and return of capital.** Press ⌘N and choose **Transfer in
+24. **Transfers, DRIPs, splits, and return of capital.** Press ⌘N and choose **More › Transfer in
     kind**. The account picker becomes **From account**, with a **To account** picker that
     never lists the account it's moving from. From Spending (item 22 renamed Cash Account) to
-    Everyday TFSA, symbol `aapl`: the caption reads "Spending holds … AAPL now." The price field reads
-    **Market price per share** and explains the tax effect; **Save transaction** stays
-    disabled until it has a price. Enter Quantity 99 and price 230, then save: the sheet
+    Everyday TFSA, symbol `aapl`: Quantity says how many are held. The price field reads
+    **Market price (USD)** and explains the tax effect; **Save transaction** asks for
+    a price until it has one. Enter Quantity 99 and price 230, then save: the sheet
     says "Not recorded: on <date>, transfer of 99.0000 AAPL exceeds … held." Set Quantity
-    to 1: before saving, the line above **Save** reads "Transfer 1 AAPL from Spending to
-    Everyday TFSA at a market price of 230.00 … = 230.00 …" (between two non-registered
-    accounts it would say "… at their cost base"). Save: Activity shows "Transfer · AAPL · Spending → Everyday TFSA ·
-    230.00 USD" with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
-    Spending back to Cash Account and check that "Cash Account → Everyday TFSA" fits at
-    the default window size. Check that a populated FX rate and a short note are readable
-    there too. Restore the Spending name. Record a
+    to 1: before saving, the line above the buttons reads "Transfer 1 AAPL at a market price of 230.00 USD",
+    "Spending → Everyday TFSA" and 230.00 USD (between two non-registered
+    accounts it would say "… at their cost base"). Save: Activity shows a Transfer of AAPL, 1 at 230.00,
+    "Spending → Everyday TFSA" and 230.00 USD with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
+    Spending back to Cash Account and check that "Cash Account → Everyday TFSA" is in the row's tooltip
+    and details, whole. Check that a populated FX rate and a short note are readable
+    at the default window size. Restore the Spending name. Record a
     **Reinvested dividend (DRIP)** in Everyday TFSA of 0.5 `XEQT.TO` at 31: Activity shows
-    "DRIP" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA:
-    with 1 and 1, Save is disabled; with 2 and 1, the caption says what the current
-    quantity becomes. Save: Activity shows ×2, and Holdings shows twice the units at the same
+    "Reinvested dividend" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA:
+    with 1 and 1, Save asks for two different counts; with 2 and 1, the line under them says what the current
+    quantity becomes. Save: Activity shows "2 for 1", and Holdings shows twice the units at the same
     cost. A split of XEQT.TO in Spending says "Spending holds no XEQT.TO now…", and
     saving it says "Not recorded: on <date>, split of XEQT.TO with nothing held." Record a
-    **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "ROC" and
+    **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "Return of capital" and
     +12.50 CAD, and XEQT.TO's cost in Holdings is 12.50 lower. Right-click each new entry:
     **Delete…** is enabled, and **Edit…** is enabled only on the transfer. Edit the transfer:
     only the price, its currency and the FX rate can change; set the price to 231 and save,
-    and Activity shows 231.00 USD. In the demo, Save is disabled.
+    and Activity shows 231.00 USD. In the demo, recording is unavailable.
 
 25. **GICs, other assets, and allocation targets.** In **Holdings**, **Add asset › GIC or
     bond…**: with the maturity date on or before the start date, the sheet says so and
-    **Add asset** stays disabled. Add `gic-qa` to Everyday TFSA, principal 10,000 at 4.5%
+    **Add asset** saves nothing. Add `gic-qa` to Everyday TFSA, principal 10,000 at 4.5%
     annual, starting a year ago and maturing a year from now: Holdings lists GIC-QA with
     "4.5%, matures <date>" and its name, worth about 10,450 CAD, and
     `marketpulse holdings` (with the QA app's `MARKETPULSE_DATA` and `MARKETPULSE_CONFIG`)
@@ -446,24 +460,24 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
     **Workspace** menu lists all ten. The **View** menu has **Refresh** (⌘R), **Hide Amounts** (⇧⌘H) and
-    **Show Details** (⌥⌘I), which is greyed out until a holding is selected. In every form sheet, Return
+    **Show Details** (⌥⌘I), which is greyed out until something is selected. In every form sheet, Return
     saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
-    refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
+    refresh and **…** buttons, the same three in the menu bar popover, a transaction's delete button in its details, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
     Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
-    Income chart its total and highest month. A Holdings row (each figure after its
+    Income chart its total and highest month, then a month at a time as you adjust it. A Holdings row (each figure after its
     column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
     "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
     reports no errors on any workspace.
 
-27. **Quote providers and stale prices.** **Automation › Quote providers** lists Yahoo
-    Finance as Primary, with a status word (OK or Failing, not only a colour), when it
-    last succeeded, and how many quotes it served. In **Settings › General › Market data**,
+27. **Quote providers and stale prices.** **Automation › Where prices come from** says "Yahoo Finance is
+    working" and how many prices it gave. In **Settings › General › Fallback provider**,
     pick Alpha Vantage, enter a made-up key such as `QAFICTIONAL1`, and save: the field
-    clears and says "Key saved", and Automation lists Alpha Vantage as Fallback, "Not
-    tried". `ps -ax | grep provider` while saving never shows the key, and
+    clears and "Saved key" appears, and Automation says "Alpha Vantage is ready" and that it's asked only when
+    the first can't be reached. `ps -ax | grep provider` while saving never shows the key, and
     `marketpulse config` (with the QA app's environment) shows `quote_api_key` as `(set)`.
-    Turn off Wi-Fi and refresh: Yahoo shows Failing with its error, and Holdings shows a
+    Turn off Wi-Fi and refresh: Automation says "Yahoo Finance isn't working" and that it couldn't be reached
+    (the engine's own words are in the tooltip), and Holdings shows a
     stale marker whose tooltip gives the price's age. Once a cached price is more than an
     hour old, Alpha Vantage is tried (with the made-up key it may answer or refuse; either
     way the key never appears in the error). Turn Wi-Fi back on, refresh, then **Remove
@@ -481,12 +495,12 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
-    the sidebar's status lines stay at the bottom. Overview's sections stack, and the filter
-    bar of Activity takes two lines. Holdings shows Holding, Quantity, Value and
-    Today, with the gain on cost once there's room; Activity shows Date, Entry and Amount, with
-    the account and note under the entry and the FX rate under the amount. Both still sort by
-    their headers. Select a holding and press Space: its details open over the table; Space, Escape and
-    **Done** close them. Open them again: widening the window past 960 points closes them there and shows them beside it. At the
+    the sidebar's status lines stay at the bottom. Overview's sections stack. Holdings shows Holding,
+    Quantity, Value and Today, with the gain on cost once there's room; Activity shows Date, Entry and
+    Amount, with the quantity, account and note under the entry and the FX rate under the amount. Both
+    still sort by their headers. Select a holding, a transaction or an account and press Space: its details
+    open over the table; Space, Escape and **Done** close them. Open them again: widening the window past
+    960 points closes them there and shows them beside it. At the
     size the window opens at (1,200 points) both tables show
     every column. Income's month labels fit under the bars. In Tax, the realized-gains and
     **Before year end** tables keep the gain or loss in its column and put the other amounts
@@ -514,14 +528,17 @@ Quit the QA app with ⌘Q when done.
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (a holding's details, privacy mode, the demo, the Record
-Transaction sheet, the command palette, the menu bar popover), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
-the size the window actually got. Download them with
+1440×900, plus a few states (the details beside a table, filters, privacy mode, the demo, some
+sheets, the command palette, the menu bar popover), on a fictional offline ledger. Then come a few
+workspaces on smaller ledgers: an empty one, a new one, one with problems to put right and one with every
+type of transaction (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the window
+actually got. Download them with
 `gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
 terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
 French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
-it and back, each a command of `scripts/drive_app.swift`, and the window widths to take it at.
+it and back, each a command of `scripts/drive_app.swift`, the window widths to take it at, and `once`
+if dark mode would show nothing new. For another ledger, add it to `OTHER_LEDGERS`.
 They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds

@@ -227,12 +227,21 @@ def account_figures(view: PortfolioView) -> dict[int, dict]:
             "gain": money(gain),
             "gain_pct": percent(gain / book * 100) if gain is not None and book else None,
             "cash": money(cash),
+            "holdings": money(holdings),
             "weight": percent(value / view.net_worth * 100) if value is not None and view.net_worth else None,
         }
     return figures
 
 
-NO_HOLDINGS = {"value": 0.0, "day_change": 0.0, "gain": 0.0, "gain_pct": None, "cash": 0.0, "weight": 0.0}
+NO_HOLDINGS = {
+    "value": 0.0,
+    "day_change": 0.0,
+    "gain": 0.0,
+    "gain_pct": None,
+    "cash": 0.0,
+    "holdings": 0.0,
+    "weight": 0.0,
+}
 
 
 def archived_ids(ledger: LedgerRead) -> set[int]:

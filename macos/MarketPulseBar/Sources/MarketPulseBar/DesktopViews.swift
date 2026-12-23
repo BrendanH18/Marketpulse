@@ -70,13 +70,17 @@ enum Workspace: String, CaseIterable, Identifiable {
     case .allocation: return String(localized: "By asset class")
     case .watchlist:
       let count = p.watchlistSymbols?.count ?? p.status.watchlist.count
+      if count == 0 { return "" }
       return count == 1 ? String(localized: "1 symbol") : String(localized: "\(count) symbols")
     case .activity:
+      if p.activity.isEmpty { return "" }
       return p.activity.count == 1
         ? String(localized: "1 transaction") : String(localized: "\(p.activity.count) transactions")
     case .accounts:
-      return p.accounts.count == 1 ? String(localized: "1 account") : String(localized: "\(p.accounts.count) accounts")
-    case .income: return String(localized: "Last 12 months, in \(base)")
+      if p.accounts.isEmpty { return "" }
+      return p.accounts.count == 1
+        ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
+    case .income: return String(localized: "Dividends and interest, in \(base)")
     case .tax: return String(localized: "Taxable accounts, in CAD")
     case .automation: return String(localized: "Prices, snapshots, alerts and backups")
     }
@@ -139,18 +143,20 @@ struct PortfolioWindow: View {
       item: $draft.sheet,
       onDismiss: {
         draft.pendingRestore = nil
+        draft.editingAlert = nil
         presentWelcome()
       }
     ) { item in
+      let account = section == .holdings || section == .activity ? draft.accountFilter : 0
       switch item {
-      case .transaction: TransactionSheet(model: model, prefill: draft.prefill)
+      case .transaction: TransactionSheet(model: model, prefill: draft.prefill, accountFilter: account)
       case .editTransaction: TransactionSheet(model: model, editing: draft.editing)
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)
       case .room: RoomSheet(model: model, type: draft.roomType)
-      case .alert: AlertSheet(model: model, symbol: draft.alertSymbol)
-      case .fixedAsset: AssetSheet(model: model, kind: "FIXED")
-      case .manualAsset: AssetSheet(model: model, kind: "MANUAL")
+      case .alert: AlertSheet(model: model, symbol: draft.alertSymbol, editing: draft.editingAlert)
+      case .fixedAsset: AssetSheet(model: model, kind: "FIXED", accountFilter: account)
+      case .manualAsset: AssetSheet(model: model, kind: "MANUAL", accountFilter: account)
       case .valuation: AssetSheet(model: model, kind: "VALUE", symbol: draft.assetSymbol)
       case .assetClass: AssetClassSheet(model: model, symbol: draft.assetSymbol)
       case .foreignProperty: ForeignPropertySheet(model: model, symbol: draft.assetSymbol)
@@ -306,8 +312,28 @@ struct PortfolioWindow: View {
     switch section {
     case .holdings:
       HoldingDetails(book: book(p), menu: model.menu, draft: draft.holdings, actions: holdingsActions)
+    case .activity: ActivityDetails(payload: p, model: model, draft: draft.activity, actions: activityActions)
+    case .accounts:
+      AccountDetails(
+        payload: p, draft: draft.accounts, edit: edit,
+        record: { draft.record(TransactionEntry(account: String($0.id))) }, open: draft.show,
+        show: draft.show(_:account:))
     default: EmptyView()
     }
+  }
+
+  private var activityActions: ActivityActions {
+    ActivityActions(
+      edit: { t in
+        draft.editing = t
+        draft.sheet = .editTransaction
+      }, duplicate: { draft.record(TransactionEntry(again: $0)) }, show: draft.show, openDetails: openDetails,
+      toggleDetails: toggleDetails, closeDetails: draft.closeDetails)
+  }
+
+  private func edit(_ account: DesktopAccount) {
+    draft.editingAccount = account
+    draft.sheet = .editAccount
   }
 
   /// The same one for the table and the details.
@@ -356,29 +382,31 @@ struct PortfolioWindow: View {
         payload: p, quotes: model.status?.watchlist ?? [], awaitsPrices: model.awaitsWatchlistPrices, model: model,
         draft: draft.watchlist,
         addAlert: { symbol in
+          draft.editingAlert = nil
           draft.alertSymbol = symbol
           draft.sheet = .alert
-        })
+        },
+        editAlert: { alert in
+          draft.editingAlert = alert
+          draft.sheet = .alert
+        }, show: draft.show)
     case .activity:
       ActivityWorkspace(
         payload: p, model: model, draft: draft.activity, accountFilter: $draft.accountFilter,
-        edit: { t in
-          draft.editing = t
-          draft.sheet = .editTransaction
-        })
+        actions: activityActions)
     case .accounts:
       AccountsWorkspace(
-        payload: p, draft: draft.accounts, add: { draft.sheet = .account },
-        edit: { account in
-          draft.editingAccount = account
-          draft.sheet = .editAccount
-        },
+        payload: p, menu: model.menu, draft: draft.accounts, add: { draft.sheet = .account }, edit: edit,
         setRoom: { type in
           draft.roomType = type
           draft.sheet = .room
         },
-        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
-    case .income: IncomeWorkspace(payload: p, draft: draft.income)
+        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) },
+        show: draft.show(_:account:), openDetails: openDetails, toggleDetails: toggleDetails)
+    case .income:
+      IncomeWorkspace(
+        payload: p, draft: draft.income, show: draft.show, showEntries: draft.show(income:),
+        record: { draft.record(TransactionEntry(type: "DIVIDEND")) })
     case .tax:
       TaxWorkspace(
         payload: p, report: model.taxReport, model: model, draft: draft.tax,

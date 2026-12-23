@@ -290,10 +290,10 @@ struct PaletteCatalog {
       ) { $1.show(.workspace(.watchlist)) }
     }
     let alerts = payload.alerts.filter { $0.active || !$0.triggeredAt.isEmpty }.map { alert in
-      let triggered = !alert.triggeredAt.isEmpty
+      let state = WatchlistAlertState(alert)
       return PaletteItem(
         "price alert \(alert.id)", "bell", alert.localizedDescription, detail: watchlist,
-        trailing: triggered ? .flag(String(localized: "Triggered")) : nil
+        trailing: state.isTriggered ? .flag(state.label) : nil
       ) { $1.show(.workspace(.watchlist)) }
     }
     let now = holdings.enumerated().filter { securities[$0.offset].held }.map(\.element)

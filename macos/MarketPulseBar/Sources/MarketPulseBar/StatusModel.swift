@@ -39,6 +39,8 @@ final class StatusModel: ObservableObject {
   var errorMessage: String? { operationError ?? refreshError }
   private enum Confirmation {
     case text(String)
+    /// With what takes the change back.
+    case undoable(String, undo: () -> Void)
     case taxExport(TaxExportResult, year: Int, file: String)
   }
   @Published private var confirmation: Confirmation? { didSet { confirmationChanged() } }
@@ -47,13 +49,17 @@ final class StatusModel: ObservableObject {
   var message: String? {
     get {
       switch confirmation {
-      case .text(let text): return text
+      case .text(let text), .undoable(let text, _): return text
       case .taxExport(let result, let year, let file):
         return result.message(year: year, file: file, privacy: status?.privacy == true)
       case nil: return nil
       }
     }
     set { confirmation = newValue.map(Confirmation.text) }
+  }
+  /// Takes back the change the confirmation is about, when that's one step.
+  var undo: (() -> Void)? {
+    if case .undoable(_, let undo) = confirmation { undo } else { nil }
   }
   /// Why the confirmation is kept on screen for now; it counts down once nothing holds it.
   enum MessageHold { case pointer, sheet }
@@ -128,7 +134,7 @@ final class StatusModel: ObservableObject {
   /// Asks the portfolio window to show the welcome sheet. It stays pending while another sheet
   /// is open; the window clears it once the welcome is showing.
   @Published var welcomeRequest: WelcomeRequest?
-  /// Asks the portfolio window to switch workspace (Settings › Data › Show Backups).
+  /// Asks the portfolio window to switch workspace (Settings › Data › Show backups).
   @Published var workspaceRequest: Workspace?
   /// What a menu asks of the portfolio window.
   enum WindowRequest { case transaction, palette, details }
@@ -535,8 +541,9 @@ final class StatusModel: ObservableObject {
     confirmationTimer = nil
     guard confirmationDismissesItself, messageHolds.isEmpty, let text = message else { return }
     let generation = confirmationGeneration
-    // About 5 seconds, longer for a long message (up to 12), to leave time to read it.
-    let seconds = min(12, max(5, Double(text.count) / 15))
+    // About 5 seconds, longer for a long message (up to 12), to leave time to read it, and for one with an
+    // Undo to press.
+    let seconds = min(12, max(undo == nil ? 5 : 10, Double(text.count) / 15))
     confirmationTimer = Task { [weak self] in
       try? await Task.sleep(for: .seconds(seconds))
       guard let self, !Task.isCancelled, generation == self.confirmationGeneration else { return }
@@ -714,9 +721,12 @@ final class StatusModel: ObservableObject {
     Task { await reload() }
   }
 
+  /// `success` is nil for a change that shows by itself.
   @discardableResult
-  func perform(_ args: [String], success: String, privateFailure: String? = nil) async -> Bool {
-    await perform(args, privateFailure: privateFailure) { _ in success }
+  func perform(
+    _ args: [String], success: String?, privateFailure: String? = nil, undo: (() -> Void)? = nil
+  ) async -> Bool {
+    await perform(args, privateFailure: privateFailure, undo: undo) { _ in success }
   }
 
   func recordTransaction(_ request: TransactionSaveRequest, success: String = String(localized: "Transaction recorded"))
@@ -744,7 +754,8 @@ final class StatusModel: ObservableObject {
   /// the command's output, or nil when the change speaks for itself. `input` goes to the
   /// command's stdin, for secrets that mustn't appear in its arguments.
   private func perform(
-    _ args: [String], input: Data? = nil, privateFailure: String? = nil, success: (Data) -> String?
+    _ args: [String], input: Data? = nil, privateFailure: String? = nil, undo: (() -> Void)? = nil,
+    success: (Data) -> String?
   ) async -> Bool {
     guard !demo && !saving else { return false }
     saving = true
@@ -752,7 +763,11 @@ final class StatusModel: ObservableObject {
     operationError = nil
     do {
       let output = try await CLI.run(args, input: input)
-      message = success(output)
+      if let text = success(output) {
+        confirmation = if let undo { .undoable(text, undo: undo) } else { .text(text) }
+      } else {
+        confirmation = nil
+      }
       await reload()
       return true
     } catch {

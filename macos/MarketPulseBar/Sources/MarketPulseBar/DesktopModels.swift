@@ -64,10 +64,12 @@ private struct TransactionSaveStatus: Decodable {
 
 /// The transaction form's fields as typed, and the CLI command they become.
 struct TransactionEntry {
-  /// Every type the form records.
+  /// Every type the form records. The first four are the ones people record most, so the form shows them and
+  /// keeps the others in a menu.
   static let types = [
-    "BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
+    "BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
   ]
+  static let usualTypes = Array(types.prefix(4))
   /// The ones it can also edit; the others can be deleted and recorded again. Of a transfer, only
   /// its market price, the price's currency and the FX rate (`editArguments`).
   static let editableTypes = ["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "TRANSFER"]
@@ -91,6 +93,14 @@ struct TransactionEntry {
     case "VALUATION": return String(localized: "Valuation")
     case "ACB_INCREASE": return String(localized: "Cost base increase")
     default: return type.capitalized
+    }
+  }
+  /// For a table with room for it: `label` without its abbreviations.
+  static func words(_ type: String) -> String {
+    switch type {
+    case "DRIP": return String(localized: "Reinvested dividend")
+    case "ROC": return String(localized: "Return of capital")
+    default: return label(type)
     }
   }
   /// For the form's type picker.
@@ -151,39 +161,48 @@ struct TransactionEntry {
     return new / old
   }
 
-  func isValid(locale: Locale = .current) -> Bool {
-    validationMessage(locale: locale) == nil
+  /// A part of the form, in the order they're filled in.
+  enum Field: CaseIterable { case account, target, symbol, quantity, price, fees, ratio, amount, currency, fxRate }
+
+  func isValid(locale: Locale = .current) -> Bool { problems(locale: locale).isEmpty }
+
+  /// What has to change first, or nil.
+  func validationMessage(locale: Locale = .current) -> String? {
+    let found = problems(locale: locale)
+    return Field.allCases.lazy.compactMap { found[$0] }.first
   }
 
-  func validationMessage(locale: Locale = .current) -> String? {
+  /// What has to change before the entry can be saved, by the field it's about.
+  func problems(locale: Locale = .current) -> [Field: String] {
     func positive(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? 0) > 0 }
     func nonnegative(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? -1) >= 0 }
-    if account.isEmpty { return String(localized: "Choose an account for this transaction.") }
+    var problems: [Field: String] = [:]
+    if account.isEmpty { problems[.account] = String(localized: "Choose an account for this transaction.") }
     if type == "TRANSFER" && (target.isEmpty || target == account) {
-      return String(localized: "Choose a different account to receive the shares.")
+      problems[.target] = String(localized: "Choose a different account to receive the shares.")
     }
-    if needsSymbol && symbolCode.isEmpty { return String(localized: "Enter the asset symbol.") }
+    if needsSymbol && symbolCode.isEmpty { problems[.symbol] = String(localized: "Enter the asset symbol.") }
     if usesCurrency && !currencyCode.isEmpty && !CurrencyInput.isValid(currencyCode) {
-      return String(localized: "Enter a three-letter currency code or leave it blank.")
+      problems[.currency] = String(localized: "Enter a three-letter currency code or leave it blank.")
     }
-    if let message = fxRateMessage(locale: locale) { return message }
+    problems[.fxRate] = fxRateMessage(locale: locale)
     switch type {
     case "BUY", "SELL", "DRIP", "TRANSFER":
-      if !positive(quantity) { return String(localized: "Enter a quantity greater than zero.") }
+      if !positive(quantity) { problems[.quantity] = String(localized: "Enter a quantity greater than zero.") }
       if type == "TRANSFER" && priceRequired {
-        if !positive(price) { return String(localized: "Enter a market price greater than zero.") }
+        if !positive(price) { problems[.price] = String(localized: "Enter a market price greater than zero.") }
       } else if !(type == "TRANSFER" && price.trimmingCharacters(in: .whitespaces).isEmpty) && !nonnegative(price) {
-        return String(localized: "Enter a price of zero or more.")
+        problems[.price] = String(localized: "Enter a price of zero or more.")
       }
-      if trade && !nonnegative(fees) { return String(localized: "Enter fees of zero or more.") }
+      if trade && !nonnegative(fees) { problems[.fees] = String(localized: "Enter fees of zero or more.") }
     case "SPLIT":
-      guard let ratio = ratio(locale: locale), ratio != 1 else {
-        return String(localized: "Enter two different, positive share counts.")
+      if (ratio(locale: locale) ?? 1) == 1 {
+        problems[.ratio] = String(localized: "Enter two different, positive share counts.")
       }
     default:
-      if !positive(amount) { return String(localized: "Enter an amount greater than zero.") }
+      if !positive(amount) { problems[.amount] = String(localized: "Enter an amount greater than zero.") }
     }
-    return nil
+    return problems
   }
 
   /// Why the FX rate can't be saved as typed, as the engine would refuse it, or nil.
@@ -634,6 +653,17 @@ enum BridgeDate {
     if abs(date.timeIntervalSince(now)) < 60 { return String(localized: "just now") }
     return min(date, now).formatted(.relative(presentation: .named, unitsStyle: .wide))
   }
+
+  /// "Today at 7:56 PM", or "Dec 20, 2026 at 7:56 PM", for a table's rows.
+  static func shown(_ date: Date) -> String { shownFormatter.string(from: date).startingALine }
+
+  private static let shownFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    formatter.doesRelativeDateFormatting = true
+    return formatter
+  }()
 }
 
 /// The engine that produced the payload.
@@ -764,12 +794,15 @@ struct DesktopAccount: Decodable, Identifiable, Hashable {
   /// Sent back with an edit or archive, which the engine refuses if the account changed since.
   /// Absent from older engines.
   let revision: String?
-  /// Today's change, the unrealized gain and the cash, in the base currency. nil when a price or an
-  /// exchange rate is missing, and from older engines.
+  /// What it's worth, today's change, the unrealized gain and the cash, in the base currency. nil when a
+  /// price or an exchange rate is missing, and from older engines.
+  let value: Double?
   let dayChange: Double?
   let gain: Double?
   let gainPct: Double?
   let cash: Double?
+  /// What it holds is worth, without its cash.
+  let holdings: Double?
   /// Percent of net worth.
   let weight: Double?
   /// `accounts edit` options that make the change apply only to the account as shown.
@@ -1337,6 +1370,19 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
     default: return description
     }
   }
+
+  /// The condition as a person says it: "NVDA at or above 164.00".
+  var words: String {
+    let price = Format.unitPrice(threshold)
+    let percent = (threshold / 100).formatted(.percent.precision(.fractionLength(0...2)))
+    switch condition {
+    case "above": return String(localized: "\(symbol) at or above \(price)")
+    case "below": return String(localized: "\(symbol) at or below \(price)")
+    case "up_pct": return String(localized: "\(symbol) up \(percent) or more in a day")
+    case "down_pct": return String(localized: "\(symbol) down \(percent) or more in a day")
+    default: return localizedDescription
+    }
+  }
 }
 
 struct AutomationReport: Decodable {
@@ -1399,9 +1445,8 @@ struct ImportRowIssue: Decodable, Identifiable, Equatable {
   let line: Int
   /// The import field at fault (date, type, symbol, quantity, …); empty when no single one is.
   let field: String
-  /// `field` as the import sheet's columns name it, in the user's language.
+  /// `field` as the app names it.
   var localizedField: String {
-    if Loc.english { return field }  // the engine's name, as `marketpulse import` shows it
     switch field {
     case "date": return String(localized: "Date")
     case "account": return String(localized: "Account")
@@ -1491,6 +1536,11 @@ enum NumberInput {
       return String(localized: "Enter a number, like \(example).")
     }
     if Double(text) == value { return nil }
+    // As plain as "21.55": "21,55" where decimals follow a comma. After three of them, thousands may be meant.
+    if let decimal = locale.decimalSeparator, decimal != "." {
+      let parts = text.components(separatedBy: decimal)
+      if parts.count == 2, parts[1].count != 3, Double(parts.joined(separator: ".")) == value { return nil }
+    }
     let reading = value.formatted(.number.locale(locale).precision(.fractionLength(0...8)))
     return String(localized: "Reads as \(reading)")
   }
@@ -1631,6 +1681,12 @@ struct DesktopWarning: Decodable, Hashable {
       return String(localized: "\(date): \(message)")
     }
   }
+}
+
+extension String {
+  /// With a capital first: French writes "aujourd'hui" and weekdays small, and the engine its reasons, also
+  /// where they start a line.
+  var startingALine: String { prefix(1).localizedUppercase + dropFirst() }
 }
 
 /// The engine's coded messages in the user's language. Each English template mirrors the

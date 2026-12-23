@@ -28,10 +28,10 @@ struct HoldingDetails: View {
     {
       CashDetails(book: book, cash: cash, account: account, currency: currency, actions: actions)
     } else {
-      VStack(spacing: 0) {
-        EmptyLine(String(localized: "Select a holding to see its details.")).padding(20)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        DetailsFooter {}
+      DetailsPage {
+        EmptyLine(String(localized: "Select a holding to see its details."))
+      } actions: {
+        EmptyView()
       }
     }
   }
@@ -45,47 +45,6 @@ extension HoldingsRow.ID {
     case .cash(let id, _): id == 0 ? nil : id
     case .security, .total: nil
     }
-  }
-}
-
-/// A selection's sections, scrolling over what can be done with it.
-private struct DetailsColumn<Content: View, Actions: View>: View {
-  @ViewBuilder let content: Content
-  @ViewBuilder let actions: Actions
-
-  var body: some View {
-    VStack(spacing: 0) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 24) { content }
-          .font(Studio.body).frame(maxWidth: .infinity, alignment: .leading).padding(20)
-      }
-      DetailsFooter { actions }
-    }
-  }
-}
-
-/// What's selected and where it is, over what it's worth.
-private struct DetailsTitle<Content: View>: View {
-  let name: String
-  let place: String?
-  /// nil for something that's no longer held.
-  let value: String?
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: name).font(Studio.sectionTitle).fixedSize(horizontal: false, vertical: true)
-        .accessibilityAddTraits(.isHeader)
-      if let place {
-        Text(verbatim: place).font(Studio.detail).foregroundStyle(Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      if let value {
-        Text(verbatim: value).font(Studio.panelFigure).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-          .padding(.top, 8)
-      }
-      content
-    }.textSelection(.enabled)
   }
 }
 
@@ -114,7 +73,7 @@ private struct SecurityDetails: View {
   private var quoted: Bool { s.kind == "market" }
 
   var body: some View {
-    DetailsColumn {
+    DetailsPage {
       header
       if quoted, let range = PriceRange(s), let currency = s.currency {
         RangeGauge(range: range, currency: currency, privacy: privacy)
@@ -131,13 +90,13 @@ private struct SecurityDetails: View {
   // MARK: Header
 
   private var header: some View {
-    DetailsTitle(name: s.name, place: holders, value: s.held ? money(s.value) : nil) {
+    DetailsHeading(title: s.name, subtitle: holders, figure: s.held ? money(s.value) : nil) {
       if !s.held {
         Text("You no longer hold this.").padding(.top, 8)
       } else if let missing {
         DetailsNote(text: missing)
-      } else {
-        change
+      } else if let change = s.dayChange, s.dayChangePct != nil {
+        DayChangeLine(change: change, percent: s.dayChangePct, base: base, privacy: privacy)
       }
       if let note = subject.positions.first.flatMap(book.payload.quoteNote) {
         DetailsNote(text: note, tint: s.stale ? Studio.caution : Studio.muted)
@@ -164,29 +123,6 @@ private struct SecurityDetails: View {
       return symbol.map { String(localized: "\($0), in \(count) accounts") }
         ?? String(localized: "In \(count) accounts")
     }
-  }
-
-  @ViewBuilder private var change: some View {
-    if let change = s.dayChange, let percent = s.dayChangePct {
-      if change == 0 && percent == 0 {
-        Text("No change today").foregroundStyle(Studio.muted)
-      } else {
-        let up = change == 0 ? percent > 0 : change > 0
-        // One text, so that it wraps as a sentence.
-        (Text(verbatim: moved(up: up, by: abs(change), abs(percent))).fontWeight(.medium)
-          .foregroundStyle(up ? Studio.gain : Studio.loss)
-          + Text(verbatim: " ") + Text("today").foregroundStyle(Studio.muted))
-          .monospacedDigit().fixedSize(horizontal: false, vertical: true)
-      }
-    }
-  }
-
-  /// The words say which way it went, so the figures need no sign. A percentage alone in privacy mode.
-  private func moved(up: Bool, by change: Double, _ percent: Double) -> String {
-    let part = (percent / 100).formatted(.percent.precision(.fractionLength(2)))
-    if privacy { return up ? String(localized: "Up \(part)") : String(localized: "Down \(part)") }
-    let amount = money(change)
-    return up ? String(localized: "Up \(amount) (\(part))") : String(localized: "Down \(amount) (\(part))")
   }
 
   // MARK: Facts
@@ -560,9 +496,9 @@ private struct CashDetails: View {
   var body: some View {
     let status = book.payload.status
     let place = account == 0 ? cash.detail : String(localized: "\(cash.detail), in \(book.accountName(account))")
-    DetailsColumn {
-      DetailsTitle(
-        name: cash.title, place: place, value: Format.money(cash.value, status.base, privacy: status.privacy)
+    DetailsPage {
+      DetailsHeading(
+        title: cash.title, subtitle: place, figure: Format.money(cash.value, status.base, privacy: status.privacy)
       ) {
         if let missing = cash.missing { DetailsNote(text: missing.explanation(cash.detail)) }
       }

@@ -102,16 +102,21 @@ struct ShellBanners: View {
     }
     if let message = model.message {
       // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
-      ShellBanner(text: message, icon: "checkmark.circle", dismiss: { model.message = nil })
-        .onHover { model.holdMessage(.pointer, $0) }
+      ShellBanner(
+        text: message, icon: "checkmark.circle",
+        actions: model.undo.map {
+          [ShellBannerAction(String(localized: "Undo"), disabled: !model.canEdit, action: $0)]
+        } ?? [], dismiss: { model.message = nil }
+      )
+      .onHover { model.holdMessage(.pointer, $0) }
     }
     if model.showUpdateBanner, let update = model.availableUpdate {
       ShellBanner(
         text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
         actions: [
-          ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
+          ShellBannerAction(String(localized: "Release notes")) { model.openReleaseNotes() },
           ShellBannerAction(
-            String(localized: "Copy Install Command"),
+            String(localized: "Copy install command"),
             help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
           ) { model.copyInstallCommand() },
         ],

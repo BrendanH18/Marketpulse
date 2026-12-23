@@ -24,7 +24,7 @@ struct ActivityIndex: Sendable {
       if !t.symbol.isEmpty { symbols[t.symbol, default: []].append(row) }
       let shown = days[t.date] ?? day(t.date)
       days[t.date] = shown
-      let label = labels[t.type] ?? TransactionEntry.label(t.type)
+      let label = labels[t.type] ?? "\(TransactionEntry.label(t.type)) \(TransactionEntry.words(t.type))"
       labels[t.type] = label
       let account = accounts[t.accountId] ?? String(localized: "Account #\(t.accountId)")
       // On separate lines, so a search never matches the end of one and the start of the next.

@@ -181,7 +181,7 @@ jobs:
     # this job; it still runs and reports its own result.
     if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'pull_request' || needs.lint.outputs.menubar == 'true') }}
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,7 +213,7 @@ jobs:
         # the wide window fits. The PNGs and index.md go to the app-screenshots artifact.
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: |
           uv run --locked python scripts/screenshot_app.py --display 1920x1080 \
             --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app" --out "$RUNNER_TEMP/app-screenshots"

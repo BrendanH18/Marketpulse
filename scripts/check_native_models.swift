@@ -475,6 +475,121 @@ private func checkDerived(_ data: Data) throws {
   precondition(flows.added(after: "2026-03-01", through: "2026-12-31") == 0)
 }
 
+private func checkRecords(_ data: Data) throws {
+  let decoder = JSONDecoder()
+  decoder.keyDecodingStrategy = .convertFromSnakeCase
+  let json = try JSONDecoder().decode(JSON.self, from: data)
+  guard case .array(let holdings) = json["securities"], case .array(let other) = json["income_other"],
+    case .array(let activity) = json["activity"], case .array(let alerts) = json["alerts"]
+  else { preconditionFailure("The payload has no securities, income, entries or alerts") }
+  func make<T: Decodable>(_ template: JSON, _ fields: [String: JSON]) throws -> T {
+    let json = fields.reduce(into: template) { $0[$1.key] = $1.value }
+    return try decoder.decode(T.self, from: JSONEncoder().encode(json))
+  }
+
+  // The date filter: a calendar year has both its ends, and the last 12 months start after the day a year ago.
+  let year = ActivityPeriod.year(2026).days(today: "2026-12-22")
+  precondition(year?.after == "2025-12-31" && year?.through == "2026-12-31")
+  precondition(ActivityPeriod.lastTwelveMonths.days(today: "2026-12-22")?.after == "2025-12-22")
+  precondition(ActivityPeriod.lastTwelveMonths.days(today: "2028-02-29")?.after == "2027-02-28")
+  precondition(ActivityPeriod.all.days(today: "2026-12-22") == nil)
+  func entry(_ fields: [String: JSON]) throws -> DesktopTransaction { try make(activity[0], fields) }
+  func moved(_ date: String, _ direction: Double, _ value: Double, _ currency: String) throws -> DesktopTransaction {
+    try entry([
+      "date": .text(date), "direction": .number(direction), "value": .number(value), "currency": .text(currency),
+    ])
+  }
+  let moves = try [
+    moved("2026-03-01", 1, 100.5, "CAD"), moved("2026-01-05", -1, 40, "CAD"), moved("2025-07-01", 0, 999, "USD"),
+    moved("2025-06-01", 1, 5, "CAD"), moved("2023-06-01", 1, 5, "USD"),
+  ]
+  precondition(ActivityPeriod.years(in: moves) == [2026, 2025, 2023])
+
+  // Money in and out adds up in one currency only; an entry that moves none doesn't count as another.
+  let sum = ActivitySum(moves.prefix(4))
+  precondition(sum.currencies == ["CAD"] && sum.moneyIn == 105.5 && sum.moneyOut == 40)
+  let mixed = ActivitySum(moves)
+  precondition(mixed.currencies == ["CAD", "USD"] && mixed.moneyIn == nil && mixed.moneyOut == nil)
+  precondition(ActivitySum([DesktopTransaction]()).currencies.isEmpty)
+
+  // Duplicating an entry fills the form with what it recorded, but its day and the broker's exchange rate.
+  let bought = try entry([
+    "type": .text("BUY"), "symbol": .text("AAPL"), "quantity": .number(3), "price": .number(12.5), "amount": .number(0),
+    "fees": .number(4.95), "currency": .text("USD"), "fx_rate": .number(1.35), "note": .text("Fictional"),
+  ])
+  let again = TransactionEntry(again: bought)
+  precondition(again?.date == "" && again?.fxRate == "" && again?.type == "BUY" && again?.symbol == "AAPL")
+  precondition(again?.quantity == "3" && again?.price == "12.5" && again?.amount == "" && again?.fees == "4.95")
+  precondition(again?.account == String(bought.accountId) && again?.currency == "USD" && again?.note == "Fictional")
+  let valued = try entry(["type": .text("VALUATION")])
+  precondition(TransactionEntry(again: valued) == nil)
+  let split = TransactionEntry(again: try entry(["type": .text("SPLIT"), "ratio": .number(1.5)]))
+  precondition(split?.splitNew == "3" && split?.splitOld == "2" && split?.currency == "")
+  precondition(TransactionEntry.shareCounts(2) == ("2", "1") && TransactionEntry.shareCounts(0.1) == ("1", "10"))
+  precondition(TransactionEntry.shareCounts(1.0 / 3) == ("1", "3") && TransactionEntry.shareCounts(0) == ("", ""))
+
+  // Income by holding: the most over the last 12 months first, what has no symbol last, and the same totals
+  // over and under it. What a currency without a rate leaves out is unknown, never a smaller sum.
+  func paid(_ symbol: String, _ trailing: Double, _ total: Double, _ missing: [String] = []) throws -> DesktopSecurity {
+    try make(
+      holdings[0],
+      [
+        "symbol": .text(symbol), "income_trailing": .number(trailing), "income_total": .number(total),
+        "unconverted": .array(missing.map(JSON.text)),
+      ])
+  }
+  let interest: DesktopIncomeOther = try make(
+    other[0],
+    ["kind": .text("interest"), "income_trailing": .number(50), "income_total": .number(80), "unconverted": .array([])])
+  let sources = IncomeSources(try [paid("A", 0, 10), paid("B", 150.1, 200), paid("C", 0, 0)], other: [interest])
+  precondition(
+    sources.rows.map(\.id) == ["B", "A", "interest"] && sources.rows.map(\.security) == [true, true, false])
+  precondition(sources.trailing == 200.1 && sources.total == 290 && sources.unconverted.isEmpty)
+  precondition(abs((sources.rows[0].share ?? 0) - 75.0125) < 0.001 && sources.rows[1].share == 0)
+  let unknown = IncomeSources(try [paid("A", 5, 10, ["NOK"]), paid("B", 150, 200)], other: [interest])
+  precondition(unknown.rows.map(\.id) == ["B", "A", "interest"] && unknown.rows[1].trailing == nil)
+  precondition(unknown.trailing == nil && unknown.total == nil && unknown.rows[0].share == nil)
+  precondition(unknown.unconverted == ["NOK"] && IncomeSources([], other: []).trailing == 0)
+
+  // Gridlines on round amounts, the last one at or over the highest bar.
+  for (highest, ticks) in [
+    (129.14, [0, 50, 100, 150]), (150, [0, 50, 100, 150]), (0.9, [0, 0.5, 1]), (2300, [0, 1000, 2000, 3000]),
+    (0, [0, 1]),
+  ] as [(Double, [Double])] {
+    precondition(AxisScale(upTo: highest).ticks == ticks, "\(highest): \(AxisScale(upTo: highest).ticks)")
+  }
+
+  // A symbol's alerts: one it has reached, else the nearest price, else a daily move.
+  func alert(_ condition: String, _ threshold: Double, _ fields: [String: JSON] = [:]) throws -> DesktopAlert {
+    let common: [String: JSON] = [
+      "symbol": .text("AAPL"), "condition": .text(condition), "threshold": .number(threshold), "active": .bool(true),
+      "triggered_at": .text(""),
+    ]
+    return try make(alerts[0], common.merging(fields) { $1 })
+  }
+  let (above, below, move) = (try alert("above", 200), try alert("below", 100), try alert("down_pct", 3))
+  let hit = try alert("above", 150, ["triggered_at": .text("2026-12-22T10:00:00")])
+  let paused = try alert("above", 191, ["active": .bool(false)])
+  precondition(
+    AlertDistance([move, below, above, paused], symbol: "AAPL", price: 190) == .away(above, percent: 5, below: true))
+  guard case .away(below, let over, below: false)? = AlertDistance([below, move], symbol: "AAPL", price: 104.9) else {
+    preconditionFailure("The price is over its alert")
+  }
+  precondition(abs(over - 4.9) < 1e-9 && AlertDistance([above, hit], symbol: "AAPL", price: 190) == .reached(hit))
+  precondition(AlertDistance([move, above], symbol: "AAPL", price: nil) == .move(move))
+  precondition(AlertDistance([above, move], symbol: "MSFT", price: 190) == nil)
+
+  // The watchlist's order, and the place `watch move --to` counts from 1.
+  let order = ["A", "B", "C", "D"]
+  precondition(order.placing("A", before: "D").map { $0.order } == ["B", "C", "A", "D"])
+  precondition(order.placing("A", before: "D")?.position == 3 && order.placing("D", before: "A")?.position == 1)
+  precondition(order.placing("B", before: nil).map { $0.order } == ["A", "C", "D", "B"])
+  precondition(order.placing("B", before: "C") == nil && order.placing("D", before: nil) == nil)
+  precondition(order.placing("B", before: "B") == nil && order.placing("Z", before: "A") == nil)
+  precondition(order.stepping("B", down: true).map { $0.order } == ["A", "C", "B", "D"])
+  precondition(order.stepping("B", down: false)?.position == 1 && order.stepping("A", down: false) == nil)
+}
+
 /// The Holdings table and its details, on a fictional portfolio: two accounts, a listing they both have, one
 /// without a price, a GIC, an asset valued by its owner, cash in two currencies and a symbol that was sold.
 private func checkHoldings(_ data: Data) throws {
@@ -871,6 +986,7 @@ func checkModels(demo: Data, full: Data) throws {
   try checkReports()
   try checkMessages()
   try checkDerived(full)
+  try checkRecords(full)
   try checkHoldings(full)
   try checkTypedEntries(full)
   try checkPalette(full)

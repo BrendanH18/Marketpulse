@@ -123,17 +123,27 @@ struct FormSymbolField: View {
   var account = ""
   /// Suggest only what the market prices, for a price alert.
   var priced = false
+  /// Symbols not to suggest: the ones already in the list it adds to.
+  var excluded: Set<String> = []
+  /// What's in the empty field, already in the user's language.
+  var prompt = "XEQT.TO"
+  /// Takes a suggestion that was picked, instead of leaving it in the field for the form to save.
+  var chosen: ((String) -> Void)?
   @Environment(\.isEnabled) private var isEnabled
   @StateObject private var catalog = FormSymbolCatalog()
 
   private var suggestions: [SymbolSuggestion] {
     guard isEnabled, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-    return SymbolSuggestions.matching(text, in: catalog.symbols(in: desktop, account: account, priced: priced))
+    var known = catalog.symbols(in: desktop, account: account, priced: priced)
+    if !excluded.isEmpty { known.removeAll { excluded.contains($0.symbol) } }
+    return SymbolSuggestions.matching(text, in: known)
   }
 
   var body: some View {
     let shown = suggestions
-    TextField("Symbol", text: $text, prompt: Text(verbatim: "XEQT.TO"))
+    TextField("Symbol", text: $text, prompt: Text(verbatim: prompt))
+      // Outside a form, nothing else says what it's for.
+      .accessibilityLabel("Symbol")
       .focused(focus)
       .onKeyPress(.downArrow) { move(1, in: shown) }
       .onKeyPress(.upArrow) { move(-1, in: shown) }
@@ -203,6 +213,7 @@ struct FormSymbolField: View {
     text = suggestion.symbol
     highlight = nil
     focus.wrappedValue = true
+    chosen?(suggestion.symbol)
   }
 
   /// ↓ from the field chooses the first suggestion; ↑ from the first goes back to the field.

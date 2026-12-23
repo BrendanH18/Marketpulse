@@ -215,6 +215,7 @@ func shownDay(_ raw: String) -> String {
   let thisYear = LedgerDate.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
   return date.formatted(thisYear ? dayThisYear : dayOfAnyYear)
 }
+
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
   (value / 100).formatted(.percent.precision(.fractionLength(1)))
@@ -232,6 +233,8 @@ func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
 /// and share-only entries (DRIP, transfers) carry no sign.
 func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   if t.type == "SPLIT" { return t.ratio > 0 ? "×\(t.ratio.formatted())" : "—" }
+  // What one unit is worth, which is all a valuation records.
+  if t.type == "VALUATION" { return Format.money(t.price, t.currency, privacy: privacy) }
   // Without a market price a transfer has no value to show, only what moved.
   if t.type == "TRANSFER" && t.price == 0 {
     return unitCount(t.quantity, t.quantity.formatted(.number.precision(.fractionLength(0...4))), privacy: privacy)
@@ -402,30 +405,5 @@ struct LedgerSearchField: View {
     }
     .padding(.horizontal, 8).padding(.vertical, 5).frame(minWidth: 130, maxWidth: 220)
     .background(Studio.raised, in: RoundedRectangle(cornerRadius: 6))
-  }
-}
-
-struct RoomRemaining: View {
-  let room: ContributionRoom
-  let privacy: Bool
-
-  var body: some View {
-    if let remaining = room.remaining {
-      Text(Format.money(remaining, "CAD", privacy: privacy))
-        .foregroundStyle(Studio.change(remaining, privacy: privacy))
-        .monospacedDigit()
-    } else {
-      let details = privacy ? "" : (room.missingFx ?? []).map { "\($0.currency) · \($0.date)" }.joined(separator: "\n")
-      VStack(alignment: .trailing, spacing: 2) {
-        let missingTransferPrice = (room.missingTransferValues ?? 0) > 0
-        if missingTransferPrice {
-          Text("Enter the market price on in-kind transfers")
-        }
-        if !missingTransferPrice || room.missingFx?.isEmpty == false {
-          Text("Historical exchange rates unavailable").help(details)
-        }
-      }
-      .foregroundStyle(Studio.caution)
-    }
   }
 }

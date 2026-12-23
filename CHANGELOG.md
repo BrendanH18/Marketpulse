@@ -25,22 +25,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gain on past sales, each account's part, its latest entries and its alerts, with buttons to record a
   trade or create an alert already filled in. A symbol you've sold keeps its details.
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
-  your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
-  or transfers and adjustments.
+  your choice.
+- Activity in the Mac app reads like a statement, a line for each entry with its quantity, note and
+  exchange rate. Filter it by type and by date, and it adds up the money in and out of what's
+  listed. Select an entry to see everything recorded about it, and **Duplicate…** it to record
+  the same again today.
+- Accounts in the Mac app is one table that adds up to your net worth. Select an account to see its
+  cash, contribution room, largest holdings and latest entries.
+- Income in the Mac app says what each holding paid you, over the last 12 months and in all, and its
+  yield on what you paid for it. Click a month or a holding to see more.
+- The Mac app's Watchlist shows how many of each symbol you own and how far its price is from
+  your alert. Drag symbols into the order you like, and undo removing one. Price alerts can be edited and
+  paused.
 - A **Performance** workspace in the Mac app, for now with the gain on cost.
 - Point at the Mac app's charts for details: the value chart shows a day's date and value,
   and the income chart a month's amount. Above the value chart, the change in net worth over
   the chosen range (deposits and withdrawals included, so it isn't a return). Income adds the
-  12-month total and monthly average, with the current month drawn lighter as month to date.
+  12-month total and monthly average, with the current month drawn lighter.
 - Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
-  the contribution room used against the room available, and each account's share of net
-  worth.
+  the contribution room used against the room available.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
   last run failed or any price or exchange rate came from the offline cache.
-- Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
-  XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
-  price alert forms suggest symbols you hold, watch or have traded as you type, without going
-  online.
+- Recording a transaction in the Mac app takes fewer steps. Buy, Sell, Dividend and Deposit are one
+  click, the form shows only what that type needs, and your usual account is already chosen. It
+  offers the latest price and how many you hold, and a total ruled off above the buttons says what
+  will be saved: "Buy 10 XEQT.TO at 42.00 CAD + 9.99 fee", 429.99 CAD. **Save and add another**
+  (⇧⌘Return) keeps the form open for the next one.
+- The Mac app's transaction and price alert forms suggest symbols you hold, watch or have traded as
+  you type, without going online.
 - Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
   on a transfer an excluded sale lists in Tax, changes its price, the price's currency
   and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
@@ -91,14 +103,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sections and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name. In a narrow window Holdings and Activity show
   fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
-  holding's details, and Activity puts the account and note under the entry and the FX rate
-  under the amount. Income's month labels name the year only at January.
-- The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
-  fills in the symbol. Every notice above a workspace has the same look, and long ones wrap.
+  holding's details, and Activity puts the quantity, account and note under the entry and the FX
+  rate under the amount.
+- Every notice above a workspace in the Mac app has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them.
-- The Mac app's forms open with the cursor in the first field you need, and the price alert
-  and account forms say what's missing before you can save.
+- The Mac app's forms share one layout. They open with the cursor in the first field you need, and
+  Save says what's missing beside its field instead of being greyed out.
+- Import in the Mac app previews the file as soon as you choose it, and starts with the numbers: what's new,
+  what you already have and which lines can't be read, with the reason for each.
+- Tax in the Mac app is laid out as a statement that adds up, from proceeds to the taxable capital gain.
+  Sales by security, the year-end plan, T1135 and contribution room each start with their answer.
+- Automation in the Mac app says how things stand in words, such as "Prices are current", with what
+  went wrong first and what to do about it. Runs and backups are tables, and **Verify backups** puts
+  each result beside its backup.
 - The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says
   so, and after a save that timed out it reloads the ledger and asks you to check whether the
   change was saved. It also says why a terminal couldn't be opened or a privacy change couldn't
@@ -120,6 +138,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The desktop JSON no longer names an archived account that a transfer went to.
 - The Mac app's Activity names cost base increases "Cost base increase" instead of
   "Acb_Increase".
+- The Mac app's forms no longer say how a decimal such as "21,55" is read where decimals follow a
+  comma, as in French; only where it could be meant as thousands.
+- In privacy mode, the Mac app's contribution room form no longer shows the room you entered.
 - The Mac app's Tax workspace now says whether an excluded sale is missing an
   exchange rate, a transfer's unit price, or both, and suggests recalculating online
   only when a rate is all that's missing. Each excluded sale lists the transactions to
