@@ -13,7 +13,7 @@ from marketpulse import desktop, desktop_portfolio
 from marketpulse.desktop_portfolio import attention, same_day_last_year
 from marketpulse.ledger import RoomStatus
 from marketpulse.market import CHART_URL, MarketData
-from marketpulse.models import Account, AccountType, Alert, Asset, AssetClass, AssetKind, TxnType
+from marketpulse.models import Account, AccountType, Alert, Asset, AssetClass, AssetKind, FxRates, TxnType
 from marketpulse.services import Tracker
 
 TODAY = date.today()
@@ -91,6 +91,7 @@ def test_a_security_covers_every_active_account_that_holds_it(tracker, portfolio
     assert (row["day_change"], row["day_change_pct"]) == (149 * -0.5, round(-0.5 / 40.5 * 100, 4))
     assert row["income_total"] == 21 + 34 and row["yield_on_cost_pct"] == pytest.approx(55 / book * 100, abs=1e-4)
     assert (row["first_date"], row["last_date"]) == (ago(399), ago(3))
+    assert row["realized"] == row["realized_ytd"] == 0  # the archived account's sale isn't in it
     usd = by(payload["securities"])["AAPL"]
     assert (usd["currency"], usd["price"], usd["average_cost"]) == ("USD", 200.0, 180.0)
     assert (usd["value"], usd["gain"]) == (2700.0, 270.0)
@@ -107,6 +108,23 @@ def test_a_closed_security_keeps_its_name_and_what_it_made(tracker, portfolio, s
     assert all(row[key] is None for key in (*unknown, "day_change_pct", "weight", "yield_on_cost_pct"))
     store.upsert_asset(Asset("SHOP.TO", name="My own name for it"))
     assert by(desktop.snapshot(tracker)["securities"])["SHOP.TO"]["name"] == "My own name for it"
+
+
+def test_a_security_from_an_archived_account_begins_when_it_arrives(tracker, portfolio, store):
+    _, margin, hidden = portfolio
+    add_txn(store, hidden, TxnType.BUY, ago(50), "MOVED.TO", 4, 10)
+    add_txn(store, hidden, TxnType.TRANSFER, ago(40), "MOVED.TO", 4, 12, target_account_id=margin.saved_id)
+    row = by(desktop.snapshot(tracker)["securities"])["MOVED.TO"]
+    assert (row["held"], row["quantity"]) == (True, 4.0)
+    assert (row["first_date"], row["last_date"]) == (ago(40), ago(40))
+
+
+def test_the_last_twelve_months_leave_out_the_same_date_last_year(tracker, portfolio, store):
+    year_ago = same_day_last_year(TODAY)
+    for day, amount in ((year_ago, 1000), (year_ago + timedelta(days=1), 7)):
+        add_txn(store, portfolio[0], TxnType.DIVIDEND, day.isoformat(), "AAPL", amount=amount, ccy="CAD")
+    row = by(desktop.snapshot(tracker)["securities"])["AAPL"]
+    assert (row["income_trailing"], row["income_total"]) == (7.0, 1007.0)
 
 
 def test_income_adds_up_with_interest_and_archived_accounts_named_only_as_such(tracker, portfolio):
@@ -165,6 +183,20 @@ def test_a_security_recorded_in_two_currencies_has_no_average_cost(tracker, port
     assert row["value"] == pytest.approx(15 * 200 * 1.35) and row["quantity"] == 15.0
 
 
+def test_what_each_account_values_differently_has_its_average_price(tracker, portfolio, store):
+    """A GIC is worth what each account paid for it, so no single account's price is the security's."""
+    store.upsert_asset(Asset("COTTAGE", AssetKind.MANUAL, currency="CAD"))
+    for account, quantity, price in zip(portfolio[:2], (1, 3), (8000, 7000), strict=True):
+        add_txn(store, account, TxnType.BUY, ago(30), "GIC-1", quantity, price)
+        add_txn(store, account, TxnType.BUY, ago(30), "COTTAGE", quantity, price)
+    rows = by(desktop.snapshot(tracker)["securities"])
+    assert rows["COTTAGE"]["price"] == 7250.0 and rows["COTTAGE"]["value"] == 29_000.0
+    for symbol, quantity in (("GIC-1", 5), ("COTTAGE", 4), ("XEQT.TO", 149)):
+        assert rows[symbol]["price"] * quantity == pytest.approx(rows[symbol]["value"], abs=0.005)
+    add_txn(store, portfolio[0], TxnType.VALUATION, ago(1), "COTTAGE", price=7500)
+    assert by(desktop.snapshot(tracker)["securities"])["COTTAGE"]["price"] == 7500
+
+
 def test_an_account_without_holdings_is_worth_a_known_zero(tracker, portfolio, store):
     empty = store.add_account(Account(name="Fictional empty"))
     row = by(desktop.snapshot(tracker)["accounts"], "id")[empty.saved_id]
@@ -196,6 +228,14 @@ def test_the_new_figures_ask_for_no_history(tracker, portfolio, fake):
 
 def test_a_figure_added_from_floats_is_never_a_negative_zero():
     assert str(desktop_portfolio.money(-0.001)) == "0.0" and desktop_portfolio.money(None) is None
+
+
+def test_a_currency_whose_amounts_cancel_needs_no_rate():
+    sums = desktop_portfolio.Sums("income_total")
+    sums.add("income_total", 5, "NOK")
+    assert sums.in_base(FxRates("CAD")) == {"income_total": 0.0, "unconverted": ["NOK"]}
+    sums.add("income_total", -5, "NOK")
+    assert sums.in_base(FxRates("CAD")) == {"income_total": 0.0, "unconverted": []}
 
 
 def test_the_last_twelve_months_start_after_the_same_date_last_year():
@@ -262,6 +302,14 @@ def test_a_deposit_near_its_maturity(needs, store, left, expected):
     store.upsert_asset(Asset("GIC-1", AssetKind.FIXED_INCOME, rate=4, start_date=ago(300), maturity_date=ago(-left)))
     items = needs()
     assert [(i["code"], i["severity"], i["args"]["days"]) for i in items] == ([expected] if expected else [])
+
+
+def test_a_matured_deposit_comes_before_one_about_to(needs, store):
+    account = store.add_account(Account(name="Fictional"))
+    for symbol, left in (("GIC-1", 5), ("GIC-2", -5)):
+        add_txn(store, account, TxnType.BUY, ago(300), symbol, 1, 5000)
+        store.upsert_asset(Asset(symbol, AssetKind.FIXED_INCOME, rate=4, start_date=ago(300), maturity_date=ago(-left)))
+    assert [(i["code"], i["args"]["symbol"]) for i in needs()] == [("matured", "GIC-2"), ("maturing_soon", "GIC-1")]
 
 
 @pytest.mark.parametrize(("age", "listed"), [(365, False), (366, True)])

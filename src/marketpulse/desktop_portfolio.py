@@ -149,7 +149,7 @@ def holding_figures(positions: Sequence[PositionView], trailing: dict[str, float
         "currency": currency,
         "quantity": rounded(quantity, 8),
         "average_cost": rounded(native_book / quantity, 6) if currency else None,
-        "price": positions[0].price if currency else None,
+        "price": unit_price(positions) if currency else None,
         "value": money(value),
         "book": money(book),
         "gain": money(gain),
@@ -161,6 +161,17 @@ def holding_figures(positions: Sequence[PositionView], trailing: dict[str, float
         "stale": any(p.stale for p in positions),
         "yield_on_cost_pct": percent(sum(trailing.values()) / native_book * 100) if comparable else None,
     }
+
+
+def unit_price(positions: Sequence[PositionView]) -> float | None:
+    """What a unit is worth in the currency all of `positions` are in. A listing has one price, but a GIC,
+    or something never valued since it was bought, is worth what each account paid for it, so then it's
+    their average: price times quantity is the value."""
+    prices = {p.price for p in positions}
+    if len(prices) == 1:
+        return prices.pop()
+    value = total(p.market_value for p in positions)
+    return None if value is None else value / sum(p.quantity for p in positions)
 
 
 def income_other(sums: dict[str, Sums], fx: FxRates) -> list[dict]:
