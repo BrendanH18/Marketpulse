@@ -65,6 +65,23 @@ extension DesktopPayload {
   /// A share of net worth, given in percent. Privacy mode masks it: with one amount known, it gives away the others.
   func shownShare(_ weight: Double) -> String { status.privacy ? Format.mask : shownPercent(weight) }
 
+  /// The ones of these entries that the ledger still has.
+  func still(_ entries: Set<Int>) -> Set<Int> {
+    entries.isEmpty ? entries : entries.intersection(activity.lazy.map(\.id))
+  }
+
+  /// Whether the ledger still has what was selected. A symbol stays once it's sold: its gain, its income and its
+  /// entries are still there to read. An older engine doesn't say which ones those are.
+  func has(_ id: HoldingsRow.ID) -> Bool {
+    switch id {
+    case .account(let id): accounts.contains { $0.id == id }
+    case .position(_, let symbol), .security(let symbol): securities?.contains { $0.symbol == symbol } ?? true
+    case .cash(let account, let currency):
+      cash?.contains { (account == 0 || $0.accountId == account) && $0.currency == currency && $0.amount != 0 } ?? false
+    case .total: true
+    }
+  }
+
   /// The account a new entry starts in: the only one, the only one that holds its symbol, the one the window is
   /// narrowed to, the one named in Settings › Portfolio, or the one the latest entry went to.
   func usualAccount(for symbol: String = "", narrowedTo filter: Int = 0) -> String {

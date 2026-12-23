@@ -23,6 +23,8 @@ final class HoldingsDraft: ObservableObject {
     assetClass = key
   }
 
+  func clear() { (selection, closed, search, assetClass) = (nil, nil, "", "") }
+
   private var kept: HoldingsBook?
 
   /// What the table and the details are made from, kept until the portfolio changes.

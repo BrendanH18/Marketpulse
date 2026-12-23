@@ -182,6 +182,7 @@ private struct IncomeChart: View {
       @unknown default: break
       }
     }
+    .accessibilityAction { if let month = draft.month { open(month) } }
   }
 
   private func bars(_ top: Double, _ included: (String) -> Bool) -> IncomeBars {

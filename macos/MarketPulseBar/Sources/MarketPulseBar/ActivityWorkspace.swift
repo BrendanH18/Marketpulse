@@ -254,7 +254,14 @@ struct ActivityWorkspace: View {
         Button("Delete…", role: .destructive) { draft.deleting = t }.needsEditing(model.menu)
       }
     } primaryAction: { ids in
-      if let t = only(ids, in: shown.rows), model.canEdit, t.editable { actions.edit(t) }
+      guard let t = only(ids, in: shown.rows) else { return }
+      if model.canEdit && t.editable {
+        actions.edit(t)
+      } else {
+        // They say why it can't be edited.
+        draft.selection = [t.id]
+        actions.openDetails()
+      }
     }
     .onDeleteCommand {
       if model.canEdit, let t = only(draft.selection, in: shown.rows) { draft.deleting = t }

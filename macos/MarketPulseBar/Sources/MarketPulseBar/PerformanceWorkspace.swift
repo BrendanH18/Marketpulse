@@ -64,7 +64,9 @@ struct PerformanceWorkspace: View {
             VStack(alignment: .leading, spacing: 0) {
               Text("Couldn't work out your returns").font(Studio.sectionTitle)
               EmptyLine(error) {
-                Button("Try again") { model.loadPerformance(force: true) }
+                if error != EngineMessage.outdated {
+                  Button("Try again") { model.loadPerformance(force: true) }
+                }
               }
             }
           } else {

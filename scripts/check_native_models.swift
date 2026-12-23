@@ -311,6 +311,9 @@ private func checkMessages() throws {
     ),
     ("Error: An account named 'Bob's TFSA' already exists.", "An account named “Bob's TFSA” already exists."),
     ("Error: Something the app doesn't know.\n", "Something the app doesn't know."), ("  No prefix ", "No prefix"),
+    // An older engine, which doesn't have the command the page needs.
+    ("Error: No such command 'performance'.\n", EngineMessage.outdated),
+    ("Usage: marketpulse desktop [OPTIONS] COMMAND\n\nError: No such command 'invest'.\n", EngineMessage.outdated),
   ] {
     let message = EngineMessage.refusal(output, locale: locale)
     precondition(message == shown, message)
@@ -793,6 +796,15 @@ private func checkHoldings(_ data: Data) throws {
   precondition(whole.subject("NEVER") == nil)
   precondition(whole.balance(account: 0, currency: "CAD")?.value == 400)
   precondition(whole.balance(account: 1, currency: "CAD")?.value == 450)
+  // What's selected stays while the ledger has it: a symbol that was sold still has its gain and its entries.
+  precondition(whole.payload.still([4, 12, 99]) == [4, 12] && whole.payload.still([]).isEmpty)
+  let kept: [HoldingsRow.ID] = [
+    .account(1), .position(account: 1, symbol: "SOLD"), .security("BOTH"), .cash(account: 0, currency: "CAD"),
+    .cash(account: 1, currency: "CAD"), .total,
+  ]
+  precondition(kept.allSatisfy(whole.payload.has))
+  let gone: [HoldingsRow.ID] = [.account(9), .security("NEVER"), .cash(account: 1, currency: "EUR")]
+  precondition(!gone.contains(where: whole.payload.has))
 
   // Money without an exchange rate is still in its own currency.
   json["cash"] = .array([

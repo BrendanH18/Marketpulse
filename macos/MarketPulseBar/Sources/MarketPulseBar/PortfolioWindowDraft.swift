@@ -27,6 +27,8 @@ final class PortfolioWindowDraft: ObservableObject {
   @Published var wide = true
   /// The details panel is sliding shut because nothing is selected, or was hidden: nobody dragged it.
   var detailsClosing = false
+  /// The palette opens once the sheet the details are in has closed.
+  var opensPalette = false
   let detail = DetailMetrics()
   let palette = PaletteDraft()
 
@@ -109,6 +111,29 @@ final class PortfolioWindowDraft: ObservableObject {
 
   func closeDetails() {
     if sheet == .details { sheet = nil }
+  }
+
+  // MARK: Another ledger, or a changed one
+
+  /// For another portfolio, the demo or the person's own: what's selected, searched for or filtered by says nothing
+  /// about that one, whose entries and accounts can have the same numbers.
+  func clear() {
+    accountFilter = 0
+    holdings.clear()
+    activity.show()
+    accounts.selection = nil
+    allocation.clear()
+    closeDetails()
+  }
+
+  /// Lets go of what the ledger no longer has, such as an entry deleted in a terminal, and closes its details.
+  func keep(selectedIn payload: DesktopPayload) {
+    let entries = payload.still(activity.selection)
+    if entries != activity.selection { activity.selection = entries }
+    if let id = holdings.selection, !payload.has(id) { holdings.selection = nil }
+    if let symbol = holdings.closed, !payload.has(.security(symbol)) { holdings.closed = nil }
+    if let id = accounts.selection, !payload.has(.account(id)) { accounts.selection = nil }
+    if hasDetails == false { closeDetails() }
   }
 
   /// Opens the transaction form, filled in with `entry`. Nothing is saved until the form is.

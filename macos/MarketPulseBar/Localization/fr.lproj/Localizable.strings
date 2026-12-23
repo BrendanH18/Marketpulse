@@ -624,6 +624,7 @@
 "Unsupported performance report version. Reinstall the app." = "Version du rapport de rendement non prise en charge. Réinstallez l’application.";
 "Unexpected performance report (%@). Update MarketPulse and reinstall the app." = "Rapport de rendement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
 "Unsupported investment plan version. Reinstall the app." = "Version du plan de placement non prise en charge. Réinstallez l’application.";
+"This version of the engine is too old for this. Update MarketPulse." = "Cette version du moteur est trop ancienne pour cela. Mettez MarketPulse à jour.";
 "Unexpected investment plan (%@). Update MarketPulse and reinstall the app." = "Plan de placement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
 "Ledger exported" = "Registre exporté";
 "Couldn't open the terminal app: %@" = "Impossible d’ouvrir l’app de terminal : %@";

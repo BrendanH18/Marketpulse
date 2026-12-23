@@ -489,7 +489,7 @@ you can **Unarchive** one; the Accounts workspace links to it with a count.
 | ← / → | On the value line, once you've clicked it or tabbed to it: a day back or forward. With ⇧ a week, Home and End for the first and last day, Esc for today |
 | ⌥⌘I | Show or hide the details of what's selected in **Holdings**, **Activity** or **Accounts** (**View** menu) |
 | ⌃⌘S | Show or hide the sidebar (**View** menu) |
-| Space / Return | Open the details of what's selected, and Space closes them; Return edits the selected transaction in **Activity**, and either one a selected alert |
+| Space / Return | Open the details of what's selected, and Space closes them; Return edits the selected transaction in **Activity**, or opens its details when it can't be edited, and either one edits a selected alert |
 | Escape | Close details that are over the table, or clear the selection |
 | ⌥↑ / ⌥↓ | Move the selected symbol up or down in **Watchlist** |
 | ← / → | Go from month to month in **Income**'s chart; Return lists that month's entries |

@@ -1863,6 +1863,11 @@ enum EngineMessage {
     )
   }
 
+  /// For a command this engine doesn't have: one named in MARKETPULSE_CLI or found on the PATH can be older than the app.
+  static var outdated: String {
+    String(localized: "This version of the engine is too old for this. Update MarketPulse.")
+  }
+
   /// What a command that failed says, without the "Error: " the CLI starts it with, and the refusals people
   /// meet most in the user's language. The others come without a code, in English.
   static func refusal(_ output: String, locale: Locale = .current) -> String {
@@ -1881,6 +1886,8 @@ enum EngineMessage {
     if let account = message.wholeMatch(of: #/An account named '(.+)' already exists\./#) {
       return String(localized: "An account named “\(String(account.1))” already exists.")
     }
+    // The CLI may print its usage first.
+    if output.contains("Error: No such command") { return outdated }
     return String(message)
   }
 

@@ -29,7 +29,9 @@ struct HoldingDetails: View {
       CashDetails(book: book, cash: cash, account: account, currency: currency, actions: actions)
     } else {
       DetailsPage {
-        EmptyLine(String(localized: "Select a holding to see its details."))
+        EmptyLine(
+          book.payload.securities == nil && (draft.closed ?? draft.selection?.symbol) != nil
+            ? EngineMessage.outdated : String(localized: "Select a holding to see its details."))
       } actions: {
         EmptyView()
       }

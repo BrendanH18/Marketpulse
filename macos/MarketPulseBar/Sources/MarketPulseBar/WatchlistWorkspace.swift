@@ -172,9 +172,7 @@ struct WatchlistWorkspace: View {
         }.font(Studio.detail).monospacedDigit().lineLimit(1)
       }
     case .owned:
-      if let owned = entry.owned {
-        LedgerCell(shown(owned), spoken: String(localized: "You own \(shown(owned))"))
-      }
+      if let owned = entry.owned { LedgerCell(shown(owned)) }
     case .alert:
       if let alert = entry.alert {
         LedgerCell(alert.words, tint: alert.isReached ? Studio.caution : Studio.muted)

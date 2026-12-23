@@ -149,6 +149,7 @@ struct PortfolioWindow: View {
         draft.pendingRestore = nil
         draft.editingAlert = nil
         presentWelcome()
+        if draft.opensPalette { openPalette() }
       }
     ) { item in
       let account = section == .holdings || section == .activity ? draft.accountFilter : 0
@@ -217,11 +218,14 @@ struct PortfolioWindow: View {
 
   // MARK: Command palette
 
-  /// Nothing opens over a sheet, and ⌘K again closes it.
+  /// Nothing opens over a form, and ⌘K again closes it. Details in a sheet of their own close first: the palette
+  /// is part of the window under them.
   private func openPalette() {
+    draft.opensPalette = draft.sheet == .details
+    draft.closeDetails()
     if draft.palette.isOpen {
       draft.palette.close()
-    } else if draft.sheet == nil && !model.showImport {
+    } else if draft.sheet == nil && !model.showImport && !draft.opensPalette {
       draft.palette.open(paletteCatalog())
     }
   }
@@ -292,11 +296,12 @@ struct PortfolioWindow: View {
       get: { draft.wide && draft.hasDetails == true && showsDetails },
       // Where the panel ended up, once it has stopped moving. False is for one that was dragged shut, but also
       // for one that closed with its selection, and by then something else can be selected: that one opens again.
+      // SwiftUI ignores a change while the panel moves, so one that ended up in the wrong place is asked again.
       set: { shown in
         let closing = draft.detailsClosing
         draft.detailsClosing = false
-        guard draft.wide && draft.hasDetails == true else { return }
-        if closing && !shown { draft.objectWillChange.send() } else { showsDetails = shown }
+        if draft.wide && draft.hasDetails == true && !(closing && !shown) { showsDetails = shown }
+        if self.detailsShown.wrappedValue != shown { draft.objectWillChange.send() }
       })
   }
 
@@ -314,8 +319,10 @@ struct PortfolioWindow: View {
     if draft.wide { showsDetails = true } else { draft.sheet = .details }
   }
 
+  /// Always a view, never `EmptyView`: on macOS 15 a window with a toolbar whose inspector has none crashes as it
+  /// opens ("Cannot register more than one NSTrackingSeparatorToolbarItem that tracks the same divider").
   private var detailsPanel: some View {
-    PortfolioPart(model: model, section: section, content: details) { EmptyView() }
+    PortfolioPart(model: model, section: section, content: details) { Color.clear }
   }
 
   /// What the open workspace says about its selection.
@@ -329,7 +336,7 @@ struct PortfolioWindow: View {
         payload: p, draft: draft.accounts, edit: edit,
         record: { draft.record(TransactionEntry(account: String($0.id))) }, open: draft.show,
         show: draft.show(_:account:))
-    default: EmptyView()
+    default: Color.clear
     }
   }
 
@@ -550,22 +557,23 @@ private struct WindowRequests: ViewModifier {
         // An archived account no longer filters Holdings and Activity.
         if draft.accountFilter != 0 && ids?.contains(draft.accountFilter) != true { draft.accountFilter = 0 }
       }
-      .onChange(of: model.demo) { draft.allocation.clear() }
+      .onChange(of: model.demo) { draft.clear() }
+      .onChange(of: model.ledgerVersion) { if let payload = model.desktop { draft.keep(selectedIn: payload) } }
       .onChange(of: model.workspaceRequest, initial: true) { _, request in
         guard let request else { return }
         draft.palette.close()
-        draft.section = request
+        draft.show(.workspace(request))
         model.workspaceRequest = nil
       }
       .onChange(of: model.windowRequest, initial: true) { _, request in
         guard let request else { return }
         model.windowRequest = nil
-        // Never over a form the user is filling in.
-        let free = draft.sheet == nil && !model.showImport
+        // Never over a form the user is filling in. Details in a sheet have nothing to lose.
+        let free = (draft.sheet == nil || draft.sheet == .details) && !model.showImport
         switch request {
         case .transaction: if free { draft.record() }
         case .palette: openPalette()
-        case .details: if (free || draft.sheet == .details) && draft.hasDetails == true { toggleDetails() }
+        case .details: if free && draft.hasDetails == true { toggleDetails() }
         }
       }
       .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
