@@ -36,7 +36,6 @@
 "Try again" = "Réessayer";
 "Toggle sidebar" = "Afficher ou masquer la barre latérale";
 "Toggle sidebar (⌃⌘S)" = "Afficher ou masquer la barre latérale (⌃⌘S)";
-"Toggle privacy mode" = "Activer ou désactiver le mode confidentiel";
 "Show amounts" = "Afficher les montants";
 "Hide amounts" = "Masquer les montants";
 "Refresh portfolio (⌘R)" = "Actualiser le portefeuille (⌘R)";
@@ -625,10 +624,9 @@
 
 
 /* ==== Views.swift, StatusModel.swift, PortfolioWindowController.swift, Studio.swift, Accessibility.swift, Models.swift, Services.swift, UpdateCheck.swift ==== */
-/* Views.swift */
+/* Views.swift, MenuBarPopover.swift */
 "Settings…" = "Réglages…";
 "Workspace" = "Espace de travail";
-"Open Portfolio" = "Ouvrir le portefeuille";
 "Record Transaction…" = "Inscrire une opération…";
 "Import CSV…" = "Importer un CSV…";
 "Show Amounts" = "Afficher les montants";
@@ -642,10 +640,8 @@
 "After hours" = "Après la clôture";
 "Market closed" = "Marché fermé";
 "Triggered alerts" = "Alertes déclenchées";
-"Top movers" = "Plus fortes variations";
 "today" = "aujourd’hui";
 "Offline" = "Hors ligne";
-"Unrealized" = "Latent";
 "Offline, cached quotes" = "Hors ligne, cours en cache";
 "Net worth, last 30 days" = "Valeur nette, 30 derniers jours";
 "Refresh" = "Actualiser";
@@ -1033,6 +1029,77 @@
 "%@, primary" = "%@, principal";
 "%@, fallback" = "%@, de secours";
 "Kept on this Mac" = "Conservées sur ce Mac";
+
+/* ==== CommandPalette.swift, CommandPaletteItems.swift, CommandPaletteSearch.swift ==== */
+"Search" = "Rechercher";
+"Find anything" = "Tout rechercher";
+"Find anything (⌘K)" = "Tout rechercher (⌘K)";
+"Find Anything…" = "Tout rechercher…";
+"Search, or type “buy 10 xeqt 35.10”" = "Rechercher, ou taper « acheter 10 xeqt 35,10 »";
+"1 result" = "1 résultat";
+"%lld results" = "%lld résultats";
+"Nothing matches “%@”." = "Aucun résultat pour « %@ ».";
+"Try a symbol, an account or what you want to do." = "Essayez un symbole, un compte ou ce que vous voulez faire.";
+"That isn’t a whole transaction yet." = "Cette opération est encore incomplète.";
+"Try “buy 10 xeqt 35.10” or “deposit 500 in tfsa”." = "Essayez « acheter 10 xeqt 35,10 » ou « dépôt 500 dans celi ».";
+"Recent" = "Récents";
+"Go to" = "Aller à";
+"Do" = "Actions";
+"in %@" = "dans %@";
+"in %lld accounts" = "dans %lld comptes";
+"in Watchlist" = "dans la liste de suivi";
+"no longer held" = "position fermée";
+"Show all in Activity" = "Tout afficher dans Activité";
+"Check it, then save" = "À vérifier, puis à enregistrer";
+"Record a purchase of %@…" = "Inscrire un achat de %@…";
+"Record a sale of %@…" = "Inscrire une vente de %@…";
+"Create an alert for %@…" = "Créer une alerte pour %@…";
+"Record a transaction…" = "Inscrire une opération…";
+"Record a purchase…" = "Inscrire un achat…";
+"Record a sale…" = "Inscrire une vente…";
+"Record a dividend…" = "Inscrire un dividende…";
+"Record a deposit…" = "Inscrire un dépôt…";
+"Record a withdrawal…" = "Inscrire un retrait…";
+"Record interest…" = "Inscrire des intérêts…";
+"Record a fee…" = "Inscrire des frais…";
+"Record a reinvested dividend…" = "Inscrire un dividende réinvesti…";
+"Record a transfer in kind…" = "Inscrire un transfert en nature…";
+"Record a stock split…" = "Inscrire un fractionnement d’actions…";
+"Record a return of capital…" = "Inscrire un remboursement de capital…";
+"Export ledger…" = "Exporter le registre…";
+"Create an alert…" = "Créer une alerte…";
+"Add an account…" = "Ajouter un compte…";
+"Set contribution room…" = "Définir les droits de cotisation…";
+"Add a GIC or bond…" = "Ajouter un CPG ou une obligation…";
+"Add an asset you value yourself…" = "Ajouter un actif évalué par vous…";
+"Show details" = "Afficher les détails";
+"Hide details" = "Masquer les détails";
+"Check for updates…" = "Rechercher des mises à jour…";
+/* A typed entry, one part after the other: "Buy 10 XEQT.TO", "at 35.10", "in Everyday TFSA", "on Nov 5, 2026" */
+"%@ in %@" = "%@ dans %@";
+"%@ on %@" = "%@ le %@";
+"Buy %@" = "Acheter %@";
+"Sell %@" = "Vendre %@";
+"Reinvest %@" = "Réinvestir %@";
+"Deposit %@" = "Déposer %@";
+"Withdraw %@" = "Retirer %@";
+"Interest of %@" = "Intérêts de %@";
+"Fee of %@" = "Frais de %@";
+"Dividend of %@" = "Dividende de %@";
+"Dividend of %@ from %@" = "Dividende de %@ versé par %@";
+"Dividend from %@" = "Dividende de %@";
+
+/* ==== The menus, the toolbar and MenuBarPopover.swift ==== */
+"Back Up Now" = "Sauvegarder";
+"Show Details" = "Afficher les détails";
+"Hide Details" = "Masquer les détails";
+"Show amounts (⇧⌘H)" = "Afficher les montants (⇧⌘H)";
+"Hide amounts (⇧⌘H)" = "Masquer les montants (⇧⌘H)";
+"Open MarketPulse" = "Ouvrir MarketPulse";
+"What moved today" = "Variations du jour";
+"Your holding" = "Votre position";
+"that day" = "ce jour-là";
+"Today’s change isn’t known: a price is missing." = "La variation du jour est inconnue : il manque un cours.";
 
 /* ==== end ==== */
 

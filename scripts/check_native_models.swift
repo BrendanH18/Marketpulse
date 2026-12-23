@@ -717,6 +717,94 @@ private func checkTypedEntries(_ data: Data) throws {
   }
 }
 
+// MARK: The menu bar's colours
+
+private func checkTheme() {
+  func theme(_ background: String) -> ThemeInfo {
+    ThemeInfo(
+      name: "", dark: true, accent: "", up: "", down: "", background: background, foreground: "", muted: "")
+  }
+  // A terminal's muted grey is made readable, by as little as it takes, and what can be read stays as it is.
+  for (paper, ink) in [("#1a1b26", "#565f89"), ("#fdf6e3", "#93a1a1"), ("#ffffff", "#ffffff"), ("#777777", "#777777")] {
+    let readable = theme(paper).readable(ink)
+    let contrast = ThemeInfo.contrast(readable, paper)
+    precondition(contrast >= 4.5 && contrast < 6, "\(ink) on \(paper): \(readable), \(contrast)")
+  }
+  precondition(theme("#1a1b26").readable("#9ece6a") == "#9ece6a")
+  precondition(abs(ThemeInfo.contrast("#000000", "#ffffff") - 21) < 0.001)
+}
+
+// MARK: The command palette
+
+private func checkPalette(_ data: Data) throws {
+  let rows = [
+    PaletteNames("Holdings", also: ["positions"]),
+    PaletteNames("Overview"),
+    PaletteNames("NVDA", "NVIDIA Corporation"),
+    PaletteNames("XEQT.TO", "iShares Core Equity ETF Portfolio"),
+    PaletteNames("Épargne retraite", "Non-registered"),
+    PaletteNames("NVDA above 164.00"),
+    PaletteNames("Back up now", also: ["save a copy"]),
+    PaletteNames("Record a purchase…", also: ["buy", "acheter"]),
+  ]
+  func found(_ text: String, recent: [Int] = []) -> [Int] {
+    PaletteQuery(text).ranked(rows, recent: recent).map(\.row)
+  }
+  // A whole title, the start of a word in it, in what follows it or in what it's also called, then inside
+  // a word, then letters in order.
+  precondition(PaletteQuery("nvda").match(rows[2]) == .whole && PaletteQuery("nvda").match(rows[5]) == .word)
+  precondition(PaletteQuery("corp").match(rows[2]) == .name && PaletteQuery("vid").match(rows[2]) == .inside)
+  precondition(PaletteQuery("to").match(rows[3]) == .inside && PaletteQuery("buy").match(rows[7]) == .alias)
+  precondition(PaletteQuery("hldg").match(rows[0]) == .letters && PaletteQuery("bun").match(rows[6]) == .letters)
+  for (text, expected) in [
+    ("nv", [2, 5]), ("vi", [1, 2]), ("NVDA", [2, 5]), ("epargne", [4]), ("ÉPARGNE", [4]), ("xeqt.to", [3]),
+    ("record purch", [7]), ("purch record", [7]), ("nvda above", [5]), ("164", [5]), ("164.0", [5]),
+    ("o", [1]),  // one letter only starts a word
+    ("to", [3]),  // inside XEQT.TO: .TO isn't a word of its own
+    ("buy", [7]), ("uy", []), ("acheter", [7]),  // a word the row doesn't show counts from its start
+    ("rec", [7]), ("reg", [4]), ("re", [4, 7, 3]), ("co", [2, 3, 6, 7]), ("e", [4, 3]), ("position", [0]),
+    ("nvda zzz", []), ("gdlh", []),
+    ("ndab", [5]), ("nvdz", []), ("", []), ("  ", []),
+  ] {
+    precondition(found(text) == expected, "\(text): \(found(text))")
+  }
+  // What was used last comes first among equals, and never before a better match.
+  precondition(found("co", recent: [7, 3]) == [3, 2, 6, 7] && found("e", recent: [3]) == [4, 3])
+  precondition(found("nv", recent: [5]) == [5, 2] && found("nvda", recent: [5]) == [2, 5])
+
+  // Two letters are inside too much to list where they start a word; letters apart are a last resort.
+  for (text, best, loosest) in [
+    ("nv", PaletteMatch.word, PaletteMatch.word), ("nv", .whole, .word), ("nv", .alias, .inside),
+    ("nv", .letters, .letters),
+    ("nv", .name, .name), ("nvd", .word, .inside), ("nvd", .inside, .inside), ("nvd", .letters, .letters),
+  ] {
+    precondition(PaletteQuery(text).loosest(best: best) == loosest, text)
+  }
+
+  precondition(PaletteRecents.adding("b", to: ["a", "b", "c"]) == ["b", "a", "c"])
+  precondition(PaletteRecents.adding("new", to: (0..<30).map(String.init)).count == PaletteRecents.limit)
+
+  // What a typed entry says in the list, before the form opens with it.
+  let decoder = JSONDecoder()
+  decoder.keyDecodingStrategy = .convertFromSnakeCase
+  let accounts = try decoder.decode(DesktopPayload.self, from: data).accounts
+  let name = accounts[0].name
+  for (text, sentence) in [
+    ("buy 10 xeqt 35.10", "Buy 10 XEQT.TO at 35.10"), ("sell 5 nvda", "Sell 5 NVDA"), ("buy xeqt", "Buy XEQT.TO"),
+    ("buy 10 xeqt @35 cad in \(name)", "Buy 10 XEQT.TO at 35 CAD in \(name)"),
+    ("deposit 500 usd in \(name)", "Deposit 500 USD in \(name)"), ("withdraw 20", "Withdraw 20"),
+    ("dividend 12.34 xeqt", "Dividend of 12.34 from XEQT.TO"), ("dividend xeqt", "Dividend from XEQT.TO"),
+    ("interest 3 on 2026-11-05", "Interest of 3 on Nov 5, 2026"), ("fee 10", "Fee of 10"),
+    ("drip 0.5 xeqt 34", "Reinvest 0.5 XEQT.TO at 34"), ("deposit in \(name)", "Deposit in \(name)"),
+  ] {
+    let locale = Locale(identifier: "en_CA")
+    let entry = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
+    precondition(
+      entry?.sentence(accounts: accounts, locale: locale) == sentence, "\(text): \(String(describing: entry))")
+  }
+  precondition(TypedEntry.parse("buy", accounts: [], symbols: [])?.sentence(accounts: []) == nil)
+}
+
 // MARK: Dates and numbers
 
 private func checkDates() {
@@ -785,5 +873,7 @@ func checkModels(demo: Data, full: Data) throws {
   try checkDerived(full)
   try checkHoldings(full)
   try checkTypedEntries(full)
+  try checkPalette(full)
+  checkTheme()
   checkDates()
 }

@@ -24,6 +24,7 @@ final class PortfolioWindowDraft: ObservableObject {
   /// The window has room for a details panel beside a workspace. Below that, details are a sheet.
   @Published var wide = true
   let detail = DetailMetrics()
+  let palette = PaletteDraft()
 
   let overview = OverviewDraft()
   let performance = PerformanceDraft()

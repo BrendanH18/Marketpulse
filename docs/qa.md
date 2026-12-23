@@ -165,14 +165,18 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
     back restores them.
 12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
-    line, accounts (no Old RRSP), top movers and the watchlist. It lists an alert only once
-    it has triggered. **Open Portfolio** brings the window forward. The eye, refresh and **…**
-    buttons work; **…** has **Open in Terminal**, **Settings…** and **Quit MarketPulse**. The
-    window's toolbar **…** has **Import CSV…**, **Export Ledger…**, **Open in Terminal** and
-    **Settings…**.
+    line, accounts (no Old RRSP) with today's change, their value and a total ruled off, the three
+    holdings that moved the portfolio most, in dollars, and only the watched symbols you don't own.
+    It lists an alert only once it has triggered. Pointing at the line turns the figure into that
+    day's, with its date and change, and the line after it fades; moving off brings today back. The
+    eye hides the line and every amount. **Open MarketPulse** brings the window forward. The eye,
+    refresh and **…** buttons work, and a spinner takes the refresh arrow's place while one runs;
+    **…** has **Record Transaction…**, **Find Anything…**, **Open in Terminal**, **Settings…** and
+    **Quit MarketPulse**. The window's toolbar **…** has **Import CSV…**, **Export Ledger…**, **Back
+    Up Now**, **Open in Terminal** and **Settings…**.
 13. **Reopen.** Close the window (⌘W) and click the Dock icon: exactly one window
-    returns. Minimize (⌘M) and click the Dock icon: it restores. **File › Open
-    Portfolio** (⌘0) also brings it back.
+    returns. Minimize (⌘M) and click the Dock icon: it restores. **Window ›
+    Open MarketPulse** (⌘0) also brings it back.
 14. **General.** No crash, hang, endless spinner, clipped or overlapping text, or
     unreadable contrast. Note anything that looks unfinished. Confirmations such as
     "Transaction recorded" close by themselves after about 5 seconds, but not while the
@@ -441,7 +445,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
-    **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
+    **Workspace** menu lists all ten. The **View** menu has **Refresh** (⌘R), **Hide Amounts** (⇧⌘H) and
+    **Show Details** (⌥⌘I), which is greyed out until a holding is selected. In every form sheet, Return
     saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
     refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
@@ -466,7 +471,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 28. **French.** Quit the QA app, then run `"$TMPDIR/marketpulse-qa/launch.sh" -AppleLanguages
     '(fr)' -AppleLocale fr_CA` (or set the system language to Français). Walk through
-    items 2–11, 17–25, 27 and 29. Every label, button, menu, tooltip, sheet, alert and
+    items 2–12, 17–25, 27, 29 and 30. Every label, button, menu, tooltip, sheet, alert and
     VoiceOver name reads in French, with no English left and no text truncated or
     overlapping. Amounts read like `1 234,56 $`, percentages like `5,25 %`, and dates are
     French. Account types show as CELI, REER, CELIAPP. A Tax note and an archived-account
@@ -489,6 +494,20 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     two sections side by side, and each filter bar is one line. Hide the sidebar with the button
     beside the window's own, and bring it back.
 
+30. **Find anything (⌘K).** Select a holding and press ⌘K: a panel opens over the window with the
+    cursor in its field, and the selection behind it turns grey. It lists the workspaces, after
+    what was opened last. Type `aa`: AAPL is chosen, with its account and value, then what can be
+    recorded for it and its latest entries. ↑ and ↓ choose a row, Tab does nothing, and the pointer
+    chooses only once it moves. Escape closes it, and ↓ then moves the holding's selection. From it,
+    open a holding (Holdings opens with its details), an account, an entry (Activity opens with it
+    selected) and **Show all in Activity**. ⌘K again lists them under **Recent**, without the entry.
+    `buy 10 xeqt 35.10` and Return: the form opens with Buy, 10, XEQT.TO and 35.10 filled in and
+    nothing is saved until **Save**. `acheter 2 aapl` and `deposit 500 in tfsa` work the same way.
+    A click beside the panel closes it. With a form open, ⌘K does nothing. Privacy mode leaves the
+    amounts out. In the demo there's no **Recent**, and nothing that records, imports or exports.
+    With VoiceOver, typing says how many results there are and reads the chosen one, and so do the
+    arrows. In the window's toolbar, **Search** opens the same panel; below 960 points it's an icon.
+
 Quit the QA app with ⌘Q when done.
 
 ## Screenshots from CI
@@ -496,7 +515,7 @@ Quit the QA app with ⌘Q when done.
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
 1440×900, plus a few states (a holding's details, privacy mode, the demo, the Record
-Transaction sheet), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
+Transaction sheet, the command palette, the menu bar popover), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
 the size the window actually got. Download them with
 `gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
@@ -520,6 +539,6 @@ menu bar. Then:
 
 ## Reporting
 
-Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–29 for a release) with
+Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–30 for a release) with
 PASS / FAIL / UNVERIFIED and evidence, then any bugs with exact steps to reproduce.
 Clean up with `rm -rf "$TMPDIR/marketpulse-qa"`.

@@ -92,6 +92,42 @@ MarketPulse** brings it back at any time, and the empty Overview's **Other ways 
 start…** button opens it too. The app remembers that it showed the welcome in its
 own preferences (`welcomeShown`), not in your ledger.
 
+## Finding anything (⌘K)
+
+⌘K, the **Search** button in the toolbar, or **Edit › Find Anything…** opens one field over the
+window. It finds workspaces, holdings and what you used to hold (by symbol or name), accounts,
+watched symbols, price alerts and transactions, and does what the menus do: record any type of
+entry, import, export, back up, set targets, hide amounts, open Settings.
+
+- **↑ and ↓** choose a row, **Return** opens it and **Escape** closes the palette and puts the
+  keyboard back where it was. The first row is chosen for you. ⌘K does nothing while a form is open.
+- **Type an entry** and the first row reads it back: `buy 10 xeqt 35.10`, `sell 5 nvda`,
+  `deposit 500 in tfsa`, `dividend 12.40 vfv`. Return opens the transaction form with that filled
+  in and the rest left blank. Nothing is saved until you save the form. A trade's first number is
+  its quantity and the second its price; the account comes last or after "in". French verbs work
+  too, whichever language the app is in: `acheter 10 xeqt 35,10`, `vendre`, `dépôt`, `retrait`.
+- **Type a symbol** to go to its details, record a purchase or a sale of it, or create an alert.
+- **Matches** at the start of a word come first, in a row's title before the rest of it, then matches
+  inside a word. Letters in order (`hldg` for Holdings) count when nothing else fits. Of equal
+  matches, what you opened last comes first. Up to five transactions are listed, newest first;
+  **Show all in Activity** has the rest.
+- **Before you type**, it lists the last five things you opened from it, then the workspaces. The
+  app remembers which ones in its own preferences (`paletteRecents`): symbols, accounts and
+  commands, never an amount or what you typed. The demo neither reads nor changes them.
+- In privacy mode it leaves amounts out. While the portfolio can't be changed, as in the demo, it
+  leaves out the commands that would.
+
+## Menu bar
+
+The waveform in the menu bar shows the day's change (or what you pick in **Settings › General**).
+Click it for a glance at your portfolio: net worth, today's change and the last 30 days, each account
+with its change today and its value, ruled off with their total, the three holdings that moved your
+portfolio most today, in dollars, triggered alerts, and up to five watched symbols you don't own. Point
+at the line and the figure becomes that day's. Privacy mode hides the line and every amount.
+
+The last row opens the window (**Open MarketPulse**), hides amounts and refreshes. Its **…** menu
+records a transaction, finds anything, and has the terminal, Settings and **Quit MarketPulse**.
+
 ## Settings
 
 **MarketPulse › Settings…** (⌘,), **Settings…** in the **More** (…) menu of the portfolio
@@ -109,7 +145,8 @@ Config-file settings are saved with `marketpulse config set`, so the CLI and TUI
 the same values. The default account is preselected when you record a transaction
 and saved by name (by id for a name made only of digits, which the CLI reads as an id);
 an id or account type written by the CLI works too. In the demo, Settings is read-only. The menu bar's popover keeps the
-colours of your MarketPulse terminal theme (`marketpulse theme set`).
+colours of your MarketPulse terminal theme (`marketpulse theme set`), a little stronger where a theme's
+own would be too faint to read.
 
 ## Update checks
 
@@ -371,14 +408,15 @@ which includes contributions; they are not a time-weighted return chart.
 
 | Shortcut | Does |
 | --- | --- |
+| ⌘K | Find anything, and do what the menus do (**Edit** menu) |
 | ⌘1 to ⌘9 | Overview, Performance, Holdings, Allocation, Watchlist, Activity, Accounts, Income, Tax (**Workspace** menu, which also has Automation) |
 | ⌘N | Record a transaction (**File** menu), from anywhere in the app |
-| ⌘R | Refresh (**Workspace** menu) |
-| ⇧⌘H | Hide or show amounts (privacy mode) |
-| ⌘I / ⌘E | Import a CSV / export the ledger |
-| ⌘0 | Open the portfolio window |
+| ⌘R | Refresh (**View** menu) |
+| ⇧⌘H | Hide or show amounts, privacy mode (**View** menu) |
+| ⌘I / ⌘E | Import a CSV / export the ledger (**File** menu) |
+| ⌘0 | Open the portfolio window (**Window** menu) |
 | ⌘F | Search in **Holdings** or **Activity** |
-| ⌥⌘I | Show or hide the selected holding's details |
+| ⌥⌘I | Show or hide the selected holding's details (**View** menu) |
 | ⌃⌘S | Show or hide the sidebar (**View** menu) |
 | Space / Return | Open the selected holding's details, and Space closes them; Return edits the selected transaction in **Activity** |
 | Escape | Close details that are over the table, or clear the selection in **Holdings** |
@@ -422,7 +460,7 @@ If the portfolio window's data can't be refreshed, the menu bar falls back to
 `marketpulse status --json` and keeps working; the window shows the error.
 
 Closing the window leaves the menu bar running. Click the Dock icon, choose
-**Open Portfolio** (⌘0), or click **Open Portfolio** in the menu bar popover to bring it back. Quitting the app stops its
+**Window › Open MarketPulse** (⌘0), or click **Open MarketPulse** in the menu bar popover to bring it back. Quitting the app stops its
 maintenance timer. Only enable **Settings › General › Launch at login** if you want that behavior.
 For a terminal worker or an external scheduler:
 
