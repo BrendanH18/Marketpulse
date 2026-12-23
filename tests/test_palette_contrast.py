@@ -9,11 +9,11 @@ STUDIO = Path(__file__).resolve().parents[1] / "macos/MarketPulseBar/Sources/Mar
 PAIR = re.compile(r'static let (\w+) = Color\(light: "(#[0-9a-f]{6})", dark: "(#[0-9a-f]{6})"\)')
 PALETTE = {name: (light, dark) for name, light, dark in PAIR.findall(STUDIO.read_text(encoding="utf-8"))}
 
-SURFACES = ["background", "raised"]
+SURFACES = ["background", "raised", "panel"]
 TEXT = ["text", "muted", "gain", "loss", "caution"]
 MARKS = ["rule", "etf", "equity", "fixedIncome", "otherClass"]
 # Never text or a mark by themselves: hairlines only separate, and `fill` is under a white label.
-OTHER = ["fill", "line"]
+OTHER = ["fill", "line", "panelLine"]
 
 both = pytest.mark.parametrize("mode", [0, 1], ids=["light", "dark"])
 

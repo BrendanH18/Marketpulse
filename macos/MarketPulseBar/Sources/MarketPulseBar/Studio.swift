@@ -10,6 +10,8 @@ enum Studio {
   static let background = Color(light: "#ffffff", dark: "#1e1e1f")
   /// A hovered row, a field, the track of a segmented control or a bar.
   static let raised = Color(light: "#f4f4f6", dark: "#29292b")
+  /// What lies over the window: the command palette.
+  static let panel = Color(light: "#ffffff", dark: "#2e2e31")
   static let text = Color(light: "#1d1d1f", dark: "#f1f1f3")
   static let muted = Color(light: "#5f5f66", dark: "#a9a9b0")
   /// MarketPulse's own green: your line on a chart, the headline when it's up, the gained part of a bar.
@@ -20,6 +22,8 @@ enum Studio {
   static let fill = Color(light: "#157356", dark: "#157356")
   /// Hairlines between rows, and gridlines.
   static let line = Color(light: "#e6e6e9", dark: "#353538")
+  /// The same on a panel, and around it.
+  static let panelLine = Color(light: "#dcdce0", dark: "#4a4a4e")
   /// The rules around a total, and reference ticks.
   static let rule = Color(light: "#8b8b91", dark: "#77777e")
 

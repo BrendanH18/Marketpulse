@@ -18,8 +18,14 @@ struct MenuValues: Equatable {
 @MainActor
 final class MenuState: ObservableObject {
   @Published private(set) var values = MenuValues()
+  /// Whether the selected row's details are showing, or nil when the window has none to show.
+  @Published private(set) var details: Bool?
 
   func show(_ new: MenuValues) {
     if new != values { values = new }
+  }
+
+  func show(details new: Bool?) {
+    if new != details { details = new }
   }
 }
