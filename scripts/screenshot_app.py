@@ -378,6 +378,7 @@ STATES = [
     State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,), usual=1200),
     State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
     State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, usual=1440),
+    State("popover-pointing", ["menu-bar-item", "hover 60 18 popover"], ["menu-bar-item", "hover 0 0"], popover=True),
 ]
 # The same on other ledgers (`seed_other`), each in a launch of its own.
 OTHER_LEDGERS = {
@@ -415,7 +416,21 @@ OTHER_LEDGERS = {
             ["key escape"],
             widths=(1200,),
         ),
+        # NEWCO.TO has no price, so every total is short of it.
+        State("entries-overview", ["workspace Overview"], [], widths=(1200,)),
         State("entries-accounts", ["workspace Accounts"], [], widths=(1200,)),
+        State(
+            "entries-allocation",
+            [
+                "workspace Allocation",
+                'focus "Amount to invest"',
+                "type 5000",
+                'wait-text "Record a purchase…"',
+            ],
+            ["key escape"],
+            widths=(1200,),
+        ),
+        State("entries-popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, widths=(1200,)),
         State(
             "entries-value",
             ["workspace Holdings", "select CABIN", 'press "Update value…"'],
@@ -703,6 +718,7 @@ def seed_entries(store: Store, today: date, history: dict[str, dict[str, float]]
             Transaction(tfsa, kinds.INTEREST, day(5), amount=3.21),
         ]
     )
+    store.set_targets({"etf": 40, "equity": 20, "real_estate": 40})
     store.set_room("TFSA", today.year, 7000)
     store.set_room("RESP", today.year, 2500)
     store.add_watch(["RY.TO", "NEWCO.TO", "XEQT.TO", "AAPL"])

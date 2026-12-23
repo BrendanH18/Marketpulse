@@ -21,8 +21,8 @@ import ApplicationServices
 //   drive_app <pid> focus <label>             put the keyboard's focus on the control that starts with <label>
 //   drive_app <pid> type <text>               type text into what has the keyboard's focus
 //   drive_app <pid> adjust <label> up|down    do what VoiceOver's up or down does to a control
-//   drive_app <pid> hover <x> <y>             move the pointer over the portfolio window, to a place given in
-//                                             percent of its width and height
+//   drive_app <pid> hover <x> <y> [popover]   move the pointer over the portfolio window (or the popover), to a
+//                                             place given in percent of its width and height
 //   drive_app <pid> click <x> <y>             ... and click there
 //   drive_app <pid> drag <label> <label>      drag one control onto another
 //   drive_app <pid> menu-bar-item             click the app's item in the menu bar, which opens or closes its popover
@@ -148,9 +148,9 @@ func windowNumber(_ pid: pid_t, matching bounds: CGRect) -> CGWindowID? {
   return nil
 }
 
-/// The number of the popover of the app's menu bar item. It's above the windows, and so is the item itself,
-/// which is only as high as the menu bar.
-func popoverNumber(_ pid: pid_t) -> CGWindowID? {
+/// The popover of the app's menu bar item: its number and its frame. It's above the windows, and so is the item
+/// itself, which is only as high as the menu bar.
+func popover(_ pid: pid_t) -> (number: CGWindowID, frame: CGRect)? {
   let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
   for info in list as? [[String: Any]] ?? [] {
     guard (info[kCGWindowOwnerPID as String] as? Int) == Int(pid), (info[kCGWindowLayer as String] as? Int) != 0,
@@ -158,7 +158,7 @@ func popoverNumber(_ pid: pid_t) -> CGWindowID? {
       let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
       let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary), rect.height > 100
     else { continue }
-    return CGWindowID(number)
+    return (CGWindowID(number), rect)
   }
   return nil
 }
@@ -323,7 +323,7 @@ let keys: [String: CGKeyCode] = [
 ]
 let counts = [
   "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2,
-  "screen": 0..<1, "display": 2..<3, "hover": 2..<3, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
+  "screen": 0..<1, "display": 2..<3, "hover": 2..<4, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
   "menu-bar-item": 0..<1, "workspace": 1..<3,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
@@ -399,7 +399,10 @@ case "adjust":
   print("Adjusted \(labels(control).joined(separator: ": "))")
 case "hover", "click":
   guard let across = Double(rest[0]), let down = Double(rest[1]) else { usage() }
-  let bounds = waitFor(app, "the portfolio window") { portfolioWindow(app).flatMap(frame) }
+  let bounds =
+    rest.last == "popover"
+    ? waitFor(app, "the popover in the window server's list") { popover(pid)?.frame }
+    : waitFor(app, "the portfolio window") { portfolioWindow(app).flatMap(frame) }
   let place = CGPoint(x: bounds.minX + bounds.width * across / 100, y: bounds.minY + bounds.height * down / 100)
   // In two steps, as a pointer arrives: a view can miss a move that starts inside it.
   mouse([(.mouseMoved, CGPoint(x: place.x - 3, y: place.y)), (.mouseMoved, place)])
@@ -532,7 +535,7 @@ case "resize":
   print("Window frame: \(Int(shown.width))x\(Int(shown.height)) at \(Int(shown.minX)),\(Int(shown.minY))")
 case "window-id":
   if argument == "popover" {
-    print(waitFor(app, "the popover in the window server's list") { popoverNumber(pid) })
+    print(waitFor(app, "the popover in the window server's list") { popover(pid)?.number })
     break
   }
   let target: AXUIElement
