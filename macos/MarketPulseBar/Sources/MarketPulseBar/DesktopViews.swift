@@ -147,18 +147,16 @@ struct PortfolioWindow: View {
         presentWelcome()
       }
     ) { item in
+      let account = section == .holdings || section == .activity ? draft.accountFilter : 0
       switch item {
-      case .transaction:
-        TransactionSheet(
-          model: model, prefill: draft.prefill,
-          accountFilter: section == .holdings || section == .activity ? draft.accountFilter : 0)
+      case .transaction: TransactionSheet(model: model, prefill: draft.prefill, accountFilter: account)
       case .editTransaction: TransactionSheet(model: model, editing: draft.editing)
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)
       case .room: RoomSheet(model: model, type: draft.roomType)
       case .alert: AlertSheet(model: model, symbol: draft.alertSymbol, editing: draft.editingAlert)
-      case .fixedAsset: AssetSheet(model: model, kind: "FIXED")
-      case .manualAsset: AssetSheet(model: model, kind: "MANUAL")
+      case .fixedAsset: AssetSheet(model: model, kind: "FIXED", accountFilter: account)
+      case .manualAsset: AssetSheet(model: model, kind: "MANUAL", accountFilter: account)
       case .valuation: AssetSheet(model: model, kind: "VALUE", symbol: draft.assetSymbol)
       case .assetClass: AssetClassSheet(model: model, symbol: draft.assetSymbol)
       case .foreignProperty: ForeignPropertySheet(model: model, symbol: draft.assetSymbol)

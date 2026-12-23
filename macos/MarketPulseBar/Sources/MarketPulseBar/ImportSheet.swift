@@ -144,7 +144,7 @@ struct ImportSheet: View {
   private func inFile(_ issue: ImportRowIssue) -> String? {
     guard !issue.field.isEmpty else { return nil }
     let value = issue.value.isEmpty ? "—" : privacy ? Format.mask : issue.value
-    return "\(issue.localizedField): \(value)"
+    return String(localized: "\(issue.localizedField): \(value)")
   }
 
   private func repeated(_ duplicates: [ImportDuplicate]) -> some View {

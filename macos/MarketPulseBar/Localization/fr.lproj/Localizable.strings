@@ -324,7 +324,7 @@
 "Fill in all %@" = "Inscrire les %@";
 "Use %@" = "Utiliser %@";
 "The latest price MarketPulse has" = "Le dernier cours connu de MarketPulse";
-"new shares for every" = "nouvelles actions pour";
+"new shares for every" = "actions pour";
 "Old shares" = "Anciennes actions";
 "held" = "détenues";
 "For a 2-for-1 split, enter 2 and 1; for a 1-for-10 consolidation, 1 and 10." = "Pour un fractionnement de 2 pour 1, entrez 2 et 1; pour un regroupement de 1 pour 10, 1 et 10.";
@@ -749,7 +749,7 @@
 "Enter a number, like %@." = "Entrez un nombre, par exemple %@.";
 "Reads as %@" = "Lu comme %@";
 
-/* Snapshot warnings (DesktopWarning): a dated ledger issue, then the codes */
+/* Snapshot warnings (DesktopWarning): a dated ledger issue, then the codes. The first is also what an import read. */
 "%@: %@" = "%@ : %@";
 "Excluded from totals: %@" = "Exclu des totaux : %@";
 "Excluded from totals: %@ in archived %@" = "Exclu des totaux : %@ dans le compte archivé %@";

@@ -11,6 +11,8 @@ struct AssetSheet: View {
   let kind: String
   /// The asset a valuation is for.
   var symbol = ""
+  /// The account the window is narrowed to, if any: a new asset starts there.
+  var accountFilter = 0
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focus: Field?
 
@@ -81,11 +83,7 @@ struct AssetSheet: View {
     .onAppear {
       guard !draft.loaded else { return }
       draft.loaded = true
-      if accounts.count == 1 {
-        draft.account = String(accounts[0].id)
-      } else if let id = model.desktop?.settings?.defaultAccountId, accounts.contains(where: { $0.id == id }) {
-        draft.account = String(id)
-      }
+      draft.account = model.desktop?.usualAccount(narrowedTo: accountFilter) ?? ""
       DispatchQueue.main.async { focus = kind == "VALUE" ? .value : .symbol }
     }
   }
