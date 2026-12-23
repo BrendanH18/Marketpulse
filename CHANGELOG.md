@@ -87,6 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to mature, targets you're far from, and ledger warnings. The banners for ledger warnings and
   cached prices are gone; the sidebar says when prices are cached.
 - Dates in the Mac app read "Dec 11", with the year only when it isn't this one.
+- The Mac app's window opens with the keyboard in the sidebar, so ↑ and ↓ change workspace right away,
+  and its title names the workspace from the start.
 - The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
   fills in the symbol. Every notice above a workspace has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
