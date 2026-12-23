@@ -48,7 +48,7 @@ the command line all do much less work.
   Drag symbols into the order you like, and undo removing one. A symbol is listed as soon as you add it, also
   one no price was found for, so a mistyped one can be removed. Alerts can be edited and paused.
 - **Income** in the Mac app says what each holding paid you, over the last 12 months and in all, and its
-  yield on what you paid for it. Click a month or a holding to see more.
+  yield on cost. Click a month or a holding to see more.
 - Find anything in the Mac app with ⌘K, or **Search** in the toolbar: a workspace, a holding, an account, an
   alert or a transaction, and everything the menus do. Type an entry, such as `buy 10 xeqt 35.10` or
   `dépôt 500 celi`, and the form opens with it filled in; nothing is saved until you save it.
@@ -120,6 +120,9 @@ the command line all do much less work.
 - The Mac app no longer stops responding after repeated attempts to run a missing `marketpulse`, or when a
   background process kept a command's output open. Leaving the demo during a refresh no longer shows a
   loading error or ignores **Import a CSV**.
+- The Mac app's net worth chart includes an entry dated today as soon as it's saved. Offline, today's value stayed
+  the one from before it.
+- A holding worth what it cost no longer shows a gain of "-$0.00" in red in the Mac app.
 - The Mac app names cost base increases "Cost base increase" instead of "Acb_Increase", and its forms no longer say
   how a decimal such as "21,55" is read where decimals follow a comma, as in French.
 - In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no

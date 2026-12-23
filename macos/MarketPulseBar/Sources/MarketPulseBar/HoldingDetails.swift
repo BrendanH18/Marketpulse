@@ -171,7 +171,7 @@ private struct SecurityDetails: View {
       income(String(localized: "Income, last 12 months"), s.incomeTrailing)
       if let yield = s.yieldOnCostPct, yield > 0 {
         LedgerFact(name: String(localized: "Yield on cost"), value: shownPercent(yield))
-          .help("The last 12 months' income, as a part of what you paid.")
+          .help("What each unit paid over the last 12 months, as a part of its average cost.")
       }
     }
     realized
@@ -201,27 +201,29 @@ private struct SecurityDetails: View {
     if let last = s.lastDate { LedgerFact(name: String(localized: "Last entry"), value: shownDay(last)) }
   }
 
-  /// Without a rate for one of its currencies, a sum would leave that part out and still look complete.
-  private var unconverted: String? {
-    s.unconverted.isEmpty
+  /// Without a rate for one of its `currencies`, a sum would leave that part out and still look complete.
+  private func unrated(_ currencies: [String]) -> String? {
+    currencies.isEmpty
       ? nil
       : String(
-        localized: "There's no exchange rate for \(s.unconverted.joined(separator: ", ")), so it can't be added up.")
+        localized: "There's no exchange rate for \(currencies.joined(separator: ", ")), so it can't be added up.")
   }
 
   private func income(_ name: String, _ amount: Double) -> some View {
-    LedgerFact(
-      name: name, value: unconverted != nil ? "—" : amount == 0 && !privacy ? String(localized: "None") : money(amount)
-    ).help(unconverted ?? "")
+    let unrated = self.unrated(s.incomeUnrated)
+    return LedgerFact(
+      name: name, value: unrated != nil ? "—" : amount == 0 && !privacy ? String(localized: "None") : money(amount)
+    ).help(unrated ?? "")
   }
 
   @ViewBuilder private var realized: some View {
     if s.realized != 0 || !s.held {
+      let unrated = self.unrated(s.unconverted)
       LedgerFact(
-        name: String(localized: "Realized gain"), value: unconverted != nil ? "—" : money(s.realized, sign: true),
-        tint: unconverted != nil ? Studio.text : Studio.change(s.realized, privacy: privacy)
+        name: String(localized: "Realized gain"), value: unrated != nil ? "—" : money(s.realized, sign: true),
+        tint: unrated != nil ? Studio.text : Studio.change(s.realized, privacy: privacy)
       ).help(
-        unconverted
+        unrated
           ?? String(
             localized:
               "What past sales made over each account's average cost, at today's exchange rate. Tax uses the rate on the day of each sale and counts your taxable accounts together, so its figure is different."

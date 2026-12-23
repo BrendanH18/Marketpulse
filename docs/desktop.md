@@ -191,8 +191,10 @@ design](design.md) explains how the window is laid out.
     transactions, and pointing at one names what you recorded.
   - Net worth also moves when you add or take out money. When that comes to more than 0.5% of the
     value the range started with, the change says how much and gives no percentage: "Up $86,443.47
-    since Nov 21, 2025, with $71,472 added". When it can't be known (an exchange rate is missing, or
-    an account with deposits doesn't track its cash), the tooltip says so.
+    since Nov 21, 2025, with $71,472 added". Sometimes that can't be known: an exchange rate is missing,
+    an account with deposits doesn't track its cash, or entries were recorded or changed after their
+    date, such as an older account you add later. Then it gives no percentage and no colour, and the
+    tooltip says why.
   - **Worth a look** lists what needs attention, if anything does: a triggered alert, an account
     over its contribution room or overdrawn, a GIC about to mature, an old valuation, targets you're
     far from, or something wrong in the ledger. Click one to go where you can put it right.
@@ -326,7 +328,7 @@ design](design.md) explains how the window is laid out.
     use the same order.
   - Press Delete, or right-click, to remove a symbol. **Undo** in the message that follows puts it back
     where it was.
-  - **Alerts** are under the list, each in words with its note, the price now, and whether it's being
+  - **Alerts** are under the list, each in words with its note, the listing's price now, and whether it's being
     watched, was triggered (and when), or is paused. A triggered alert starts watching again by itself once
     the price is back on the other side. Double-click one to change its level or its note, and right-click
     to pause or delete it. The sidebar counts triggered alerts.
@@ -334,9 +336,10 @@ design](design.md) explains how the window is laid out.
   total, the last 12 months' and what that makes a month.
   - The chart has a bar for each of 12 months. The current one is lighter, since it isn't over. Point at a
     month, or use ← and →, to read its amount above the chart, and click it to list its entries in Activity.
-  - **By holding** says where it came from: over the last 12 months, as a yield on what you paid, as a share
-    of the total, and since your first entry. Click a holding to open it, also one you've sold. Income in a
-    currency without an exchange rate is left out, and a note says which.
+  - **By holding** says where it came from: over the last 12 months, as a yield on cost (what each unit
+    paid, as a part of its average cost), as a share of the total, and since your first entry. Click a
+    holding to open it, also one you've sold. Income in a currency without an exchange rate is left out,
+    and a note says which.
 - **Tax:** the year's capital gains as a statement that adds up: proceeds less cost base, plus any
   denied losses, is the net gain, and half of it is taxable. The figures are `marketpulse tax`'s: a pooled
   cost base across your taxable accounts, and each trade day's exchange rate. Pick the year at the top;
@@ -633,6 +636,10 @@ The JSON holds the amounts even in privacy mode, as `status --json` does.
   entry that moves none. Its `revision` goes back with an edit or a deletion (`txn edit --revision`, `txn delete
   --revision`), so an entry that changed since is refused with "has changed since it was loaded" instead of
   being overwritten; refresh and try again.
+- **`flows`** is the money put in (+) or taken out (-) on each day the ledger has any, or `null` when it isn't
+  known. **`late_flows`** says where the values in `status.history` don't follow those days: an entry made after
+  its date counts as less on that date, and as more on the day it was made. Where these don't cancel out, a
+  change in value isn't explained by `flows`.
 - **`--request-id <uuid>`** makes a transaction command safe to run again: the same ID with another command or
   other arguments is refused. `marketpulse desktop transaction-status <uuid>` returns `recorded` and
   `transaction_id` without fetching prices. Receipts are saved with their entries, stay when an entry is

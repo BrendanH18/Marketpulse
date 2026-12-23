@@ -278,16 +278,13 @@ struct WatchlistWorkspace: View {
         .figure(.price, Format.quotedPrice, width: 92, from: 560),
         .figure(.state, String(localized: "Status"), width: 172),
       ], in: room)
-    let prices = Dictionary(quotes.map { ($0.symbol, $0.price) }) { first, _ in first }.merging(
-      (payload.securities ?? []).compactMap { s in s.price.map { (s.symbol, $0) } }
-    ) { watched, _ in watched }
     return LedgerSection(String(localized: "Alerts"), columns: columns) {
       LedgerList(
         payload.alerts, columns: columns, selection: $draft.alertSelection,
         open: { if model.canEdit { editAlert($0) } },
         delete: { if model.canEdit { draft.deletingAlert = $0 } }
       ) { alert, column in
-        alertCell(column, alert, price: prices[alert.symbol])
+        alertCell(column, alert)
       } menu: { alert in
         Button("Edit…") { editAlert(alert) }.needsEditing(model.menu)
         Button(alert.active ? String(localized: "Pause") : String(localized: "Resume")) { toggle(alert) }
@@ -303,10 +300,13 @@ struct WatchlistWorkspace: View {
     }
   }
 
-  @ViewBuilder private func alertCell(_ column: AlertsColumn, _ alert: DesktopAlert, price: Double?) -> some View {
+  @ViewBuilder private func alertCell(_ column: AlertsColumn, _ alert: DesktopAlert) -> some View {
     switch column {
     case .condition: LedgerCell(alert.words, detail: alert.note)
-    case .price: LedgerCell(Format.unitPrice(price), tint: price == nil ? Studio.muted : Studio.text)
+    case .price:
+      // An older engine sends the watched symbols' prices alone.
+      let price = alert.price ?? quotes.first { $0.symbol == alert.symbol }?.price
+      LedgerCell(Format.unitPrice(price), detail: alert.currency, tint: price == nil ? Studio.muted : Studio.text)
     case .state:
       let state = WatchlistAlertState(alert)
       HStack(spacing: 6) {

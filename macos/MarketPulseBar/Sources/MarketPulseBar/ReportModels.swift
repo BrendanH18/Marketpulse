@@ -50,6 +50,9 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   let lastDate: String?
   /// Currencies without an exchange rate, left out of the sums above: show those as incomplete.
   let unconverted: [String]
+  /// The ones its income is in: a gain can be in a currency nothing was paid in. Absent from older engines.
+  let incomeUnconverted: [String]?
+  var incomeUnrated: [String] { incomeUnconverted ?? unconverted }
 
   /// Its class in the user's language, nil once nothing is held.
   var localizedAssetClass: String? { assetClass.map { AssetClassOption.localizedLabel($0) } }
@@ -369,6 +372,23 @@ struct PerformanceNote: Decodable, Hashable, Identifiable {
         localized: "There's no exchange rate for \(currency), so your returns can't be worked out.")
     case "holdings_excluded":
       guard let holdings = count("count") else { return text }
+      // Holdings doesn't list the ones in archived accounts, so a count of them says where they are.
+      if let archived = count("archived"), archived > 0 {
+        if holdings > 0 {
+          return String(
+            localized:
+              "\(holdings + archived) holdings have no price, counting archived accounts, so your money-weighted return can't be worked out."
+          )
+        }
+        return archived == 1
+          ? String(
+            localized:
+              "1 holding in an archived account has no price, so your money-weighted return can't be worked out.")
+          : String(
+            localized:
+              "\(archived) holdings in archived accounts have no price, so your money-weighted return can't be worked out."
+          )
+      }
       return holdings == 1
         ? String(localized: "1 holding has no price, so your money-weighted return can't be worked out.")
         : String(

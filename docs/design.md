@@ -96,7 +96,8 @@ for a day pointed at. The comment at its top has an example.
   the space between net worth and the money put in, and names the net worth when a day is pointed at.
 - `ValueLineWords.swift` words a change. Use `ValueChange` for any change in net worth: it's what
   says how much was added. A change that's mostly a deposit or a withdrawal is ink, not green or
-  red.
+  red, and so is one it can't be told of. `MoneyMoved` (`LedgerDerived.swift`) says which: ask it, not
+  `payload.flows`, how much was added between two saved values.
 
 ## Rows that lead somewhere
 

@@ -64,7 +64,9 @@ extension PerformanceReport {
           ? String(localized: "Your gain isn't known: cash isn't tracked in an archived account")
           : String(localized: "Your gain isn't known: cash isn't tracked in \(accounts)")
       case "holdings_excluded":
-        return String(localized: "Your gain isn't known: a holding has no price")
+        return note.args["count"]?.number == 0
+          ? String(localized: "Your gain isn't known: a holding in an archived account has no price")
+          : String(localized: "Your gain isn't known: a holding has no price")
       default: continue
       }
     }

@@ -26,8 +26,7 @@ struct NetWorthLine: View {
   let netWorth: Double?
   let dayChange: Double?
   let dayChangePct: Double
-  /// nil when how much was put in isn't known.
-  let flows: [LedgerFlow]?
+  let money: MoneyMoved
   let recorded: [LedgerDay]
   let base: String
   let privacy: Bool
@@ -41,18 +40,27 @@ struct NetWorthLine: View {
     ValueLineChart(
       [ValueLineSeries(name: String(localized: "Net worth"), color: Studio.gain, points: points)],
       span: span, range: $draft.days, pointer: draft.pointer, recorded: recorded,
-      summary: Spoken.history(span.shown.map { history[$0] }, base: base), help: help(span)
+      summary: Spoken.history(span.shown.map { history[$0] }, base: base), help: help(points, span)
     ) { index in
       index.map { pointed($0, points, span, now: now) } ?? today(points, span)
     }
   }
 
-  private func help(_ span: ValueSpan) -> String {
+  private func help(_ points: [ValuePoint], _ span: ValueSpan) -> String {
     if netWorth == nil || dayChange == nil { return LedgerCell.whyUnknown }
-    guard flows == nil && span.isLine else { return "" }
+    guard span.isLine, let first = span.shown.first, let last = span.shown.last else { return "" }
+    if money.flows == nil {
+      return String(
+        localized:
+          "Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash."
+      )
+    }
+    guard money.isLate(after: points[first].date, at: points[first].value, through: points[last].date) else {
+      return ""
+    }
     return String(
       localized:
-        "Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash."
+        "Changes include money you added or took out. How much can't be worked out here: some entries were recorded or changed after their date."
     )
   }
 
@@ -105,11 +113,11 @@ struct NetWorthLine: View {
 
   private func change(_ from: ValuePoint, _ to: ValuePoint, period: String) -> ValueChange {
     ValueChange(
-      from: from.value, to: to.value, added: flows?.added(after: from.date, through: to.date), period: period,
-      currency: base)
+      from: from.value, to: to.value, added: money.added(after: from.date, at: from.value, through: to.date),
+      period: period, currency: base)
   }
 
-  /// Green or red for a change the markets made. One that's mostly a deposit or a withdrawal is ink.
+  /// Green or red for a change the markets made. One that's mostly a deposit or a withdrawal, or may be, is ink.
   private func note(_ change: ValueChange) -> ValueLineText.Note {
     let tint = change.moved || change.direction == 0 ? Studio.text : change.direction > 0 ? Studio.gain : Studio.loss
     return .init(lead: change.amount, tint: tint, rest: change.period)

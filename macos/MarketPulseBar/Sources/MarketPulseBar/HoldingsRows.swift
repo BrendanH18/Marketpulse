@@ -400,7 +400,7 @@ final class HoldingsBook {
       security: security, positions: held, asset: assets[symbol],
       alerts: payload.alerts.filter { $0.symbol == symbol },
       entries: entries.prefix(Self.shownEntries).filter(payload.activity.indices.contains).map { payload.activity[$0] },
-      entryCount: entries.count, since: held.compactMap(\.firstDate).min())
+      entryCount: entries.count, since: held.compactMap { $0.heldSince ?? $0.firstDate }.min())
     subjects[symbol] = subject
     return subject
   }

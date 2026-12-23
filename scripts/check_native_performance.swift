@@ -104,6 +104,8 @@ private func checkMeasures() throws {
   precondition(rate.report.gainUnknown.contains("EUR"))
   let untracked = try report(notes: "[\(note("untracked_deposits", #"{"accounts":"Fictional Margin"}"#))]")
   precondition(untracked.gainUnknown.hasSuffix("cash isn't tracked in Fictional Margin"))
+  let archived = try report(notes: "[\(note("holdings_excluded", #"{"count":0,"archived":1}"#))]")
+  precondition(archived.gainUnknown.hasSuffix("a holding in an archived account has no price"))
   let new = PerformanceFigures(
     try report(
       notes: """

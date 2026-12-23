@@ -204,6 +204,27 @@ extension [LedgerFlow] {
   }
 }
 
+/// The money put in or taken out over a time, for saying what a change in value is made of.
+struct MoneyMoved {
+  /// On the ledger's dates. nil when it isn't known.
+  let flows: [LedgerFlow]?
+  /// Where those dates aren't when a saved value changed: an entry made after its date counts as less on that
+  /// date, and as more on the day it was made. nil when that can't be told, and from older engines.
+  let late: [LedgerFlow]?
+
+  /// The net amount added after the day of `first`, whose saved value was `value`, through the day of `last`.
+  /// nil when it isn't known, or the ledger's dates don't say.
+  func added(after first: String, at value: Double, through last: String) -> Double? {
+    isLate(after: first, at: value, through: last) ? nil : flows?.added(after: first, through: last)
+  }
+
+  /// A good part of the change comes from entries dated outside this time and made during it, or the reverse.
+  /// One dated and made inside it cancels out.
+  func isLate(after first: String, at value: Double, through last: String) -> Bool {
+    abs(late?.added(after: first, through: last) ?? 0) > abs(value) * ValueChange.noticed
+  }
+}
+
 /// Rounded as the engine rounds money, so sums of cents don't end in 0.30000000000000004.
 private func cents(_ value: Double) -> Double {
   let rounded = (value * 100).rounded() / 100

@@ -463,6 +463,9 @@ struct DesktopPayload: Decodable {
   /// Money put in and taken out, per day. nil too when it can't be trusted: a flow has no exchange
   /// rate, or an account whose cash isn't tracked has deposits or withdrawals.
   let flows: [LedgerFlow]?
+  /// Where the saved values and the ledger's dates differ (`MoneyMoved`). nil when that can't be told, and
+  /// from older engines.
+  let lateFlows: [LedgerFlow]?
   /// Newest first. Entries the app already holds aren't decoded again (LedgerSnapshot.swift).
   @KnownActivity var activity: [DesktopTransaction]
   /// The engine left `activity` out, because the ledger is still at the `--known-revision` it was
@@ -861,8 +864,10 @@ struct DesktopPosition: Decodable, Identifiable, Hashable {
   let averageCost: Double?
   /// In the base currency.
   let dayChange: Double?
-  /// The day the current holding began.
+  /// The day it reached this account: a GIC or a bond accrues from then.
   let firstDate: String?
+  /// The day the current holding was bought, in whichever account. Absent from older engines.
+  let heldSince: String?
   /// market, fixed_income, manual or cash.
   let kind: String?
   /// `assetClass` (the engine's English label) in the user's language.
@@ -1355,6 +1360,10 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
   let active: Bool
   let triggeredAt: String
   let description: String
+  /// The listing's latest price, in the currency its threshold is in too. nil for a symbol no refresh asks
+  /// about, and from older engines.
+  let price: Double?
+  let currency: String?
   /// What it waits for, the same wherever an alert is named: "NVDA at or above 164.00". `description` is the
   /// engine's own English, for a condition the app doesn't know.
   var words: String {

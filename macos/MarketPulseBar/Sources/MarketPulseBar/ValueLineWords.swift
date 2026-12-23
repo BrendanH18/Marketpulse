@@ -12,17 +12,20 @@ struct ValueChange: Equatable {
   let direction: Int
   /// "over 6 months", or "since Nov 21, 2025, with $71,472 added".
   let period: String
-  /// Money put in or taken out is a good part of it.
+  /// Money put in or taken out is a good part of it, or may be.
   let moved: Bool
+
+  /// The part of the starting value that money has to reach to be worth a mention.
+  static let noticed = 0.005
 
   /// From one saved value to a later one. `added` is the money put in between them, less what was taken out,
   /// or nil when that isn't known. When it's more than 0.5% of the starting value, this says how much and
   /// leaves out the percentage, which would mostly measure the deposit. Without it, no percentage either.
   init(from start: Double, to end: Double, added: Double?, period: String, currency: String) {
     let delta = end - start
-    guard let added, abs(added) > abs(start) * 0.005 else {
+    guard let added, abs(added) > abs(start) * Self.noticed else {
       let percent = added == nil || start == 0 ? nil : delta / abs(start) * 100
-      self.init(delta, percent: percent, period: period, currency: currency, privacy: false)
+      self.init(delta, percent: percent, period: period, currency: currency, privacy: false, moved: added == nil)
       return
     }
     let money = Format.money(abs(added), currency, privacy: false, decimals: 0)

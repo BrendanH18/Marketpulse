@@ -85,6 +85,7 @@ struct LedgerSnapshot: Sendable {
     hasher.combine(payload.cash)
     hasher.combine(payload.attention)
     hasher.combine(payload.flows)
+    hasher.combine(payload.lateFlows)
     hasher.combine(payload.watchlistSymbols)
     hasher.combine(payload.accounts)
     hasher.combine(payload.allocation)

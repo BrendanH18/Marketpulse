@@ -93,7 +93,7 @@ struct IncomeSources: Equatable {
     /// false for income without a symbol.
     let security: Bool
     let held: Bool
-    /// nil when some of it is in a currency without an exchange rate.
+    /// What has an exchange rate, or nil when none of it does.
     let trailing: Double?
     let total: Double?
     let yieldOnCost: Double?
@@ -102,26 +102,27 @@ struct IncomeSources: Equatable {
   }
 
   let rows: [Row]
-  /// Over the last 12 months, and since the first entry. nil when a row's isn't known.
+  /// Over the last 12 months, and since the first entry: what's known of the rows, or nil when none of it is.
   let trailing: Double?
   let total: Double?
   /// Currencies without an exchange rate, whose income is in none of the figures.
   let unconverted: [String]
 
   init(_ securities: [DesktopSecurity], other: [DesktopIncomeOther]) {
-    let paid = securities.filter { $0.incomeTotal != 0 || !$0.unconverted.isEmpty }.map { s in
+    // The engine's sums have only what it could convert, so with a rate missing, a zero may not be one.
+    func known(_ amount: Double, _ unrated: [String]) -> Double? { amount == 0 && !unrated.isEmpty ? nil : amount }
+    let paid = securities.filter { $0.incomeTotal != 0 || !$0.incomeUnrated.isEmpty }.map { s in
       Row(
-        id: s.symbol, name: s.name, security: true, held: s.held,
-        trailing: s.unconverted.isEmpty ? s.incomeTrailing : nil, total: s.unconverted.isEmpty ? s.incomeTotal : nil,
-        yieldOnCost: s.yieldOnCostPct)
+        id: s.symbol, name: s.name, security: true, held: s.held, trailing: known(s.incomeTrailing, s.incomeUnrated),
+        total: known(s.incomeTotal, s.incomeUnrated), yieldOnCost: s.yieldOnCostPct)
     }.sorted {
       let (a, b) = (($0.trailing ?? -1, $0.total ?? -1), ($1.trailing ?? -1, $1.total ?? -1))
       return a == b ? $0.id < $1.id : a > b
     }
     let rest = other.map { o in
       Row(
-        id: o.kind, name: "", security: false, held: false, trailing: o.unconverted.isEmpty ? o.incomeTrailing : nil,
-        total: o.unconverted.isEmpty ? o.incomeTotal : nil, yieldOnCost: nil)
+        id: o.kind, name: "", security: false, held: false, trailing: known(o.incomeTrailing, o.unconverted),
+        total: known(o.incomeTotal, o.unconverted), yieldOnCost: nil)
     }
     var rows = paid + rest
     let trailing = Self.sum(rows.map(\.trailing))
@@ -131,12 +132,12 @@ struct IncomeSources: Equatable {
     self.rows = rows
     self.trailing = trailing
     total = Self.sum(rows.map(\.total))
-    unconverted = Set(securities.flatMap(\.unconverted) + other.flatMap(\.unconverted)).sorted()
+    unconverted = Set(securities.flatMap(\.incomeUnrated) + other.flatMap(\.unconverted)).sorted()
   }
 
   private static func sum(_ values: [Double?]) -> Double? {
     let known = values.compactMap { $0 }
-    return known.count == values.count ? (known.reduce(0, +) * 100).rounded() / 100 : nil
+    return known.isEmpty && !values.isEmpty ? nil : (known.reduce(0, +) * 100).rounded() / 100
   }
 }
 

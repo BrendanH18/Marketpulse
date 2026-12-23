@@ -373,6 +373,23 @@ private func checkMessages() throws {
       "holdings_excluded", #"{"count":2}"#,
       "2 holdings have no price, so your money-weighted return can't be worked out."
     ),
+    // The Holdings page doesn't list what's in an archived account.
+    (
+      "holdings_excluded", #"{"count":1,"archived":0}"#,
+      "1 holding has no price, so your money-weighted return can't be worked out."
+    ),
+    (
+      "holdings_excluded", #"{"count":0,"archived":1}"#,
+      "1 holding in an archived account has no price, so your money-weighted return can't be worked out."
+    ),
+    (
+      "holdings_excluded", #"{"count":0,"archived":2}"#,
+      "2 holdings in archived accounts have no price, so your money-weighted return can't be worked out."
+    ),
+    (
+      "holdings_excluded", #"{"count":1,"archived":1}"#,
+      "2 holdings have no price, counting archived accounts, so your money-weighted return can't be worked out."
+    ),
     (
       "untracked_deposits", #"{"accounts":"Fictional TFSA"}"#,
       "Deposits or withdrawals are recorded in Fictional TFSA, but the cash there isn't tracked. Turn on cash tracking, or delete them, to see your money-weighted return."
@@ -477,6 +494,21 @@ private func checkDerived(_ data: Data) throws {
   precondition(flows.added(after: "2026-01-05", through: "2026-03-01") == -499.8)
   precondition(flows.added(after: "2026-01-01", through: "2026-02-01") == 0.3)
   precondition(flows.added(after: "2026-03-01", through: "2026-12-31") == 0)
+
+  // An entry dated Feb 1 and made on Mar 5: a change over both days has its money, on the day the ledger says.
+  // One over a single one of them doesn't, or has it from a day the ledger says nothing of.
+  let late = [LedgerFlow(date: "2026-02-01", value: -400), LedgerFlow(date: "2026-03-05", value: 400)]
+  let money = MoneyMoved(flows: flows, late: late)
+  precondition(money.added(after: "2026-01-05", at: 10_000, through: "2026-04-01") == -499.8)
+  precondition(money.added(after: "2026-02-10", at: 10_000, through: "2026-04-01") == nil)
+  precondition(money.isLate(after: "2026-02-10", at: 10_000, through: "2026-04-01"))
+  precondition(money.added(after: "2026-01-05", at: 10_000, through: "2026-03-01") == nil)
+  precondition(money.added(after: "2026-03-05", at: 10_000, through: "2026-04-01") == 0)
+  // Too little of the value to matter; an engine that doesn't say; and no flows to go by.
+  precondition(money.added(after: "2026-02-10", at: 100_000, through: "2026-04-01") == -500)
+  precondition(
+    MoneyMoved(flows: flows, late: nil).added(after: "2026-02-10", at: 10_000, through: "2026-04-01") == -500)
+  precondition(MoneyMoved(flows: nil, late: []).added(after: "2026-02-10", at: 10_000, through: "2026-04-01") == nil)
 }
 
 private func checkRecords(_ data: Data) throws {
@@ -533,13 +565,13 @@ private func checkRecords(_ data: Data) throws {
   precondition(TransactionEntry.shareCounts(1.0 / 3) == ("1", "3") && TransactionEntry.shareCounts(0) == ("", ""))
 
   // Income by holding: the most over the last 12 months first, what has no symbol last, and the same totals
-  // over and under it. What a currency without a rate leaves out is unknown, never a smaller sum.
+  // over and under it. What's in a currency without a rate is in none of the figures, and the note says so.
   func paid(_ symbol: String, _ trailing: Double, _ total: Double, _ missing: [String] = []) throws -> DesktopSecurity {
     try make(
       holdings[0],
       [
         "symbol": .text(symbol), "income_trailing": .number(trailing), "income_total": .number(total),
-        "unconverted": .array(missing.map(JSON.text)),
+        "unconverted": .array(missing.map(JSON.text)), "income_unconverted": .array(missing.map(JSON.text)),
       ])
   }
   let interest: DesktopIncomeOther = try make(
@@ -550,10 +582,24 @@ private func checkRecords(_ data: Data) throws {
     sources.rows.map(\.id) == ["B", "A", "interest"] && sources.rows.map(\.security) == [true, true, false])
   precondition(sources.trailing == 200.1 && sources.total == 290 && sources.unconverted.isEmpty)
   precondition(abs((sources.rows[0].share ?? 0) - 75.0125) < 0.001 && sources.rows[1].share == 0)
-  let unknown = IncomeSources(try [paid("A", 5, 10, ["NOK"]), paid("B", 150, 200)], other: [interest])
-  precondition(unknown.rows.map(\.id) == ["B", "A", "interest"] && unknown.rows[1].trailing == nil)
-  precondition(unknown.trailing == nil && unknown.total == nil && unknown.rows[0].share == nil)
-  precondition(unknown.unconverted == ["NOK"] && IncomeSources([], other: []).trailing == 0)
+  let part = IncomeSources(
+    try [paid("A", 5, 10, ["NOK"]), paid("B", 150, 200), paid("C", 0, 0, ["NOK"])], other: [interest])
+  precondition(part.rows.map(\.id) == ["B", "A", "C", "interest"] && part.unconverted == ["NOK"])
+  // No part of C's income is known, which isn't zero.
+  precondition(part.rows[1].trailing == 5 && part.rows[2].trailing == nil && part.rows[2].share == nil)
+  precondition(part.trailing == 205 && part.total == 290)
+  let unknown = IncomeSources(try [paid("C", 0, 0, ["NOK"])], other: [])
+  precondition(unknown.rows.count == 1 && unknown.trailing == nil && unknown.total == nil)
+  precondition(IncomeSources([], other: []).trailing == 0)
+  // A gain in krone says nothing about the income, unless the engine is too old to tell them apart.
+  let sold: [String: JSON] = [
+    "symbol": .text("FJORD.OL"), "income_trailing": .number(0), "income_total": .number(0),
+    "unconverted": .array([.text("NOK")]), "income_unconverted": .array([]),
+  ]
+  let gain = IncomeSources([try make(holdings[0], sold)], other: [])
+  precondition(gain == IncomeSources([], other: []))
+  let older = IncomeSources([try make(holdings[0], sold.merging(["income_unconverted": .null]) { $1 })], other: [])
+  precondition(older.unconverted == ["NOK"] && older.rows.count == 1)
 
   // Gridlines on round amounts, the last one at or over the highest bar.
   for (highest, ticks) in [
@@ -662,8 +708,14 @@ private func checkHoldings(_ data: Data) throws {
       ]),
   ])
   json["positions"] = .array([
-    position(1, "BOTH", 1000, gain: 100, today: -5), position(1, "SMALL", 50, today: 9), position(1, "GIC", 500),
-    position(3, "BOTH", 3000, gain: 200, today: -15), position(3, "NONE", nil),
+    // Bought in 2024, and some of it moved to another account in 2026.
+    position(1, "BOTH", 1000, gain: 100, today: -5, ["held_since": .text("2024-05-06")]),
+    position(1, "SMALL", 50, today: 9, ["held_since": .null, "first_date": .text("2025-02-03")]),
+    position(1, "GIC", 500),
+    position(
+      3, "BOTH", 3000, gain: 200, today: -15,
+      ["held_since": .text("2024-05-06"), "first_date": .text("2026-02-02")]),
+    position(3, "NONE", nil),
     position(3, "HOME", 2000, today: nil, ["asset_class": .text("Real Estate")]),
   ])
   json["securities"] = .array([
@@ -776,6 +828,7 @@ private func checkHoldings(_ data: Data) throws {
   let both = whole.subject("BOTH")!
   precondition(both.positions.map(\.accountId) == [3, 1] && both.entryCount == 11 && both.alerts.count == 1)
   precondition(both.entries.map(\.id) == [12, 11, 10, 9, 8, 7, 6, 4])
+  precondition(both.since == "2024-05-06" && whole.subject("SMALL")?.since == "2025-02-03")  // an older engine's
   let sold = whole.subject("SOLD")!
   precondition(!sold.security.held && sold.positions.isEmpty && sold.entries.map(\.id) == [5])
   precondition(whole.subject("NEVER") == nil)

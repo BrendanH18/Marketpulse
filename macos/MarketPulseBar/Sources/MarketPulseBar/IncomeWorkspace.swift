@@ -61,7 +61,9 @@ struct IncomeWorkspace: View {
     let s = payload.status
     let year =
       payload.securities == nil ? payload.incomeMonths.reduce(0) { $0 + $1.value } : sources.trailing
-    guard let year else { return String(localized: "Some of it has no exchange rate, so there's no yearly total.") }
+    guard let year else {
+      return String(localized: "There's no exchange rate for any of it, so there's no yearly total.")
+    }
     let total = Format.money(year, s.base, privacy: s.privacy)
     let month = Format.money(year / 12, s.base, privacy: s.privacy)
     // In December, and for a first year, the figure above is already the 12 months' total.
@@ -278,7 +280,7 @@ private struct IncomeTable: View {
         .figure(.trailing, String(localized: "Last 12 months"), width: 104),
         .figure(
           .yield, String(localized: "Yield on cost"), width: 92, from: 600,
-          about: String(localized: "The last 12 months' income, as a part of what you paid.")),
+          about: String(localized: "What each unit paid over the last 12 months, as a part of its average cost.")),
         .figure(.share, String(localized: "Share"), width: 60),
         .figure(.total, String(localized: "All time"), width: 104),
       ], in: width - 2 * Studio.margin)
@@ -324,7 +326,7 @@ private struct IncomeTable: View {
 
   private func amount(_ value: Double?) -> some View {
     LedgerCell(Format.money(value, base, privacy: privacy), tint: tint(value))
-      .help(value == nil ? String(localized: "Some of it is in a currency without an exchange rate.") : "")
+      .help(value == nil ? String(localized: "It's in a currency without an exchange rate.") : "")
   }
 
   private func tint(_ value: Double?) -> Color { value == nil ? Studio.muted : Studio.text }

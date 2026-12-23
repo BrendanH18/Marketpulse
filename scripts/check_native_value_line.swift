@@ -229,6 +229,9 @@ private func checkChanges() {
   precondition(today(nil, nil).amount == "—" && today(nil, nil).direction == 0)
   let deposit = ValueChange(from: 1_000, to: 2_000, added: 990, period: "today", currency: "CAD")
   precondition(deposit.moved && !today(1, 1).moved)
+  // Money may be all of it: no colour says the markets made it.
+  let unknown = ValueChange(from: 1_000, to: 2_000, added: nil, period: "today", currency: "CAD")
+  precondition(unknown.moved && unknown.direction == 1)
 }
 
 private func checkShownDays() {

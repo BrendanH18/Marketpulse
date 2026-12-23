@@ -768,6 +768,9 @@
 "There's no exchange rate for %@, so your returns can't be worked out." = "Il n’y a pas de taux de change pour %@, donc vos rendements ne peuvent pas être calculés.";
 "1 holding has no price, so your money-weighted return can't be worked out." = "1 position n’a pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
 "%lld holdings have no price, so your money-weighted return can't be worked out." = "%lld positions n’ont pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"1 holding in an archived account has no price, so your money-weighted return can't be worked out." = "1 position d’un compte archivé n’a pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"%lld holdings in archived accounts have no price, so your money-weighted return can't be worked out." = "%lld positions de comptes archivés n’ont pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"%lld holdings have no price, counting archived accounts, so your money-weighted return can't be worked out." = "%lld positions n’ont pas de cours, y compris dans les comptes archivés, donc votre rendement pondéré en dollars ne peut pas être calculé.";
 "Deposits or withdrawals are recorded in %@, but the cash there isn't tracked. Turn on cash tracking, or delete them, to see your money-weighted return." = "Des dépôts ou des retraits sont inscrits dans %@, mais les espèces n’y sont pas suivies. Activez le suivi du solde en espèces, ou supprimez ces opérations, pour voir votre rendement pondéré en dollars.";
 "Daily values aren't being saved, because archived account %@ still holds investments or cash." = "Les valeurs quotidiennes ne sont plus enregistrées, car le compte archivé %@ détient encore des placements ou des espèces.";
 "Time-weighted returns start on %@." = "Les rendements pondérés dans le temps commencent le %@.";
@@ -845,6 +848,7 @@
 "%@, with %@ added" = "%@, avec %@ ajoutés";
 "%@, with %@ taken out" = "%@, avec %@ retirés";
 "Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash." = "Les variations comprennent l’argent que vous avez ajouté ou retiré. Il est impossible d’en calculer le montant ici : il manque un taux de change, ou un compte qui a des dépôts ne suit pas ses espèces.";
+"Changes include money you added or took out. How much can't be worked out here: some entries were recorded or changed after their date." = "Les variations comprennent l’argent que vous avez ajouté ou retiré. Il est impossible d’en calculer le montant ici : des opérations ont été inscrites ou modifiées après leur date.";
 "Copy %@" = "Copier %@";
 /* What was recorded on a day, after its date: "Sep 22: bought 10 VFV.TO at $132.96" */
 "bought %@ %@ at %@" = "achat de %@ %@ à %@";
@@ -884,6 +888,7 @@
 "Your gain isn't known: cash isn't tracked in %@" = "Gain inconnu : espèces non suivies dans %@";
 "Your gain isn't known: cash isn't tracked in an archived account" = "Gain inconnu : espèces non suivies dans un compte archivé";
 "Your gain isn't known: a holding has no price" = "Gain inconnu : une position n’a pas de cours";
+"Your gain isn't known: a holding in an archived account has no price" = "Gain inconnu : une position d’un compte archivé n’a pas de cours";
 "Your gain isn't known: no money put in is recorded" = "Gain inconnu : aucune mise de fonds n’est inscrite";
 "No value was saved between %@ and %@, so the line is straight there." = "Aucune valeur n’a été enregistrée entre le %@ et le %@ : la ligne y est droite.";
 "How you got to %@" = "D’où viennent vos %@";
@@ -1147,7 +1152,7 @@
 "Dividends and interest, in %@" = "Dividendes et intérêts, en %@";
 "%@ a month on average over the last 12 months" = "%@ par mois en moyenne sur les 12 derniers mois";
 "%@ over the last 12 months, %@ a month on average" = "%@ sur les 12 derniers mois, soit %@ par mois en moyenne";
-"Some of it has no exchange rate, so there's no yearly total." = "Il manque un taux de change pour une partie, donc pas de total annuel.";
+"There's no exchange rate for any of it, so there's no yearly total." = "Il manque un taux de change pour tous ces revenus, donc pas de total annuel.";
 "%@ received in %@" = "%@ reçus en %@";
 "%@ so far in %@" = "%@ jusqu’ici en %@";
 "so far" = "en cours";
@@ -1161,7 +1166,7 @@
 "No longer held" = "Position vendue";
 "Dividends, reinvested dividends and interest, at today's exchange rates." = "Dividendes, dividendes réinvestis et intérêts, aux taux de change du jour.";
 "There's no exchange rate for %@, so income in it isn't counted above." = "Il manque un taux de change pour %@ : ces revenus ne sont pas comptés ci-dessus.";
-"Some of it is in a currency without an exchange rate." = "Une partie est dans une devise sans taux de change.";
+"It's in a currency without an exchange rate." = "C’est dans une devise sans taux de change.";
 "Add an account for each place you invest: a TFSA, an RRSP, a brokerage account." = "Ajoutez un compte pour chaque endroit où vous investissez : un CELI, un REER, un compte de courtage.";
 "Add account…" = "Ajouter un compte…";
 "1 archived account" = "1 compte archivé";
@@ -1258,7 +1263,7 @@
 "Cost" = "Coût";
 "Income, last 12 months" = "Revenus, 12 derniers mois";
 "Yield on cost" = "Rendement sur le coût";
-"The last 12 months' income, as a part of what you paid." = "Les revenus des 12 derniers mois, par rapport à ce que vous avez payé.";
+"What each unit paid over the last 12 months, as a part of its average cost." = "Ce que chaque unité a versé au cours des 12 derniers mois, par rapport à son coût moyen.";
 "Realized gain" = "Gain réalisé";
 "What past sales made over each account's average cost, at today's exchange rate. Tax uses the rate on the day of each sale and counts your taxable accounts together, so its figure is different." = "Ce que vos ventes ont rapporté de plus que le coût moyen de chaque compte, au taux de change du jour. Impôt utilise le taux du jour de chaque vente et regroupe vos comptes imposables; son montant est donc différent.";
 "There's no exchange rate for %@, so it can't be added up." = "Il manque le taux de change (%@); le total ne peut donc pas être calculé.";

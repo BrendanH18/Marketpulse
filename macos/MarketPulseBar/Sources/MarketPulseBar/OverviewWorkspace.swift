@@ -18,7 +18,8 @@ struct OverviewWorkspace: View {
     LedgerPage {
       NetWorthLine(
         history: payload.accounts.isEmpty ? [] : s.history, netWorth: payload.accounts.isEmpty ? 0 : s.netWorth,
-        dayChange: s.dayChange, dayChangePct: s.dayChangePct, flows: payload.flows,
+        dayChange: s.dayChange, dayChangePct: s.dayChangePct,
+        money: MoneyMoved(flows: payload.flows, late: payload.lateFlows),
         recorded: draft.recordedDays(payload.activity, ledger: ledger), base: s.base, privacy: s.privacy, draft: draft)
     } content: {
       if payload.accounts.isEmpty {
