@@ -153,17 +153,17 @@ design](design.md) explains how the window is laid out.
     line, or click it and use the arrow keys, and the figure becomes that day's: its value, its
     change from the day before and since the range began. Ticks under the line mark days with
     transactions, and pointing at one names what you recorded.
-  - Net worth also moves when you add or take out money. When that comes to more than 0.5% of the value the
-    range started with, the change says how much and gives no percentage: "Up $86,443.47 since Nov 21,
-    2025, with $71,472 added". When it can't be known (an exchange rate is missing, or an account
-    with deposits doesn't track its cash), the tooltip says so.
-  - **Worth a look** lists what needs attention, if anything does: a triggered alert, an account over its
-    contribution room or overdrawn, a GIC about to mature, an old valuation, targets you're far
-    from, or something wrong in the ledger. Click one to go where you can put it right.
-  - **Accounts** adds up to your net worth. **What moved today** gives the four holdings that moved it
-    most, in dollars, and what the others and exchange rates add up to. **Latest activity** is your
-    last five transactions, and **Mix** your asset classes with their targets. Click an account, a
-    holding or a transaction to open it in its own workspace.
+  - Net worth also moves when you add or take out money. When that comes to more than 0.5% of the
+    value the range started with, the change says how much and gives no percentage: "Up $86,443.47
+    since Nov 21, 2025, with $71,472 added". When it can't be known (an exchange rate is missing, or
+    an account with deposits doesn't track its cash), the tooltip says so.
+  - **Worth a look** lists what needs attention, if anything does: a triggered alert, an account
+    over its contribution room or overdrawn, a GIC about to mature, an old valuation, targets you're
+    far from, or something wrong in the ledger. Click one to go where you can put it right.
+  - **Accounts** adds up to your net worth. **What moved today** gives the four holdings that moved
+    it most, in dollars, and what the others and exchange rates add up to. **Latest activity** is
+    your last five transactions, and **Mix** your asset classes with their targets. Click an
+    account, a holding or a transaction to open it in its own workspace.
 - **Performance:** what your holdings have gained or lost on their cost.
 - **Holdings:** what you own, grouped by account with a subtotal for each, or in one list. Each
   row gives the quantity and price, the value and its share of your net worth, the gain on cost
@@ -384,18 +384,17 @@ which includes contributions; they are not a time-weighted return chart.
 | Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** (asks first) |
 
-With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button
-and field. VoiceOver names every icon-only button, reads each chart as a summary (the
-value line's figures, then a day at a time as you adjust it, with what was recorded; each asset
-class's share; income's total and best month) with an audio graph or each bar on its own, and reads an
-account, recent transaction, or tax row as one line. The Holdings and Activity tables read
-row by row, each figure after its column's name. Gains and losses always
-carry a sign or the words "gain"/"loss", never colour alone. The window's text colours
-meet WCAG AA contrast (4.5:1) in light and dark appearance, including on tinted banners;
-`tests/test_palette_contrast.py` keeps it that way. With **Reduce motion** on, the value line
-changes range without moving. VoiceOver reads confirmations such as
-"Transaction recorded" as they appear; they close by themselves after a few seconds (not
-while the pointer is over them), and errors stay until you close them.
+With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button and field.
+VoiceOver names every icon-only button, reads each chart as a summary (the value line's figures,
+then a day at a time as you adjust it, with what was recorded; each asset class's share; income's
+total and best month) with an audio graph or each bar on its own, and reads an account, recent
+transaction, or tax row as one line. The Holdings and Activity tables read row by row, each figure
+after its column's name. Gains and losses always carry a sign or the words "gain"/"loss", never
+colour alone. The window's text colours meet WCAG AA contrast (4.5:1) in light and dark appearance,
+including on tinted banners; `tests/test_palette_contrast.py` keeps it that way. With **Reduce
+motion** on, the value line changes range without moving. VoiceOver reads confirmations such as
+"Transaction recorded" as they appear; they close by themselves after a few seconds (not while the
+pointer is over them), and errors stay until you close them.
 
 ## Automation
 

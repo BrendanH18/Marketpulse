@@ -70,20 +70,21 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    "Records"; Automation), and at the bottom "Updated at …" and "Backed up …". The open
    workspace's name is white on the accent colour while the sidebar has the focus, and dark on
    grey otherwise.
-2. **Overview.** The net worth rests on its line, which runs from the sidebar to a dot at the last day and
-   touches the figures on no range. Under it, today's change and the range's: "Up …" or "Down …" with
-   "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest saved value is days
-   old). With money added or taken out, it says "with $… added" and gives no percentage.
-   Moving the pointer along the line turns the figures into that day's: its date, its value, its change
-   "that day" and since the range began. A dot and a thin line mark it, the line after it pales, and a
-   label on the rule names the day, with what was recorded on a day with a tick. Nothing else moves, and
-   leaving brings today back. Click the line: ← and → move a day, ⇧ a week, Home and End to the ends, Esc
-   back to today. Changing the range moves the line once, or not at all with Reduce Motion.
-   **Worth a look** says "Archived account Old RRSP still holds investments or cash…", and clicking it
-   opens Settings › Data. **Accounts** lists only Everyday TFSA and Cash Account, and its last row, ruled
-   off, is the net worth. **What moved today** adds up to today's change. **Latest activity** shows + / −
-   signs. **Mix** names each class beside its colour, with its share. Clicking an account, a holding or a
-   transaction opens it, selected, in its own workspace. **Performance** shows the same gain on cost.
+2. **Overview.** The net worth rests on its line, which runs from the sidebar to a dot at the last
+   day and touches the figures on no range. Under it, today's change and the range's: "Up …" or
+   "Down …" with "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest
+   saved value is days old). With money added or taken out, it says "with $… added" and gives no
+   percentage. Moving the pointer along the line turns the figures into that day's: its date, its
+   value, its change "that day" and since the range began. A dot and a thin line mark it, the line
+   after it pales, and a label on the rule names the day, with what was recorded on a day with a
+   tick. Nothing else moves, and leaving brings today back. Click the line: ← and → move a day, ⇧ a
+   week, Home and End to the ends, Esc back to today. Changing the range moves the line once, or not
+   at all with Reduce Motion. **Worth a look** says "Archived account Old RRSP still holds
+   investments or cash…", and clicking it opens Settings › Data. **Accounts** lists only Everyday
+   TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
+   up to today's change. **Latest activity** shows + / − signs. **Mix** names each class beside its
+   colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
+   its own workspace. **Performance** shows the same gain on cost.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
@@ -436,16 +437,17 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
-26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
-    **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
-    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
-    refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
-    backup's magnifying glass each speak a name, not "button" or an icon name. The
-    Overview line is one adjustable element: "Net worth", its value and both changes, then a day at a
-    time, with what was recorded. The Income chart speaks its total and highest month. A Holdings row (each figure after its
-    column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
-    "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
-    reports no errors on any workspace.
+26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and
+    the **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In
+    every form sheet, Return saves (when allowed) and Esc cancels; in Import, Return previews, then
+    imports. With VoiceOver on (⌘F5): the toolbar's eye, refresh and **…** buttons, the same three
+    in the menu bar popover, the watchlist's remove button, an alert's delete button, and a backup's
+    magnifying glass each speak a name, not "button" or an icon name. The Overview line is one
+    adjustable element: "Net worth", its value and both changes, then a day at a time, with what was
+    recorded. The Income chart speaks its total and highest month. A Holdings row (each figure after
+    its column's name), an Overview account or recent-activity row, and a Tax security row each read
+    as one line, with "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open
+    Developer Tool) reports no errors on any workspace.
 
 27. **Quote providers and stale prices.** **Automation › Quote providers** lists Yahoo
     Finance as Primary, with a status word (OK or Failing, not only a colour), when it
@@ -489,18 +491,17 @@ Quit the QA app with ⌘Q when done.
 
 ## Screenshots from CI
 
-CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
-packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (a holding's details, a day pointed at on Overview, privacy mode, the
-demo, the Record Transaction sheet), on a fictional offline ledger, then Overview on an empty ledger, a
-new one and one with problems (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
-the size the window actually got. Download them with
-`gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
-`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
-terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
-French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
-it and back, each a command of `scripts/drive_app.swift`, and the window widths to take it at.
-They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
+CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the packaged
+app, light and dark, at 800×680, 1200×850 (the size the window opens at) and 1440×900, plus a few
+states (a holding's details, a day pointed at on Overview, privacy mode, the demo, the Record
+Transaction sheet), on a fictional offline ledger, then Overview on an empty ledger, a new one and
+one with problems (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the
+window actually got. Download them with `gh run download <run-id> -n app-screenshots -D <dir>`; on a
+Mac, run `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
+terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for French.
+To add a state, add a line to `STATES` in that script: its name, the steps that lead to it and back,
+each a command of `scripts/drive_app.swift`, and the window widths to take it at. They show only the
+top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds
 
