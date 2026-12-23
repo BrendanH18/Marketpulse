@@ -63,7 +63,7 @@ final class PortfolioWindowDraft: ObservableObject {
   func show(_ place: Place) {
     // Details in a sheet of their own stay for another entry's or account's, and make way for a list.
     switch place {
-    case .workspace, .activity: closeDetails()
+    case .workspace, .assetClass, .activity: closeDetails()
     case .holding, .account, .transaction: break
     }
     switch place {
