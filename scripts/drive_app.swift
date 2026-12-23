@@ -324,8 +324,10 @@ case "workspace", "menu":
     fail(app, "Pressing \(menu) › \(title) failed (AXError \(result.rawValue)).")
   }
   if command == "workspace" {
-    _ = waitFor(app, "the window to show \(title)") {
-      portfolioWindow(app).flatMap { text($0, kAXTitleAttribute) } == title ? true : nil
+    // The window's title is the workspace's and then its subtitle: "Watchlist – 7 symbols".
+    _ = waitFor(app, "the window to show \(title)") { () -> Bool? in
+      let shown = portfolioWindow(app).flatMap { text($0, kAXTitleAttribute) } ?? ""
+      return shown == title || shown.hasPrefix("\(title) ") ? true : nil
     }
   }
   print("Pressed \(menu) › \(title)")
