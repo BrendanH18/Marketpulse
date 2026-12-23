@@ -321,13 +321,27 @@ STATES = [
         sheet=True,
         once=True,
     ),
+    State(  # in another currency than the holding, which adds it to its cost base as it is
+        "record-currency",
+        [RECORD, 'choose Account "Retirement RRSP"', "focus Symbol", "type msft", "focus Quantity", "type 2"]
+        + ["focus Price", "type 640", "focus Currency", "type cad"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(  # a symbol the app has no quote of, so it can't tell the currency
+        "record-unknown",
+        [RECORD, "focus Symbol", "type abcd", "focus Quantity", "type 2", "focus Price", "type 640"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
     State(
         "record-transfer",
         [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" "Transfer in kind"']
         + ['choose "To account" "Retirement RRSP"', "focus Symbol", "type voo", "focus Quantity", "type 5"],
         ["press Cancel"],
         sheet=True,
-        once=True,
     ),
     State(
         "record-split",

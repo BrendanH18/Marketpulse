@@ -275,9 +275,8 @@ struct FormTotal: View {
           Text(verbatim: total).fontWeight(.semibold).monospacedDigit().fixedSize()
         }
       } else {
-        Text("Total").foregroundStyle(Studio.muted)
+        Text("Fill in the form to see what it records.").foregroundStyle(Studio.muted)
         Spacer(minLength: 0)
-        Text(verbatim: "—").foregroundStyle(Studio.muted).accessibilityLabel("Not complete yet")
       }
     }
     .textSelection(.enabled)

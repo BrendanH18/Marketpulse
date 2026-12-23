@@ -230,23 +230,7 @@ struct AssetSheet: View {
   }
 
   private var summary: FormSummary? {
-    let entry = entry
-    guard problems.isEmpty, entry.isValid(), let value = NumberInput.parse(entry.value) else { return nil }
-    let amount = privacy ? Format.mask : FormSummary.exact(value, minimumDecimals: 2)
-    let total = code.map { "\(amount) \($0)" } ?? amount
-    let day = shownDay(entry.date)
-    if kind == "VALUE" {
-      return FormSummary(text: String(localized: "Value of \(entry.symbolCode)"), place: day, total: total)
-    }
-    let account = accounts.first { String($0.id) == entry.account }?.name ?? ""
-    let place = "\(account), \(day)"
-    guard kind == "FIXED", let rate = NumberInput.parse(entry.rate) else {
-      return FormSummary(text: String(localized: "Add \(entry.symbolCode)"), place: place, total: total)
-    }
-    let percent = (rate / 100).formatted(.percent.precision(.fractionLength(0...4)))
-    let until = shownDay(entry.maturity)
-    return FormSummary(
-      text: String(localized: "Buy \(entry.symbolCode), earning \(percent) until \(until)"), place: place, total: total)
+    problems.isEmpty ? FormSummary.asset(entry, accounts: accounts, code: code, privacy: privacy) : nil
   }
 
   private func save() {

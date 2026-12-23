@@ -122,6 +122,9 @@ the command line all do much less work.
   loading error or ignores **Import a CSV**.
 - The Mac app names cost base increases "Cost base increase" instead of "Acb_Increase", and its forms no longer say
   how a decimal such as "21,55" is read where decimals follow a comma, as in French.
+- The Mac app's transaction form saves an entry in the currency it shows. A purchase or sale of something the
+  account already holds goes in the currency it's held in; left blank, it could be saved in another one and counted in
+  the holding's cost base without being converted. The form warns when you choose a different currency.
 - When the Mac app can't save something, the reason no longer starts with "Error:". Selling more than the account holds
   and a duplicate account name are explained in French too, and importing one transaction says "Imported 1 entry".
 - In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no

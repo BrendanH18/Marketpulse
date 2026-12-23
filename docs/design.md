@@ -196,8 +196,11 @@ sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `
 - Under a field there's at most one line, a `FormNote`. A problem (red, and only once Save has been tried) comes
   before a caution, and a caution before help. Help is for where a person would really be stuck; the rest is a
   tooltip.
-- Save is never greyed out because something is missing: it says what, and puts the cursor there.
-- `FormTotal` says what will be saved, ruled off as a total. It doesn't change height, so the buttons stay put.
+- Save is never greyed out because something is missing: it says what, aloud too for VoiceOver (`announce`), and
+  puts the cursor there.
+- `FormTotal` says what will be saved, ruled off as a total. It says exactly what the command records, currency
+  included, which `scripts/check_native_models.swift` checks for every type of entry. It doesn't change height, so
+  the buttons stay put.
 - `FormButtons` has Cancel and the action, named, on the right. Return saves and Escape cancels. Anything else
   is on the left. An action that replaces everything, such as Restore, is red and has no key.
 - The first empty field has the focus. An edit leaves it alone, since any field could be the one.

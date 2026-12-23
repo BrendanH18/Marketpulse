@@ -493,9 +493,6 @@ extension DesktopTransaction {
   /// The same where there's little room: "DRIP XEQT.TO".
   var shortTitle: String { [TransactionEntry.label(type), symbol].filter { !$0.isEmpty }.joined(separator: " ") }
 
-  /// The account a transfer went to. An archived one is hidden everywhere, so it has no name.
-  var shownTarget: String { targetAccount.isEmpty ? String(localized: "an archived account") : targetAccount }
-
   /// The account, and for a transfer the one it went to.
   func accounts(_ payload: DesktopPayload) -> String {
     let source = accountName(accountId, payload)

@@ -382,13 +382,17 @@ consolidation) and return of capital. The form shows only the fields that type u
 - **Quantity:** for a sale or a transfer, how many the account holds, and **All** to fill that in.
 - **Price:** **Use 455.20** fills in the latest price the app has. It's only a suggestion, and only for
   today's date; nothing is filled in by itself.
-- **Currency and exchange rate:** they appear when the symbol's currency isn't the account's, or
-  with **Different currency or rate**. Leave the currency blank for the symbol's own.
+- **Currency and exchange rate:** they appear when the symbol's currency isn't the account's, when the account
+  holds the symbol in another currency than it trades in, or with **Different currency or rate**. Left blank, the
+  currency is the one in the field's hint: the one the account holds the symbol in, or else the symbol's own. A
+  holding has one cost base in one currency, so the form warns before an entry in another one, which isn't
+  converted.
 
 The line ruled off above the buttons says what will be saved and what it comes to: "Buy 10 XEQT.TO at 42.00 CAD
-+ 9.99 fee", in Everyday TFSA, 429.99 CAD. The currency appears only when the app knows it
-without looking up a quote. If something is missing, Save says what beside its field. **Save and add another**
-(⇧⌘Return) keeps the form open, with the same type, account and date, for the next one.
++ 9.99 fee", in Everyday TFSA, 429.99 CAD. What it says is exactly what's saved. When the app can't tell the
+currency without looking up a quote, as for a symbol you've never held or watched, the line has none, and the form
+says that it's looked up when you save. If something is missing, Save says what beside its field.
+**Save and add another** (⇧⌘Return) keeps the form open, with the same type, account and date, for the next one.
 
 A transfer between a registered and a non-registered account needs the market price on its date, because
 tax treats it as a sale (or a new cost base); between two accounts of the same kind, shares move at cost
@@ -451,8 +455,8 @@ bar and its popover, tooltips, and what VoiceOver reads:
   popover, the bars of Income and of contribution room, the asset classes on Allocation and Overview, what the
   ledger checks found, whether a T1135 is due, and the values in a CSV's skipped lines.
 
-The form that edits an entry shows that entry's own figures, so you can correct them. The setting is the
-terminal's too, which masks its amounts. CSV and JSON exports always contain the original data.
+The form that edits or duplicates an entry shows that entry's own figures, so you can correct them. The setting is
+the terminal's too, which masks its amounts. CSV and JSON exports always contain the original data.
 
 ## Archived accounts
 

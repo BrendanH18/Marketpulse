@@ -256,8 +256,10 @@ struct TransactionEntry {
         "DIVIDEND": "dividend", "INTEREST": "interest", "FEE": "fee",
       ][type]!
       let fees = trade ? ["--fees", number(self.fees)] : []
+      // The security that paid it, if any.
+      let payer = type == "INTEREST" && !symbolCode.isEmpty ? ["--symbol", symbolCode] : []
       let values = (needsSymbol ? [symbolCode] : []) + (trade ? [quantity, price] : [amount]).map(number)
-      return [command, "--account", account] + common + fees + currency + rate + ["--"] + values
+      return [command, "--account", account] + common + fees + payer + currency + rate + ["--"] + values
     }
   }
 
@@ -896,6 +898,8 @@ struct DesktopTransaction: Decodable, Identifiable, Hashable {
   /// +1 money into the account, -1 money out, 0 for share-only entries (DRIP, split, transfer).
   let direction: Int
   let targetAccount: String
+  /// The account a transfer went to. An archived one is hidden everywhere, so it has no name.
+  var shownTarget: String { targetAccount.isEmpty ? String(localized: "an archived account") : targetAccount }
   /// A transfer's destination account id.
   let targetAccountId: Int?
   /// Sent back with an edit or delete, which the engine refuses if the entry changed since.
