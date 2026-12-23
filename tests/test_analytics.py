@@ -121,9 +121,10 @@ def test_what_rounding_leaves_is_no_other_change():
     value = (70.43 + 75.74 - 20.78 - 6.86) * 1.3333
     fx = FxRates("CAD", {"USD": 1.3333})
     result = statement(replay(txns, accounts), txns, accounts, external_flows(txns, accounts), value, fx)
-    # Each figure is rounded, and together they're 2 cents away from the rounded value.
-    assert (result.contributed, result.withdrawn, result.income, result.fees) == (93.9, 9.15, 100.98, -27.71)
-    assert result.value == 158.04 and (result.held_gain, result.other) == (0.02, 0.0)
+    # Rounded one by one to 93.90, 9.15, 100.98 and -27.71, they're 2 cents short of the value. The two that rounding
+    # took the most from (93.9043 and 100.9841) get them, and not the gain on what's held: nothing is.
+    assert (result.contributed, result.withdrawn, result.income, result.fees) == (93.91, 9.15, 100.99, -27.71)
+    assert result.value == 158.04 and (result.held_gain, result.other) == (0.0, 0.0)
 
 
 def test_rebalance_suggests_trades():

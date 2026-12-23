@@ -274,7 +274,7 @@ struct HoldingsWorkspace: View {
 
   /// Blank where there can't be one: cash has no gain, and neither does an account that holds only cash.
   @ViewBuilder private func changeCell(_ row: HoldingsRow, _ value: Double?, _ percent: Double?) -> some View {
-    if value != nil || !(row.isCash || row.isAccount) {
+    if value != nil || row.unvalued > 0 || !(row.isCash || row.isAccount) {
       LedgerCell.change(
         value, Format.money(value, status.base, privacy: status.privacy, sign: true), detail: percent.map(Format.pct),
         privacy: status.privacy)

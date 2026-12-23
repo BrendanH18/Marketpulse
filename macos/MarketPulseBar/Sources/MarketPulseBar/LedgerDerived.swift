@@ -25,6 +25,47 @@ struct Movers: Equatable {
   }
 }
 
+// What an account comes to, as every page shows it: the engine's own totals. The sum of rounded rows can be a cent off.
+extension DesktopPayload {
+  /// Largest first.
+  var accountsByValue: [DesktopAccount] {
+    accounts.sorted { (value(of: $0) ?? -.infinity, $1.id) > (value(of: $1) ?? -.infinity, $0.id) }
+  }
+
+  /// What's in it without a price or an exchange rate isn't counted, as in net worth: only the figures under
+  /// `status` do without it. An older engine has no others.
+  func value(of account: DesktopAccount) -> Double? { account.value ?? row(account)?.value }
+
+  /// Today's change in percent, or nil when the change isn't known.
+  func dayPct(of account: DesktopAccount) -> Double? {
+    account.dayChange == nil ? nil : row(account)?.dayChangePct
+  }
+
+  private func row(_ account: DesktopAccount) -> AccountRow? { status.accounts.first { $0.name == account.name } }
+
+  /// There's more than one account to share a positive net worth, and every share lies between 0 and 100%. An
+  /// account in debt (overdrawn cash) has a negative share and pushes the others' past the whole, which reads
+  /// as nonsense, so then no row shows one. The tolerance absorbs rounding left in a cash balance.
+  var sharesNetWorth: Bool {
+    accounts.count > 1 && (status.netWorth ?? 0) > 0
+      && status.accounts.allSatisfy { (-0.05...100.05).contains($0.weight) }
+  }
+
+  /// The account's share of net worth ("23.4%"), masked in privacy mode, as every share is.
+  func share(of account: DesktopAccount) -> String? {
+    guard sharesNetWorth, let weight = account.weight ?? row(account)?.weight else { return nil }
+    return shownShare(weight)
+  }
+
+  /// "100%" under the accounts' shares, or nil when one of them isn't known.
+  var sharesTotal: String? {
+    accounts.allSatisfy { share(of: $0) != nil } ? status.privacy ? Format.mask : 100.formatted(.percent) : nil
+  }
+
+  /// A share of net worth, given in percent. Privacy mode masks it: with one amount known, it gives away the others.
+  func shownShare(_ weight: Double) -> String { status.privacy ? Format.mask : shownPercent(weight) }
+}
+
 /// The sum of some rows of the Holdings table, in the base currency.
 struct HoldingsTotal: Equatable {
   var value = 0.0

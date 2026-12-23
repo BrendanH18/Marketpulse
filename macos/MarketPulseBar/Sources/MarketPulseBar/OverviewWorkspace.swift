@@ -111,15 +111,14 @@ struct OverviewWorkspace: View {
     let worth: String
   }
 
-  /// Largest first, as in the menu bar.
+  /// Without the accounts that have nothing in them yet.
   private var accountLines: [AccountLine] {
-    let known = Dictionary(payload.accounts.map { ($0.name, $0) }) { first, _ in first }
-    return s.accounts.compactMap { row in
-      guard let account = known[row.name] else { return nil }
+    let used = Set(s.accounts.map(\.name))
+    return payload.accountsByValue.filter { used.contains($0.name) || $0.value == nil }.map { account in
+      let value = payload.value(of: account)
       return AccountLine(
-        account: account, value: row.value, today: money(account.dayChange, sign: true),
-        gain: money(account.gain, sign: true),
-        share: row.value == nil ? "—" : s.privacy ? Format.mask : shownPercent(row.weight), worth: money(row.value))
+        account: account, value: value, today: money(account.dayChange, sign: true),
+        gain: money(account.gain, sign: true), share: payload.share(of: account) ?? "—", worth: money(value))
     }
   }
 
@@ -128,7 +127,7 @@ struct OverviewWorkspace: View {
     let lines = accountLines
     let total = AccountColumnTotals(
       today: money(s.dayChange, sign: true), gain: money(s.unrealized, sign: true),
-      share: s.privacy ? Format.mask : 1.0.formatted(.percent.precision(.fractionLength(0))), value: money(s.netWorth))
+      share: payload.sharesTotal ?? "", value: money(s.netWorth))
     var all: [LedgerColumn<AccountColumn>] = [
       .text(.name, String(localized: "Account")),
       .figure(.today, String(localized: "Today"), fitting: lines.map(\.today) + [total.today]),
@@ -136,8 +135,7 @@ struct OverviewWorkspace: View {
       .figure(.share, String(localized: "Share"), fitting: lines.map(\.share) + [total.share]),
       .figure(.value, String(localized: "Value"), fitting: lines.map(\.worth) + [total.value]),
     ]
-    // One account is all of it.
-    if lines.count < 2 { all.removeAll { $0.id == .share } }
+    if !payload.sharesNetWorth { all.removeAll { $0.id == .share } }
     let columns = LedgerColumns(all, in: width, text: 190, dropping: [.share, .gain, .today])
     return LedgerSection(String(localized: "Accounts"), columns: columns) {
       ForEach(lines) { line in

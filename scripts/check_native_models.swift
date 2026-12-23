@@ -633,9 +633,29 @@ private func checkHoldings(_ data: Data) throws {
   status["base"] = .text("CAD")
   status["privacy"] = .bool(false)
   json["status"] = status
+  // The engine's own totals are a cent off the sum of the rounded rows. With a price missing, it has only the value of
+  // the rest, under `status`.
+  status["accounts"] = .array(
+    [("Fictional Margin", 5088.41, 50.884), ("Everyday TFSA", 2000.01, 20)].map { name, value, weight in
+      .object([
+        "name": .text(name), "type": .text("MARGIN"), "value": .number(value), "day_change": .number(4.01),
+        "day_change_pct": .number(0.2), "weight": .number(weight),
+      ])
+    })
+  json["status"] = status
   json["accounts"] = .array([
-    made(owned[0], ["id": .number(1), "name": .text("Everyday TFSA")]),
-    made(owned[0], ["id": .number(3), "name": .text("Fictional Margin")]),
+    made(
+      owned[0],
+      [
+        "id": .number(1), "name": .text("Everyday TFSA"), "value": .number(2000.01), "gain": .number(100.01),
+        "day_change": .number(4.01), "weight": .number(20.0001),
+      ]),
+    made(
+      owned[0],
+      [
+        "id": .number(3), "name": .text("Fictional Margin"), "value": .null, "gain": .null, "day_change": .null,
+        "weight": .null,
+      ]),
   ])
   json["positions"] = .array([
     position(1, "BOTH", 1000, gain: 100, today: -5), position(1, "SMALL", 50, today: 9), position(1, "GIC", 500),
@@ -697,7 +717,9 @@ private func checkHoldings(_ data: Data) throws {
       "Everyday TFSA", "BOTH", "GIC", "SMALL", "Cash Canadian dollars",
     ], "\(names(table))")
   let margin = table.rows[0]
-  precondition(margin.value == 5088.4 && margin.gain == 200 && margin.dayChange == -15 && margin.unvalued == 1)
+  precondition(margin.value == 5088.41 && margin.gain == nil && margin.dayChange == nil && margin.unvalued == 1)
+  let tfsa = table.rows[6]
+  precondition(tfsa.value == 2000.01 && tfsa.gain == 100.01 && tfsa.dayChange == 4.01 && tfsa.unvalued == 0)
   precondition(table.rows[3].missing == .price && table.rows[3].weight == nil && table.rows[3].value == nil)
   precondition(table.rows[2].detail == "HOME Fund · valued 2026-06-01")
   precondition(table.rows[8].detail == "4.2%, matures Apr 2029 · GIC Fund", table.rows[8].detail)
@@ -723,10 +745,18 @@ private func checkHoldings(_ data: Data) throws {
   let today = whole.table(HoldingsFilter(sort: LedgerSort(column: .today, order: .reverse)))
   precondition(names(today)[1...3] == ["BOTH", "HOME", "NONE"] && names(today)[7...9] == ["SMALL", "GIC", "BOTH"])
 
+  // The same totals as on the other pages, which read them from the payload.
+  let owners = whole.payload.accountsByValue
+  precondition(owners.map(\.id) == [3, 1] && owners.map(whole.payload.value) == [5088.41, 2000.01])
+  precondition(owners.map(whole.payload.dayPct) == [nil, 0.2])
+  precondition(owners.map(whole.payload.share) == ["50.9%", "20.0%"] && whole.payload.sharesTotal == "100%")
+
   // Filtered, the total is of the rows shown, with their part of net worth.
   let account = whole.table(HoldingsFilter(account: 1))
   precondition(names(account) == ["BOTH", "GIC", "SMALL", "Cash Canadian dollars"])
-  precondition(account.total.value == 2000 && account.total.weight == 20 && account.total.dayChange == 4)
+  precondition(account.total.value == 2000.01 && account.total.weight == 20 && account.total.dayChange == 4.01)
+  let found = whole.table(HoldingsFilter(search: "both", account: 1))
+  precondition(found.total.value == 1000 && found.total.gain == 100 && found.total.dayChange == -5)
   precondition(names(whole.table(HoldingsFilter(search: " small "))) == ["Everyday TFSA", "SMALL"])
   precondition(names(whole.table(HoldingsFilter(search: "usd"))) == ["Fictional Margin", "Cash US dollars"])
   precondition(names(whole.table(HoldingsFilter(assetClass: "real_estate"))) == ["Fictional Margin", "HOME"])
@@ -760,6 +790,8 @@ private func checkHoldings(_ data: Data) throws {
   let masked = try book().table(HoldingsFilter())
   precondition(masked.rows.filter(\.masksPrice).map(\.title) == ["BOTH", "HOME", "BOTH", "GIC", "SMALL"])
   precondition(masked.rows.allSatisfy { $0.weight == nil })
+  let debtor = try book().payload
+  precondition(debtor.accounts.allSatisfy { debtor.share(of: $0) == nil } && debtor.sharesTotal == nil)
 
   // Today's price and the cost on the year's range. A price past it is its new end; a cost past it stays at the end.
   func range(_ price: JSON, _ low: JSON, _ high: JSON, cost: JSON = .number(12)) throws -> PriceRange? {

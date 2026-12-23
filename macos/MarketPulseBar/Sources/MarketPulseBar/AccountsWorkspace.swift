@@ -87,14 +87,11 @@ struct AccountsWorkspace: View {
 
   private var accounts: some View {
     let columns = self.columns
-    // Largest first, as on Overview.
-    let sorted = payload.accounts.sorted {
-      (payload.value(of: $0) ?? -.infinity) > (payload.value(of: $1) ?? -.infinity)
-    }
     return VStack(alignment: .leading, spacing: 0) {
       LedgerHeader(columns)
       LedgerList(
-        sorted, columns: columns, selection: $draft.selection, open: { _ in openDetails() }, peek: toggleDetails
+        payload.accountsByValue, columns: columns, selection: $draft.selection, open: { _ in openDetails() },
+        peek: toggleDetails
       ) {
         cell($1, $0)
       } menu: { a in
@@ -128,7 +125,7 @@ struct AccountsWorkspace: View {
     case .today:
       LedgerCell.change(
         a.dayChange, Format.money(a.dayChange, base, privacy: privacy, sign: true),
-        detail: a.dayChange == nil ? nil : payload.dayPct(of: a).map(Format.pct), privacy: privacy)
+        detail: payload.dayPct(of: a).map(Format.pct), privacy: privacy)
     case .gain:
       LedgerCell.change(
         a.gain, Format.money(a.gain, base, privacy: privacy, sign: true), detail: a.gainPct.map(Format.pct),
@@ -162,7 +159,7 @@ struct AccountsWorkspace: View {
         s.unrealized, Format.money(s.unrealized, s.base, privacy: s.privacy, sign: true),
         detail: s.unrealized == nil ? nil : Format.pct(s.unrealizedPct), privacy: s.privacy)
     case .share:
-      if payload.accounts.allSatisfy({ payload.share(of: $0) != nil }) { LedgerCell(100.formatted(.percent)) }
+      if let total = payload.sharesTotal { LedgerCell(total) }
     case .value: figure(s.netWorth, s.base, privacy: s.privacy)
     }
   }
@@ -440,28 +437,4 @@ struct AccountDetails: View {
 extension DesktopAccount {
   /// "TFSA, Wealthsimple".
   fileprivate var place: String { [Self.typeLabel(type), institution].filter { !$0.isEmpty }.joined(separator: ", ") }
-}
-
-extension DesktopPayload {
-  /// An engine from before `accounts` had values lists them by name under `status`.
-  fileprivate func value(of a: DesktopAccount) -> Double? { a.value ?? row(a)?.value }
-
-  /// The day's change, in percent.
-  fileprivate func dayPct(of a: DesktopAccount) -> Double? { row(a)?.dayChangePct }
-
-  private func row(_ a: DesktopAccount) -> AccountRow? { status.accounts.first { $0.name == a.name } }
-
-  /// There's more than one account to share a positive net worth, and every share lies between 0 and 100%. An
-  /// account in debt (overdrawn cash) has a negative share and pushes the others' past the whole, which reads
-  /// as nonsense, so then no row shows one. The tolerance absorbs rounding left in a cash balance.
-  fileprivate var sharesNetWorth: Bool {
-    accounts.count > 1 && (status.netWorth ?? 0) > 0
-      && status.accounts.allSatisfy { (-0.05...100.05).contains($0.weight) }
-  }
-
-  /// The account's share of net worth ("23.4%"), masked in privacy mode.
-  fileprivate func share(of a: DesktopAccount) -> String? {
-    guard sharesNetWorth, let weight = a.weight ?? row(a)?.weight else { return nil }
-    return status.privacy ? Format.mask : shownPercent(weight)
-  }
 }

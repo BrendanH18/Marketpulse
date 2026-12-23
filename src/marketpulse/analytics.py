@@ -471,14 +471,30 @@ def statement(
     if any(amount and fx.rate(currency) is None for part in parts for amount, currency in part):
         return None
     contributed, withdrawn, sold, income, paid_fees, cost = (
-        round(sum(fx.convert(amount, currency) or 0.0 for amount, currency in part), 2) + 0.0 for part in parts
+        sum(fx.convert(amount, currency) or 0.0 for amount, currency in part) for part in parts
     )
-    worth = round(value, 2) + 0.0
-    other = round(cost - (contributed - withdrawn + sold + income + paid_fees), 2) + 0.0
-    if abs(other) < 0.05:  # only what rounding six figures leaves
-        other = 0.0
-    held = round(worth - (contributed - withdrawn + sold + income + paid_fees + other), 2) + 0.0
-    return Statement(contributed, withdrawn, held, sold, income, paid_fees, other, worth)
+    # In the order of the sum in `Statement`, with the sign each has in it.
+    exact = {
+        "contributed": contributed,
+        "withdrawn": -withdrawn,
+        "held_gain": value - cost,
+        "sold_gain": sold,
+        "income": income,
+        "fees": paid_fees,
+        "other": cost - (contributed - withdrawn + sold + income + paid_fees),
+    }
+    shown = {name: round(amount, 2) for name, amount in exact.items()}
+    worth = round(value, 2)
+    # Rounded one by one, they can come to a few cents more or less than the value. Each of those cents goes to the
+    # figure whose own rounding is furthest off, so an amount that was exact stays so; and never to the gain on what's
+    # held, which is on every other page too.
+    cents = round((worth - sum(shown.values())) * 100)
+    step = math.copysign(0.01, cents)
+    for _ in range(abs(cents)):
+        name = max(exact.keys() - {"held_gain", "other"}, key=lambda n: ((exact[n] - shown[n]) * step, n))
+        shown[name] = round(shown[name] + step, 2)
+    shown["withdrawn"] = -shown["withdrawn"]
+    return Statement(**{name: amount + 0.0 for name, amount in shown.items()}, value=worth + 0.0)
 
 
 # ── Allocation ────────────────────────────────────────────────────────────────

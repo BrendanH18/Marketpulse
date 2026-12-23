@@ -22,6 +22,7 @@ struct PopoverView: View {
                 status: status, palette: p, demo: model.demo, offline: model.showsStaleQuotes,
                 // An older snapshot's, once only `status --json` answers.
                 securities: model.statusFromSnapshot ? model.desktop?.securities : nil,
+                accounts: model.statusFromSnapshot ? model.desktop?.accounts ?? [] : [],
                 alerts: model.desktop?.alerts ?? [])
             }.equatable()
           } else if model.refreshError == nil {
@@ -77,6 +78,8 @@ private struct Glance: View {
   let offline: Bool
   /// nil when only `status --json` answered.
   let securities: [DesktopSecurity]?
+  /// The window's accounts, whose change today is unknown when a price is missing; empty then too.
+  let accounts: [DesktopAccount]
   /// The window's alerts, which carry what `status --json` words in English.
   let alerts: [DesktopAlert]
 
@@ -87,7 +90,7 @@ private struct Glance: View {
     }
     VStack(alignment: .leading, spacing: 18) {
       GlanceValue(status: status, palette: palette, demo: demo, offline: offline)
-      if !status.accounts.isEmpty { accounts }
+      if !status.accounts.isEmpty { accountRows }
       movers
       if !triggered.isEmpty {
         PopoverTable(String(localized: "Triggered alerts"), palette: palette) {
@@ -112,14 +115,15 @@ private struct Glance: View {
     Format.money(value, status.base, privacy: status.privacy, sign: sign)
   }
 
-  private var accounts: some View {
+  private var accountRows: some View {
     PopoverTable(
       String(localized: "Accounts"), [String(localized: "Today"), String(localized: "Value")], palette: palette
     ) {
       ForEach(status.accounts) { account in
+        let change = accounts.isEmpty ? account.dayChange : accounts.first { $0.name == account.name }?.dayChange
         PopoverRow(
-          account.name, money(account.dayChange, sign: true), money(account.value), palette: palette,
-          tint: palette.change(account.dayChange, privacy: status.privacy)
+          account.name, money(change, sign: true), money(account.value), palette: palette,
+          tint: palette.change(change, privacy: status.privacy)
         ).help(DesktopAccount.typeLabel(account.type))
       }
       if status.accounts.count > 1 {

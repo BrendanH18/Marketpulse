@@ -1653,6 +1653,11 @@ final class ShownDays: @unchecked Sendable {
 
 func shownDay(_ raw: String) -> String { ShownDays.shared.text(raw) }
 
+/// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
+func shownPercent(_ value: Double) -> String {
+  (value / 100).formatted(.percent.precision(.fractionLength(1)))
+}
+
 /// A value filling in an engine message: text (a symbol, an account, a list of them) or a number (a quantity).
 enum MessageArg: Decodable, Hashable {
   case text(String)

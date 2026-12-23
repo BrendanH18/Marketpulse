@@ -37,8 +37,8 @@ struct HoldingsFilter: Equatable {
   var sort = LedgerSort<HoldingsColumn>.standard
 
   var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
-  /// Something may be left out.
-  var narrowed: Bool { !query.isEmpty || account != 0 || !assetClass.isEmpty }
+  /// An account's rows are all there, or none of them.
+  var wholeAccounts: Bool { query.isEmpty && assetClass.isEmpty }
 }
 
 /// One row: a holding, a cash balance, the account the ones under it are in, or the total. nil is unknown,
@@ -89,6 +89,17 @@ struct HoldingsRow: Identifiable, Equatable {
   var missing: Missing?
   /// How many of the rows a sum is of have no value: they aren't in it.
   var unvalued = 0
+
+  /// The account's own totals, as on every other page, in place of the sum of its rows. Its gain and its change are
+  /// unknown when a price is missing, and blank when it holds only cash. An older engine has only the sum.
+  func with(totalsOf account: DesktopAccount, in payload: DesktopPayload) -> HoldingsRow {
+    var row = self
+    let known = unvalued == 0
+    row.value = payload.value(of: account) ?? value
+    row.gain = gain == nil ? nil : account.gain ?? (known ? gain : nil)
+    row.dayChange = dayChange == nil ? nil : account.dayChange ?? (known ? dayChange : nil)
+    return row
+  }
 
   var isAccount: Bool { if case .account = id { true } else { false } }
   var isCash: Bool { if case .cash = id { true } else { false } }
@@ -215,7 +226,8 @@ final class HoldingsBook {
       let groups = AccountHoldings.grouped(held, cash: balances, accounts: payload.accounts, netWorth: netWorth)
         .sorted { ($0.total.value, $1.id) > ($1.total.value, $0.id) }
       for group in groups {
-        rows.append(sum(group.total, id: .account(group.id), title: group.account.name))
+        let total = sum(group.total, id: .account(group.id), title: group.account.name)
+        rows.append(filter.wholeAccounts ? total.with(totalsOf: group.account, in: payload) : total)
         rows += group.positions.map { row($0) } + group.cash.map { row($0) }
       }
     } else {
@@ -226,7 +238,7 @@ final class HoldingsBook {
     for row in rows where !row.isAccount {
       total.add(value: row.value, gain: row.gain, dayChange: row.dayChange, weight: row.weight)
     }
-    return HoldingsTable(rows: rows, total: filter.narrowed ? narrowed(total) : whole(total))
+    return HoldingsTable(rows: rows, total: self.total(total, under: filter))
   }
 
   private func matches(_ query: String, _ text: [String]) -> Bool {
@@ -345,18 +357,20 @@ final class HoldingsBook {
     return row
   }
 
-  /// What the rows let through come to, and their part of net worth.
-  private func narrowed(_ total: HoldingsTotal) -> HoldingsRow {
+  /// What the rows come to: the portfolio's own totals, one account's, or the sum of what a search or a class
+  /// lets through, which has a part of net worth too.
+  private func total(_ total: HoldingsTotal, under filter: HoldingsFilter) -> HoldingsRow {
+    guard filter.account != 0 || !filter.wholeAccounts else {
+      var row = sum(total, id: .total, title: String(localized: "Net worth"))
+      let status = payload.status
+      (row.value, row.gain, row.dayChange) = (status.netWorth, status.unrealized, status.dayChange)
+      return row
+    }
     var row = sum(total, id: .total, title: String(localized: "Total"))
+    if filter.wholeAccounts, let account = payload.accounts.first(where: { $0.id == filter.account }) {
+      row = row.with(totalsOf: account, in: payload)
+    }
     row.weight = share(total.weight, of: row.value)
-    return row
-  }
-
-  /// Every row adds up to the portfolio's own totals, as in Overview.
-  private func whole(_ total: HoldingsTotal) -> HoldingsRow {
-    var row = sum(total, id: .total, title: String(localized: "Net worth"))
-    let status = payload.status
-    (row.value, row.gain, row.dayChange) = (status.netWorth, status.unrealized, status.dayChange)
     return row
   }
 

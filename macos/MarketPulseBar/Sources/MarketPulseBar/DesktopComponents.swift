@@ -225,11 +225,6 @@ struct ClassSwatch: View {
   }
 }
 
-/// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
-func shownPercent(_ value: Double) -> String {
-  (value / 100).formatted(.percent.precision(.fractionLength(1)))
-}
-
 func accountName(_ id: Int, _ payload: DesktopPayload) -> String {
   payload.accounts.first { $0.id == id }?.name ?? String(localized: "Account #\(id)")
 }

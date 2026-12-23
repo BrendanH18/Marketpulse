@@ -268,14 +268,12 @@ struct PaletteCatalog {
       ) { $1.show(.holding(security.symbol)) }
     }
     symbols = securities.map { Symbol(code: $0.symbol, held: $0.held, priced: $0.kind == "market") }
-    // One name per account, as in `DesktopPayload`'s own lists of them.
-    let values = Dictionary(status.accounts.map { ($0.name, $0.value) }) { first, _ in first }
     let accounts = payload.accounts.map { account in
       let type = DesktopAccount.typeLabel(account.type)
       return PaletteItem(
         "account \(account.id)", Workspace.accounts.icon, account.name, name: type,
         detail: joined(type == account.name ? "" : type, account.institution),
-        also: [account.type, account.institution], trailing: money(values[account.name] ?? nil)
+        also: [account.type, account.institution], trailing: money(payload.value(of: account))
       ) { $1.show(.account(account.id)) }
     }
     let watchlist = String(localized: "in Watchlist")

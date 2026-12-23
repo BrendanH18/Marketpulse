@@ -718,6 +718,28 @@ def test_the_statement_adds_up_over_every_kind_of_entry(tracker, store, everythi
     assert report["held_gain"] == pytest.approx(view.unrealized + archived_gain, abs=0.03)
 
 
+def test_the_gain_on_what_is_held_is_the_one_on_every_other_page(tracker, store, fake):
+    """The cents that rounding leaves used to go to it, so Performance could be a cent off Overview."""
+    account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, currency="USD", track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, "2025-01-02", amount=1000.10, ccy="USD")
+    add_txn(store, account, TxnType.FEE, "2025-01-02", amount=10, ccy="CAD")
+    add_txn(store, account, TxnType.BUY, "2025-01-03", "AAPL", 3, 100.11, ccy="USD")
+    add_txn(store, account, TxnType.SELL, "2025-01-04", "AAPL", 1, 101.37, ccy="USD")
+    add_txn(store, account, TxnType.INTEREST, "2025-01-05", amount=3.33, ccy="USD")
+    fake.set_quote("AAPL", 100.72, 100.0, "USD")
+    off = 0
+    for rate in (1.3701, 1.3703, 1.3712, 1.3734, 1.3755, 1.3767, 1.3789, 1.3791):
+        fake.set_quote("USDCAD=X", rate, rate, "CAD")
+        tracker.market.clear_cache()
+        view = tracker.valuation(record=False)
+        report = performance_report(tracker)["statement"]
+        assert balances(report) and report["held_gain"] == round(view.unrealized, 2)
+        assert report["fees"] == -10.0  # an amount that was exact stays so
+        others = sum(round(usd * rate, 2) for usd in (1000.10, 101.37 - 100.11, 3.33)) - 10
+        off += round(report["value"] - others, 2) != report["held_gain"]  # what it used to be
+    assert off
+
+
 def test_an_increase_in_cost_that_nobody_paid_is_other(tracker, store, everything):
     tracker.valuation(record=False)  # saves the prices
     before = performance_report(tracker)["statement"]
