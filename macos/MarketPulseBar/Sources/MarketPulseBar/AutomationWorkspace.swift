@@ -93,21 +93,19 @@ struct AutomationWorkspace: View {
       TimelineView(.everyMinute) { _ in
         state(prices, checked) { RefreshNowButton(model: model) }
       }
-      state(valueSaved, String(localized: "One is saved each day for your charts, once every price is current.")) {
+      state(valueSaved, String(localized: "Saved each day for your charts, once every price is current.")) {
         EmptyView()
       }
-      state(
-        alerts,
-        String(
-          localized: "Checked at each refresh. One that went off is ready again once its condition is no longer met.")
-      ) {
+      state(alerts, alertsOn == 0 ? noAlerts : checkedAlerts) {
         Button("Show Alerts") { model.showWorkspace(.watchlist) }
       }
       state(
         backedUp,
-        payload.storage?.backups?.isEmpty == false || payload.demo
-          ? String(localized: "One is made each day, and before every import and restore.")
-          : String(localized: "A backup is created once your ledger contains transactions.")
+        payload.demo
+          ? String(localized: "Your own portfolio is backed up each day.")
+          : payload.storage?.backups?.isEmpty == false
+            ? String(localized: "A backup is made each day, and before every import and restore.")
+            : String(localized: "A backup is created once your ledger contains transactions.")
       ) {
         Button("Back up now") {
           Task {
@@ -178,8 +176,17 @@ struct AutomationWorkspace: View {
       ? String(localized: "Today's value is saved") : String(localized: "Last value saved on \(shownDay(day))")
   }
 
+  private var alertsOn: Int { payload.alerts.filter(\.active).count }
+  private var noAlerts: String {
+    String(localized: "Create one in Watchlist to hear when a price gets where you want it.")
+  }
+  private var checkedAlerts: String {
+    String(
+      localized: "Checked at each refresh. An alert that went off is ready again once its condition is no longer met.")
+  }
+
   private var alerts: String {
-    switch payload.alerts.filter(\.active).count {
+    switch alertsOn {
     case 0: String(localized: "No price alerts are on")
     case 1: String(localized: "1 price alert is on")
     case let count: String(localized: "\(count) price alerts are on")
@@ -294,20 +301,21 @@ private struct PriceSources: View {
 
   var body: some View {
     LedgerSection(String(localized: "Where prices come from")) {
-      if providers.isEmpty {
-        EmptyLine(
-          demo
-            ? String(localized: "The demo uses fictional prices, so no quote provider is contacted.")
-            : String(localized: "Provider status appears here after the next refresh."))
-      }
-      ForEach(providers) { row($0) }
-      if offersFallback && !providers.contains(where: { !$0.primary }) {
-        LedgerLine {
-          LedgerLabel(
-            String(localized: "No fallback provider is set up"),
-            detail: String(localized: "One keeps prices current when the first can't be reached."))
-          Spacer(minLength: 0)
-          Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(demo)
+      if demo {
+        EmptyLine(String(localized: "The demo uses fictional prices, so no quote provider is contacted."))
+      } else {
+        if providers.isEmpty {
+          EmptyLine(String(localized: "Provider status appears here after the next refresh."))
+        }
+        ForEach(providers) { row($0) }
+        if offersFallback && !providers.contains(where: { !$0.primary }) {
+          LedgerLine {
+            LedgerLabel(
+              String(localized: "No fallback provider is set up"),
+              detail: String(localized: "One keeps prices current when the first can't be reached."))
+            Spacer(minLength: 0)
+            Button("Set Up…") { model.showSettingsWindow(tab: 0) }
+          }
         }
       }
     }

@@ -24,7 +24,7 @@ struct WelcomeSheet: View {
         ).disabled(model.demoOnly)
         WelcomeChoice(
           title: String(localized: "Import a CSV"), icon: "square.and.arrow.down",
-          detail: String(localized: "From your broker. You'll see what it adds before anything is saved."),
+          detail: String(localized: "From your broker. Nothing is saved until you say so."),
           action: importCSV
         ).disabled(model.demoOnly)
         if model.demo {
@@ -38,7 +38,7 @@ struct WelcomeSheet: View {
         } else {
           WelcomeChoice(
             title: String(localized: "Explore a demo portfolio"), icon: "sparkles",
-            detail: String(localized: "Fictional investments to look around in. Leave it whenever you like."),
+            detail: String(localized: "Fictional investments to look around in."),
             action: exploreDemo
           ).disabled(!model.canEnterDemo)
         }

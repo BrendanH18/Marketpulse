@@ -277,7 +277,7 @@ STATES = [
     ),
     State(
         "record-transfer",
-        [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" Transfer']
+        [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" "Transfer in kind"']
         + ['choose "To account" "Retirement RRSP"', "focus Symbol", "type voo", "focus Quantity", "type 5"],
         ["press Cancel"],
         sheet=True,
@@ -285,7 +285,7 @@ STATES = [
     ),
     State(
         "record-split",
-        [RECORD, 'choose "Other types of transaction" Split', "focus Symbol", "type vfv.to", "focus Note"],
+        [RECORD, 'choose "Other types of transaction" "Stock split"', "focus Symbol", "type vfv.to", "focus Note"],
         ["press Cancel"],
         sheet=True,
         once=True,
@@ -297,11 +297,11 @@ STATES = [
         sheet=True,
         once=True,
     ),
-    State("account-new", ["workspace Accounts", "press Add account…"], ["press Cancel"], sheet=True, once=True),
+    State("account-new", ["workspace Accounts", 'press "Add account…"'], ["press Cancel"], sheet=True, once=True),
     State("room", ["workspace Accounts", 'press "Update TFSA room"'], ["press Cancel"], sheet=True, once=True),
     State(
         "asset-gic",
-        ["workspace Holdings", 'choose "Add asset" "GIC or bond…"', "focus Symbol", "type gic-2", "press Add asset"],
+        ["workspace Holdings", 'choose "Add asset" "GIC or bond…"', "focus Symbol", "type gic-2", 'press "Add asset"'],
         ["press Cancel"],
         sheet=True,
         once=True,
@@ -358,7 +358,7 @@ OTHER_LEDGERS = {
         State("entries-accounts", ["workspace Accounts"], [], widths=(1200,)),
         State(
             "entries-value",
-            ["workspace Holdings", "select CABIN", "press Update value…"],
+            ["workspace Holdings", "select CABIN", 'press "Update value…"'],
             ["press Cancel", "deselect CABIN"],
             sheet=True,
             widths=(1200,),

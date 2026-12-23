@@ -407,28 +407,3 @@ struct LedgerSearchField: View {
     .background(Studio.raised, in: RoundedRectangle(cornerRadius: 6))
   }
 }
-
-struct RoomRemaining: View {
-  let room: ContributionRoom
-  let privacy: Bool
-
-  var body: some View {
-    if let remaining = room.remaining {
-      Text(Format.money(remaining, "CAD", privacy: privacy))
-        .foregroundStyle(Studio.change(remaining, privacy: privacy))
-        .monospacedDigit()
-    } else {
-      let details = privacy ? "" : (room.missingFx ?? []).map { "\($0.currency) · \($0.date)" }.joined(separator: "\n")
-      VStack(alignment: .trailing, spacing: 2) {
-        let missingTransferPrice = (room.missingTransferValues ?? 0) > 0
-        if missingTransferPrice {
-          Text("Enter the market price on in-kind transfers")
-        }
-        if !missingTransferPrice || room.missingFx?.isEmpty == false {
-          Text("Historical exchange rates unavailable").help(details)
-        }
-      }
-      .foregroundStyle(Studio.caution)
-    }
-  }
-}

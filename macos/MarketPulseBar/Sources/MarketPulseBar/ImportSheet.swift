@@ -114,7 +114,7 @@ struct ImportSheet: View {
           if issues.isEmpty {
             ForEach(preview.skipped) { issue in row(columns, issue.line, issue.reason, nil) }
           } else {
-            ForEach(issues) { issue in row(columns, issue.line, issue.localizedReason, inFile(issue)) }
+            ForEach(issues) { issue in row(columns, issue.line, reason(issue), inFile(issue)) }
           }
         }
       }.frame(maxHeight: 200).scrollBounceBehavior(.basedOnSize)
@@ -127,10 +127,17 @@ struct ImportSheet: View {
     LedgerRow(columns) { column in
       switch column {
       case .line: LedgerCell(line.formatted(.number.grouping(.never)), spoken: String(localized: "Line \(line)"))
-      case .reason: Text(verbatim: reason).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+      case .reason:
+        Text(verbatim: reason.startingALine).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
       case .value: LedgerCell(value ?? "—", tint: Studio.muted).help(value ?? "")
       }
     }
+  }
+
+  /// Privacy mode hides how many a sale of more than is held was for.
+  private func reason(_ issue: ImportRowIssue) -> String {
+    privacy && issue.args?["held"] != nil
+      ? String(localized: "More than the account held then.") : issue.localizedReason
   }
 
   /// "Quantity: -5". The value comes from the file and may be an amount, so privacy mode hides it.

@@ -655,7 +655,7 @@ enum BridgeDate {
   }
 
   /// "Today at 7:56 PM", or "Dec 20, 2026 at 7:56 PM", for a table's rows.
-  static func shown(_ date: Date) -> String { shownFormatter.string(from: date) }
+  static func shown(_ date: Date) -> String { shownFormatter.string(from: date).startingALine }
 
   private static let shownFormatter: DateFormatter = {
     let formatter = DateFormatter()
@@ -1677,6 +1677,12 @@ struct DesktopWarning: Decodable, Hashable {
       return String(localized: "\(date): \(message)")
     }
   }
+}
+
+extension String {
+  /// With a capital first: French writes "aujourd'hui" and weekdays small, and the engine its reasons, also
+  /// where they start a line.
+  var startingALine: String { prefix(1).localizedUppercase + dropFirst() }
 }
 
 /// The engine's coded messages in the user's language. Each English template mirrors the

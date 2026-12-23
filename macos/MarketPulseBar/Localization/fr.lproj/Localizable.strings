@@ -118,8 +118,8 @@
 "Archived accounts are listed in Settings › Data, to unarchive them" = "Les comptes archivés figurent dans Réglages › Données, pour les désarchiver";
 "Edit %@" = "Modifier %@";
 "Contribution room" = "Droits de cotisation";
-"Historical exchange rates unavailable" = "Taux de change historiques indisponibles";
-"Enter the market price on in-kind transfers" = "Indiquez le prix du marché pour les transferts en nature";
+"Some exchange rates are missing." = "Des taux de change manquent.";
+"Exchange rates are missing: %@." = "Taux de change manquants : %@.";
 "Not set yet" = "Pas encore défini";
 "Set…" = "Définir…";
 "Update…" = "Mettre à jour…";
@@ -151,7 +151,7 @@
 "Filing requirement undetermined" = "Obligation de produire la déclaration indéterminée";
 "Needs attention" = "À vérifier";
 "Net capital gain" = "Gain en capital net";
-"Proceeds %@ · Cost %@" = "Produit %@ · Coût %@";
+"Proceeds %@" = "Produit %@";
 "Taxable capital gain" = "Gain en capital imposable";
 "A net loss isn't taxable; it can be carried to other years" = "Une perte nette n’est pas imposable; elle peut être reportée à d’autres années";
 "%@ of the net gain is included" = "%@ du gain net est inclus";
@@ -186,10 +186,13 @@
 "%@: needs a transfer price (%@ per unit) and a %@/%@ exchange rate" = "%1$@ : il manque le prix du transfert (%2$@ par unité) et le taux de change %3$@/%4$@";
 "Edit transaction #%lld" = "Modifier l’opération #%lld";
 "an archived account" = "un compte archivé";
-"%@ · %@: moved from %@ into a registered account at a loss. The %@ loss is never allowed." = "%@ · %@ : transféré depuis %@ vers un compte enregistré à perte. La perte de %@ n’est jamais admise.";
-"%@ · %@: %@ of a %@ loss is superficial." = "%@ · %@ : %@ d’une perte de %@ est une perte apparente.";
-"You sold %@, bought %@ within 30 days before or after, and held %@ 30 days later." = "Vous avez vendu %@, acheté %@ dans les 30 jours avant ou après, et détenu %@ 30 jours plus tard.";
-"The 30 days aren't over yet, so this can still change." = "Les 30 jours ne sont pas écoulés, alors cela peut encore changer.";
+"A loss on moving shares from %@ into a registered account is never allowed." = "Une perte sur un transfert de %@ vers un compte enregistré n’est jamais admise.";
+"of a %@ loss" = "d’une perte de %@";
+"You sold %@, bought %@ within 30 days before or after, and still held %@ at the end." = "Vous en avez vendu %@, acheté %@ dans les 30 jours avant ou après, et en déteniez encore %@ à la fin.";
+"You sold %@, bought %@ within 30 days before or after, and now hold %@. The 30 days aren't over yet, so this can still change." = "Vous en avez vendu %@, acheté %@ dans les 30 jours avant ou après, et en détenez maintenant %@. Les 30 jours ne sont pas écoulés, alors cela peut encore changer.";
+"The same shares were bought within 30 days before or after the sale." = "Les mêmes actions ont été achetées dans les 30 jours avant ou après la vente.";
+"%@, sold %@" = "%@, vendu le %@";
+"%@, moved %@" = "%@, transféré le %@";
 "Enter your TFSA, RRSP, or FHSA room in Accounts to see what's left." = "Saisissez vos droits CELI, REER ou CELIAPP dans Comptes pour voir ce qu’il reste.";
 "Collapsed" = "Réduit";
 "Expanded" = "Développé";
@@ -373,7 +376,7 @@
 /* Contribution room sheet */
 "It's in CRA My Account and on your notice of assessment." = "Le montant figure dans Mon dossier de l’ARC et sur votre avis de cotisation.";
 "Enter the amount from CRA. It can be zero or less." = "Entrez le montant de l’ARC. Il peut être nul ou négatif.";
-"Room on January 1 of" = "Droits au 1er janvier";
+"On January 1," = "Au 1er janvier";
 "Room in CAD" = "Droits en CAD";
 "Replaces the room you entered before: %@ on January 1, %@." = "Remplace les droits entrés auparavant : %@ au 1er janvier %@.";
 "Save room" = "Enregistrer les droits";
@@ -494,8 +497,8 @@
 /* Welcome sheet */
 "See what you own, what it cost you and what it earns, across your TFSA, RRSP, FHSA and other accounts." = "Voyez ce que vous possédez, ce que cela vous a coûté et ce que cela rapporte, dans vos comptes CELI, REER, CELIAPP et autres.";
 "Then record what you bought or deposited." = "Inscrivez ensuite vos achats ou vos dépôts.";
-"From your broker. You'll see what it adds before anything is saved." = "De votre courtier. Vous verrez ce qui s’ajoute avant tout enregistrement.";
-"Fictional investments to look around in. Leave it whenever you like." = "Des placements fictifs pour faire le tour. Quittez-la quand vous voulez.";
+"From your broker. Nothing is saved until you say so." = "De votre courtier. Rien n’est enregistré sans votre accord.";
+"Fictional investments to look around in." = "Des placements fictifs pour faire le tour.";
 "Your portfolio stays on this Mac, in %@. MarketPulse goes online only for prices, exchange rates and the update check." = "Votre portefeuille reste sur ce Mac, dans %@. MarketPulse ne va en ligne que pour les cours, les taux de change et la recherche de mises à jour.";
 "Welcome to MarketPulse" = "Bienvenue dans MarketPulse";
 "Create your first account" = "Créer votre premier compte";
@@ -1245,14 +1248,17 @@
 "Today's value is saved" = "La valeur du jour est enregistrée";
 "Last value saved on %@" = "Dernière valeur enregistrée le %@";
 "No value saved yet" = "Aucune valeur enregistrée";
-"One is saved each day for your charts, once every price is current." = "Une valeur est enregistrée chaque jour pour vos graphiques, dès que tous les cours sont à jour.";
+"Saved each day for your charts, once every price is current." = "Enregistrée chaque jour pour vos graphiques, dès que tous les cours sont à jour.";
 "No price alerts are on" = "Aucune alerte de prix active";
 "1 price alert is on" = "1 alerte de prix active";
 "%lld price alerts are on" = "%lld alertes de prix actives";
-"Checked at each refresh. One that went off is ready again once its condition is no longer met." = "Vérifiées à chaque actualisation. Une alerte déclenchée se réarme dès que sa condition n’est plus remplie.";
+"Checked at each refresh. An alert that went off is ready again once its condition is no longer met." = "Vérifiées à chaque actualisation. Une alerte déclenchée se réarme dès que sa condition n’est plus remplie.";
+"Create one in Watchlist to hear when a price gets where you want it." = "Créez-en une dans la liste de suivi pour savoir quand un cours atteint votre seuil.";
 "Show Alerts" = "Voir les alertes";
 "The demo isn't backed up" = "La démo n’est pas sauvegardée";
-"One is made each day, and before every import and restore." = "Une sauvegarde est faite chaque jour, et avant chaque importation et restauration.";
+"A backup is made each day, and before every import and restore." = "Une sauvegarde est faite chaque jour, et avant chaque importation et restauration.";
+"Your own portfolio is backed up each day." = "Votre propre portefeuille est sauvegardé chaque jour.";
+"More than the account held then." = "Plus que ce que le compte détenait à cette date.";
 "Closing the window keeps all of this going in the menu bar. Quitting MarketPulse stops it." = "Fermer la fenêtre laisse tout cela actif dans la barre des menus. Quitter MarketPulse l’arrête.";
 "How often prices refresh, launch at login, alerts and more" = "Fréquence d’actualisation, ouverture à la connexion et plus";
 "Where prices come from" = "D’où viennent les cours";

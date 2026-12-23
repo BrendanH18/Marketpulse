@@ -53,6 +53,7 @@ struct TaxWorkspace: View {
     }
     if width < Studio.twoColumns {
       statement(year, selected: selected, page)
+      issues(tax.issues)
       sales(tax, year, page)
       if let property { TaxForeignProperty(year: property, privacy: page.privacy) }
       room(tax, page)
@@ -64,9 +65,9 @@ struct TaxWorkspace: View {
           room(tax, page)
         }.frame(width: ((page.width - Studio.gap) * 0.46).rounded())
       }
+      issues(tax.issues)
       sales(tax, year, page)
     }
-    if !tax.issues.isEmpty { issues(tax.issues) }
     VStack(alignment: .leading, spacing: 0) {
       ForEach(tax.localizedNotes, id: \.self) { LedgerNote($0) }
     }
@@ -149,20 +150,39 @@ struct TaxWorkspace: View {
 
   // MARK: Around it
 
-  private func issues(_ issues: [TaxIssue]) -> some View {
-    LedgerSection(String(localized: "Needs attention")) {
-      ForEach(issues) { issue in
-        LedgerLine {
-          Text(shownDay(issue.date)).foregroundStyle(Studio.muted).frame(width: 90, alignment: .leading)
-          Text(
-            payload.status.privacy
-              ? String(localized: "Ledger warning details are hidden in privacy mode.") : issue.localizedMessage
-          ).foregroundStyle(Studio.caution).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+  /// What the ledger lacks, before the figures it could change.
+  @ViewBuilder private func issues(_ issues: [TaxIssue]) -> some View {
+    if !issues.isEmpty {
+      LedgerSection(String(localized: "Needs attention")) {
+        ForEach(issues) { issue in
+          LedgerLine {
+            Text(shownDay(issue.date)).foregroundStyle(Studio.muted).frame(width: 90, alignment: .leading)
+            Text(
+              payload.status.privacy
+                ? String(localized: "Ledger warning details are hidden in privacy mode.") : issue.localizedMessage
+            ).foregroundStyle(Studio.caution).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let transfer = unpriced(issue) {
+              Button("Edit…") { edit(transfer) }.needsEditing()
+                .accessibilityLabel(String(localized: "Edit transaction #\(transfer.id)"))
+            }
+          }
         }
+      } trailing: {
+        Text("May change these figures")
       }
-    } trailing: {
-      Text("May change these figures")
     }
+  }
+
+  /// The transfer that lacks a market price, when it's plain which one the issue is about.
+  private func unpriced(_ issue: TaxIssue) -> DesktopTransaction? {
+    guard !payload.demo, !payload.status.privacy, issue.code?.hasSuffix("_unpriced") == true,
+      let symbol = issue.args?["symbol"]?.text
+    else { return nil }
+    let transfers = payload.activity.filter {
+      $0.type == "TRANSFER" && $0.date == issue.date && $0.symbol == symbol && $0.price == 0
+    }
+    return transfers.count == 1 ? transfers[0] : nil
   }
 
   private func room(_ tax: TaxPayload, _ page: TaxPage) -> some View {
@@ -174,9 +194,16 @@ struct TaxWorkspace: View {
       }
       ForEach(tax.room) { room in
         LedgerLine {
-          LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: working(room, page))
+          VStack(alignment: .leading, spacing: 3) {
+            LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: working(room, page))
+            ForEach(missing(room), id: \.self) {
+              Text(verbatim: $0).font(Studio.detail).foregroundStyle(Studio.caution)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
           Spacer(minLength: 0)
-          RoomRemaining(room: room, privacy: page.privacy)
+          Text(verbatim: Format.money(room.remaining, "CAD", privacy: page.privacy)).monospacedDigit()
+            .foregroundStyle(Studio.change(room.remaining, privacy: page.privacy))
         }.accessibilityElement(children: .combine)
       }
       if !tax.room.isEmpty {
@@ -185,6 +212,24 @@ struct TaxWorkspace: View {
     } trailing: {
       if !tax.room.isEmpty { Text("What's left, in CAD") }
     }
+  }
+
+  /// Why what's left isn't known.
+  private func missing(_ room: ContributionRoom) -> [String] {
+    guard room.remaining == nil else { return [] }
+    var reasons: [String] = []
+    if (room.missingTransferValues ?? 0) > 0 {
+      reasons.append(String(localized: "Enter the market price of its in-kind transfers."))
+    }
+    let rates = room.missingFx ?? []
+    if reasons.isEmpty || !rates.isEmpty {
+      let days = payload.status.privacy ? [] : rates.map { "\($0.currency), \(shownDay($0.date))" }
+      reasons.append(
+        days.isEmpty
+          ? String(localized: "Some exchange rates are missing.")
+          : String(localized: "Exchange rates are missing: \(days.joined(separator: "; "))."))
+    }
+    return reasons
   }
 
   /// "7,000.00 on January 1, 2025 + 7,000.00 new room − 2,000.00 contributed": one term each.

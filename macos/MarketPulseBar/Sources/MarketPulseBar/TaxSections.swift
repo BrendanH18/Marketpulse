@@ -29,8 +29,8 @@ private struct TaxAnswer: View {
 extension TaxPage {
   /// A security's or a sale's figures on one line, under its name.
   fileprivate func folding(_ first: [String], _ proceeds: Double?, _ cost: Double?, _ denied: Double) -> String {
-    let (sold, paid) = (money(proceeds), money(cost))
-    var parts = first + [String(localized: "Proceeds \(sold) · Cost \(paid)")]
+    var parts =
+      first + [String(localized: "Proceeds \(money(proceeds))"), String(localized: "Cost base \(money(cost))")]
     if denied > 0 { parts.append(String(localized: "Denied \(money(denied))")) }
     return parts.joined(separator: " · ")
   }
@@ -238,8 +238,15 @@ struct TaxDeniedLosses: View {
     LedgerSection(String(localized: "Denied losses")) {
       ForEach(denied) { row in
         LedgerLine {
-          Text(verbatim: explanation(row)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-        }
+          LedgerLabel(title(row), detail: reason(row))
+          Spacer(minLength: 0)
+          VStack(alignment: .trailing, spacing: 3) {
+            Text(verbatim: page.money(row.denied)).monospacedDigit()
+            if row.superficial, let gain = row.gain {
+              Text("of a \(page.money(-gain)) loss").font(Studio.detail).foregroundStyle(Studio.muted)
+            }
+          }.fixedSize()
+        }.textSelection(.enabled).accessibilityElement(children: .combine)
       }
       if denied.contains(where: \.superficial) {
         LedgerNote(
@@ -253,30 +260,31 @@ struct TaxDeniedLosses: View {
     }
   }
 
-  private func explanation(_ r: TaxDisposition) -> String {
-    let denied = page.money(r.denied)
-    let account = r.archived ? String(localized: "an archived account") : r.accountLabel
+  private func title(_ r: TaxDisposition) -> String {
     let date = shownDay(r.date)
+    return r.deniedReason == "registered"
+      ? String(localized: "\(r.symbol), moved \(date)") : String(localized: "\(r.symbol), sold \(date)")
+  }
+
+  private func reason(_ r: TaxDisposition) -> String {
     if r.deniedReason == "registered" {
-      return String(
+      let account = r.archived ? String(localized: "an archived account") : r.accountLabel
+      return String(localized: "A loss on moving shares from \(account) into a registered account is never allowed.")
+    }
+    if page.privacy {
+      return String(localized: "The same shares were bought within 30 days before or after the sale.")
+    }
+    let sold = NumberInput.editable(r.quantity)
+    let bought = NumberInput.editable(r.acquiredInWindow)
+    let held = NumberInput.editable(r.heldAfterWindow)
+    return r.windowOpen
+      ? String(
         localized:
-          "\(date) · \(r.symbol): moved from \(account) into a registered account at a loss. The \(denied) loss is never allowed."
+          "You sold \(sold), bought \(bought) within 30 days before or after, and now hold \(held). The 30 days aren't over yet, so this can still change."
       )
-    }
-    let loss = page.money(r.gain.map { -$0 })
-    // One sentence each, joined: the translations keep their own word order.
-    var sentences = [String(localized: "\(date) · \(r.symbol): \(denied) of a \(loss) loss is superficial.")]
-    if !page.privacy {
-      let sold = NumberInput.editable(r.quantity)
-      let bought = NumberInput.editable(r.acquiredInWindow)
-      let held = NumberInput.editable(r.heldAfterWindow)
-      sentences.append(
-        String(
-          localized:
-            "You sold \(sold), bought \(bought) within 30 days before or after, and held \(held) 30 days later."))
-    }
-    if r.windowOpen { sentences.append(String(localized: "The 30 days aren't over yet, so this can still change.")) }
-    return sentences.joined(separator: " ")
+      : String(
+        localized:
+          "You sold \(sold), bought \(bought) within 30 days before or after, and still held \(held) at the end.")
   }
 }
 

@@ -183,8 +183,8 @@ struct RoomSheet: View {
             ForEach(ContributionRoom.types, id: \.self) { Text(verbatim: DesktopAccount.typeLabel($0)).tag($0) }
           }.labelsHidden()
         }
-        FormRow(String(localized: "Room on January 1 of")) {
-          Picker("Room on January 1 of", selection: $draft.year) {
+        FormRow(String(localized: "On January 1,")) {
+          Picker("On January 1,", selection: $draft.year) {
             ForEach(years, id: \.self) { Text(verbatim: String($0)).tag($0) }
           }.labelsHidden()
         }

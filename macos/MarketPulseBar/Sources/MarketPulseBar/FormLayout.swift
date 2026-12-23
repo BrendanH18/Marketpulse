@@ -254,7 +254,7 @@ struct FormTotal: View {
     }
     .textSelection(.enabled)
     // As high as the two lines it gets, so that the buttons stay where they are.
-    .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
     .padding(.top, 9).padding(.bottom, 8)
     .overlay(alignment: .top) { Hairline(color: Studio.rule) }
     .overlay(alignment: .bottom) {
