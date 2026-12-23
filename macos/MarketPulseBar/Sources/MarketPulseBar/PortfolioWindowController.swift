@@ -33,8 +33,8 @@ final class PortfolioWindowController: NSWindowController {
   }
 }
 
-/// Without the title bar's own line: a page's own rules are enough. SwiftUI asks for the automatic style again
-/// and again, and a window that has it draws the line for whichever workspace's scroll view last asked for one.
+/// Without the title bar's own line, which `PortfolioWindow` draws. SwiftUI asks for the automatic style again and
+/// again, and a window that has it draws a line for whichever workspace's scroll view last asked for one.
 private final class LedgerWindow: NSWindow {
   override var titlebarSeparatorStyle: NSTitlebarSeparatorStyle {
     get { super.titlebarSeparatorStyle }

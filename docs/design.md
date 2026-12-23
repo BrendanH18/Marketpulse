@@ -22,7 +22,7 @@ panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (for
    adds up the rows over it.
 5. **Numbers are right-aligned with tabular digits, and so are their headers.** Text is
    left-aligned.
-6. **The page title appears once,** in the toolbar, with a one-line subtitle.
+6. **The page title appears once,** in the toolbar, with a one-line subtitle and always a hairline under it.
 7. **One word per thing.** "Transaction" and "Activity", "holding", "Record", "price" for what a market
    quotes, "exchange rate" (never "FX rate"), and an alert as `DesktopAlert.words` has it. Sentence case,
    no tracked capitals, no labels in capitals.

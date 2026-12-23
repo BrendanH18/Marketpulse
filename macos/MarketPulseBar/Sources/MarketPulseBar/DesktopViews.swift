@@ -120,6 +120,9 @@ struct PortfolioWindow: View {
           }
         }
       }
+      // The title bar's line. The system draws one where this is too, but on macOS 26 only while a scroll view's
+      // hard edge meets the bar, so it came and went with the workspace and the window's width.
+      .overlay(alignment: .top) { Hairline(color: Studio.line).offset(y: -1) }
       // On the content alone: over the whole window it also coloured the sidebar's selected row.
       .foregroundStyle(Studio.text)
       .background(Studio.background)
