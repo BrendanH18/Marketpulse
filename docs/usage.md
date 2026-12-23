@@ -125,8 +125,8 @@ missing a rate, even offline: contribution room and the T1135 estimate (always i
 whatever your base currency), and capital gains, including in-kind transfers, when your
 base currency is CAD. With another base currency, capital gains ignore recorded rates and
 convert at the looked-up ones. Holdings and net worth are still valued at today's rates.
-The rate must be positive, and an entry in CAD can't have one. In the terminal
-app and the Mac app, the transaction form's **FX rate to CAD** field does the same. `txn edit` refuses to
+The rate must be positive, and an entry in CAD can't have one. In the transaction
+form, **FX rate to CAD** does the same in the terminal app, and **Exchange rate to CAD** in the Mac app. `txn edit` refuses to
 change the currency of an entry with a recorded rate unless you also give a new
 `--fx-rate` or remove it with `--fx-rate ""`.
 

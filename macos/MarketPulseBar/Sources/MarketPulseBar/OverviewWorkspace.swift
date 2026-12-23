@@ -277,7 +277,7 @@ struct OverviewWorkspace: View {
     return LedgerSection(String(localized: "Latest activity")) {
       if latest.isEmpty {
         EmptyLine(String(localized: "Nothing recorded yet.")) {
-          Button("Record a transaction", action: newTransaction).needsEditing()
+          Button("Record transaction…", action: newTransaction).needsEditing()
         }
       }
       ForEach(latest) { t in
@@ -307,10 +307,10 @@ struct OverviewWorkspace: View {
     (texts.map { Studio.width(of: $0, size: 13) }.max() ?? 0) + 2
   }
 
-  // MARK: Mix
+  // MARK: Allocation
 
   private var mix: some View {
-    LedgerSection(String(localized: "Mix")) {
+    LedgerSection(String(localized: "Allocation")) {
       if s.privacy || payload.allocation.isEmpty {
         EmptyLine(
           s.privacy

@@ -168,7 +168,7 @@ extension TransactionEntry {
     var text = named(shares: [quantity, symbol].filter { !$0.isEmpty }.joined(separator: " "), money(amount))
     if !price.isEmpty { text = String(localized: "\(text) at \(money(price))") }
     if let account { text = String(localized: "\(text) in \(account)") }
-    if !date.isEmpty { text = String(localized: "\(text) on \(LedgerDate.shown(date, locale: locale))") }
+    if !date.isEmpty { text = String(localized: "\(text) on \(shownDay(date, locale: locale))") }
     return text
   }
 

@@ -12,7 +12,7 @@ the parts that matter:
   specifier in the key, since its type picks the specifier (%@, %lld, %lf).
 - A translation keeps its key's format specifiers (same kinds, same count), or the app would
   read the wrong argument or crash.
-- No key appears twice with different translations, and none is empty.
+- No key appears twice, and no translation is empty.
 
 It can't see a string that reaches the screen without a lookup (`Text(verbatim:)`, a `String`
 variable passed to `Text`): the French QA run catches those.
@@ -242,11 +242,11 @@ def check(sources: Path = SOURCES, localization: Path = LOCALIZATION, *, unused:
             except ValueError as e:
                 errors.append(str(e))
                 continue
-            seen: dict[str, str] = {}
+            seen: dict[str, int] = {}
             for key, value, line in entries:
-                if key in seen and seen[key] != value:
-                    errors.append(f"{label}:{line}: {key!r} is translated twice, differently")
-                seen[key] = value
+                if key in seen:
+                    errors.append(f"{label}:{line}: {key!r} is translated twice (first on line {seen[key]})")
+                seen.setdefault(key, line)
                 if not value.strip():
                     errors.append(f"{label}:{line}: {key!r} has an empty translation")
                 if specifiers(key) != specifiers(value):

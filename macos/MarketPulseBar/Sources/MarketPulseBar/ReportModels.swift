@@ -118,7 +118,7 @@ struct AttentionItem: Decodable, Identifiable, Hashable {
 
   private func worded(privacy: Bool, locale: Locale) -> String? {
     let symbol = args["symbol"]?.text
-    let date = args["date"]?.text.map { LedgerDate.shown($0, locale: locale) }
+    let date = args["date"]?.text.map { shownDay($0, locale: locale) }
     let amount = args["amount"]?.number.map(abs)
     switch code {
     case "room_exceeded":
@@ -396,7 +396,7 @@ struct PerformanceNote: Decodable, Hashable, Identifiable {
         localized:
           "Daily values aren't being saved, because archived account \(account) still holds investments or cash.")
     case "time_weighted_starts_later":
-      guard let date = args["date"]?.text.map({ LedgerDate.shown($0, locale: locale) }) else { return text }
+      guard let date = args["date"]?.text.map({ shownDay($0, locale: locale) }) else { return text }
       switch args["reason"]?.text {
       case "flows_differ":
         return String(
@@ -478,7 +478,7 @@ struct InvestPlan: Decodable {
       return String(localized: "You have \(money) in cash. Enter an amount up to that.")
     }
     let known = [
-      "Enter an amount above zero.": String(localized: "Enter an amount above zero."),
+      "Enter an amount above zero.": String(localized: "Enter an amount greater than zero."),
       "Set allocation targets first.": String(localized: "Set allocation targets first."),
       "Your portfolio's value has to be above zero.": String(localized: "Your portfolio's value has to be above zero."),
     ]

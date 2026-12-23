@@ -23,8 +23,9 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 5. **Numbers are right-aligned with tabular digits, and so are their headers.** Text is
    left-aligned.
 6. **The page title appears once,** in the toolbar, with a one-line subtitle.
-7. **One word per thing.** "Transaction" and "Activity", "holding", "Record". Sentence case, no
-   tracked capitals, no labels in capitals.
+7. **One word per thing.** "Transaction" and "Activity", "holding", "Record", "price" for what a market
+   quotes, "exchange rate" (never "FX rate"), and an alert as `DesktopAlert.words` has it. Sentence case,
+   no tracked capitals, no labels in capitals.
 8. **Colour never carries meaning alone.** A sign, a word or a symbol says the same thing.
 9. **Nothing smaller than 11 pt.** Body text is 13.
 
@@ -107,8 +108,15 @@ the right thing selected and no filter in the way.
 What needs attention is a row in Overview's **Worth a look**, not a banner. Banners are for the app
 itself: an error, a confirmation, an update, the demo.
 
-Write a day with `shownDay`: "Dec 11", or "Dec 11, 2025" in another year. Each is kept once it's
-been worked out, so a table can ask for the same ones again and again.
+## Days and counts
+
+- A day is `shownDay`: "Dec 11", or "Dec 11, 2025" in another year. Each is kept once it's been worked
+  out, so a table can ask for the same ones again and again. One with a line to itself, as over a figure,
+  is `LedgerDate.full`: "Friday, December 11".
+- A time is `BridgeDate.shown`: "Dec 11 at 7:56 PM". A table's rows say `BridgeDate.row`, "Today at 7:56 PM",
+  and a sentence `BridgeDate.relative`, "2 hours ago".
+- A count has a string of its own for one ("1 holding"), and nothing or a sentence for none, never "0 holdings":
+  English and French don't agree on what zero is.
 
 ## Over the window
 

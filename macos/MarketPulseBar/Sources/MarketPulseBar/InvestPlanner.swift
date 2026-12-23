@@ -104,7 +104,7 @@ struct InvestPlanner: View {
 
   @ViewBuilder private func table(_ plan: InvestPlan) -> some View {
     let rows = plan.rows(like: classes)
-    let buy = String(localized: "Record a buy…")
+    let buy = String(localized: "Record a purchase…")
     let columns = LedgerColumns<Column>(
       [
         .text(.name, String(localized: "Asset class")),

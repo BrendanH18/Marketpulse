@@ -439,21 +439,6 @@ extension DesktopAsset {
   var shownRate: String { (rate / 100).formatted(.percent.precision(.fractionLength(0...3))) }
 }
 
-extension DesktopAlert {
-  /// What it waits for, beside its symbol's name. Its price is in the listing's `currency`.
-  func shownCondition(in currency: String?) -> String {
-    let price = [Format.unitPrice(threshold), currency].compactMap { $0 }.joined(separator: " ")
-    let percent = (threshold / 100).formatted(.percent.precision(.fractionLength(0...2)))
-    return switch condition {
-    case "above": String(localized: "At or above \(price)")
-    case "below": String(localized: "At or below \(price)")
-    case "up_pct": String(localized: "Up \(percent) in a day")
-    case "down_pct": String(localized: "Down \(percent) in a day")
-    default: localizedDescription
-    }
-  }
-}
-
 extension DesktopTransaction {
   /// What happened to the symbol it's about, as a sentence would say it: "Bought 60 at 112.86 USD".
   func shownEvent(privacy: Bool) -> String {

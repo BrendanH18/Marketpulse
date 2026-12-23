@@ -83,7 +83,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    at all with Reduce Motion. **Worth a look** says "Archived account Old RRSP still holds
    investments or cash…", and clicking it opens Settings › Data. **Accounts** lists only Everyday
    TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
-   up to today's change. **Latest activity** shows + / − signs. **Mix** names each class beside its
+   up to today's change. **Latest activity** shows + / − signs. **Allocation** names each class beside its
    colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
    its own workspace.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
@@ -236,9 +236,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     commands. **Not now** closes it, and relaunching (quit with ⌘Q first) doesn't show
     it again; **Help › Welcome to MarketPulse** does. Then, from the welcome each time:
     - **Explore a demo portfolio:** a "Demo portfolio · Fictional data · Read-only" banner
-      with **Leave demo**, three fictional accounts, ⌘N and the import and export commands
+      with **Leave the demo**, three fictional accounts, ⌘N and the import and export commands
       disabled, and a menu bar title starting with "Demo". The scratch `data` folder is
-      unchanged afterwards (`ls -l` before and after). **Leave demo** returns to the
+      unchanged afterwards (`ls -l` before and after). **Leave the demo** returns to the
       empty ledger.
     - **Import a CSV:** a file panel opens; choose the sample CSV. The preview runs, and
       importing adds the rows and creates their accounts.
@@ -317,14 +317,14 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Delete…** isn't (don't delete it). **Duplicate…** on the dividend opens the form with the same
     account, symbol and amount and today's date; **Cancel**. The details have the same three buttons. In the
     demo, all are disabled.
-    - **FX rate.** Edit the AAPL sell again: **Different currency or rate** shows USD and an empty **FX
+    - **Exchange rate.** Edit the AAPL sell again: **Different currency or rate** shows USD and an empty **Exchange
       rate to CAD**. Enter 1.3612 and
       save: Activity reads "1.3612 CAD per USD" under the amount. Edit it again: the field
-      reads 1.3612. Type `EUR` as the currency: **Save changes** says "This entry has an FX rate for
+      reads 1.3612. Type `EUR` as the currency: **Save changes** says "This entry has an exchange rate for
       USD, and this edit changes its currency to EUR. Enter a new rate, or remove it." under the rate and
       nothing is saved. Type `CAD`: the field disappears; **Cancel**. Edit it once
       more, clear the rate and save: the line is gone. Press ⌘N: a Buy of AAPL in Everyday TFSA
-      shows the field, with USD worked out beside **Currency**; a rate of 0 says "FX rate must be a positive
+      shows the field, with USD worked out beside **Currency**; a rate of 0 says "Exchange rate must be a positive
       number." when you save. Dividend shows no such field; **Cancel**.
 
 22. **Manage accounts and contribution room.** In **Accounts**, select Cash Account; **Edit…** in its
@@ -387,7 +387,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       Spending --to TFSA --price 0 --currency CAD --quiet` to simulate a transfer
       saved without a market price. Both views should ask for that price. In
       **Activity**, or under **Needs attention** in Tax, choose **Edit…** on that transfer: the sheet says only the market
-      price, its currency and the FX rate can change, the accounts, date, symbol, quantity
+      price, its currency and the exchange rate can change, the accounts, date, symbol, quantity
       and note are text, and **Save changes** asks for a price above zero until there is one. Enter 42 and save. Confirm the remaining room reappears with another $42
       deducted. Then run `marketpulse transfer XEQT.TO 1 --from TFSA --to Spending
       --price 0 --currency CAD --quiet` and `marketpulse sell XEQT.TO 1 30 -a Spending
@@ -425,7 +425,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     accounts it would say "… at their cost base"). Save: Activity shows a Transfer of AAPL, 1 at 230.00,
     "Spending → Everyday TFSA" and 230.00 USD with no sign, and Holdings lists 1 AAPL in Everyday TFSA. Temporarily rename
     Spending back to Cash Account and check that "Cash Account → Everyday TFSA" is in the row's tooltip
-    and details, whole. Check that a populated FX rate and a short note are readable
+    and details, whole. Check that a populated exchange rate and a short note are readable
     at the default window size. Restore the Spending name. Record a
     **Reinvested dividend (DRIP)** in Everyday TFSA of 0.5 `XEQT.TO` at 31: Activity shows
     "Reinvested dividend" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA:
@@ -436,7 +436,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA: Activity shows "Return of capital" and
     +12.50 CAD, and XEQT.TO's cost in Holdings is 12.50 lower. Right-click each new entry:
     **Delete…** is enabled, and **Edit…** is enabled only on the transfer. Edit the transfer:
-    only the price, its currency and the FX rate can change; set the price to 231 and save,
+    only the price, its currency and the exchange rate can change; set the price to 231 and save,
     and Activity shows 231.00 USD. In the demo, recording is unavailable.
 
 25. **GICs, other assets, and allocation targets.** In **Holdings**, **Add asset › GIC or
@@ -470,7 +470,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     shows the mix alone and offers **Set targets…** again. In the demo, Allocation shows the demo's
     targets with the fictional GIC under Fixed Income, the planner works, and **Add asset**, **Change
-    targets…** and **Record a buy…** are disabled.
+    targets…** and **Record a purchase…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
     **Workspace** menu lists all ten. The **View** menu has **Refresh** (⌘R), **Hide Amounts** (⇧⌘H) and
@@ -511,7 +511,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
     the sidebar's status lines stay at the bottom. Overview's sections stack. Holdings shows Holding,
     Quantity, Value and Today, with the gain on cost once there's room; Activity shows Date, Entry and
-    Amount, with the quantity, account and note under the entry and the FX rate under the amount. Both
+    Amount, with the quantity, account and note under the entry and the exchange rate under the amount. Both
     still sort by their headers. Select a holding, a transaction or an account and press Space: its details
     open over the table; Space, Escape and **Done** close them. Open them again: widening the window past
     960 points closes them there and shows them beside it. At the

@@ -283,7 +283,7 @@ private struct SecurityDetails: View {
       ForEach(subject.alerts) { alert in
         let state = WatchlistAlertState(alert)
         LedgerLine {
-          LedgerLabel(alert.shownCondition(in: s.currency), detail: alert.note)
+          LedgerLabel(alert.words, detail: alert.note)
           Spacer(minLength: 0)
           Label(state.label, systemImage: state.icon).font(Studio.detail).foregroundStyle(state.color).fixedSize()
         }.accessibilityElement(children: .combine)

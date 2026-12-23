@@ -317,15 +317,18 @@ private func checkMessages() throws {
       "cash_overdrawn", #"{"account":"Fictional Margin","account_id":4,"amount":-20.5,"currency":"USD"}"#,
       "Fictional Margin is overdrawn by \(money(20.5, "USD")).", "Fictional Margin is overdrawn."
     ),
-    ("matured", #"{"symbol":"GIC","date":"2026-11-05","days":15}"#, "GIC matured on Nov 5, 2026.", nil),
+    (
+      "matured", #"{"symbol":"GIC","date":"2026-11-05","days":15}"#,
+      "GIC matured on \(shownDay("2026-11-05", locale: locale)).", nil
+    ),
     ("maturing_soon", #"{"symbol":"GIC","date":"2026-11-21","days":1}"#, "GIC matures tomorrow.", nil),
     (
       "maturing_soon", #"{"symbol":"GIC","date":"2026-12-05","days":15}"#,
-      "GIC matures on Dec 5, 2026, in 15 days.", nil
+      "GIC matures on \(shownDay("2026-12-05", locale: locale)), in 15 days.", nil
     ),
     (
       "valuation_old", #"{"symbol":"HOUSE","date":"2025-01-02","days":687}"#,
-      "HOUSE was last valued on Jan 2, 2025.", nil
+      "HOUSE was last valued on \(shownDay("2025-01-02", locale: locale)).", nil
     ),
     (
       "off_target", #"{"bucket":"fixed_income","drift":-7.25,"classes":1}"#,
@@ -384,11 +387,11 @@ private func checkMessages() throws {
     ),
     (
       "time_weighted_starts_later", #"{"date":"2026-03-02","reason":"large_flow"}"#,
-      "Time-weighted returns start on Mar 2, 2026, when more money was added or taken out than the portfolio was worth."
+      "Time-weighted returns start on \(shownDay("2026-03-02", locale: locale)), when more money was added or taken out than the portfolio was worth."
     ),
     (
       "time_weighted_starts_later", #"{"date":"2026-03-02","reason":"later"}"#,
-      "Time-weighted returns start on Mar 2, 2026."
+      "Time-weighted returns start on \(shownDay("2026-03-02", locale: locale))."
     ),
     ("later", "{}", "English"),
     ("flows_without_rate", "{}", "English"),
@@ -944,15 +947,15 @@ private func checkPalette(_ data: Data) throws {
   decoder.keyDecodingStrategy = .convertFromSnakeCase
   let accounts = try decoder.decode(DesktopPayload.self, from: data).accounts
   let name = accounts[0].name
+  let locale = Locale(identifier: "en_CA")
   for (text, sentence) in [
     ("buy 10 xeqt 35.10", "Buy 10 XEQT.TO at 35.10"), ("sell 5 nvda", "Sell 5 NVDA"), ("buy xeqt", "Buy XEQT.TO"),
     ("buy 10 xeqt @35 cad in \(name)", "Buy 10 XEQT.TO at 35 CAD in \(name)"),
     ("deposit 500 usd in \(name)", "Deposit 500 USD in \(name)"), ("withdraw 20", "Withdraw 20"),
     ("dividend 12.34 xeqt", "Dividend of 12.34 from XEQT.TO"), ("dividend xeqt", "Dividend from XEQT.TO"),
-    ("interest 3 on 2026-11-05", "Interest of 3 on Nov 5, 2026"), ("fee 10", "Fee of 10"),
+    ("interest 3 on 2026-11-05", "Interest of 3 on \(shownDay("2026-11-05", locale: locale))"), ("fee 10", "Fee of 10"),
     ("drip 0.5 xeqt 34", "Reinvest 0.5 XEQT.TO at 34"), ("deposit in \(name)", "Deposit in \(name)"),
   ] {
-    let locale = Locale(identifier: "en_CA")
     let entry = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
     precondition(
       entry?.sentence(accounts: accounts, locale: locale) == sentence, "\(text): \(String(describing: entry))")

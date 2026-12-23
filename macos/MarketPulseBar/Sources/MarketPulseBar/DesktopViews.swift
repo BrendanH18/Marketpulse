@@ -64,6 +64,7 @@ enum Workspace: String, CaseIterable, Identifiable {
     case .performance: return String(localized: "Your whole history, in \(base)")
     case .holdings:
       let held = Set(p.positions.map(\.symbol)).count
+      if held == 0 { return "" }
       return held == 1
         ? String(localized: "1 holding, in \(base)") : String(localized: "\(held) holdings, in \(base)")
     case .allocation: return String(localized: "By asset class")

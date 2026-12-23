@@ -128,7 +128,7 @@ struct ShellBanners: View {
         text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
         actions: model.demoOnly
           ? []
-          : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
+          : [ShellBannerAction(String(localized: "Leave the demo"), disabled: model.saving) { model.leaveDemo() }])
     }
   }
 }

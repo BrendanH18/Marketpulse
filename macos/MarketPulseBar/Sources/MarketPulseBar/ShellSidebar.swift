@@ -85,10 +85,10 @@ struct ShellStatus {
       update =
         Calendar.current.isDateInToday(date)
         ? String(localized: "Updated at \(date.formatted(date: .omitted, time: .shortened))")
-        : String(localized: "Updated on \(Self.day(date))")
+        : String(localized: "Updated on \(shownDay(Format.isoDay(date)))")
     }
     updateDetail = model.lastUpdated.map {
-      String(localized: "Updated on \($0.formatted(date: .abbreviated, time: .standard))")
+      String(localized: "Updated on \(BridgeDate.shown($0))")
     }
     problem = Self.problem(model)
     guard let payload = model.desktop else { return }
@@ -111,7 +111,7 @@ struct ShellStatus {
     if model.showsStaleQuotes {
       return Problem(
         title: String(localized: "Cached prices in use"),
-        detail: String(localized: "Cached quotes are in use. Values may be out of date."))
+        detail: String(localized: "Cached prices are in use. Values may be out of date."))
     }
     // The last run counts every quote it fetched (watchlist and alert-only symbols, exchange rates),
     // not only the portfolio's. A snapshot read from saved prices carries the previous run's report,
@@ -128,10 +128,8 @@ struct ShellStatus {
   static func backedUp(_ date: Date) -> String {
     if Calendar.current.isDateInToday(date) { return String(localized: "Backed up today") }
     if Calendar.current.isDateInYesterday(date) { return String(localized: "Backed up yesterday") }
-    return String(localized: "Backed up on \(day(date))")
+    return String(localized: "Backed up on \(shownDay(Format.isoDay(date)))")
   }
-
-  private static func day(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
 }
 
 private struct ShellStatusLines: View {

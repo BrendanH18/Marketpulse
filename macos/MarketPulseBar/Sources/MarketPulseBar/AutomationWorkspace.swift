@@ -59,7 +59,7 @@ struct AutomationWorkspace: View {
     let unquoted = QuoteProblem.grouped(payload.automation.quoteErrors)
     if !unquoted.isEmpty {
       problem(
-        String(localized: "Quotes unavailable"),
+        String(localized: "Prices unavailable"),
         unquoted.map { ($0.symbols.isEmpty ? nil : $0.symbols.formatted(.list(type: .and)), $0.words, $0.technical) },
         tint: Studio.caution)
     }
@@ -260,7 +260,7 @@ private struct RefreshNowButton: View {
   @ObservedObject var model: StatusModel
 
   var body: some View {
-    Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+    Button("Refresh") { model.refresh() }.disabled(model.loading || model.saving)
   }
 }
 
@@ -352,10 +352,12 @@ private struct PriceSources: View {
   private func detail(_ p: QuoteProvider) -> String {
     var parts: [String] = []
     if p.health == .ok {
-      parts.append(
-        p.quotes == 1
-          ? String(localized: "1 price in the last refresh.")
-          : String(localized: "\(p.quotes) prices in the last refresh."))
+      if p.quotes > 0 {
+        parts.append(
+          p.quotes == 1
+            ? String(localized: "1 price in the last refresh.")
+            : String(localized: "\(p.quotes) prices in the last refresh."))
+      }
     } else if let success = p.lastSuccessDate {
       parts.append(String(localized: "Last worked \(BridgeDate.relative(success))."))
     }

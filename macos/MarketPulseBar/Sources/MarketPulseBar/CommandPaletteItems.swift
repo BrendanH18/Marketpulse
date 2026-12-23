@@ -213,7 +213,7 @@ struct PaletteCatalog {
     var items = found.prefix(Self.transactionLimit).map { position in
       let entry = payload.activity[position]
       let title = [TransactionEntry.label(entry.type), entry.symbol].filter { !$0.isEmpty }.joined(separator: " ")
-      let detail = "\(LedgerDate.shown(entry.date)), \(accountName(entry.accountId, payload))"
+      let detail = "\(shownDay(entry.date)), \(accountName(entry.accountId, payload))"
       return PaletteItem(
         "transaction \(entry.id)", Workspace.activity.icon, title, detail: detail,
         trailing: payload.status.privacy ? nil : .figure(activityAmount(entry, privacy: false))
@@ -290,7 +290,7 @@ struct PaletteCatalog {
     let alerts = payload.alerts.filter { $0.active || !$0.triggeredAt.isEmpty }.map { alert in
       let state = WatchlistAlertState(alert)
       return PaletteItem(
-        "price alert \(alert.id)", "bell", alert.localizedDescription, detail: watchlist,
+        "price alert \(alert.id)", "bell", alert.words, detail: watchlist,
         trailing: state.isTriggered ? .flag(state.label) : nil
       ) { $1.show(.workspace(.watchlist)) }
     }
@@ -308,7 +308,7 @@ struct PaletteCatalog {
     }
     return [
       PaletteItem(
-        "record", "plus", String(localized: "Record a transaction…"), also: ["add", "new", "ajouter", "nouvelle"],
+        "record", "plus", String(localized: "Record transaction…"), also: ["add", "new", "ajouter", "nouvelle"],
         trailing: .shortcut("⌘N")
       ) { $1.record() },
       record("BUY", String(localized: "Record a purchase…"), "buy", "bought", "acheter"),
@@ -350,9 +350,9 @@ struct PaletteCatalog {
       ) { model, _ in model.backUp() },
       sheet(.targets, "chart.pie", String(localized: "Set targets…"), "allocation", "rebalance", "cibles"),
       sheet(
-        .alert, "bell", String(localized: "Create an alert…"), "new", "price alert", "nouvelle",
+        .alert, "bell", String(localized: "New alert…"), "create", "price alert", "créer",
         before: { $0.alertSymbol = "" }),
-      sheet(.account, "building.columns", String(localized: "Add an account…"), "new", "create", "nouveau", "créer"),
+      sheet(.account, "building.columns", String(localized: "Add account…"), "new", "create", "nouveau", "créer"),
       sheet(.room, "building.columns", String(localized: "Set contribution room…"), "tfsa", "rrsp", "celi", "reer"),
       sheet(.fixedAsset, "plus", String(localized: "Add a GIC or bond…"), "fixed income", "certificate", "revenu fixe"),
       sheet(

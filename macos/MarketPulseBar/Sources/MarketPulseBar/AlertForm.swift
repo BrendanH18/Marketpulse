@@ -43,12 +43,12 @@ struct AlertSheet: View {
             }
           }
         }
-        FormRow(String(localized: "Tell me at")) {
-          Picker("Tell me at", selection: $draft.condition) {
-            Text("Price at or above").tag("above")
-            Text("Price at or below").tag("below")
-            Text("Daily gain (%)").tag("up_pct")
-            Text("Daily decline (%)").tag("down_pct")
+        FormRow(String(localized: "Tell me when")) {
+          Picker("Tell me when", selection: $draft.condition) {
+            Text("The price is at or above").tag("above")
+            Text("The price is at or below").tag("below")
+            Text("It's up in a day by").tag("up_pct")
+            Text("It's down in a day by").tag("down_pct")
           }.labelsHidden()
         }
         FormNumber(

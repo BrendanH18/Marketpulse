@@ -280,12 +280,14 @@ private struct TaxStatement: View {
     let columns = LedgerColumns<Column>([
       .text(.name, ""), .figure(.amount, String(localized: "Amount"), width: widest + 2),
     ])
+    let counted =
+      switch year.dispositions - year.missingFx {
+      case 0: ""  // The total says how many are left out.
+      case 1: String(localized: "1 sale, less its fees")
+      case let sales: String(localized: "\(sales) sales, less their fees")
+      }
     LedgerSection(String(localized: "Capital gains in \(String(year.year))")) {
-      row(
-        columns, String(localized: "Proceeds"),
-        year.dispositions - year.missingFx == 1
-          ? String(localized: "1 sale, less its fees")
-          : String(localized: "\(year.dispositions - year.missingFx) sales, less their fees"), proceeds)
+      row(columns, String(localized: "Proceeds"), counted, proceeds)
       row(columns, String(localized: "Cost base"), String(localized: "What the units sold had cost you"), cost)
       row(
         columns, String(localized: "Denied losses"),

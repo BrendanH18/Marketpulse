@@ -85,7 +85,12 @@ final class PaletteDraft: ObservableObject {
     selection = items.first?.id
     pointer = NSEvent.mouseLocation
     let count = items.count
-    let results = count == 1 ? String(localized: "1 result") : String(localized: "\(count) results")
+    let results =
+      switch count {
+      case 0: String(localized: "No results")
+      case 1: String(localized: "1 result")
+      default: String(localized: "\(count) results")
+      }
     announce([results, selected?.spoken].compactMap { $0 }.joined(separator: ". "), after: 0.6)
   }
 

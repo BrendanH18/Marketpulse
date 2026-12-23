@@ -95,7 +95,7 @@ private struct Glance: View {
       if !triggered.isEmpty {
         PopoverTable(String(localized: "Triggered alerts"), palette: palette) {
           ForEach(triggered) { alert in
-            Label(summary(alert), systemImage: "bell.badge.fill").labelStyle(AlertLabel()).foregroundStyle(
+            Label(words(alert), systemImage: "bell.badge.fill").labelStyle(AlertLabel()).foregroundStyle(
               palette.accent
             )
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
@@ -177,11 +177,9 @@ private struct Glance: View {
     }
   }
 
-  /// An alert as the user's language words it; in English, as the engine sent it.
-  private func summary(_ alert: AlertRow) -> String {
-    if Loc.english { return alert.summary }
-    return alerts.first { $0.symbol == alert.symbol && $0.description == alert.summary }?.localizedDescription
-      ?? alert.summary
+  /// The engine's English when the window's alerts aren't known.
+  private func words(_ alert: AlertRow) -> String {
+    alerts.first { $0.symbol == alert.symbol && $0.description == alert.summary }?.words ?? alert.summary
   }
 }
 
@@ -218,7 +216,7 @@ private struct GlanceValue: View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(verbatim: day.map { GlanceHistory.name($0.date) } ?? title)
+          Text(verbatim: day.map { LedgerDate.full($0.date) } ?? title)
           Spacer(minLength: 0)
           if day == nil { MarketNote(state: status.marketState, offline: offline, palette: palette) }
         }.foregroundStyle(palette.muted)
@@ -282,19 +280,6 @@ private struct GlanceHistory {
     let change = day.value - last.value
     return (change, last.value == 0 ? nil : change / abs(last.value) * 100)
   }
-
-  /// "Tuesday, December 1"
-  static func name(_ day: String) -> String {
-    // In UTC, like every chart day: noon UTC is already tomorrow in UTC+12 and later.
-    let style = Date.FormatStyle(timeZone: TimeZone(secondsFromGMT: 0) ?? .current)
-    return Format.noon(day)?.formatted(style.weekday(.wide).month(.wide).day()) ?? day
-  }
-
-  /// "Dec 1"
-  static func short(_ day: String) -> String {
-    let style = Date.FormatStyle(timeZone: TimeZone(secondsFromGMT: 0) ?? .current)
-    return Format.noon(day)?.formatted(style.month(.abbreviated).day()) ?? day
-  }
 }
 
 /// The day under the pointer, by its place on the line.
@@ -345,9 +330,9 @@ private struct GlanceLine: View {
         }
       }
       HStack {
-        Text(verbatim: GlanceHistory.short(days.shown[0].date))
+        Text(verbatim: shownDay(days.shown[0].date))
         Spacer()
-        Text(verbatim: GlanceHistory.short(days.shown[days.shown.count - 1].date))
+        Text(verbatim: shownDay(days.shown[days.shown.count - 1].date))
       }.font(Studio.caption).foregroundStyle(palette.muted).padding(.horizontal, PopoverView.margin)
     }
   }
@@ -367,7 +352,7 @@ private struct MarketNote: View {
   var body: some View {
     if offline {
       Label("Offline", systemImage: "wifi.slash").foregroundStyle(palette.down)
-        .accessibilityLabel("Offline, cached quotes")
+        .accessibilityLabel("Offline, cached prices")
     } else if let (name, color) = market {
       HStack(spacing: 5) {
         Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)

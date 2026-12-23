@@ -52,7 +52,7 @@ struct PerformanceWorkspace: View {
             if payload.accounts.isEmpty {
               Button("Create an account", action: newAccount).prominentButton().needsEditing()
             } else {
-              Button("Record a transaction", action: newTransaction).prominentButton().needsEditing()
+              Button("Record transaction…", action: newTransaction).prominentButton().needsEditing()
             }
           }
         }

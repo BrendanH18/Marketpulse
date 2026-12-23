@@ -29,7 +29,7 @@ struct TransactionSheet: View {
       subtitle: priceOnly
         ? String(
           localized:
-            "Only the market price, its currency and the FX rate can change. To change anything else, delete this transfer and record a new one."
+            "Only the market price, its currency and the exchange rate can change. To change anything else, delete this transfer and record a new one."
         ) : nil,
       model: model
     ) {
@@ -181,7 +181,8 @@ struct TransactionSheet: View {
       }
       if form.showsRate {
         number(
-          String(localized: "FX rate to CAD"), $draft.fxRate, .fxRate, form, prompt: String(localized: "Optional"),
+          String(localized: "Exchange rate to CAD"), $draft.fxRate, .fxRate, form,
+          prompt: String(localized: "Optional"),
           about: String(
             localized:
               "Contribution room and the T1135 estimate use it instead of the day's rate, and so do capital gains when your base currency is CAD."

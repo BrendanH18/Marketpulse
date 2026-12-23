@@ -228,10 +228,12 @@ struct ClassSwatch: View {
 func accountName(_ id: Int, _ payload: DesktopPayload) -> String {
   payload.accounts.first { $0.id == id }?.name ?? String(localized: "Account #\(id)")
 }
-/// "1 unit" or "20 units", with `shown` the formatted count; a masked count reads as plural.
+/// "1 unit" or "20 units", with `shown` the formatted count; a masked count reads as plural. French, the
+/// app's other language, keeps the singular below two: "0,5 unité".
 func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
   if privacy { return String(localized: "\(Format.mask) units") }
-  return value == 1 ? String(localized: "1 unit") : String(localized: "\(shown) units")
+  let one = Loc.english ? value == 1 : value < 2
+  return one ? String(localized: "\(shown) unit") : String(localized: "\(shown) units")
 }
 /// Signed from the account's point of view: + money in, − money out. Splits show their ratio,
 /// and share-only entries (DRIP, transfers) carry no sign.

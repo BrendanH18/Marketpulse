@@ -110,7 +110,7 @@ struct AutomationRuns: View {
       switch column {
       case .when:
         LedgerCell(
-          run.date.map(BridgeDate.shown) ?? run.ranAt,
+          run.date.map(BridgeDate.row) ?? run.ranAt,
           detail: wide ? nil : [run.detail, errors].compactMap { $0 }.joined(separator: "\n"), detailLines: 5)
       case .trigger: LedgerCell(run.triggerLabel ?? "—", tint: Studio.muted)
       case .did: LedgerCell(run.did, detail: errors, detailTint: Studio.loss, detailLines: 4)
@@ -178,7 +178,7 @@ struct BackupsPanel: View {
   private func tableColumns(checked: Bool) -> LedgerColumns<BackupColumn> {
     var columns: [LedgerColumn<BackupColumn>] = [
       .text(.when, String(localized: "Taken"), width: width < 600 ? nil : 200),
-      .text(.reason, String(localized: "Why"), from: 600),
+      .text(.reason, String(localized: "Reason"), from: 600),
       .figure(.size, String(localized: "Size"), width: 80, from: 600),
     ]
     if checked {
@@ -198,7 +198,7 @@ struct BackupsPanel: View {
       switch column {
       case .when:
         LedgerCell(
-          backup.date.map(BridgeDate.shown) ?? backup.name,
+          backup.date.map(BridgeDate.row) ?? backup.name,
           detail: columns.contains(.reason) ? nil : "\(backup.reasonLabel) · \(size)")
       case .reason: LedgerCell(backup.reasonLabel, tint: Studio.muted)
       case .size: LedgerCell(size, tint: Studio.muted)

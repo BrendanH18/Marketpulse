@@ -208,7 +208,7 @@ private struct GeneralSettings: View {
     if let result = model.updateCheckResult { return result }
     guard model.checkForUpdates else { return String(localized: "Off") }
     guard let last = model.lastUpdateCheck else { return String(localized: "Not checked yet") }
-    return String(localized: "Last checked \(last.formatted(.relative(presentation: .named)))")
+    return String(localized: "Last checked \(BridgeDate.relative(last))")
   }
 
   private var current: String { model.configValue("menubar_symbol", \.menubarSymbol) }

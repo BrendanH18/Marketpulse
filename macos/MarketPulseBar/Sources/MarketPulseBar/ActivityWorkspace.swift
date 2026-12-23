@@ -399,7 +399,7 @@ struct ActivityDetails: View {
     return DetailsPage {
       DetailsHeading(
         title: t.title,
-        subtitle: String(localized: "\(LedgerDate.shown(t.date)), in \(accountName(t.accountId, payload))"),
+        subtitle: String(localized: "\(shownDay(t.date)), in \(accountName(t.accountId, payload))"),
         figure: amount.isEmpty ? nil : amount
       ) {
         if let effect = t.effect { Text(verbatim: effect).foregroundStyle(Studio.muted) }
@@ -457,7 +457,7 @@ struct ActivityDetails: View {
         name: String(localized: "Fees"), value: Format.money(t.fees, t.currency, privacy: privacy),
         detail: String(localized: "Not in the amount above"))
     }
-    if let rate = t.fxRateLabel { LedgerFact(name: String(localized: "FX rate"), value: rate) }
+    if let rate = t.fxRateLabel { LedgerFact(name: String(localized: "Exchange rate"), value: rate) }
     if t.type != "SPLIT", !t.currency.isEmpty {
       LedgerFact(name: String(localized: "Currency"), value: t.currency)
     }

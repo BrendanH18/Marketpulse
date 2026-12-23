@@ -77,7 +77,7 @@ struct NativeBridgeCheck {
       from: Data(
         #"[{"id":2,"ran_at":"2026-03-01T04:00:00","failed":true,"trigger":"runner","backup_taken":"marketpulse-20260301-040000-daily.db","fired":["AAPL ≥ 150.00","MSFT ≥ 390.00"],"errors":["Backup failed: fictional disk full"],"quote_error_count":1,"stale_count":0},{"id":1,"ran_at":"2026-03-01T03:00:00","failed":false,"fired":[],"errors":[],"quote_error_count":0},{"id":0,"ran_at":"2026-03-01T02:00:00","failed":true,"fired":[],"errors":["Fictional error"],"quote_error_count":0}]"#
           .utf8))
-    precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 quote unavailable")
+    precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 price unavailable")
     precondition(runs[0].outcomeLabel == "Failed" && runs[0].errors == ["Backup failed: fictional disk full"])
     precondition(runs[1].trigger == nil && runs[1].triggerLabel == nil && runs[1].staleCount == nil)
     precondition(runs[1].detail == "Prices refreshed" && runs[1].outcomeLabel == "Succeeded")
@@ -291,10 +291,10 @@ struct NativeBridgeCheck {
       from: Data(#"{"exported":1,"issues":[{"date":"2024-07-02","message":"No price"}]}"#.utf8))
     precondition(
       withIssue.message(year: 2024, file: "g.csv")
-        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it: 2024-07-02 No price")
+        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it: \(shownDay("2024-07-02")) No price")
     precondition(
       withIssue.message(year: 2024, file: "g.csv", privacy: true)
-        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of this file. Details are hidden in privacy mode."
+        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it. Details are hidden in privacy mode."
     )
 
     let transactions = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
@@ -463,7 +463,8 @@ struct NativeBridgeCheck {
     // The rate recorded for USD can't follow the entry to EUR (fx_rate_currency_changed).
     edited.currency = "EUR"
     let changed = EngineMessage.fxRateCurrencyChanged(from: "USD", to: "EUR")
-    precondition(edited.validationMessage(locale: us) == changed && changed.hasPrefix("This entry has an FX rate"))
+    precondition(
+      edited.validationMessage(locale: us) == changed && changed.hasPrefix("This entry has an exchange rate"))
     edited.fxRate = "1.47"
     precondition(edited.isValid(locale: us))
     var unrated = TransactionEntry(
@@ -582,9 +583,14 @@ struct NativeBridgeCheck {
       "archived_account_value",
     ]
     precondition(Set(items.map(\.code)) == expectedCodes, "Warning codes: \(items.map(\.code))")
+    // The engine's text as the app words it: its days as everywhere else, and "exchange rate" for "FX rate".
+    func shown(_ text: String) -> String {
+      text.replacing(#/\d{4}-\d{2}-\d{2}/#) { shownDay(String($0.output), locale: enUS) }
+        .replacing(#/^FX rate/#, with: "Exchange rate").replacing("n FX rate", with: "n exchange rate")
+    }
     let worded = coded.localizedWarnings(locale: enUS)
-    for (got, want) in zip(worded, coded.warnings) { precondition(got == want, "\(got) != \(want)") }
-    precondition(worded.contains("2025-01-03: Sell of 2,000.0000 XEQT.TO exceeds 1,234.5000 held"))
+    for (got, want) in zip(worded, coded.warnings.map(shown)) { precondition(got == want, "\(got) != \(want)") }
+    precondition(worded.contains("Jan 3, 2025: Sell of 2,000.0000 XEQT.TO exceeds 1,234.5000 held"))
     precondition(
       coded.localizedWarnings(locale: Locale(identifier: "fr_CA")).contains {
         $0.contains("2\u{202F}000,0000") || $0.contains("2\u{A0}000,0000")
@@ -600,7 +606,7 @@ struct NativeBridgeCheck {
     let withCodedIssue = TaxExportResult(exported: 1, issues: [codedTax.issues[0]])
     precondition(
       withCodedIssue.message(year: 2025, file: "g.csv", locale: enUS)
-        == "Saved 1 sale from 2025 to g.csv. 1 issue may leave sales out of it: \(codedTax.issues[0].date) \(codedTax.issues[0].message)"
+        == "Saved 1 sale from 2025 to g.csv. 1 issue may leave sales out of it: \(shownDay(codedTax.issues[0].date, locale: enUS)) \(codedTax.issues[0].message)"
     )
     let badRows = try decoder.decode(
       ImportPreview.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[16])))
@@ -614,9 +620,8 @@ struct NativeBridgeCheck {
       rowIssues.allSatisfy { $0.code?.isEmpty == false },
       "Uncoded: \(rowIssues.filter { $0.code?.isEmpty != false }.map(\.reason))")
     for issue in rowIssues + issues {
-      precondition(
-        issue.localizedReason(locale: enUS) == issue.reason, "\(issue.localizedReason(locale: enUS)) != \(issue.reason)"
-      )
+      let (got, want) = (issue.localizedReason(locale: enUS), shown(issue.reason))
+      precondition(got == want, "\(got) != \(want)")
     }
     precondition(issues.contains { $0.code == "not_imported" } && issues.contains { $0.code == "negative_amount" })
     precondition(broker.localizedProfileLabel == "Questrade" && ImportProfile.all.map(\.label).last == "Generic CSV")
@@ -626,10 +631,7 @@ struct NativeBridgeCheck {
     let alerts = try decoder.decode(
       [DesktopAlert].self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[18])))
     precondition(alerts.count == 4)
-    for alert in alerts {
-      precondition(
-        alert.localizedDescription(locale: enUS) == alert.description, alert.localizedDescription(locale: enUS))
-    }
+    precondition(alerts.allSatisfy { $0.words != $0.description }, "An alert is in the engine's words")
     precondition(AssetClassOption.all.map(\.localizedLabel) == AssetClassOption.all.map(\.label))
     precondition(TransactionEntry.title("BUY") == "Buy" && TransactionEntry.title("ROC") == "Return of capital")
     precondition(DesktopAccount.typeLabel("NONREG") == "Non-registered" && DesktopAccount.typeLabel("TFSA") == "TFSA")

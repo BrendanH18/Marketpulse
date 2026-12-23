@@ -29,8 +29,7 @@
 "Hide until the next version" = "Masquer jusqu’à la prochaine version";
 "Hide update notice" = "Masquer l’avis de mise à jour";
 "Demo portfolio · Fictional data · Read-only" = "Portefeuille de démonstration · Données fictives · Lecture seule";
-"Leave demo" = "Quitter la démo";
-"Cached quotes are in use. Values may be out of date." = "Des cours en cache sont utilisés. Les valeurs peuvent être périmées.";
+"Cached prices are in use. Values may be out of date." = "Des cours en cache sont utilisés. Les valeurs peuvent être périmées.";
 "Opening your portfolio…" = "Ouverture de votre portefeuille…";
 "Try again" = "Réessayer";
 "Toggle sidebar" = "Afficher ou masquer la barre latérale";
@@ -83,13 +82,13 @@
 "Record a transaction" = "Inscrire une opération";
 "Account #%lld" = "Compte n° %lld";
 "%@ units" = "%@ unités";
-"1 unit" = "1 unité";
+"%@ unit" = "%@ unité";
 "Account" = "Compte";
 "All accounts" = "Tous les comptes";
-"Cached price from %@" = "Prix en cache (%@)";
-"Cached price from the offline cache" = "Prix tiré du cache hors ligne";
-"Price from %@, the fallback provider" = "Prix de %@, le fournisseur de relève";
-"Price from %@" = "Prix de %@";
+"Cached price from %@" = "Cours en cache (%@)";
+"Cached price from the offline cache" = "Cours tiré du cache hors ligne";
+"Price from %@, the fallback provider" = "Cours de %@, le fournisseur de secours";
+"Price from %@" = "Cours de %@";
 "GIC or bond…" = "CPG ou obligation…";
 "Property or other asset…" = "Immeuble ou autre actif…";
 "Add asset" = "Ajouter un actif";
@@ -117,7 +116,6 @@
 "Symbol" = "Symbole";
 "Amount" = "Montant";
 "Note" = "Note";
-"FX rate" = "Taux de change";
 "Edit…" = "Modifier…";
 "Delete…" = "Supprimer…";
 "Delete this transaction?" = "Supprimer cette opération?";
@@ -217,7 +215,7 @@
 "Last day to sell for %@: %@" = "Dernier jour de vente pour %@ : %@";
 "To keep a loss you take today, don't buy the same shares in any account before %@." = "Pour conserver une perte subie aujourd’hui, n’achetez pas les mêmes actions, dans aucun compte, avant le %@.";
 "%@ so far: net gain %@" = "%@ jusqu’ici : gain net de %@";
-"No market-priced holdings in taxable accounts." = "Aucun placement coté en bourse dans un compte non enregistré.";
+"No market-priced holdings in taxable accounts." = "Aucun placement coté en bourse dans un compte imposable.";
 "Denied: the part you can't claim, because you bought the same shares in the last 30 days." = "Refusé : la partie que vous ne pouvez pas déduire, parce que vous avez acheté les mêmes actions dans les 30 derniers jours.";
 "Some prices are cached, so these gains may be out of date." = "Certains cours sont en cache, alors ces gains peuvent être périmés.";
 "Worked out from prices when this report loaded; Recalculate for fresh ones. Nothing is sold or recorded." = "Calculé selon les cours au chargement de ce rapport; recalculez pour les mettre à jour. Rien n’est vendu ni inscrit.";
@@ -226,7 +224,6 @@
 "No price" = "Aucun cours";
 "No exchange rate for the cost" = "Aucun taux de change pour le coût";
 "A backup is created once your ledger contains transactions." = "Une sauvegarde est créée dès que votre registre contient des opérations.";
-"Refresh now" = "Actualiser";
 "Back up now" = "Sauvegarder";
 "Safety backup created" = "Sauvegarde de sécurité créée";
 "Open Settings…" = "Ouvrir les Réglages…";
@@ -234,7 +231,7 @@
 "App" = "App";
 "Version unavailable until the first refresh" = "Version inconnue avant la première actualisation";
 "Development build" = "Version de développement";
-"Quotes unavailable" = "Cours non disponibles";
+"Prices unavailable" = "Cours non disponibles";
 "Ledger checks" = "Vérifications du registre";
 "The demo uses fictional prices, so no quote provider is contacted." = "La démo utilise des cours fictifs; aucun fournisseur n’est contacté.";
 "Provider status appears here after the next refresh." = "L’état des fournisseurs apparaîtra ici après la prochaine actualisation.";
@@ -281,8 +278,8 @@
 "Backup taken" = "Sauvegarde faite";
 "1 alert triggered" = "1 alerte déclenchée";
 "%lld alerts triggered" = "%lld alertes déclenchées";
-"1 quote unavailable" = "1 cours non disponible";
-"%lld quotes unavailable" = "%lld cours non disponibles";
+"1 price unavailable" = "1 cours non disponible";
+"%lld prices unavailable" = "%lld cours non disponibles";
 "Prices refreshed" = "Cours actualisés";
 "No details" = "Aucun détail";
 "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed." = "Vérifie que chaque sauvegarde du dossier pourrait être restaurée, comme le fait une restauration, sur une copie temporaire. Votre portefeuille et les sauvegardes ne sont pas modifiés.";
@@ -342,7 +339,7 @@
 "For tax, this counts as selling at the market price that day, and a loss is denied." = "Pour l’impôt, c’est une vente au cours du jour, et une perte est refusée.";
 "For tax, the new cost base is the market price that day." = "Pour l’impôt, le nouveau PBR est le cours du jour.";
 "Edit transaction" = "Modifier l’opération";
-"Only the market price, its currency and the FX rate can change. To change anything else, delete this transfer and record a new one." = "Seuls le cours, sa devise et le taux de change peuvent changer. Pour modifier autre chose, supprimez ce transfert et inscrivez-en un nouveau.";
+"Only the market price, its currency and the exchange rate can change. To change anything else, delete this transfer and record a new one." = "Seuls le cours, sa devise et le taux de change peuvent changer. Pour modifier autre chose, supprimez ce transfert et inscrivez-en un nouveau.";
 "To change the type, delete this entry and record a new one." = "Pour changer le type, supprimez cette écriture et inscrivez-en une nouvelle.";
 "From account" = "Du compte";
 "To account" = "Vers le compte";
@@ -352,7 +349,7 @@
 "Save transaction" = "Enregistrer l’opération";
 "Transaction updated" = "Opération mise à jour";
 "Fees" = "Frais";
-"FX rate to CAD" = "Taux de change en CAD";
+"Exchange rate to CAD" = "Taux de change en CAD";
 "New shares" = "Nouvelles actions";
 "The reinvested dividend counts as income and adds to the cost base. No cash moves." = "Le dividende réinvesti compte comme revenu et s’ajoute au PBR. Aucun mouvement d’espèces.";
 "The shares move at their cost base. A price is only needed between a registered and a non-registered account." = "Les actions sont transférées à leur PBR. Un cours n’est requis qu’entre un compte enregistré et un compte non enregistré.";
@@ -399,13 +396,13 @@
 "RRSP room doesn't grow on its own here: enter the new figure from each year's notice of assessment. Deposits to your RRSP accounts are subtracted." = "Ici, les droits REER n’augmentent pas d’eux-mêmes : saisissez le nouveau montant de chaque avis de cotisation. Les dépôts dans vos comptes REER sont soustraits.";
 
 /* Price alert sheet */
-"Tell me at" = "M’avertir à";
+"Tell me when" = "M’avertir quand";
 "Now at %@" = "Actuellement à %@";
 "The last price MarketPulse saved. It may be out of date." = "Le dernier cours enregistré par MarketPulse. Il peut être périmé.";
-"Price at or above" = "Cours égal ou supérieur à";
-"Price at or below" = "Cours égal ou inférieur à";
-"Daily gain (%)" = "Hausse du jour (%)";
-"Daily decline (%)" = "Baisse du jour (%)";
+"The price is at or above" = "Le cours est égal ou supérieur à";
+"The price is at or below" = "Le cours est égal ou inférieur à";
+"It's up in a day by" = "Il est en hausse en un jour de";
+"It's down in a day by" = "Il est en baisse en un jour de";
 "Percentage" = "Pourcentage";
 "Price alert created" = "Alerte de cours créée";
 
@@ -514,7 +511,7 @@
 "Create your first account" = "Créer votre premier compte";
 "Leave the demo" = "Quitter la démo";
 "Go back to your own portfolio." = "Retournez à votre propre portefeuille.";
-"Explore a demo portfolio" = "Explorer un portefeuille de démo";
+"Explore a demo portfolio" = "Explorer un portefeuille de démonstration";
 "Show totals in" = "Afficher les totaux en";
 "Each account keeps its own currency. Totals are converted to this one." = "Chaque compte garde sa propre devise. Les totaux sont convertis dans celle-ci.";
 "a MarketPulse folder in your home folder" = "un dossier MarketPulse dans votre dossier de départ";
@@ -601,7 +598,7 @@
 "Triggered alerts" = "Alertes déclenchées";
 "today" = "aujourd’hui";
 "Offline" = "Hors ligne";
-"Offline, cached quotes" = "Hors ligne, cours en cache";
+"Offline, cached prices" = "Hors ligne, cours en cache";
 "Net worth, last 30 days" = "Valeur nette, 30 derniers jours";
 "Refresh" = "Actualiser";
 "Refresh. Updated %@" = "Actualiser. Mis à jour à %@";
@@ -675,14 +672,13 @@
 "Enter the asset symbol." = "Saisissez le symbole de l’actif.";
 "Enter a three-letter currency code or leave it blank." = "Saisissez un code de devise à trois lettres ou laissez le champ vide.";
 "Enter a quantity greater than zero." = "Saisissez une quantité supérieure à zéro.";
-"Enter a market price greater than zero." = "Saisissez un cours supérieur à zéro.";
 "Enter a price of zero or more." = "Saisissez un prix supérieur ou égal à zéro.";
 "Enter fees of zero or more." = "Saisissez des frais supérieurs ou égaux à zéro.";
 "Enter two different, positive share counts." = "Saisissez deux nombres de parts positifs et différents.";
 "Enter an amount greater than zero." = "Saisissez un montant supérieur à zéro.";
-"Enter the currency this FX rate converts, or clear the rate." = "Saisissez la devise que ce taux de change convertit, ou effacez le taux.";
+"Enter the currency this exchange rate converts, or clear the rate." = "Saisissez la devise que ce taux de change convertit, ou effacez le taux.";
 "%@ CAD per %@" = "%1$@ CAD par %2$@";
-"This entry has an FX rate for %@, and this edit changes its currency to %@. Enter a new rate, or remove it." = "Cette écriture a un taux de change pour le %1$@, et cette modification change sa devise en %2$@. Saisissez un nouveau taux ou supprimez-le.";
+"This entry has an exchange rate for %@, and this edit changes its currency to %@. Enter a new rate, or remove it." = "Cette écriture a un taux de change pour le %1$@, et cette modification change sa devise en %2$@. Saisissez un nouveau taux ou supprimez-le.";
 "Run the checkout installer again to refresh the saved CLI path." = "Relancez l’installation depuis le dépôt pour actualiser le chemin de l’interface en ligne de commande.";
 "Check the executable path in MARKETPULSE_CLI." = "Vérifiez le chemin de l’exécutable dans MARKETPULSE_CLI.";
 "Split ratio" = "Ratio de fractionnement";
@@ -736,17 +732,14 @@
 "Return of capital above ACB" = "Remboursement de capital supérieur au PBR";
 "Moved to a registered account" = "Transféré dans un compte enregistré";
 "Sale" = "Vente";
+"%@ has no sales from %@" = "%@ ne contient aucune vente de %@";
 "Saved 1 sale from %@ to %@" = "1 vente de %@ enregistrée dans %@";
 "Saved %lld sales from %@ to %@" = "%lld ventes de %@ enregistrées dans %@";
-"1 issue may leave sales out of this file. Details are hidden in privacy mode." = "Un problème pourrait exclure certaines ventes de ce fichier. Les détails sont masqués en mode confidentialité.";
-"Saved 1 sale from %@ to %@. 1 issue may leave sales out of it: %@ %@" = "1 vente de %@ enregistrée dans %@. Un problème pourrait en exclure des ventes : %@ %@";
-"Saved %lld sales from %@ to %@. 1 issue may leave sales out of it: %@ %@" = "%lld ventes de %@ enregistrées dans %@. Un problème pourrait en exclure des ventes : %@ %@";
-"Saved 1 sale from %@ to %@. %lld issues, listed under Needs attention, may leave sales out of it." = "1 vente de %@ enregistrée dans %@. %lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
-"Saved %lld sales from %@ to %@. %lld issues, listed under Needs attention, may leave sales out of it." = "%lld ventes de %@ enregistrées dans %@. %lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
+"1 issue may leave sales out of it. Details are hidden in privacy mode." = "Un problème pourrait en exclure des ventes. Les détails sont masqués en mode confidentialité.";
+"1 issue may leave sales out of it: %@ %@" = "Un problème pourrait en exclure des ventes : %@ %@";
+"%lld issues, listed under Needs attention, may leave sales out of it." = "%lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
 
 /* Alerts (DesktopAlert.localizedDescription) */
-"%@ up %@ today" = "%@ en hausse de %@ aujourd’hui";
-"%@ down %@ today" = "%@ en baisse de %@ aujourd’hui";
 
 /* Import (ImportProfile), number entry (NumberInput.hint) */
 "Auto-detect" = "Détection automatique";
@@ -797,7 +790,6 @@
 "Deposits or withdrawals are recorded in an archived account that doesn't track its cash, so your money-weighted return can't be worked out." = "Des dépôts ou des retraits sont inscrits dans un compte archivé dont les espèces ne sont pas suivies, donc votre rendement pondéré en dollars ne peut pas être calculé.";
 "That's more than your cash." = "C’est plus que votre solde en espèces.";
 "You have %@ in cash. Enter an amount up to that." = "Vous avez %@ en espèces. Saisissez un montant égal ou inférieur.";
-"Enter an amount above zero." = "Saisissez un montant supérieur à zéro.";
 "Set allocation targets first." = "Fixez d’abord des cibles de répartition.";
 "Your portfolio's value has to be above zero." = "La valeur de votre portefeuille doit être supérieure à zéro.";
 
@@ -833,9 +825,9 @@
 "Transfer needs a different target account." = "Le transfert exige un compte de destination différent.";
 "Date cannot be in the future." = "La date ne peut pas être dans le futur.";
 "expected a number like 1234.56" = "nombre attendu, comme 1234.56";
-"FX rate must be a positive number." = "Le taux de change doit être un nombre positif.";
-"%@ doesn't use an FX rate." = "%@ n’utilise pas de taux de change.";
-"An FX rate only applies to an entry in a currency other than CAD." = "Un taux de change ne s’applique qu’à une écriture dans une devise autre que le CAD.";
+"Exchange rate must be a positive number." = "Le taux de change doit être un nombre positif.";
+"%@ doesn't use an exchange rate." = "%@ n’utilise pas de taux de change.";
+"An exchange rate only applies to an entry in a currency other than CAD." = "Un taux de change ne s’applique qu’à une écriture dans une devise autre que le CAD.";
 "Questrade activity type '%@' isn't supported" = "type d’activité Questrade « %@ » non pris en charge";
 "Questrade trade action '%@' isn't a buy or sell" = "l’action Questrade « %@ » n’est ni un achat ni une vente";
 "Wealthsimple transaction code '%@' isn't supported" = "code d’opération Wealthsimple « %@ » non pris en charge";
@@ -972,7 +964,6 @@
 "You'd be %@ points off target instead of %@." = "Vous seriez à %@ pts de vos cibles au lieu de %@.";
 "Put in" = "À investir";
 "After" = "Après";
-"Record a buy…" = "Inscrire un achat…";
 "No target" = "Sans cible";
 "Stays in cash" = "Reste en espèces";
 "Your targets add up to %@, so %@ has no class to go to." = "Vos cibles totalisent %@ : %@ restent sans catégorie.";
@@ -1027,7 +1018,7 @@
 "Backed up yesterday" = "Sauvegardé hier";
 "Backed up on %@" = "Sauvegardé le %@";
 "Couldn't refresh" = "Actualisation impossible";
-"Last run failed" = "Échec du dernier passage";
+"Last run failed" = "Échec de la dernière exécution";
 "Cached prices in use" = "Cours en cache utilisés";
 "Some prices are cached" = "Certains cours sont en cache";
 
@@ -1047,7 +1038,6 @@
 "Cost at today's rate" = "Coût au taux du jour";
 "Share of net worth" = "Part de la valeur nette";
 "All" = "Tout";
-"Mix" = "Répartition";
 "Latest activity" = "Activité récente";
 "Nothing recorded yet." = "Rien d’inscrit pour le moment.";
 "May change these figures" = "Peut modifier ces chiffres";
@@ -1067,6 +1057,7 @@
 "Find anything (⌘K)" = "Tout rechercher (⌘K)";
 "Find Anything…" = "Tout rechercher…";
 "Search, or type “buy 10 xeqt 35.10”" = "Rechercher, ou taper « acheter 10 xeqt 35,10 »";
+"No results" = "Aucun résultat";
 "1 result" = "1 résultat";
 "%lld results" = "%lld résultats";
 "Nothing matches “%@”." = "Aucun résultat pour « %@ ».";
@@ -1085,7 +1076,6 @@
 "Record a purchase of %@…" = "Inscrire un achat de %@…";
 "Record a sale of %@…" = "Inscrire une vente de %@…";
 "Create an alert for %@…" = "Créer une alerte pour %@…";
-"Record a transaction…" = "Inscrire une opération…";
 "Record a purchase…" = "Inscrire un achat…";
 "Record a sale…" = "Inscrire une vente…";
 "Record a dividend…" = "Inscrire un dividende…";
@@ -1098,8 +1088,6 @@
 "Record a stock split…" = "Inscrire un fractionnement d’actions…";
 "Record a return of capital…" = "Inscrire un remboursement de capital…";
 "Export ledger…" = "Exporter le registre…";
-"Create an alert…" = "Créer une alerte…";
-"Add an account…" = "Ajouter un compte…";
 "Set contribution room…" = "Définir les droits de cotisation…";
 "Add a GIC or bond…" = "Ajouter un CPG ou une obligation…";
 "Add an asset you value yourself…" = "Ajouter un actif évalué par vous…";
@@ -1239,8 +1227,8 @@
 "Alert deleted" = "Alerte supprimée";
 "Alert updated" = "Alerte modifiée";
 "Delete this alert?" = "Supprimer cette alerte?";
-"New price alert" = "Nouvelle alerte de prix";
-"Edit price alert" = "Modifier l’alerte de prix";
+"New price alert" = "Nouvelle alerte de cours";
+"Edit price alert" = "Modifier l’alerte de cours";
 "Get a notification when a price, or its change in a day, reaches a level you choose." = "Recevez une notification quand un cours, ou sa variation en un jour, atteint le niveau que vous choisissez.";
 "Checked at each refresh, while MarketPulse or its scheduled run is active." = "Vérifiées à chaque actualisation, tant que MarketPulse ou l’automatisation est active.";
 
@@ -1264,9 +1252,9 @@
 "No quote provider has a price for %@. Check that its symbol is right." = "Aucun fournisseur n’a de cours pour %@. Vérifiez que le symbole est le bon.";
 "The exchange rate for %@ couldn't be loaded. It's asked for again at each refresh." = "Le taux de change n’a pas pu être chargé (%@). Il est redemandé à chaque actualisation.";
 "Record trade…" = "Achat ou vente…";
-"New alert…" = "Alerte…";
+"New alert…" = "Nouvelle alerte…";
 "Update value…" = "Mettre la valeur à jour…";
-"Record deposit…" = "Dépôt…";
+"Record deposit…" = "Inscrire un dépôt…";
 "Show account" = "Afficher le compte";
 "Show in Activity" = "Afficher dans Activité";
 "%@, in %lld accounts" = "%@, dans %lld comptes";
@@ -1297,10 +1285,6 @@
 "Its value, and its gain on cost" = "Sa valeur, et son gain sur le coût";
 "Alert" = "Alerte";
 "Alerts" = "Alertes";
-"At or above %@" = "%@ ou plus";
-"At or below %@" = "%@ ou moins";
-"Up %@ in a day" = "Hausse de %@ en un jour";
-"Down %@ in a day" = "Baisse de %@ en un jour";
 "Bought %@" = "Achat de %@";
 "Sold %@" = "Vente de %@";
 "Reinvested %@" = "Réinvestissement de %@";
@@ -1355,9 +1339,9 @@
 "Last value saved on %@" = "Dernière valeur enregistrée le %@";
 "No value saved yet" = "Aucune valeur enregistrée";
 "Saved each day for your charts, once every price is current." = "Enregistrée chaque jour pour vos graphiques, dès que tous les cours sont à jour.";
-"No price alerts are on" = "Aucune alerte de prix active";
-"1 price alert is on" = "1 alerte de prix active";
-"%lld price alerts are on" = "%lld alertes de prix actives";
+"No price alerts are on" = "Aucune alerte de cours active";
+"1 price alert is on" = "1 alerte de cours active";
+"%lld price alerts are on" = "%lld alertes de cours actives";
 "Checked at each refresh. An alert that went off is ready again once its condition is no longer met." = "Vérifiées à chaque actualisation. Une alerte déclenchée se réarme dès que sa condition n’est plus remplie.";
 "Create one in Watchlist to hear when a price gets where you want it." = "Créez-en une dans la liste de suivi pour savoir quand un cours atteint votre seuil.";
 "Show alerts" = "Voir les alertes";
@@ -1381,14 +1365,13 @@
 "Couldn't be reached. Check your connection." = "Injoignable. Vérifiez votre connexion.";
 "Too many requests for now. It's tried again later." = "Trop de requêtes pour l’instant. Nouvel essai plus tard.";
 "No price found for this symbol." = "Aucun cours trouvé pour ce symbole.";
-"No runs yet. Each refresh is listed here, and so is each run a script starts." = "Aucun passage pour l’instant. Chaque actualisation figure ici, tout comme chaque passage lancé par un script.";
+"No runs yet. Each refresh is listed here, and so is each run a script starts." = "Aucune exécution pour l’instant. Chaque actualisation figure ici, tout comme chaque exécution lancée par un script.";
 "When" = "Quand";
 "Started by" = "Lancé par";
 "What it did" = "Ce qui a été fait";
 "Result" = "Résultat";
 "%lld failed" = "%lld en échec";
 "Taken" = "Faite";
-"Why" = "Motif";
 "Size" = "Taille";
 "Check" = "Vérification";
 "For scripts" = "Pour les scripts";

@@ -1050,7 +1050,7 @@ final class StatusModel: ObservableObject {
   /// nothing, and makes no request.
   func investPlan(amount: String, fromCash: Bool) async -> Result<InvestPlan, CLIError> {
     guard let value = NumberInput.parse(amount), value > 0 else {
-      return .failure(.failed(String(localized: "Enter an amount above zero.")))
+      return .failure(.failed(String(localized: "Enter an amount greater than zero.")))
     }
     let options = (demo ? ["--demo"] : []) + (fromCash ? ["--from-cash"] : [])
     do {

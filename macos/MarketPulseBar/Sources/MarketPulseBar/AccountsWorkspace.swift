@@ -223,7 +223,7 @@ struct AccountsWorkspace: View {
     guard let room else { return String(localized: "Not set yet") }
     func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: privacy) }
     var parts = [
-      String(localized: "\(money(room.startingRoom)) on \(LedgerDate.shown("\(room.asOfYear)-01-01"))")
+      String(localized: "\(money(room.startingRoom)) on \(shownDay("\(room.asOfYear)-01-01"))")
     ]
     if let limits = room.newLimits, limits > 0 { parts.append(String(localized: "\(money(limits)) of new limits")) }
     if let back = room.withdrawalsAddedBack, back > 0 { parts.append(String(localized: "\(money(back)) withdrawn")) }

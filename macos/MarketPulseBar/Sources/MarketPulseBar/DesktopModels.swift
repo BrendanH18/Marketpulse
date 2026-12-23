@@ -190,7 +190,7 @@ struct TransactionEntry {
     case "BUY", "SELL", "DRIP", "TRANSFER":
       if !positive(quantity) { problems[.quantity] = String(localized: "Enter a quantity greater than zero.") }
       if type == "TRANSFER" && priceRequired {
-        if !positive(price) { problems[.price] = String(localized: "Enter a market price greater than zero.") }
+        if !positive(price) { problems[.price] = String(localized: "Enter a price greater than zero.") }
       } else if !(type == "TRANSFER" && price.trimmingCharacters(in: .whitespaces).isEmpty) && !nonnegative(price) {
         problems[.price] = String(localized: "Enter a price of zero or more.")
       }
@@ -212,7 +212,9 @@ struct TransactionEntry {
       return EngineMessage.fxRateNotPositive
     }
     // The rate is per unit of the entry's currency, so the form needs to know which one that is.
-    if currencyCode.isEmpty { return String(localized: "Enter the currency this FX rate converts, or clear the rate.") }
+    if currencyCode.isEmpty {
+      return String(localized: "Enter the currency this exchange rate converts, or clear the rate.")
+    }
     // `txn edit` would refuse a recorded rate carried to another currency (fx_rate_currency_changed),
     // in English: say so here, before saving.
     let original = CurrencyInput.normalize(recordedCurrency)
@@ -654,10 +656,19 @@ enum BridgeDate {
     return min(date, now).formatted(.relative(presentation: .named, unitsStyle: .wide))
   }
 
-  /// "Today at 7:56 PM", or "Dec 20, 2026 at 7:56 PM", for a table's rows.
-  static func shown(_ date: Date) -> String { shownFormatter.string(from: date).startingALine }
+  /// "Dec 20 at 7:56 PM", with its year when that isn't this one, like `shownDay`.
+  static func shown(_ date: Date) -> String {
+    let time = Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()
+    return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? time : time.year())
+  }
 
-  private static let shownFormatter: DateFormatter = {
+  /// "Today at 7:56 PM", "Yesterday at 7:56 PM", or `shown`: for a table's rows.
+  static func row(_ date: Date) -> String {
+    let recent = Calendar.current.isDateInToday(date) || Calendar.current.isDateInYesterday(date)
+    return recent ? recentFormatter.string(from: date).startingALine : shown(date)
+  }
+
+  private static let recentFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateStyle = .medium
     formatter.timeStyle = .short
@@ -717,7 +728,7 @@ struct BackupInfo: Decodable, Identifiable, Equatable {
 
   var date: Date? { takenAt.flatMap(BridgeDate.parse) }
 
-  var when: String { date?.formatted(date: .abbreviated, time: .shortened) ?? name }
+  var when: String { date.map(BridgeDate.shown) ?? name }
 
   /// How the app names each reason, in English; `desktop.BACKUP_REASON_LABELS` matches it
   /// (scripts/check_native_bridge.py checks), so Backend.strings translates them. "pre-v"
@@ -1294,37 +1305,26 @@ struct TaxExportResult: Decodable {
 
   /// The confirmation: what was saved, and any issue that may have left a sale out.
   func message(year: Int, file: String, privacy: Bool = false, locale: Locale = .current) -> String {
-    let one = exported == 1
     let year = String(year)  // a year, never "2,025"
-    if issues.isEmpty || (privacy && issues.count == 1) {
-      let receipt =
-        one
-        ? String(localized: "Saved 1 sale from \(year) to \(file)")
-        : String(localized: "Saved \(exported) sales from \(year) to \(file)")
-      if issues.isEmpty { return receipt }
-      return receipt + ". "
-        + String(localized: "1 issue may leave sales out of this file. Details are hidden in privacy mode.")
-    }
-    switch issues.count {
-    case 1:
-      let date = issues[0].date
-      let issue = issues[0].localizedMessage(locale: locale)
-      return one
-        ? String(localized: "Saved 1 sale from \(year) to \(file). 1 issue may leave sales out of it: \(date) \(issue)")
-        : String(
+    let saved =
+      switch exported {
+      case 0: String(localized: "\(file) has no sales from \(year)")
+      case 1: String(localized: "Saved 1 sale from \(year) to \(file)")
+      default: String(localized: "Saved \(exported) sales from \(year) to \(file)")
+      }
+    guard let issue = issues.first else { return saved }
+    let doubt =
+      if issues.count > 1 {
+        String(localized: "\(issues.count) issues, listed under Needs attention, may leave sales out of it.")
+      } else if privacy {
+        String(localized: "1 issue may leave sales out of it. Details are hidden in privacy mode.")
+      } else {
+        String(
           localized:
-            "Saved \(exported) sales from \(year) to \(file). 1 issue may leave sales out of it: \(date) \(issue)")
-    case let n:
-      return one
-        ? String(
-          localized:
-            "Saved 1 sale from \(year) to \(file). \(n) issues, listed under Needs attention, may leave sales out of it."
+            "1 issue may leave sales out of it: \(shownDay(issue.date, locale: locale)) \(issue.localizedMessage(locale: locale))"
         )
-        : String(
-          localized:
-            "Saved \(exported) sales from \(year) to \(file). \(n) issues, listed under Needs attention, may leave sales out of it."
-        )
-    }
+      }
+    return "\(saved). \(doubt)"
   }
 }
 
@@ -1354,24 +1354,8 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
   let active: Bool
   let triggeredAt: String
   let description: String
-  /// `description` in the user's language, built from the condition as `models.Alert.describe`
-  /// builds it; the engine's English for a condition the app doesn't know.
-  var localizedDescription: String { localizedDescription() }
-
-  func localizedDescription(locale: Locale = .current) -> String {
-    if Loc.english { return description }  // the engine's wording, exactly
-    let price = threshold.formatted(.number.locale(locale).precision(.fractionLength(2)))
-    let percent = EngineMessage.percent(threshold, locale)
-    switch condition {
-    case "above": return "\(symbol) ≥ \(price)"
-    case "below": return "\(symbol) ≤ \(price)"
-    case "up_pct": return String(localized: "\(symbol) up \(percent) today")
-    case "down_pct": return String(localized: "\(symbol) down \(percent) today")
-    default: return description
-    }
-  }
-
-  /// The condition as a person says it: "NVDA at or above 164.00".
+  /// What it waits for, the same wherever an alert is named: "NVDA at or above 164.00". `description` is the
+  /// engine's own English, for a condition the app doesn't know.
   var words: String {
     let price = Format.unitPrice(threshold)
     let percent = (threshold / 100).formatted(.percent.precision(.fractionLength(0...2)))
@@ -1380,7 +1364,7 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
     case "below": return String(localized: "\(symbol) at or below \(price)")
     case "up_pct": return String(localized: "\(symbol) up \(percent) or more in a day")
     case "down_pct": return String(localized: "\(symbol) down \(percent) or more in a day")
-    default: return localizedDescription
+    default: return description
     }
   }
 }
@@ -1586,11 +1570,6 @@ enum LedgerDate {
     return text.prefix(1).localizedUppercase + text.dropFirst()
   }
 
-  /// "Nov 5, 2026": a day inside a sentence, in the user's format.
-  static func shown(_ string: String, locale: Locale = .current) -> String {
-    date(string)?.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale)) ?? string
-  }
-
   /// The year, month and day of "2026-11-05", or nil for anything else, a day that doesn't exist included.
   static func components(_ text: ArraySlice<UInt8>) -> DateComponents? {
     let start = text.startIndex
@@ -1651,7 +1630,10 @@ final class ShownDays: @unchecked Sendable {
   }
 }
 
-func shownDay(_ raw: String) -> String { ShownDays.shared.text(raw) }
+/// A day of the ledger as the app writes it, but for one that has a line of its own (`LedgerDate.full`).
+func shownDay(_ raw: String, locale: Locale = .current) -> String {
+  (locale == .current ? ShownDays.shared : ShownDays(locale: locale)).text(raw)
+}
 
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
@@ -1724,11 +1706,11 @@ struct DesktopWarning: Decodable, Hashable {
           "Archived account \(account) still holds investments or cash. They're left out of your totals, and daily snapshots are paused. Move or sell them, or unarchive the account."
       )
     default:
-      // A ledger issue, dated as `warnings` dates it.
+      // A ledger issue, with its day first as in `warnings`.
       guard let date = value("date"), let message = EngineMessage.issue(code, args, locale: locale) else {
         return text
       }
-      return String(localized: "\(date): \(message)")
+      return String(localized: "\(shownDay(date, locale: locale)): \(message)")
     }
   }
 }
@@ -1830,9 +1812,9 @@ enum EngineMessage {
     case "future_date": return String(localized: "Date cannot be in the future.")
     case "not_a_number": return String(localized: "expected a number like 1234.56")
     case "fx_rate_not_positive": return fxRateNotPositive
-    case "fx_rate_unused": return type.map { String(localized: "\($0) doesn't use an FX rate.") }
+    case "fx_rate_unused": return type.map { String(localized: "\($0) doesn't use an exchange rate.") }
     case "fx_rate_cad_entry":
-      return String(localized: "An FX rate only applies to an entry in a currency other than CAD.")
+      return String(localized: "An exchange rate only applies to an entry in a currency other than CAD.")
     case "questrade_unsupported_activity":
       return value.map { String(localized: "Questrade activity type '\($0)' isn't supported") }
     case "questrade_unsupported_action":
@@ -1848,22 +1830,23 @@ enum EngineMessage {
       guard let id = args["txn_id"]?.text, let date = args["date"]?.text, let inner = args["issue_code"]?.text,
         let message = issue(inner, args, locale: locale)
       else { return nil }
-      return String(localized: "transaction #\(id) on \(date) would no longer add up (\(message))")
+      return String(
+        localized: "transaction #\(id) on \(shownDay(date, locale: locale)) would no longer add up (\(message))")
     case "breaks_later_row":
       // A row that would leave another row of the same file short.
       guard let line = args["line"]?.text, let date = args["date"]?.text, let inner = args["issue_code"]?.text,
         let message = issue(inner, args, locale: locale)
       else { return nil }
-      return String(localized: "line \(line) on \(date) would no longer add up (\(message))")
+      return String(localized: "line \(line) on \(shownDay(date, locale: locale)) would no longer add up (\(message))")
     default:
-      // A row that falls short at its own date: a ledger issue, dated as `warnings` dates it.
+      // A row that falls short at its own date: a ledger issue, with its day first as in `warnings`.
       guard let date = args["date"]?.text, let message = issue(code, args, locale: locale) else { return nil }
-      return String(localized: "\(date): \(message)")
+      return String(localized: "\(shownDay(date, locale: locale)): \(message)")
     }
   }
 
-  /// `fx_rate_not_positive`: a recorded FX rate must be a positive number.
-  static var fxRateNotPositive: String { String(localized: "FX rate must be a positive number.") }
+  /// `fx_rate_not_positive`, for an entry being typed too.
+  static var fxRateNotPositive: String { String(localized: "Exchange rate must be a positive number.") }
 
   /// `fx_rate_currency_changed`: an edit that moves an entry with a recorded FX rate to another
   /// currency, keeping the rate. The CLI refuses it with the transaction's number, in English; the
@@ -1871,7 +1854,7 @@ enum EngineMessage {
   static func fxRateCurrencyChanged(from: String, to: String) -> String {
     String(
       localized:
-        "This entry has an FX rate for \(from), and this edit changes its currency to \(to). Enter a new rate, or remove it."
+        "This entry has an exchange rate for \(from), and this edit changes its currency to \(to). Enter a new rate, or remove it."
     )
   }
 

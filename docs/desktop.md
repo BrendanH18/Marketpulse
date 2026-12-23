@@ -198,7 +198,7 @@ design](design.md) explains how the window is laid out.
     far from, or something wrong in the ledger. Click one to go where you can put it right.
   - **Accounts** adds up to your net worth. **What moved today** gives the four holdings that moved
     it most, in dollars, and what the others and exchange rates add up to. **Latest activity** is
-    your last five transactions, and **Mix** your asset classes with their targets. Click an
+    your last five transactions, and **Allocation** your asset classes with their targets. Click an
     account, a holding or a transaction to open it in its own workspace.
 - **Performance:** how you got here, and how fast.
   - The figure is your **gain**: your net worth less the money you put in, over all of your history. The
@@ -273,7 +273,7 @@ design](design.md) explains how the window is laid out.
   - **Put new money to work:** type an amount, and see how much of it to put in each class to get closest to
     your targets without selling anything, the shares you would end up with, and how many points off you
     would then be. **From my cash** does the same with cash you already have. When your targets come to less
-    than 100%, the part without a class is on a row of its own. **Record a buy…** opens the transaction form
+    than 100%, the part without a class is on a row of its own. **Record a purchase…** opens the transaction form
     for you to fill in. Escape clears the amount. It's `marketpulse allocation --invest` in the app.
   - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
     cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay.
@@ -294,7 +294,7 @@ design](design.md) explains how the window is laid out.
     wide.
   - **Edit…** opens it in the form it was recorded with; so does double-clicking it. The type can't
     change. Buys, sells, deposits, withdrawals, dividends, interest and fees can be edited; of a transfer,
-    only its market price, the price's currency and the FX rate. To change anything else, delete the entry
+    only its market price, the price's currency and the exchange rate. To change anything else, delete the entry
     and record it again.
   - **Duplicate…** opens the form with the same details, dated today and without that day's exchange
     rate. Nothing is recorded until you save.
@@ -380,7 +380,7 @@ consolidation) and return of capital. The form shows only the fields that type u
 - **Quantity:** for a sale or a transfer, how many the account holds, and **All** to fill that in.
 - **Price:** **Use 455.20** fills in the latest price the app has. It's only a suggestion, and only for
   today's date; nothing is filled in by itself.
-- **Currency and FX rate:** they appear when the symbol's currency isn't the account's, or
+- **Currency and exchange rate:** they appear when the symbol's currency isn't the account's, or
   with **Different currency or rate**. Leave the currency blank for the symbol's own.
 
 The line ruled off above the buttons says what will be saved and what it comes to: "Buy 10 XEQT.TO at 42.00 CAD
@@ -399,7 +399,7 @@ Number fields accept your system's format (`12,5` in French or German, as well a
 `12.5`). When an entry could be read more than one way, such as `1.000`, the form
 shows how it reads it before you save.
 
-The optional **FX rate to CAD** is for a buy, sell, DRIP, deposit, withdrawal, in-kind transfer or
+The optional **Exchange rate to CAD** is for a buy, sell, DRIP, deposit, withdrawal, in-kind transfer or
 return of capital in another currency than CAD. Enter the rate from the broker's confirmation,
 in CAD for 1 unit of the currency; it is sent as `--fx-rate`, and
 [used in CAD calculations](usage.md#the-fx-rate-your-broker-charged). Editing a buy, sell, deposit or
@@ -614,7 +614,7 @@ demo has no backups to verify.
 
 In the app, choose **Help › Explore a Demo Portfolio** (or the option on the welcome
 sheet). The window and menu bar switch to a fictional portfolio with a "Demo" banner
-and a **Leave demo** button; writes, refreshes on a timer, and the terminal are off
+and a **Leave the demo** button; writes, refreshes on a timer, and the terminal are off
 until you leave. The demo is built in a temporary folder by
 `marketpulse desktop snapshot --demo` (and `desktop tax --demo` for the Tax workspace),
 so your ledger isn't read or changed.

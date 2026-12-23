@@ -26,7 +26,6 @@ struct AutomationRunRow: Decodable, Identifiable {
   let staleCount: Int?
 
   var date: Date? { BridgeDate.parse(ranAt) }
-  var when: String { date?.formatted(date: .abbreviated, time: .shortened) ?? ranAt }
 
   /// What started the run, in the user's language; nil when the engine didn't say.
   var triggerLabel: String? {
@@ -62,8 +61,8 @@ struct AutomationRunRow: Decodable, Identifiable {
     }
     switch quoteErrorCount {
     case 0: break
-    case 1: parts.append(String(localized: "1 quote unavailable"))
-    default: parts.append(String(localized: "\(quoteErrorCount) quotes unavailable"))
+    case 1: parts.append(String(localized: "1 price unavailable"))
+    default: parts.append(String(localized: "\(quoteErrorCount) prices unavailable"))
     }
     return parts
   }
