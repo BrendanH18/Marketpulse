@@ -102,10 +102,15 @@ private struct Glance: View {
       }
       if !notOwned.isEmpty { watchlist(notOwned) }
       if !status.errors.isEmpty {
-        Text(status.errors.joined(separator: "\n")).font(Studio.note).foregroundStyle(palette.muted)
+        Text(verbatim: problems.joined(separator: "\n")).font(Studio.note).foregroundStyle(palette.muted)
           .lineLimit(3).padding(.horizontal, PopoverView.margin)
       }
     }.padding(.vertical, 14)
+  }
+
+  /// What went wrong, in Automation's words, each once: `status --json` doesn't say for which symbols.
+  private var problems: [String] {
+    status.errors.map(QuoteProblem.said).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
   }
 
   private func money(_ value: Double?, sign: Bool = false) -> String {

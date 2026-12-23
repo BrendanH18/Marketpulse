@@ -126,7 +126,7 @@ struct TransactionReading {
       LedgerDate.string(draft.date) == LedgerDate.string(.now)
     {
       suggestedPrice = price.formatted(
-        .number.grouping(.never).precision(.fractionLength(2...(price < 1 ? 6 : 4))))
+        .number.grouping(.never).precision(.fractionLength(2...(price < 1 ? max(6, Format.places(price)) : 4))))
     } else {
       suggestedPrice = nil
     }
@@ -138,7 +138,7 @@ struct TransactionReading {
   func shares(_ quantity: Double) -> String { privacy ? Format.mask : Self.shares(quantity) }
 
   private static func shares(_ quantity: Double) -> String {
-    quantity.formatted(.number.precision(.fractionLength(0...6)))
+    Format.units(quantity, decimals: 6)
   }
 }
 

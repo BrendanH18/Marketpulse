@@ -136,6 +136,7 @@ the command line all do much less work.
   the holding's cost base without being converted. The form warns when you choose a different currency.
 - When the Mac app can't save something, the reason no longer starts with "Error:". Selling more than the account holds
   and a duplicate account name are explained in French too, and importing one transaction says "Imported 1 entry".
+  The menu bar popover says why prices are missing in the app's words, no longer the engine's.
 - In French, the Mac app's settings and welcome say plainly that totals are converted to the currency chosen there;
   they could be read as each account's own.
 - In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no

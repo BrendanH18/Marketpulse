@@ -8,7 +8,7 @@
 "Check the error above, then try refreshing your portfolio." = "Consultez le message d’erreur ci-dessus, puis essayez d’actualiser votre portefeuille.";
 "Clear search" = "Effacer la recherche";
 "Record a buy or import transactions to see your holdings." = "Inscrivez un achat ou importez des opérations pour afficher vos positions.";
-"No matching holdings" = "Aucune position correspondante";
+"No holdings match." = "Aucune position ne correspond.";
 "Clear filters" = "Effacer les filtres";
 "Overview" = "Aperçu";
 "Holdings" = "Placements";
@@ -878,6 +878,7 @@
 
 /* ==== PerformanceWorkspace.swift, PerformanceFigures.swift ==== */
 "Your whole history, in %@" = "Tout votre historique, en %@";
+"Add an account, then record a transaction, to see your gain and your returns." = "Ajoutez un compte, puis inscrivez une opération, pour voir votre gain et vos rendements.";
 "Your gain and your returns appear once you've recorded a transaction." = "Votre gain et vos rendements s’affichent dès que vous avez inscrit une opération.";
 "Couldn't work out your returns" = "Impossible de calculer vos rendements";
 "Working out your returns…" = "Calcul de vos rendements…";
@@ -949,7 +950,7 @@
 "Nothing is held in any class yet." = "Vous ne détenez encore rien dans ces catégories.";
 "Off target" = "Écart";
 "Show in Holdings" = "Afficher dans Placements";
-"What has no price or no exchange rate isn't counted here." = "Ce qui n’a ni cours ni taux de change n’est pas compté ici.";
+"What has no price or no exchange rate isn't counted here." = "Ce qui n’a pas de cours ou de taux de change n’est pas compté ici.";
 "Some prices are out of date, so these amounts may be too." = "Certains cours ne sont pas à jour, et ces montants ne le sont peut-être pas non plus.";
 "Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
 "Put new money to work" = "Investir une nouvelle somme";
@@ -976,7 +977,7 @@
 "Buy %@ %@ at %@" = "Achat de %@ %@ à %@";
 "Buy %@ %@ at %@ + %@ fee" = "Achat de %@ %@ à %@ + %@ de frais";
 "Sell %@ %@ at %@" = "Vente de %@ %@ à %@";
-"Sell %@ %@ at %@ − %@ fee" = "Vente de %@ %@ à %@ − %@ de frais";
+"Sell %@ %@ at %@ - %@ fee" = "Vente de %@ %@ à %@ - %@ de frais";
 "Reinvested dividend, %@ %@ at %@" = "Dividende réinvesti, %@ %@ à %@";
 "From %@ to %@, %@" = "De %@ à %@, %@";
 "Transfer %@ %@ at their cost base" = "Transfert de %@ %@ à leur PBR";
@@ -1192,6 +1193,7 @@
 "%@ over-contributed" = "%@ cotisés en trop";
 "%@ used of %@" = "%@ utilisés sur %@";
 "Enter the market price of its in-kind transfers." = "Indiquez le cours du marché de ses transferts en nature.";
+"Show transfers" = "Afficher les transferts";
 "Exchange rates for some of its dates aren't available." = "Les taux de change de certaines dates ne sont pas disponibles.";
 "Select an account to see its details." = "Sélectionnez un compte pour voir ses détails.";
 "Cash in %@" = "Espèces en %@";
@@ -1363,6 +1365,7 @@
 "One keeps prices current when the first can't be reached." = "Il garde les cours à jour quand le premier est injoignable.";
 "Couldn't be reached. Check your connection." = "Injoignable. Vérifiez votre connexion.";
 "Too many requests for now. It's tried again later." = "Trop de requêtes pour l’instant. Nouvel essai plus tard.";
+"Some prices haven't been saved yet." = "Certains cours n’ont pas encore été enregistrés.";
 "No price found for this symbol." = "Aucun cours trouvé pour ce symbole.";
 "No runs yet. Each refresh is listed here, and so is each run a script starts." = "Aucune exécution pour l’instant. Chaque actualisation figure ici, tout comme chaque exécution lancée par un script.";
 "When" = "Quand";

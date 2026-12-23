@@ -289,14 +289,14 @@ enum Format {
   /// "1.3840", or "0.009245" for a yen.
   static func rate(_ value: Double) -> String { grouped(value, decimals: 4, upTo: places(value)) }
 
-  /// How many: "40", "12.5", "0.00004".
-  static func units(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(0...places(value))))
+  /// How many: "40", "12.5", "0.00004". With `decimals`, up to that many of a larger one.
+  static func units(_ value: Double, decimals: Int = 4) -> String {
+    value.formatted(.number.precision(.fractionLength(0...max(decimals, places(value)))))
   }
 
   /// The decimals a quantity, a price or a rate needs at most: four, or as many as show four digits of a small
   /// one, which would read as zero otherwise.
-  private static func places(_ value: Double) -> Int {
+  static func places(_ value: Double) -> Int {
     let size = abs(value)
     return size > 0 && size < 0.1 ? min(12, 3 - Int(log10(size).rounded(.down))) : 4
   }

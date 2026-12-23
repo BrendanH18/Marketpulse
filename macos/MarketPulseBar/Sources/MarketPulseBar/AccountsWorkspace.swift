@@ -19,6 +19,7 @@ struct AccountsWorkspace: View {
   let showArchived: () -> Void
   /// Holdings or Activity, for one account.
   let show: (Workspace, Int) -> Void
+  let showTransfers: () -> Void
   let openDetails: () -> Void
   let toggleDetails: () -> Void
 
@@ -193,7 +194,7 @@ struct AccountsWorkspace: View {
             LedgerLabel(
               DesktopAccount.typeLabel(type), detail: room?.words(privacy: privacy) ?? String(localized: "Not set yet"))
           case .room:
-            if let room { AccountsRoom(room: room, privacy: privacy) }
+            if let room { AccountsRoom(room: room, privacy: privacy, showTransfers: showTransfers) }
           case .action:
             Button(room == nil ? String(localized: "Set…") : String(localized: "Update…")) { setRoom(type) }
               .needsEditing()
@@ -209,7 +210,7 @@ struct AccountsWorkspace: View {
         LedgerRow(columns, combined: false, padding: 10) { column in
           switch column {
           case .plan: LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: room.words(privacy: privacy))
-          case .room: AccountsRoom(room: room, privacy: privacy)
+          case .room: AccountsRoom(room: room, privacy: privacy, showTransfers: showTransfers)
           case .action: EmptyView()
           }
         }
@@ -227,6 +228,7 @@ struct AccountsWorkspace: View {
 private struct AccountsRoom: View {
   let room: ContributionRoom
   let privacy: Bool
+  let showTransfers: () -> Void
 
   var body: some View {
     let usage = AccountsRoomUsage(room)
@@ -260,15 +262,17 @@ private struct AccountsRoom: View {
         Text(verbatim: "—").foregroundStyle(Studio.muted)
         Text(verbatim: missing).font(Studio.detail).foregroundStyle(Studio.caution)
           .fixedSize(horizontal: false, vertical: true).help(rates)
+        if lacksPrices { Button("Show transfers", action: showTransfers).linkButton() }
       }
     }
   }
 
+  private var lacksPrices: Bool { (room.missingTransferValues ?? 0) > 0 }
+
   private var missing: String {
-    let prices = (room.missingTransferValues ?? 0) > 0
     let reasons = [
-      prices ? String(localized: "Enter the market price of its in-kind transfers.") : nil,
-      !prices || room.missingFx?.isEmpty == false
+      lacksPrices ? String(localized: "Enter the market price of its in-kind transfers.") : nil,
+      !lacksPrices || room.missingFx?.isEmpty == false
         ? String(localized: "Exchange rates for some of its dates aren't available.") : nil,
     ]
     return reasons.compactMap { $0 }.joined(separator: " ")

@@ -215,7 +215,7 @@ func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
   let one = Loc.english ? value == 1 : value < 2
   return one ? String(localized: "\(shown) unit") : String(localized: "\(shown) units")
 }
-/// Signed from the account's point of view: + money in, − money out. Splits show their ratio,
+/// Signed from the account's point of view: + money in, - money out. Splits show their ratio,
 /// and share-only entries (DRIP, transfers) carry no sign.
 func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   if t.type == "SPLIT" { return t.ratio > 0 ? "×\(t.ratio.formatted())" : "—" }

@@ -59,7 +59,7 @@ struct FormSummary: Equatable {
       return FormSummary(
         text: fees == 0
           ? String(localized: "Sell \(shares) \(symbol) at \(each)")
-          : String(localized: "Sell \(shares) \(symbol) at \(each) − \(fee) fee"),
+          : String(localized: "Sell \(shares) \(symbol) at \(each) - \(fee) fee"),
         place: place, total: total(quantity * price - fees))
     case "DRIP":
       let quantity = value(entry.quantity)

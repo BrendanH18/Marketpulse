@@ -288,6 +288,8 @@ struct QuoteProblem {
     if reason.contains("network error") { return String(localized: "Couldn't be reached. Check your connection.") }
     if reason.contains("HTTP 429") { return String(localized: "Too many requests for now. It's tried again later.") }
     if reason.contains("symbol not found") { return String(localized: "No price found for this symbol.") }
+    // Before the first refresh.
+    if reason.contains("no saved price") { return String(localized: "Some prices haven't been saved yet.") }
     return reason
   }
 }

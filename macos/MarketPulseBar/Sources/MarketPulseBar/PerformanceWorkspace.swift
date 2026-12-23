@@ -48,10 +48,14 @@ struct PerformanceWorkspace: View {
     Group {
       if payload.activity.isEmpty {
         LedgerPage {
-          EmptyLine(String(localized: "Your gain and your returns appear once you've recorded a transaction.")) {
-            if payload.accounts.isEmpty {
+          if payload.accounts.isEmpty {
+            EmptyLine(
+              String(localized: "Add an account, then record a transaction, to see your gain and your returns.")
+            ) {
               Button("Add account…", action: newAccount).prominentButton().needsEditing()
-            } else {
+            }
+          } else {
+            EmptyLine(String(localized: "Your gain and your returns appear once you've recorded a transaction.")) {
               Button("Record transaction…", action: newTransaction).prominentButton().needsEditing()
             }
           }

@@ -891,7 +891,7 @@ struct DesktopTransaction: Decodable, Identifiable, Hashable {
   /// The recorded FX rate as the app shows it ("1.3610 CAD per USD"), or nil without one.
   var fxRateLabel: String? {
     guard let fxRate else { return nil }
-    let rate = fxRate.formatted(.number.precision(.fractionLength(4...6)))
+    let rate = fxRate.formatted(.number.precision(.fractionLength(4...max(6, Format.places(fxRate)))))
     return String(localized: "\(rate) CAD per \(currency)")
   }
   /// Unsigned headline value, computed by the Python ledger (`Transaction.gross_value`).

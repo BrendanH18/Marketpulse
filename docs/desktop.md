@@ -15,7 +15,7 @@ marketpulse desktop install
 
 The installer builds and opens `~/Applications/MarketPulse Bar.app`. Desktop
 installation adds a Dock presence. `marketpulse menubar install` installs the
-same interface as a menu bar utility. The menu bar's **Portfolio** button opens
+same interface as a menu bar utility. **Open MarketPulse** in the menu bar's popover opens
 the full window. Both install paths replace the same bundle.
 
 The installer records the absolute CLI path and any `MARKETPULSE_DATA` directory
@@ -333,6 +333,7 @@ design](design.md) explains how the window is laid out.
     **Set…** or **Update…** enters the room CRA reported for January 1 of a year (`marketpulse accounts
     room`), in Canadian dollars. Foreign-currency cash contributions and eligible TFSA withdrawals use
     historical CAD exchange rates; if one is missing, Accounts and Tax say so instead of showing room.
+    If an in-kind transfer has no market price, **Show transfers** opens Activity on them, to enter it.
 - **Watchlist:** the symbols you follow, with today's prices as a line, today's change and the price.
   Beside each, how many you own, and how far its price is from the nearest of your alerts on it ("4.9%
   below your 150.00 alert").
@@ -520,8 +521,9 @@ tax row as one line. The Holdings and Activity tables read row by row, each figu
 Gains and losses always carry a sign or the words "gain"/"loss", never colour alone. The window's text colours
 meet WCAG AA contrast (4.5:1) in light and dark appearance, including on tinted banners;
 `tests/test_palette_contrast.py` keeps it that way. With **Reduce motion** on, the value line changes range
-without moving. VoiceOver reads confirmations such as "Transaction recorded" as they appear; they close by
-themselves after a few seconds (not while the pointer is over them), and errors stay until you close them.
+without moving. VoiceOver reads confirmations such as "Transaction recorded", errors, and what a form still
+needs as they appear. Confirmations close by themselves after a few seconds (not while the pointer is over
+them), and errors stay until you close them.
 
 ## Automation
 

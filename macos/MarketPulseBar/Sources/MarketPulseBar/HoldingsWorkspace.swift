@@ -102,7 +102,7 @@ struct HoldingsWorkspace: View {
             addAsset(compact: narrow)
           }.padding(.horizontal, Studio.margin).padding(.top, 12).padding(.bottom, 8)
           if table.rows.isEmpty {
-            EmptyLine(String(localized: "No matching holdings")) {
+            EmptyLine(String(localized: "No holdings match.")) {
               Button("Clear filters", action: clear)
             }.padding(.horizontal, Studio.margin)
           } else {

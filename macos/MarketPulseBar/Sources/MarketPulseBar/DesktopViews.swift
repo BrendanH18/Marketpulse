@@ -425,7 +425,8 @@ struct PortfolioWindow: View {
           draft.sheet = .room
         },
         showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) },
-        show: draft.show(_:account:), openDetails: openDetails, toggleDetails: toggleDetails)
+        show: draft.show(_:account:), showTransfers: draft.showTransfers, openDetails: openDetails,
+        toggleDetails: toggleDetails)
     case .income:
       IncomeWorkspace(
         payload: p, draft: draft.income, show: draft.show, showEntries: draft.show(income:),

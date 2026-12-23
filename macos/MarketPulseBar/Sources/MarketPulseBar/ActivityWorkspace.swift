@@ -450,10 +450,10 @@ struct ActivityDetails: View {
   }
 
   /// Every decimal recorded.
-  private static func exact(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...8))) }
+  private static func exact(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...12))) }
   private static func exact(_ price: Double, _ currency: String) -> String {
     // A transfer can have a price without a currency.
-    currency.isEmpty ? exact(price) : price.formatted(.currency(code: currency).precision(.fractionLength(2...8)))
+    currency.isEmpty ? exact(price) : price.formatted(.currency(code: currency).precision(.fractionLength(2...12)))
   }
 
   @ViewBuilder private func facts(_ t: DesktopTransaction) -> some View {

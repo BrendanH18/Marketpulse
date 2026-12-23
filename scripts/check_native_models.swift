@@ -1057,7 +1057,9 @@ private func checkToday(_ data: Data) throws {
   precondition(sold.isEmpty && still.isEmpty)
 
   // Four digits of a small number, wherever it is.
-  precondition([40, 12.34567, 0.12346, 0.00004].map(Format.units) == ["40", "12.3457", "0.1235", "0.00004"])
+  let counts = [40, 12.34567, 0.12346, 0.00004]
+  precondition(counts.map { Format.units($0) } == ["40", "12.3457", "0.1235", "0.00004"])
+  precondition(counts.map { Format.units($0, decimals: 6) } == ["40", "12.34567", "0.12346", "0.00004"])
   precondition([132.956, 0.345, 0.0000183, 0].map(Format.unitPrice) == ["132.96", "0.3450", "0.0000183", "0.0000"])
   precondition([1.384, 0.009245, 0.00097].map(Format.rate) == ["1.3840", "0.009245", "0.00097"])
   precondition(Format.unitMoney(0.1, "CAD", privacy: false) == "CA$0.10")
@@ -1236,7 +1238,7 @@ private struct Recorded {
     case "BUY":
       return [fees == 0 ? "Buy \(trade)" : "Buy \(trade) + \(fee) fee", place, total(quantity * price + fees)]
     case "SELL":
-      return [fees == 0 ? "Sell \(trade)" : "Sell \(trade) − \(fee) fee", place, total(quantity * price - fees)]
+      return [fees == 0 ? "Sell \(trade)" : "Sell \(trade) - \(fee) fee", place, total(quantity * price - fees)]
     case "DRIP": return ["Reinvested dividend, \(trade)", place, total(quantity * price)]
     case "TRANSFER":
       let move = "From \(accounts[account]!) to \(accounts[target] ?? "an archived account"), \(day)"
@@ -1305,6 +1307,7 @@ private func checkForms(_ data: Data) throws {
   json["status"]["watchlist"] = .array([
     made(quotes[0], ["symbol": .text("XEQT.TO"), "currency": .text("CAD"), "price": .number(35.1)]),
     made(quotes[0], ["symbol": .text("AAPL"), "currency": .text("USD"), "price": .number(228.4)]),
+    made(quotes[0], ["symbol": .text("SHIB-CAD"), "currency": .text("CAD"), "price": .number(0.00001832)]),
   ])
   let desktop = try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
   let names = ["1": "Everyday", "2": "Trading", "3": "Dollars"]
@@ -1368,6 +1371,10 @@ private func checkForms(_ data: Data) throws {
   let plain = TransactionSheetDraft()
   plain.start(TransactionEntry(type: "BUY", account: "2", symbol: "XEQT.TO"), in: desktop, accountFilter: 0)
   precondition(!reading(plain).showsCurrency && reading(plain).heldIn == nil)
+  // Today's price is offered in full, however small.
+  precondition(reading(plain).suggestedPrice == "35.10")
+  plain.symbol = "SHIB-CAD"
+  precondition(reading(plain).suggestedPrice == "0.00001832")
 
   // Edits, and duplicates of the same entries.
   func recorded(_ fields: [String: JSON]) throws -> DesktopTransaction {

@@ -109,6 +109,13 @@ final class PortfolioWindowDraft: ObservableObject {
     show(.workspace(.activity))
   }
 
+  /// The transfers in Activity, with the other adjustments.
+  func showTransfers() {
+    accountFilter = 0
+    activity.show(kind: .adjustments)
+    show(.workspace(.activity))
+  }
+
   func closeDetails() {
     if sheet == .details { sheet = nil }
   }
