@@ -1578,6 +1578,14 @@ enum LedgerDate {
     return calendar.date(from: parts)
   }
 
+  /// "Thursday, November 5, 2026": a day on a line of its own.
+  static func full(_ string: String, locale: Locale = .current) -> String {
+    guard let date = date(string) else { return string }
+    let text = date.formatted(Date.FormatStyle(locale: locale).weekday(.wide).month(.wide).day().year())
+    // French writes weekdays small, also where a line starts.
+    return text.prefix(1).localizedUppercase + text.dropFirst()
+  }
+
   /// "Nov 5, 2026": a day inside a sentence, in the user's format.
   static func shown(_ string: String, locale: Locale = .current) -> String {
     date(string)?.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale)) ?? string
@@ -1607,6 +1615,43 @@ enum LedgerDate {
     return value
   }
 }
+
+/// Ledger days as they're read: "Nov 5" in the year it is now, "Nov 5, 2025" in another, in the user's
+/// language. Writing one out takes far longer than looking one up, and tables and the search ask for the
+/// same days again and again, so each is kept.
+final class ShownDays: @unchecked Sendable {
+  static let shared = ShownDays()
+
+  private let locale: Locale
+  private let now: () -> Date
+  private let lock = NSLock()
+  private var texts: [String: String] = [:]
+  /// The year `texts` were written in.
+  private var year: DateInterval?
+
+  init(locale: Locale = .current, now: @escaping () -> Date = { .now }) {
+    (self.locale, self.now) = (locale, now)
+  }
+
+  /// `raw` as it is when it isn't a day.
+  func text(_ raw: String) -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    let now = now()
+    if year.map({ !$0.contains(now) }) ?? true {
+      year = LedgerDate.calendar.dateInterval(of: .year, for: now)
+      texts = [:]
+    }
+    if let known = texts[raw] { return known }
+    guard let date = LedgerDate.date(raw) else { return raw }
+    let day = Date.FormatStyle(locale: locale).month(.abbreviated).day()
+    let text = date.formatted(year?.contains(date) == true ? day : day.year())
+    texts[raw] = text
+    return text
+  }
+}
+
+func shownDay(_ raw: String) -> String { ShownDays.shared.text(raw) }
 
 /// A value filling in an engine message: text (a symbol, an account, a list of them) or a number (a quantity).
 enum MessageArg: Decodable, Hashable {

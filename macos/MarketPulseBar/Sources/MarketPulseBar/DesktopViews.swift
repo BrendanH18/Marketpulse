@@ -58,11 +58,10 @@ enum Workspace: String, CaseIterable, Identifiable {
     let base = p.status.base
     switch self {
     case .overview:
+      if p.accounts.isEmpty { return String(localized: "No accounts yet") }
       return p.accounts.count == 1
         ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
-    case .performance:
-      return p.status.history.first.flatMap { Format.noon($0.date) }
-        .map { String(localized: "Since \(ChartDay.short($0))") } ?? ""
+    case .performance: return String(localized: "Your whole history, in \(base)")
     case .holdings:
       let held = Set(p.positions.map(\.symbol)).count
       return held == 1
@@ -365,18 +364,22 @@ struct PortfolioWindow: View {
     switch section {
     case .overview:
       OverviewWorkspace(
-        payload: p, draft: draft.overview, newAccount: { draft.sheet = .account },
-        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome },
-        show: { draft.show(.workspace($0)) })
-    case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
+        payload: p, ledger: model.ledgerVersion, draft: draft.overview, newAccount: { draft.sheet = .account },
+        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome }, show: draft.show,
+        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
+    case .performance:
+      PerformanceWorkspace(
+        payload: p, report: model.performanceReport, ledger: model.ledgerVersion, values: model.valuesVersion,
+        model: model, draft: draft.performance, newAccount: { draft.sheet = .account },
+        newTransaction: { draft.record() })
     case .holdings:
       HoldingsWorkspace(
         book: book(p), menu: model.menu, draft: draft.holdings, accountFilter: $draft.accountFilter,
         actions: holdingsActions)
     case .allocation:
       AllocationWorkspace(
-        payload: p, draft: draft.allocation, setTargets: { draft.sheet = .targets },
-        showHoldings: { draft.section = .holdings })
+        payload: p, ledger: model.ledgerVersion, values: model.valuesVersion, model: model, draft: draft.allocation,
+        setTargets: { draft.sheet = .targets }, show: draft.show, record: { draft.record($0) })
     case .watchlist:
       WatchlistWorkspace(
         payload: p, quotes: model.status?.watchlist ?? [], awaitsPrices: model.awaitsWatchlistPrices, model: model,

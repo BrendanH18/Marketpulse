@@ -5,6 +5,7 @@ import SwiftUI
 struct ShellSidebar: View {
   @ObservedObject var model: StatusModel
   @Binding var section: Workspace?
+  @FocusState private var focused: Bool
 
   var body: some View {
     let status = ShellStatus(model: model)
@@ -19,6 +20,9 @@ struct ShellSidebar: View {
       }
     }
     .listStyle(.sidebar)
+    // The keyboard starts here, where the arrow keys change workspace. Left to itself, a window that opens
+    // on a ledger already loaded gives it to the page, as with the menu bar's Portfolio button.
+    .focused($focused).onAppear { focused = true }
     .toolbar {
       // SwiftUI adds this button to a window of its own, but not to one that AppKit made.
       ToolbarItem {

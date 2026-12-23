@@ -18,6 +18,11 @@ final class HoldingsDraft: ObservableObject {
     requested = symbol
   }
 
+  func show(assetClass key: String) {
+    search = ""
+    assetClass = key
+  }
+
   private var kept: HoldingsBook?
 
   /// What the table and the details are made from, kept until the portfolio changes.

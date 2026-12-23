@@ -11,7 +11,6 @@ final class PortfolioWindowController: NSWindowController {
     // NSHostingView alone drops SwiftUI toolbars, which hold refresh, privacy and ⌘N.
     host.sceneBridgingOptions = [.toolbars, .title]
     let window = LedgerWindow(contentViewController: host)
-    window.title = "MarketPulse"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
     window.tabbingMode = .disallowed

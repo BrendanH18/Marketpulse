@@ -6,8 +6,8 @@ The app reads like a well-kept ledger: ruled lines instead of cards, figures in 
 add up, and one large number that sits on the line of your net worth. Read this before you
 change how a screen looks. The tokens live in `Studio.swift` and the shared pieces in
 `LedgerColumns.swift` (sections, rows, columns, totals), `LedgerTable.swift` (long tables),
-`LedgerList.swift` (short ones with a selection, and what's in a details panel), `FormLayout.swift`
-(forms) and `DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
+`LedgerList.swift` (short ones with a selection, and what's in a details panel), `ValueLineChart.swift`
+(the figure on the line), `FormLayout.swift` (forms) and `DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
 
 ## Rules
 
@@ -82,6 +82,34 @@ The value line runs the full width of the content area and the net worth figure 
 - **Reduce Motion:** nothing animates. Figures never animate while pointing.
 - **Privacy mode** hides the line and every amount.
 
+`ValueLineChart` is the whole of it, for any workspace: give it to a `LedgerPage` as its `line`,
+with one series or two, and a closure that words the caption, the figure and the notes for today or
+for a day pointed at. The comment at its top has an example.
+
+- `ValueLineGeometry.swift` works out where everything goes, without a view. The scale opens upward
+  until the line passes 16 points under the figures, and with room to spare the figures come down to
+  meet it. `scripts/check_native_value_line.swift` checks that they stay 14 points apart on every
+  range, at every width.
+- The figures keep the room of the widest day in the range, so nothing moves while pointing.
+- With two lines, each is named beside it, and pointing reads the first. Performance rests the gain on
+  the space between net worth and the money put in, and names the net worth when a day is pointed at.
+- `ValueLineWords.swift` words a change. Use `ValueChange` for any change in net worth: it's what
+  says how much was added. A change that's mostly a deposit or a withdrawal is ink, not green or
+  red.
+
+## Rows that lead somewhere
+
+A row about something with a workspace of its own opens it with a click: wrap it in a `LedgerLink`,
+which lights it up under the pointer and says where it goes in the tooltip. `Place` in
+`PortfolioWindowDraft.swift` names every destination. The window's `draft.show(_:)` goes there with
+the right thing selected and no filter in the way.
+
+What needs attention is a row in Overview's **Worth a look**, not a banner. Banners are for the app
+itself: an error, a confirmation, an update, the demo.
+
+Write a day with `shownDay`: "Dec 11", or "Dec 11, 2025" in another year. Each is kept once it's
+been worked out, so a table can ask for the same ones again and again.
+
 ## Over the window
 
 **The command palette** (⌘K, `CommandPalette.swift`) is the one thing with a shadow. It's 556 points
@@ -124,6 +152,11 @@ buttons to their label.
 | Automation | Is it all still running? |
 
 An empty state is one sentence and one button where the first row would be, without an illustration.
+
+A figure that can't be worked out is "—", with the reason on the row's second line or in its tooltip.
+What's typed is answered beside the field: `Studio.caution` when it can't be used. An answer worked out as
+the reader types waits a quarter of a second and leaves the last one on screen until it's ready, without a
+spinner (`InvestPlanner`).
 
 ## Rows you can select
 

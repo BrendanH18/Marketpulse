@@ -1,25 +1,26 @@
 import SwiftUI
 
-private enum OverviewColumn { case name, share, value, date, type, symbol, account, amount }
-
 struct OverviewWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
+  /// The model's version of the ledger, which what's worked out from every entry is kept by.
+  let ledger: Int
   let draft: OverviewDraft
   let newAccount: () -> Void
   let newTransaction: () -> Void
   let welcome: () -> Void
-  let show: (Workspace) -> Void
+  let show: (Place) -> Void
+  /// Where archived accounts are listed.
+  let showArchived: () -> Void
   private var s: StatusPayload { payload.status }
-  private var wide: Bool { width >= Studio.twoColumns }
-  /// How wide one section is: half the page beside another one, or all of it.
-  private var sectionWidth: CGFloat {
-    let page = width - 2 * Studio.margin
-    return wide ? (page - Studio.gap) / 2 : page
-  }
 
   var body: some View {
     LedgerPage {
+      NetWorthLine(
+        history: payload.accounts.isEmpty ? [] : s.history, netWorth: payload.accounts.isEmpty ? 0 : s.netWorth,
+        dayChange: s.dayChange, dayChangePct: s.dayChangePct, flows: payload.flows,
+        recorded: draft.recordedDays(payload.activity, ledger: ledger), base: s.base, privacy: s.privacy, draft: draft)
+    } content: {
       if payload.accounts.isEmpty {
         EmptyLine(
           String(localized: "Create an account, then record a transaction or import your broker's CSV.")
@@ -29,86 +30,286 @@ struct OverviewWorkspace: View {
             Button("Other ways to start…", action: welcome)
           }
         }
+      } else {
+        if s.history.count == 1 && !s.privacy {
+          Text("The line starts tomorrow. MarketPulse saves a value each day it runs.").foregroundStyle(Studio.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        let notices = Notice.all(payload, show: show, showArchived: showArchived)
+        if !notices.isEmpty { WorthALook(notices: notices, draft: draft) }
+        sections
       }
-      VStack(alignment: .leading, spacing: 20) {
-        headline
-        PortfolioValue(history: s.history, base: s.base, privacy: s.privacy, draft: draft)
-      }
-      if wide {
-        HStack(alignment: .top, spacing: Studio.gap) {
-          accounts
+    }
+  }
+
+  /// Two columns, or one in the order they're read in. Side by side the sections line up when their rows
+  /// come to about the same height; else each column closes up on its own.
+  @ViewBuilder private var sections: some View {
+    let page = width - 2 * Studio.margin
+    if width < Studio.twoColumns {
+      accounts(in: page)
+      movers(in: page)
+      activity(in: page)
+      mix
+    } else {
+      let right = max(280, ((page - Studio.gap) * 0.37).rounded())
+      let left = page - Studio.gap - right
+      let taller = CGFloat(movedToday.rows.count + 1) * 28 - CGFloat(s.accounts.count) * 46
+      if abs(taller) < 60 {
+        columns(right: right) {
+          // Three accounts are 2 points short of five one-line rows: the totals share a line all the same.
+          accounts(in: left, gap: (0...8).contains(taller) ? taller : 0)
+        } second: {
+          movers(in: right)
+        }
+        columns(right: right) {
+          activity(in: left)
+        } second: {
           mix
         }
       } else {
-        accounts
-        mix
-      }
-      activity
-    }
-  }
-
-  private var headline: some View {
-    LedgerFigure(
-      title: String(localized: "Net worth"), value: Format.money(s.netWorth, s.base, privacy: s.privacy),
-      font: wide ? Studio.figure : Studio.figureNarrow
-    ) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 20) { changes }
-        VStack(alignment: .leading, spacing: 4) { changes }
-      }
-    }
-  }
-
-  @ViewBuilder private var changes: some View {
-    change(s.dayChange, s.dayChangePct, String(localized: "today"))
-    change(s.unrealized, s.unrealizedPct, String(localized: "on cost"))
-  }
-
-  /// "+$1,234.56 (+1.20%) today", the amount green when it's up.
-  private func change(_ value: Double?, _ pct: Double, _ period: String) -> some View {
-    let shown = "\(Format.money(value, s.base, privacy: s.privacy, sign: true)) (\(Format.pct(pct)))"
-    let up = (value ?? 0) > 0 && !s.privacy
-    return HStack(spacing: 4) {
-      Text(verbatim: shown).fontWeight(.medium).monospacedDigit()
-        .foregroundStyle(up ? Studio.gain : Studio.change(value, privacy: s.privacy))
-      Text(verbatim: period).foregroundStyle(Studio.muted)
-    }.accessibilityElement(children: .combine)
-  }
-
-  private var accounts: some View {
-    let columns = LedgerColumns<OverviewColumn>(
-      [
-        .text(.name, String(localized: "Account")),
-        .figure(.share, String(localized: "Share"), width: 56, from: 360),
-        .figure(.value, String(localized: "Value"), width: 110),
-      ], in: sectionWidth)
-    return LedgerSection(String(localized: "Accounts"), columns: columns) {
-      ForEach(payload.accounts) { account in
-        let row = s.accounts.first { $0.name == account.name }
-        LedgerRow(columns) { column in
-          switch column {
-          case .name:
-            LedgerCell(
-              account.name,
-              detail: [DesktopAccount.typeLabel(account.type), account.institution].filter { !$0.isEmpty }
-                .joined(separator: " · "))
-          case .share: LedgerCell(s.privacy ? Format.mask : row.map { shownPercent($0.weight) } ?? "—")
-          case .value: LedgerCell(Format.money(row?.value ?? 0, s.base, privacy: s.privacy))
-          default: EmptyView()
+        columns(right: right) {
+          VStack(spacing: 36) {
+            accounts(in: left)
+            activity(in: left)
+          }
+        } second: {
+          VStack(spacing: 36) {
+            movers(in: right)
+            mix
           }
         }
       }
-      if !payload.accounts.isEmpty {
+    }
+  }
+
+  private func columns<First: View, Second: View>(
+    right: CGFloat, @ViewBuilder first: () -> First, @ViewBuilder second: () -> Second
+  ) -> some View {
+    HStack(alignment: .top, spacing: Studio.gap) {
+      first()
+      second().frame(width: right)
+    }
+  }
+
+  private func money(_ value: Double?, sign: Bool = false) -> String {
+    Format.money(value, s.base, privacy: s.privacy, sign: sign)
+  }
+
+  // MARK: Accounts
+
+  private enum AccountColumn { case name, today, gain, share, value }
+
+  /// An account, with its figures in both forms: as numbers and as they read.
+  private struct AccountLine: Identifiable {
+    var id: Int { account.id }
+    let account: DesktopAccount
+    let value: Double?
+    let today: String
+    let gain: String
+    let share: String
+    let worth: String
+  }
+
+  /// Largest first, as in the menu bar.
+  private var accountLines: [AccountLine] {
+    let known = Dictionary(payload.accounts.map { ($0.name, $0) }) { first, _ in first }
+    return s.accounts.compactMap { row in
+      guard let account = known[row.name] else { return nil }
+      return AccountLine(
+        account: account, value: row.value, today: money(account.dayChange, sign: true),
+        gain: money(account.gain, sign: true),
+        share: row.value == nil ? "—" : s.privacy ? Format.mask : shownPercent(row.weight), worth: money(row.value))
+    }
+  }
+
+  /// `gap` goes over the total.
+  private func accounts(in width: CGFloat, gap: CGFloat = 0) -> some View {
+    let lines = accountLines
+    let total = AccountColumnTotals(
+      today: money(s.dayChange, sign: true), gain: money(s.unrealized, sign: true),
+      share: s.privacy ? Format.mask : 1.0.formatted(.percent.precision(.fractionLength(0))), value: money(s.netWorth))
+    var all: [LedgerColumn<AccountColumn>] = [
+      .text(.name, String(localized: "Account")),
+      .figure(.today, String(localized: "Today"), fitting: lines.map(\.today) + [total.today]),
+      .figure(.gain, String(localized: "Gain on cost"), fitting: lines.map(\.gain) + [total.gain]),
+      .figure(.share, String(localized: "Share"), fitting: lines.map(\.share) + [total.share]),
+      .figure(.value, String(localized: "Value"), fitting: lines.map(\.worth) + [total.value]),
+    ]
+    // One account is all of it.
+    if lines.count < 2 { all.removeAll { $0.id == .share } }
+    let columns = LedgerColumns(all, in: width, text: 190, dropping: [.share, .gain, .today])
+    return LedgerSection(String(localized: "Accounts"), columns: columns) {
+      ForEach(lines) { line in
+        LedgerLink(String(localized: "Show this account in Accounts")) {
+          show(.account(line.account.id))
+        } row: {
+          LedgerRow(columns) { column in
+            let account = line.account
+            switch column {
+            case .name: LedgerCell(account.name, detail: detail(account))
+            case .today: LedgerCell.change(account.dayChange, line.today, privacy: s.privacy).unknown(account.dayChange)
+            case .gain: LedgerCell.change(account.gain, line.gain, privacy: s.privacy).unknown(account.gain)
+            case .share: LedgerCell(line.share)
+            case .value: LedgerCell(line.worth).unknown(line.value)
+            }
+          }
+        }
+      }
+      // One account is already the total, which is the figure at the top.
+      if lines.count > 1 {
         LedgerTotalRow(columns) { column in
           switch column {
           case .name: LedgerCell(String(localized: "Net worth"))
-          case .value: LedgerCell(Format.money(s.netWorth, s.base, privacy: s.privacy))
-          default: EmptyView()
+          case .today: LedgerCell.change(s.dayChange, total.today, privacy: s.privacy).unknown(s.dayChange)
+          case .gain: LedgerCell.change(s.unrealized, total.gain, privacy: s.privacy).unknown(s.unrealized)
+          case .share: LedgerCell(total.share)
+          case .value: LedgerCell(total.value).unknown(s.netWorth)
           }
+        }.padding(.top, gap)
+      }
+    }
+  }
+
+  private struct AccountColumnTotals {
+    let today: String
+    let gain: String
+    let share: String
+    let value: String
+  }
+
+  private func detail(_ account: DesktopAccount) -> String {
+    [DesktopAccount.typeLabel(account.type), account.institution].filter { !$0.isEmpty }.joined(separator: ", ")
+  }
+
+  // MARK: What moved today
+
+  private enum MoverColumn { case symbol, price, holding }
+
+  private var movedToday: Movers { Movers(payload.securities ?? [], total: s.dayChange, limit: 4) }
+
+  @ViewBuilder private func movers(in width: CGFloat) -> some View {
+    // Absent from older engines.
+    if let securities = payload.securities {
+      let held = securities.filter(\.held)
+      let moved = movedToday
+      let others = held.count - moved.rows.count
+      let columns = LedgerColumns<MoverColumn>(
+        [
+          .text(.symbol, String(localized: "Holding")),
+          .figure(.price, String(localized: "Price"), fitting: moved.rows.map { Format.pct($0.dayChangePct ?? 0) }),
+          .figure(
+            .holding, String(localized: "Your holding"),
+            fitting: moved.rows.map { money($0.dayChange, sign: true) }
+              + [money(moved.others, sign: true), money(s.dayChange, sign: true)]),
+        ], in: width)
+      LedgerSection(String(localized: "What moved today"), columns: columns) {
+        if moved.rows.isEmpty {
+          EmptyLine(
+            held.contains(where: \.stale)
+              ? String(localized: "Prices are from the last refresh that worked, so today's changes aren't known yet.")
+              : String(localized: "Nothing you hold has moved today."))
+        } else {
+          ForEach(moved.rows) { security in
+            LedgerLink(security.name.isEmpty ? security.symbol : security.name) {
+              show(.holding(security.symbol))
+            } row: {
+              LedgerRow(columns) { column in
+                switch column {
+                case .symbol: LedgerCell(security.symbol)
+                case .price: LedgerCell(security.dayChangePct.map(Format.pct) ?? "—", tint: Studio.muted)
+                case .holding:
+                  LedgerCell.change(
+                    security.dayChange, money(security.dayChange, sign: true), privacy: s.privacy)
+                }
+              }
+            }
+          }
+          if let rest = moved.others, others > 0 || rest != 0 {
+            LedgerRow(columns) { column in
+              switch column {
+              case .symbol: LedgerCell(otherMoves(others, rest))
+              case .price: LedgerCell("")
+              case .holding: LedgerCell.change(rest, money(rest, sign: true), privacy: s.privacy)
+              }
+            }.help(String(localized: "The rest of today's change, with exchange rates and interest."))
+          }
+          LedgerTotalRow(columns) { column in
+            switch column {
+            case .symbol: LedgerCell(String(localized: "Total today"))
+            case .price: LedgerCell("")
+            case .holding:
+              LedgerCell.change(s.dayChange, money(s.dayChange, sign: true), privacy: s.privacy).unknown(s.dayChange)
+            }
+          }
+          .help(
+            String(
+              localized: "Since the markets' last close. On a weekend or a holiday, it's the last trading day's change."
+            ))
         }
       }
     }
   }
+
+  /// What the rest of the day's change comes from.
+  private func otherMoves(_ holdings: Int, _ amount: Double) -> String {
+    switch holdings {
+    case 0 where abs(amount) < 0.05: String(localized: "Rounding")
+    case 0: String(localized: "Exchange rates and cash")
+    case 1: String(localized: "1 other")
+    default: String(localized: "\(holdings) others")
+    }
+  }
+
+  // MARK: Latest activity
+
+  private enum ActivityColumn { case date, type, symbol, account, amount }
+
+  private func activity(in width: CGFloat) -> some View {
+    let latest = payload.activity.prefix(5)
+    let columns = LedgerColumns<ActivityColumn>(
+      [
+        .text(.date, String(localized: "Date"), width: fitting(latest.map { shownDay($0.date) })),
+        .text(.type, String(localized: "Type"), width: fitting(latest.map { TransactionEntry.label($0.type) })),
+        .text(.symbol, String(localized: "Symbol"), width: fitting(latest.map(\.symbol))),
+        .text(.account, String(localized: "Account")),
+        .figure(
+          .amount, String(localized: "Amount"), fitting: latest.map { activityAmount($0, privacy: s.privacy) }),
+      ], in: width)
+    return LedgerSection(String(localized: "Latest activity")) {
+      if latest.isEmpty {
+        EmptyLine(String(localized: "Nothing recorded yet.")) {
+          Button("Record a transaction", action: newTransaction).needsEditing()
+        }
+      }
+      ForEach(latest) { t in
+        LedgerLink(String(localized: "Show this transaction in Activity")) {
+          show(.transaction(t.id))
+        } row: {
+          LedgerRow(columns) { column in
+            switch column {
+            case .date: LedgerCell(shownDay(t.date), tint: Studio.muted)
+            case .type: LedgerCell(TransactionEntry.label(t.type))
+            case .symbol: LedgerCell(t.symbol)
+            case .account: LedgerCell(accountName(t.accountId, payload), tint: Studio.muted)
+            case .amount: LedgerCell(activityAmount(t, privacy: s.privacy))
+            }
+          }
+        }
+      }
+    } trailing: {
+      if payload.activity.count > latest.count {
+        Button("Show all \(payload.activity.count)") { show(.workspace(.activity)) }.linkButton()
+      }
+    }
+  }
+
+  /// A column of words as wide as the longest of them.
+  private func fitting(_ texts: [String]) -> CGFloat {
+    (texts.map { Studio.width(of: $0, size: 13) }.max() ?? 0) + 2
+  }
+
+  // MARK: Mix
 
   private var mix: some View {
     LedgerSection(String(localized: "Mix")) {
@@ -118,50 +319,126 @@ struct OverviewWorkspace: View {
             ? String(localized: "Allocation values hidden")
             : String(localized: "Your allocation will appear after your first transaction."))
       } else {
+        let targets = Dictionary((payload.targets ?? []).map { ($0.bucket, $0.weight) }) { first, _ in first }
         ClassBar(parts: payload.allocation.map { .init(id: $0.key, share: $0.weight) }).padding(.vertical, 12)
         ForEach(payload.allocation) { bucket in
-          LedgerLine {
-            ClassSwatch(bucket.key)
-            Text(verbatim: bucket.localizedLabel)
-            Spacer(minLength: 0)
-            Text(verbatim: shownPercent(bucket.weight)).monospacedDigit()
-          }.accessibilityElement(children: .combine)
+          mixRow(bucket.key, bucket.localizedLabel, share: bucket.weight, target: targets[bucket.key])
+        }
+        // A class with a target and nothing in it yet.
+        ForEach((payload.rebalance ?? []).filter { row in !payload.allocation.contains { $0.key == row.bucket } }) {
+          mixRow($0.bucket, $0.localizedLabel, share: $0.weight, target: $0.target)
         }
       }
     }
   }
 
-  private var activity: some View {
-    let columns = LedgerColumns<OverviewColumn>(
-      [
-        .text(.date, String(localized: "Date"), width: 84),
-        .text(.type, String(localized: "Type"), width: 120),
-        .text(.symbol, String(localized: "Symbol")),
-        .text(.account, String(localized: "Account"), from: 620),
-        .figure(.amount, String(localized: "Amount"), width: 120),
-      ], in: width - 2 * Studio.margin)
-    return LedgerSection(String(localized: "Latest activity")) {
-      if payload.activity.isEmpty {
-        EmptyLine(String(localized: "Nothing recorded yet.")) {
-          Button("Record a transaction", action: newTransaction).disabled(payload.accounts.isEmpty).needsEditing()
-        }
+  private func mixRow(_ key: String, _ name: String, share: Double, target: Double?) -> some View {
+    LedgerLine {
+      ClassSwatch(key)
+      Text(verbatim: name).lineLimit(1)
+      Spacer(minLength: 0)
+      if let target {
+        let shown = (target / 100).formatted(.percent.precision(.fractionLength(0...1)))
+        Text("target \(shown)").foregroundStyle(Studio.muted).lineLimit(1)
       }
-      ForEach(payload.activity.prefix(4)) { t in
-        LedgerRow(columns) { column in
-          switch column {
-          case .date: LedgerCell(shownDay(t.date), tint: Studio.muted)
-          case .type: LedgerCell(TransactionEntry.label(t.type))
-          case .symbol:
-            LedgerCell(t.symbol.isEmpty && !columns.contains(.account) ? accountName(t.accountId, payload) : t.symbol)
-          case .account: LedgerCell(accountName(t.accountId, payload), tint: Studio.muted)
-          case .amount: LedgerCell(activityAmount(t, privacy: s.privacy))
-          default: EmptyView()
+      Text(verbatim: shownPercent(share)).frame(minWidth: 48, alignment: .trailing)
+    }.monospacedDigit().accessibilityElement(children: .combine)
+  }
+}
+
+// MARK: - Worth a look
+
+/// Something to look at, and where to do something about it.
+private struct Notice: Identifiable {
+  let id: Int
+  let text: String
+  /// It needs doing, rather than knowing.
+  let urgent: Bool
+  /// The name of the place it leads to.
+  let place: String
+  let open: () -> Void
+
+  /// What the engine says needs a look, worst first, then what it found wrong in the ledger.
+  static func all(_ payload: DesktopPayload, show: @escaping (Place) -> Void, showArchived: @escaping () -> Void)
+    -> [Notice]
+  {
+    var notices: [Notice] = []
+    typealias Target = (name: String, open: () -> Void)
+    func add(_ text: String, urgent: Bool, _ target: Target) {
+      notices.append(Notice(id: notices.count, text: text, urgent: urgent, place: target.name, open: target.open))
+    }
+    func to(_ workspace: Workspace, _ place: Place? = nil) -> Target {
+      (workspace.title, { show(place ?? .workspace(workspace)) })
+    }
+    func account(_ args: [String: MessageArg]) -> Place? {
+      let id = args["account_id"]?.number.map { Int($0) }
+      return payload.accounts.first { $0.id == id || $0.name == args["account"]?.text }.map { .account($0.id) }
+    }
+    for item in payload.attention ?? [] {
+      let symbol = item.args["symbol"]?.text
+      let target: Target
+      switch item.code {
+      case "alert_triggered": target = to(.watchlist)
+      case "off_target": target = to(.allocation)
+      case "matured", "maturing_soon", "valuation_old": target = to(.holdings, symbol.map { .holding($0) })
+      default: target = to(.accounts, account(item.args))
+      }
+      add(item.localized(privacy: payload.status.privacy), urgent: item.level != .info, target)
+    }
+    let warnings = payload.localizedWarnings
+    // In privacy mode one sentence stands for all of them, and older engines send no codes.
+    guard let items = payload.warningItems, items.count == warnings.count, !payload.status.privacy else {
+      for text in warnings { add(text, urgent: true, to(.automation)) }
+      return notices
+    }
+    for (warning, text) in zip(items, warnings) {
+      let symbol = warning.args["symbol"]?.text
+      let target: Target
+      switch warning.code {
+      case "excluded_unpriced": target = to(.holdings, symbol.map { .holding($0) })
+      case "excluded_unconverted_cash": target = to(.accounts, account(warning.args))
+      case "excluded_archived_holding", "excluded_archived_cash", "archived_account_value":
+        target = (String(localized: "Settings"), showArchived)
+      default:
+        // Something wrong with an entry: the ones for that symbol, or that day.
+        target = to(.activity, (symbol ?? warning.args["date"]?.text).map { .activity($0) })
+      }
+      add(text, urgent: true, target)
+    }
+    return notices
+  }
+}
+
+/// What needs attention, at the top of the page: three at most until the rest is asked for.
+private struct WorthALook: View {
+  let notices: [Notice]
+  @ObservedObject var draft: OverviewDraft
+
+  var body: some View {
+    let shown = draft.showsAllNotices ? notices[...] : notices.prefix(3)
+    LedgerSection(String(localized: "Worth a look")) {
+      ForEach(shown) { notice in
+        LedgerLink(String(localized: "Open \(notice.place)"), action: notice.open) {
+          LedgerLine {
+            Text(verbatim: notice.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+              .overlay(alignment: .leadingFirstTextBaseline) {
+                // In the margin, so the sentences line up with everything under them.
+                if notice.urgent {
+                  Image(systemName: "exclamationmark.triangle.fill").font(Studio.note)
+                    .foregroundStyle(Studio.caution).offset(x: -20)
+                    .accessibilityLabel("Warning")
+                }
+              }
+            Spacer(minLength: 12)
+            Text(verbatim: notice.place).font(Studio.detail).foregroundStyle(Color(nsColor: .linkColor))
           }
         }
       }
     } trailing: {
-      if payload.activity.count > 4 {
-        Button("Show all \(payload.activity.count)") { show(.activity) }.linkButton()
+      if notices.count > shown.count {
+        Button("Show \(notices.count - shown.count) more") { draft.showsAllNotices = true }.linkButton()
+      } else if shown.count > 3 {
+        Button("Show fewer") { draft.showsAllNotices = false }.linkButton()
       }
     }
   }

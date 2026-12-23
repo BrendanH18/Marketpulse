@@ -37,13 +37,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Mac app's Watchlist shows how many of each symbol you own and how far its price is from
   your alert. Drag symbols into the order you like, and undo removing one. Price alerts can be edited and
   paused.
-- A **Performance** workspace in the Mac app, for now with the gain on cost.
-- Point at the Mac app's charts for details: the value chart shows a day's date and value,
-  and the income chart a month's amount. Above the value chart, the change in net worth over
-  the chosen range (deposits and withdrawals included, so it isn't a return). Income adds the
-  12-month total and monthly average, with the current month drawn lighter.
-- Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
-  the contribution room used against the room available.
+- A **Performance** workspace in the Mac app: your gain in dollars, with your net worth drawn over the
+  money you put in, and point at any day for both. A statement shows how the money you put in, your
+  gains, your income and your fees add up to what you have today. Under it, your money-weighted and
+  time-weighted returns, your largest drop and your volatility, each explained in a line, then the
+  return of every month. A figure that can't be worked out says why.
+- The Mac app's Overview puts your net worth on its own line, drawn from edge to edge. Point at a
+  day, or move to it with the arrow keys, and the figure becomes that day's, with its change and
+  what you recorded. The change over the range says how much of it is money you added or took out.
+- Overview also shows what moved your portfolio today, holding by holding, how each account did, and
+  your mix beside its targets. Click an account, a holding or a transaction to open it.
+- Allocation in the Mac app says how far your mix is from your targets, in one figure, two bars and a
+  table that adds up. Click an asset class to see its holdings.
+- **Put new money to work** in the Mac app's Allocation: type an amount, and it shows how much to put in
+  each asset class to get closest to your targets without selling, and how close that is. It does the
+  same for cash you already have. It only suggests: nothing is recorded or traded.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
   last run failed or any price or exchange rate came from the offline cache.
 - Recording a transaction in the Mac app takes fewer steps. Buy, Sell, Dividend and Deposit are one
@@ -105,6 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
   holding's details, and Activity puts the quantity, account and note under the entry and the FX
   rate under the amount.
+- What needs your attention is under **Worth a look** on the Mac app's Overview, each with a link to
+  the place that puts it right: triggered alerts, an account over its room or overdrawn, a GIC about
+  to mature, targets you're far from, and ledger warnings. The banners for ledger warnings and
+  cached prices are gone; the sidebar says when prices are cached.
+- Dates in the Mac app read "Dec 11", with the year only when it isn't this one.
+- The Mac app's window opens with the keyboard in the sidebar, so ↑ and ↓ change workspace right away,
+  and its title names the workspace from the start.
 - Every notice above a workspace in the Mac app has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them.

@@ -16,14 +16,14 @@ struct ShellBannerAction: Identifiable {
   }
 }
 
-/// One notice above the workspace: an error, a confirmation, an available update, the demo, cached
-/// quotes or ledger checks. A ruled strip in ink, with only its symbol in colour. It wraps long text
-/// rather than cut it off. Its buttons follow the text when everything fits on one line, else go under it.
+/// One notice above the workspace: an error, a confirmation, an available update or the demo. A ruled strip
+/// in ink, with only its symbol in colour. It wraps long text rather than cut it off. Its buttons follow the
+/// text when everything fits on one line, else go under it.
 struct ShellBanner: View {
   /// Already in the user's language.
   let text: String
   let icon: String
-  /// The symbol's colour: loss or caution when something is wrong.
+  /// The symbol's colour: loss when something is wrong.
   var tint = Studio.muted
   var actions: [ShellBannerAction] = []
   /// The close button's tooltip and what VoiceOver calls it.
@@ -123,24 +123,12 @@ struct ShellBanners: View {
         dismissHelp: String(localized: "Hide until the next version"),
         dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
     }
-    if let payload = model.desktop {
-      if payload.demo {
-        ShellBanner(
-          text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
-          actions: model.demoOnly
-            ? []
-            : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
-      }
-      if model.showsStaleQuotes {
-        ShellBanner(
-          text: String(localized: "Cached quotes are in use. Values may be out of date."),
-          icon: "wifi.exclamationmark", tint: Studio.caution)
-      }
-      if !payload.warnings.isEmpty {
-        ShellBanner(
-          text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
-          tint: Studio.caution)
-      }
+    if model.desktop?.demo == true {
+      ShellBanner(
+        text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
+        actions: model.demoOnly
+          ? []
+          : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
     }
   }
 }

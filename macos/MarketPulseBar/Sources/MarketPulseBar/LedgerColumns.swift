@@ -54,6 +54,12 @@ struct LedgerColumn<ID: Hashable>: Identifiable {
   ) -> LedgerColumn {
     LedgerColumn(id: id, title: title, width: width, alignment: .trailing, from: from, sorts: sorts, about: about)
   }
+
+  /// Figures in a column as wide as the longest of `texts`, for a table short enough to go through whole.
+  static func figure(_ id: ID, _ title: String, fitting texts: [String]) -> LedgerColumn {
+    let widths = texts.map { Studio.width(of: $0, size: 13, weight: .semibold) }
+    return figure(id, title, width: max(Studio.width(of: title, size: 11, weight: .medium), widths.max() ?? 0) + 2)
+  }
 }
 
 /// The columns a table of a given width has room for.
@@ -63,6 +69,18 @@ struct LedgerColumns<ID: Hashable> {
 
   init(_ columns: [LedgerColumn<ID>], in width: CGFloat = .infinity) {
     shown = columns.filter { $0.from <= width }
+  }
+
+  /// All of `columns`, or as many as leave `text` to each one without a width of its own: those in `dropping`
+  /// go one after the other until they fit.
+  init(_ columns: [LedgerColumn<ID>], in width: CGFloat, text: CGFloat, dropping: [ID]) {
+    var shown = columns
+    for id in dropping {
+      let gaps = Self.gap * CGFloat(max(0, shown.count - 1))
+      guard shown.reduce(gaps, { $0 + ($1.width ?? text) }) > width else { break }
+      shown.removeAll { $0.id == id }
+    }
+    self.shown = shown
   }
 
   func contains(_ id: ID) -> Bool { shown.contains { $0.id == id } }
@@ -156,6 +174,14 @@ struct LedgerCell: View {
     LedgerCell(shown, detail: detail, tint: Studio.change(value, privacy: privacy))
   }
 
+  /// Why a figure is a dash, for a tooltip.
+  static var whyUnknown: String { String(localized: "Not known: a price or an exchange rate is missing.") }
+
+  /// This cell, which says why in its tooltip when `value` isn't known.
+  @ViewBuilder func unknown(_ value: Double?) -> some View {
+    if value == nil { help(Self.whyUnknown) } else { self }
+  }
+
   var body: some View {
     VStack(alignment: place.alignment, spacing: 3) {
       Text(verbatim: text).font(Studio.body).fontWeight(place.strong ? .semibold : .regular).ink(tint)
@@ -166,7 +192,8 @@ struct LedgerCell: View {
     .monospacedDigit().lineLimit(1)
     // A figure too long for its column shrinks a little rather than lose its last digits.
     .minimumScaleFactor(place.alignment == .trailing ? 0.75 : 1)
-    .accessibilityElement(children: .ignore)
+    // Without the trait it's an element with no role, and so is the row its cells are combined into.
+    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
     .accessibilityLabel(label)
   }
 
@@ -211,6 +238,34 @@ struct LedgerRow<ID: Hashable, Cell: View>: View {
     .padding(.vertical, padding)
     .overlay(alignment: .top) { if ruled { Hairline(color: Studio.line) } }
     .accessibilityElement(children: combined ? .combine : .contain)
+  }
+}
+
+/// A row that leads somewhere: a click opens what it's about. `hint` says where, in the tooltip.
+struct LedgerLink<Row: View>: View {
+  @StateObject private var hover = Hover()
+  let hint: String
+  let action: () -> Void
+  @ViewBuilder let row: Row
+
+  private final class Hover: ObservableObject {
+    @Published var on = false
+  }
+
+  init(_ hint: String, action: @escaping () -> Void, @ViewBuilder row: () -> Row) {
+    self.hint = hint
+    self.action = action
+    self.row = row()
+  }
+
+  var body: some View {
+    Button(action: action) { row.contentShape(Rectangle()) }
+      .buttonStyle(.plain).help(hint)
+      .background {
+        // Past the text on both sides, so the text keeps its place in the column.
+        if hover.on { RoundedRectangle(cornerRadius: 6).fill(Studio.raised).padding(.horizontal, -8) }
+      }
+      .onHover { hover.on = $0 }
   }
 }
 

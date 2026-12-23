@@ -256,6 +256,28 @@ STATES = [
         widths=(1200,),
         once=True,
     ),
+    State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("overview-all", ["workspace Overview", "press All"], ["press 6M"], widths=(1200,)),
+    State(
+        "overview-keyboard",
+        ["workspace Overview", "click 90 30", "key left", "key left"],
+        ["key escape", "hover 0 0"],
+        widths=(1200,),
+    ),
+    State("performance-pointing", ["workspace Performance", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("performance-6m", ["workspace Performance", "press 6M"], ["press All"], widths=(1200,)),
+    State(
+        "allocation-plan",
+        [
+            "workspace Allocation",
+            'focus "Amount to invest"',
+            "type 5000",
+            'wait-text "Record a buy…"',
+        ],
+        ["key escape"],
+        widths=(800, 1200),
+    ),
+    State("allocation-targets", ["workspace Allocation", 'press "Change targets…"'], ["press Cancel"], sheet=True),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", [RECORD], ["press Cancel"], sheet=True),
@@ -337,12 +359,19 @@ OTHER_LEDGERS = {
     "empty": [
         State("welcome", [], [], sheet=True),
         State("first-run", ['press "Not now"'], []),
-        *(State(f"empty-{name.lower()}", [f"workspace {name}"], []) for name in ("Activity", "Accounts", "Income")),
-        State("empty-watchlist", ["workspace Watchlist"], []),
+        *(
+            State(f"empty-{name.lower()}", [f"workspace {name}"], [])
+            for name in ("Performance", "Allocation", "Watchlist", "Activity", "Accounts", "Income")
+        ),
     ],
-    "new": [State("first-day", ["workspace Overview"], [])],
+    "new": [
+        State("first-day", ["workspace Overview"], []),
+        State("first-day-performance", ["workspace Performance"], []),
+        State("first-day-allocation", ["workspace Allocation"], []),
+    ],
     "problems": [
         State("problems", ["workspace Overview"], []),
+        State("problems-performance", ["workspace Performance"], []),
         State("problems-accounts", ["workspace Accounts"], []),
         State("problems-tax", ["workspace Tax"], [], widths=(800, 1200)),
         State("problems-automation", ["workspace Automation", 'press "Verify backups"'], [], widths=(800, 1200)),

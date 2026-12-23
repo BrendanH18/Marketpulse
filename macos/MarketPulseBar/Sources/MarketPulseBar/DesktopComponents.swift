@@ -44,16 +44,28 @@ extension View {
   func needsEditing(_ menu: MenuState) -> some View { modifier(NeedsEditingFromMenu(menu: menu)) }
 }
 
-/// A workspace that scrolls: sections one under the other, inside the page's margins.
-struct LedgerPage<Content: View>: View {
-  @ViewBuilder let content: Content
+/// A workspace that scrolls: sections one under the other, inside the page's margins. `line` goes above them
+/// from edge to edge: a `ValueLineChart`.
+struct LedgerPage<Line: View, Content: View>: View {
+  private let line: Line
+  private let content: Content
+
+  init(@ViewBuilder line: () -> Line, @ViewBuilder content: () -> Content) {
+    (self.line, self.content) = (line(), content())
+  }
+
+  init(@ViewBuilder content: () -> Content) where Line == EmptyView {
+    self.init(line: { EmptyView() }, content: content)
+  }
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 36) { content }
-        .font(Studio.body)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      VStack(alignment: .leading, spacing: 0) {
+        line
+        VStack(alignment: .leading, spacing: 36) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      }.font(Studio.body)
     }
   }
 }
@@ -148,7 +160,7 @@ extension View {
   func prominentButton() -> some View { buttonStyle(.borderedProminent).tint(Studio.fill) }
 
   /// A button that reads as a link, in a line of muted text or on its own.
-  func linkButton() -> some View { buttonStyle(.link).foregroundStyle(Color(nsColor: .linkColor)) }
+  func linkButton() -> some View { modifier(LinkButton()) }
 
   /// A sheet's fields, on the sheet's own background: a grouped form's is a slab of another white.
   func ledgerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden) }
@@ -156,6 +168,14 @@ extension View {
   /// A text's colour in a row that can be selected: the selection's own colour while it is, since red
   /// or ink can't be read on the accent colour.
   func ink(_ color: Color) -> some View { modifier(LedgerInk(color: color)) }
+}
+
+private struct LinkButton: ViewModifier {
+  @Environment(\.isEnabled) private var isEnabled
+  func body(content: Content) -> some View {
+    content.buttonStyle(.link)
+      .foregroundStyle(Color(nsColor: isEnabled ? .linkColor : .disabledControlTextColor))
+  }
 }
 
 private struct LedgerInk: ViewModifier {
@@ -203,17 +223,6 @@ struct ClassSwatch: View {
   var body: some View {
     RoundedRectangle(cornerRadius: 2).fill(Studio.assetClass(key)).frame(width: 9, height: 9).accessibilityHidden(true)
   }
-}
-
-private let dayThisYear = Date.FormatStyle.dateTime.month(.abbreviated).day()
-private let dayOfAnyYear = dayThisYear.year()
-
-/// A ledger day ("2026-11-05") as people read it: "Nov 5" this year and "Nov 5, 2025" in another one, in the
-/// user's language. As sent when it isn't a day.
-func shownDay(_ raw: String) -> String {
-  guard let date = LedgerDate.date(raw) else { return raw }
-  let thisYear = LedgerDate.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
-  return date.formatted(thisYear ? dayThisYear : dayOfAnyYear)
 }
 
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".

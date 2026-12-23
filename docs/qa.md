@@ -65,23 +65,27 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 1. **Launch.** Desktop mode: the portfolio window opens by itself and the app has
    its Dock icon (dark teal square, mint heartbeat line). Menu bar mode: no window
    at launch. On a second launch the portfolio appears in under a second, while the
-   bottom of the sidebar still says "Refreshing…", with no cached-quotes warning during
+   bottom of the sidebar still says "Refreshing…", with no "Cached prices in use" during
    that refresh. The sidebar has three groups (Overview to Watchlist; Activity to Tax, under
    "Records"; Automation), and at the bottom "Updated at …" and "Backed up …". The open
    workspace's name is white on the accent colour while the sidebar has the focus, and dark on
-   grey otherwise.
-2. **Overview.** The net worth and both changes under it show values. **Accounts** lists only
-   Everyday TFSA and Cash Account, and its last row, ruled off, gives their total. **Latest
-   activity** shows + / − signs. A warning says "Archived account
-   Old RRSP still holds investments or cash…". Charts or their empty states render
-   without clipping. Above the value chart, "Up …" or "Down …" with a percentage and
-   "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest snapshot
-   is days old), in green or red. Moving the pointer across the chart
-   shows a line, a dot and a callout with that day's date and value that stays inside the
-   chart at both ends, and the line above changes to "… from <date> to <date>"; moving off
-   clears it. With the pointer resting on the chart, changing the range with the keyboard
-   hides the line, dot and callout until the pointer moves. **Mix** names each class beside
-   its colour, with its share. **Performance** shows the same gain on cost.
+   grey otherwise. The sidebar has it as soon as the window opens, in both modes: ↓ goes to
+   Performance.
+2. **Overview.** The net worth rests on its line, which runs from the sidebar to a dot at the last
+   day and touches the figures on no range. Under it, today's change and the range's: "Up …" or
+   "Down …" with "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest
+   saved value is days old). With money added or taken out, it says "with $… added" and gives no
+   percentage. Moving the pointer along the line turns the figures into that day's: its date, its
+   value, its change "that day" and since the range began. A dot and a thin line mark it, the line
+   after it pales, and a label on the rule names the day, with what was recorded on a day with a
+   tick. Nothing else moves, and leaving brings today back. Click the line: ← and → move a day, ⇧ a
+   week, Home and End to the ends, Esc back to today. Changing the range moves the line once, or not
+   at all with Reduce Motion. **Worth a look** says "Archived account Old RRSP still holds
+   investments or cash…", and clicking it opens Settings › Data. **Accounts** lists only Everyday
+   TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
+   up to today's change. **Latest activity** shows + / − signs. **Mix** names each class beside its
+   colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
+   its own workspace.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
@@ -176,8 +180,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       Wealthsimple", 7 new, 2 skipped (lines 6 NRT and 9 LOAN). Import, then check
       Activity shows BUY XEQT.TO and BUY AAPL in CAD.
     - With privacy on, what the lines hold and the duplicate summaries are masked.
-11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
-    back restores them.
+11. **Privacy.** The eye button masks amounts as "••••" and hides charts, on Overview the line, its
+    ticks and the range picker; toggling back restores them.
 12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
     line, accounts (no Old RRSP) with today's change, their value and a total ruled off, the three
     holdings that moved the portfolio most, in dollars, and only the watched symbols you don't own.
@@ -195,7 +199,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     unreadable contrast. Note anything that looks unfinished. Confirmations such as
     "Transaction recorded" close by themselves after about 5 seconds, but not while the
     pointer is over them; errors stay until you close them. Every banner (error,
-    confirmation, update, demo, cached quotes, ledger warning) lines up with the page under it. The
+    confirmation, update, demo) lines up with the page under it. The
     bottom of the sidebar gives the time of the last update, with its date and seconds in the
     tooltip.
 15. **Failed transaction save.** With a QA-only CLI wrapper, let a transaction
@@ -446,29 +450,39 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     Alternative, in Everyday TFSA. Right-click it: **Update value…** to 3,800; the
     row shows 3,800 and "valued <today>". Right-click AAPL: there's no
     **Update value…**, and **Change asset class…** to Fund moves AAPL under Fund in
-    **Allocation**. Open **Allocation**: with no targets, it offers **Set targets…**. Enter
-    ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
-    ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
-    target, the drift, and "Add …" or "Reduce by …", and the note says these are
-    suggestions only. Two bars compare the mix now with the targets, a colour to each class.
-    Privacy mode hides the table and the bars.
+    **Allocation**. Open **Allocation**: with no targets, it shows the mix, adding up to the net
+    worth, and offers **Set targets…**. Enter ETF 70 and Equity 40: the total reads 110%, the
+    sheet says they can't pass 100% and Save is disabled. Enter ETF 60, Fixed Income 30: the bar
+    and the total follow, and the sheet says the other 10% has no target. Save: the figure says how
+    many points off the portfolio is, two bars compare the mix now with the targets, a colour to each
+    class, and the table lists each class with its value, its share now, its target, how far off it is,
+    and "Add …" or "Reduce by …". Its last row adds up to the net worth. Clicking a class opens Holdings
+    with that class alone. A note says these are suggestions only.
+    **Put new money to work:** type 1,000. The rows show how much to put in each class, adding up to
+    1,000 with a "No target" row, and the share each would end up with; the sentence says how many
+    points off you'd be instead of now. Type another digit: the rows stay until the new ones replace
+    them, with no spinner. Switch to **From my cash**, and enter more than Cash Account holds: it says
+    how much there is. Letters get "Enter a number, like 12.5." Escape empties the field. **Record a
+    buy…** opens a blank form set to Buy; cancel it, and Activity has nothing new. Privacy mode hides
+    the whole workspace but **Change targets…**.
     Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
     disappear, a note says why, the numbers stay, and no account in
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
-    offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
-    fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
+    shows the mix alone and offers **Set targets…** again. In the demo, Allocation shows the demo's
+    targets with the fictional GIC under Fixed Income, the planner works, and **Add asset**, **Change
+    targets…** and **Record a buy…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
     **Workspace** menu lists all ten. The **View** menu has **Refresh** (⌘R), **Hide Amounts** (⇧⌘H) and
     **Show Details** (⌥⌘I), which is greyed out until something is selected. In every form sheet, Return
-    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
-    refresh and **…** buttons, the same three in the menu bar popover, a transaction's delete button in its details, and a
-    backup's magnifying glass each speak a name, not "button" or an icon name. The
-    Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
-    Income chart its total and highest month, then a month at a time as you adjust it. A Holdings row (each figure after its
-    column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
-    "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
-    reports no errors on any workspace.
+    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on
+    (⌘F5): the toolbar's eye, refresh and **…** buttons, the same three in the menu bar popover, a
+    transaction's delete button in its details, and a backup's magnifying glass each speak a
+    name, not "button" or an icon name. The Overview line is a slider: "Net worth", its value and both
+    changes, then a day at a time, with what was recorded. The Income chart speaks its total and highest
+    month, then a month at a time as you adjust it. A Holdings row (each figure after its column's name), an Overview account or recent-activity
+    row, and a Tax security row each read as one line, with "gain" or "loss" spoken. Accessibility
+    Inspector's audit (Xcode › Open Developer Tool) reports no errors on any workspace.
 
 27. **Quote providers and stale prices.** **Automation › Where prices come from** says "Yahoo Finance is
     working" and how many prices it gave. In **Settings › General › Fallback provider**,
@@ -485,7 +499,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 28. **French.** Quit the QA app, then run `"$TMPDIR/marketpulse-qa/launch.sh" -AppleLanguages
     '(fr)' -AppleLocale fr_CA` (or set the system language to Français). Walk through
-    items 2–12, 17–25, 27, 29 and 30. Every label, button, menu, tooltip, sheet, alert and
+    items 2–12, 17–25, 27 and 29–31. Every label, button, menu, tooltip, sheet, alert and
     VoiceOver name reads in French, with no English left and no text truncated or
     overlapping. Amounts read like `1 234,56 $`, percentages like `5,25 %`, and dates are
     French. Account types show as CELI, REER, CELIAPP. A Tax note and an archived-account
@@ -522,13 +536,27 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     With VoiceOver, typing says how many results there are and reads the chosen one, and so do the
     arrows. In the window's toolbar, **Search** opens the same panel; below 960 points it's an icon.
 
+31. **Performance.** "Working out your returns…" shows once, the first time. The figure is a gain with
+    a sign, "Gain since <date>", with "on $… you put in" under it; the green line is the net worth and the
+    grey one, named "Money you put in", steps on days money came in. Point at a day: "Net worth on
+    <day>", its value, and "with $… put in by then". 1M adds the time-weighted return "over 1 month" when
+    it's known. A line under the chart says daily values aren't being saved because archived account Old
+    RRSP still holds something. **How you got to $…** adds up, to the cent, from the money put in to its
+    last row, "Value, with archived accounts". Under **Returns and risk**, the money-weighted return is
+    "Since <date>. It's shown per year after a full year."; the time-weighted return, the largest drop and
+    the volatility are dashes that say why. In the demo, all four are known, and **Month by month** has a
+    star on its first and last month, explained under the table, with the year at its end. Record a
+    deposit in Cash Account: the page keeps its figures until the new ones are in, then the money put in is
+    higher and the gain the same. In privacy mode there's no line, amounts are "••••", also in the tooltips,
+    and percentages stay.
+
 Quit the QA app with ⌘Q when done.
 
 ## Screenshots from CI
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (the details beside a table, filters, privacy mode, the demo, some
+1440×900, plus a few states (the details beside a table, filters, a day pointed at on Overview and on Performance, a plan for new money, privacy mode, the demo, some
 sheets, the command palette, the menu bar popover), on a fictional offline ledger. Then come a few
 workspaces on smaller ledgers: an empty one, a new one, one with problems to put right and one with every
 type of transaction (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the window
@@ -556,6 +584,6 @@ menu bar. Then:
 
 ## Reporting
 
-Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–30 for a release) with
+Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–31 for a release) with
 PASS / FAIL / UNVERIFIED and evidence, then any bugs with exact steps to reproduce.
 Clean up with `rm -rf "$TMPDIR/marketpulse-qa"`.

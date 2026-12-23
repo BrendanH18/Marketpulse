@@ -657,7 +657,7 @@ struct NativeBridgeCheck {
     try checkPlan(Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[27])))
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs, which field redraws what, kept entries, activity search, performance and investment reports, attention, derived figures, typed entries, command palette"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs, which field redraws what, kept entries, activity search, performance and investment reports, attention, derived figures, typed entries, the value line, command palette"
     )
   }
 }
