@@ -76,10 +76,14 @@ The value line runs the full width of the content area and the net worth figure 
 - **Ticks** under the line mark days with recorded transactions, taller for money in, money out and
   trades. Pointing at one names what was recorded.
 - **Honest wording.** Net worth also moves with deposits. When money added or taken out in the range
-  is more than 0.5% of the starting value, the line says how much and gives no percentage.
+  is more than 0.5% of the starting value, the line says how much and gives no percentage. A change from
+  zero or from a debt has none either: `StatusPayload.dayPct` and `DesktopPayload.dayPct(of:)` give today's.
+- **Never short without a word.** Totals leave out what has no price or no exchange rate, and the engine still
+  sends them. `DesktopPayload.complete` says whether they're whole: show a caution note under a total that isn't.
 - **Keyboard:** the chart is one stop. Left and Right move a day, Shift a week, Home and End go to
   the ends, Escape returns to today.
-- **VoiceOver:** one adjustable element that speaks the day, its value and what was recorded.
+- **VoiceOver:** one adjustable element that speaks the day, its value and what was recorded. The
+  summary of a line (`Spoken.history`) has the change in the words on the screen.
 - **Reduce Motion:** nothing animates. Figures never animate while pointing.
 - **[Privacy mode](desktop.md#privacy-mode)** hides the line and every amount.
 
@@ -97,7 +101,10 @@ for a day pointed at. The comment at its top has an example.
 - `ValueLineWords.swift` words a change. Use `ValueChange` for any change in net worth: it's what
   says how much was added. A change that's mostly a deposit or a withdrawal is ink, not green or
   red, and so is one it can't be told of. `MoneyMoved` (`LedgerDerived.swift`) says which: ask it, not
-  `payload.flows`, how much was added between two saved values.
+  `payload.flows`, how much was added between two saved values. The popover's days (`GlanceDays`) are worded
+  there too.
+- The labels of an axis come from `Format.axis` together, so those in one unit have the same decimals: 10.75K,
+  10.50K, 10.25K.
 
 ## Rows that lead somewhere
 

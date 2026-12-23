@@ -122,7 +122,8 @@ The waveform in the menu bar shows the day's change (or what you pick in **Setti
 Click it for a glance at your portfolio: net worth, today's change and the last 30 days, each account
 with its change today and its value, ruled off with their total, the three holdings that moved your
 portfolio most today, in dollars, triggered alerts, and up to five watched symbols you don't own. Point
-at the line and the figure becomes that day's.
+at the line and the figure becomes that day's, with its change as [Overview](#workspaces) gives it. While you
+owe more than you have, today's change has no percentage, and the menu bar shows a dash for it.
 
 The last row opens the window (**Open MarketPulse**), hides amounts and refreshes. Its **…** menu
 records a transaction, finds anything, and has the terminal, Settings and **Quit MarketPulse**.
@@ -199,9 +200,14 @@ design](design.md) explains how the window is laid out.
     over its contribution room or overdrawn, a GIC about to mature, an old valuation, targets you're
     far from, or something wrong in the ledger. Click one to go where you can put it right.
   - **Accounts** adds up to your net worth. **What moved today** gives the four holdings that moved
-    it most, in dollars, and what the others and exchange rates add up to. **Latest activity** is
-    your last five transactions, and **Allocation** your asset classes with their targets. Click an
-    account, a holding or a transaction to open it in its own workspace.
+    it most, in dollars, and what the others add up to, with the interest on GICs and bonds.
+    **Latest activity** is your last five transactions, and **Allocation** your asset classes with their
+    targets. Click an account, a holding or a transaction to open it in its own workspace.
+  - Today's change is what prices did since the markets' last close, at today's exchange rates. What
+    the exchange rates did isn't in it, though it's in your net worth. What you bought today counts from
+    that close too, not from the price you paid, and a line under the list says so. Without a price or an
+    exchange rate for something you hold, net worth leaves it out: Worth a look names it, and
+    Accounts, Allocation and the popover say it under their totals.
 - **Performance:** how you got here, and how fast.
   - The figure is your **gain**: your net worth less the money you put in, over all of your history. The
     green line is your net worth and the grey one the money you put in, so the space between them is what
@@ -230,9 +236,11 @@ design](design.md) explains how the window is laid out.
   currency of cash.
 
   The controls over the table narrow it to an account, an asset class or a search (⌘F; Escape clears
-  it). The last row is then the total of what's shown, with its share of your net worth. **Clear
+  it). The last row is then the total of what's shown, with its share of your net worth. Search for an
+  account's name and only what that account holds is shown, also when the table isn't grouped. **Clear
   filters** on an empty result brings everything back. Click a column header to sort, within each
-  account when they're grouped; Today sorts in dollars. The app remembers the sort and the grouping.
+  account when they're grouped; Today sorts in dollars, and cash stays under the holdings. The app
+  remembers the sort and the grouping.
   A holding without a price reads "No price" and one without an exchange rate "No exchange rate":
   it's never counted as zero, it stays at the bottom however the table is sorted, and the total says
   how many aren't counted. A price from the offline cache is marked "cached".
@@ -275,14 +283,15 @@ design](design.md) explains how the window is laid out.
     your targets without selling anything, the shares you would end up with, and how many points off you
     would then be. **From my cash** does the same with cash you already have. When your targets come to less
     than 100%, the part without a class is on a row of its own. **Record a purchase…** opens the transaction form
-    for you to fill in. Escape clears the amount, and so does starting or leaving the demo. In the terminal,
+    for you to fill in. Escape clears the amount, and so does starting or leaving the demo. A note under the plan
+    says when it leaves out something without a price, or uses prices that are out of date. In the terminal,
     it's `marketpulse allocation --invest`.
   - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
     cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay.
 - **Activity:** every transaction, newest first, a line each: its date, type, symbol, quantity and
   price, account, note, and amount in the currency it was in, with the exchange rate your broker
   charged under it when one was recorded. **+** is money that came into the account (sells, deposits,
-  income) and **−** money that left it (buys, withdrawals, fees). Reinvested dividends and transfers move
+  income) and **-** money that left it (buys, withdrawals, fees). Reinvested dividends and transfers move
   shares rather than cash, so they have no sign. A narrower window leaves out the note, and the
   narrowest puts each transaction on two lines. With one account, or filtered to one, its name isn't
   repeated on every line.
@@ -290,7 +299,8 @@ design](design.md) explains how the window is laid out.
     or search by symbol, type, note, account name, or date (as displayed or YYYY-MM-DD). Capital letters
     and accents make no difference. Click the Date, Type, Symbol or Account header to sort.
   - The line under the table counts what's listed, and adds up the money in and out when it's all in one
-    currency. Select several rows with ⇧ or ⌘ to add up only those.
+    currency, with the fees on your trades, which a trade's own amount leaves out. Select several rows with ⇧ or ⌘
+    to add up only those.
   - Select a transaction for its details: everything recorded about it, and links to its holding and to
     everything about its symbol. They're beside the table, or over it when the window is under 960 points
     wide.

@@ -83,7 +83,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    at all with Reduce Motion. **Worth a look** says "Archived account Old RRSP still holds
    investments or cash…", and clicking it opens Settings › Data. **Accounts** lists only Everyday
    TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
-   up to today's change. **Latest activity** shows + / − signs. **Allocation** names each class beside its
+   up to today's change. **Latest activity** shows + / - signs. **Allocation** names each class beside its
    colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
    its own workspace.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no

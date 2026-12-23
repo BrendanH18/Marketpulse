@@ -123,6 +123,12 @@ the command line all do much less work.
 - The Mac app's net worth chart includes an entry dated today as soon as it's saved. Offline, today's value stayed
   the one from before it.
 - A holding worth what it cost no longer shows a gain of "-$0.00" in red in the Mac app.
+- In an account or a portfolio in debt, the Mac app no longer gives a gain today a negative percentage, as in
+  "▲ -2.83%". There's no percentage to give, so the menu bar shows a dash.
+- The Mac app shows small quantities and prices with at least four digits: 0.00004 of a coin no longer reads as 0,
+  nor a price of 0.0000183 as 0.0000.
+- VoiceOver no longer reads money you added as growth when it sums up the net worth chart in the Mac app. It says
+  how much was added, as the screen does.
 - The Mac app names cost base increases "Cost base increase" instead of "Acb_Increase", and its forms no longer say
   how a decimal such as "21,55" is read where decimals follow a comma, as in French.
 - In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no
