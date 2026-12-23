@@ -130,7 +130,7 @@ jobs:
           # the terminal UI in tui/ is unused), the fixtures the bridge check reads, the bundled
           # backend's dependencies, and this workflow.
           app_paths='^(macos/'
-          app_paths+='|scripts/(build_app\.py|check_native_bridge\.|smoke_restore_app\.py|screenshot_app\.py|[^/]+\.swift$)'
+          app_paths+='|scripts/(build_app\.py|check_native_bridge\.|smoke_[a-z]+_app\.py|screenshot_app\.py|[^/]+\.swift$)'
           app_paths+='|src/marketpulse/'
           app_paths+='|tests/fixtures/'
           app_paths+='|\.swift-format$'
@@ -215,6 +215,8 @@ jobs:
         # Cancel and a stale preview must leave the scratch ledger untouched. Driving the sheet
         # requires a GUI session and Accessibility permission for the job's shell.
         run: uv run --locked python scripts/smoke_restore_app.py --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app"
+      - name: Open the packaged app's window and use it
+        run: uv run --locked python scripts/smoke_window_app.py --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app"
       - name: Screenshot every workspace of the packaged app on a fictional ledger
         # For reviewing UI changes, not a gate: it never fails the job, and runs whenever the app
         # built. Light and dark, at 800x680, 1200x850 and 1440x900 points, offline; needs the Screen Recording
@@ -239,14 +241,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The app runs on macOS 14 and later, and `menubar` opens it on the newest only. SwiftUI's windows differ: one
+  # crashed at every launch on macOS 15 and nowhere else. This is the oldest macOS there's a runner for, and an
+  # Intel Mac.
+  macos-15:
+    needs: lint
+    # As for `menubar`.
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'pull_request' || needs.lint.outputs.menubar == 'true') }}
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install the package, for its build scripts
+        run: uv sync --locked --dev --python 3.11
+      - name: Build standalone app with bundled backend (signs, verifies, smoke-tests)
+        run: uv run --locked python scripts/build_app.py --out "$RUNNER_TEMP/app"
+      - name: Open the packaged app's window and use it
+        run: uv run --locked python scripts/smoke_window_app.py --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app"
+
   # The check the main ruleset requires. A job that a failed job `needs` is skipped, and a skipped
   # required check counts as passing, so this runs always() and fails if any job failed or was
-  # cancelled. Skips are allowed: `menubar` runs only when the Mac app is affected (a docs-only pull
-  # request skips it), and the weekly schedule runs only `lint`, for its uv.lock audit. The manual
+  # cancelled. Skips are allowed: `menubar` and `macos-15` run only when the Mac app is affected (a docs-only
+  # pull request skips them), and the weekly schedule runs only `lint`, for its uv.lock audit. The manual
   # desktop benchmark is left out.
   ci-passed:
     name: CI passed
-    needs: [lint, test, coverage, menubar]
+    needs: [lint, test, coverage, menubar, macos-15]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
