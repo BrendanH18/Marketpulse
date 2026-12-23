@@ -85,11 +85,11 @@ and Python versions, and which of these the app is running.
 ## First run
 
 On a brand-new ledger (no accounts, including archived ones) the portfolio window
-opens with a welcome sheet, once. It offers to create the first account, import a
+opens with a welcome sheet, once. It offers to create your first account, import a
 CSV, or explore the demo portfolio, lets you pick the currency totals are shown in
-(`base_currency`), and says where the ledger is stored. **Help › Welcome to
-MarketPulse** brings it back at any time, and the empty Overview's **Other ways to
-start…** button opens it too. The app remembers that it showed the welcome in its
+(`base_currency`), and says where your portfolio is kept and when the app goes online.
+**Help › Welcome to MarketPulse** brings it back at any time, and the empty Overview's
+**Other ways to start…** button opens it too. The app remembers that it showed the welcome in its
 own preferences (`welcomeShown`), not in your ledger.
 
 ## Finding anything (⌘K)
@@ -136,13 +136,13 @@ opens the Settings window. Every change applies straight away, without a restart
 
 | Tab | Settings | Stored in |
 | --- | --- | --- |
-| General | Refresh interval, launch at login, [update checks](#update-checks), what the menu bar shows (day change, net worth, or a symbol's price), the terminal app, the ⌥⌘M shortcut, and **Market data**: an optional [fallback quote provider](data.md#market-data-and-stale-prices) and its key | App preferences; the menu bar display is `menubar_display` / `menubar_symbol` in the config file; the provider is `quote_provider` / `quote_api_key`, saved with `marketpulse provider key` (the key goes to standard input, never into the command line) |
+| General | How often prices refresh, launch at login, [update checks](#update-checks), what the menu bar shows (day change, net worth, or a symbol's price), an optional [fallback provider](data.md#market-data-and-stale-prices) of prices and its key, the terminal app and the ⌥⌘M shortcut | App preferences; the menu bar display is `menubar_display` / `menubar_symbol` in the config file; the provider is `quote_provider` / `quote_api_key`, saved with `marketpulse provider key` (the key goes to standard input, never into the command line) |
 | Appearance | System, Light, or Dark for the portfolio and Settings windows and their sheets | App preferences (`appearance`) |
-| Portfolio | The currency totals are shown in, the default account, and privacy mode | Config file: `base_currency`, `default_account`, `privacy` |
-| Data | Where the portfolio and the settings file are, with **Reveal in Finder**, the backups kept, and archived accounts to unarchive | — |
+| Portfolio | The currency totals are shown in, the account chosen first in a new transaction, and privacy mode | Config file: `base_currency`, `default_account`, `privacy` |
+| Data | Where the portfolio and the settings file are, with **Show in Finder**, the backups kept, and archived accounts to unarchive | — |
 
 Config-file settings are saved with `marketpulse config set`, so the CLI and TUI see
-the same values. The default account is preselected when you record a transaction
+the same values. The default account is chosen first when you [record a transaction](#recording-a-transaction)
 and saved by name (by id for a name made only of digits, which the CLI reads as an id);
 an id or account type written by the CLI works too. In the demo, Settings is read-only. The menu bar's popover keeps the
 colours of your MarketPulse terminal theme (`marketpulse theme set`), a little stronger where a theme's
@@ -298,74 +298,102 @@ design](design.md) explains how the window is laid out.
   - **By holding** says where it came from: over the last 12 months, as a yield on what you paid, as a share
     of the total, and since your first entry. Click a holding to open it, also one you've sold. Income in a
     currency without an exchange rate is left out, and a note says which.
-- **Tax:** capital gains for each year with a sale in a taxable account, with the same
-  figures as `marketpulse tax`: pooled cost base across your taxable accounts, and
-  each trade day's exchange rate. It shows the net and taxable capital gain, any
-  denied losses with the reason (a superficial loss shows what was bought back and
-  still held), and gains by security; expand a security to see each sale and its full
-  fractional quantity. Sales missing an exchange rate or a transfer price are flagged
-  and left out of the totals. An excluded sale lists the transactions behind it and
-  whether each one needs an exchange rate, a unit price or both, with **Edit…** for an
-  entry the app can edit, including a transfer's price. Privacy mode shows only what's missing. **Foreign property (T1135)** shows the estimated filing status and peak
-  recorded cost in CAD. The year picker includes years with foreign property even
-  when there were no taxable sales. A missing exchange rate can make the cost
-  incomplete, and privacy mode masks both the amount and the filing status. In a narrow
-  window, each row's amounts appear under the security's name instead of in columns.
-  **Before year end** shows the same plan as [`marketpulse tax plan`](usage.md#plan-sales-before-year-end):
-  what selling every unit of each market-priced holding in your taxable accounts today
-  would do, largest loss first, with the cost base, the gain or loss, the part of a loss
-  a purchase in the last 30 days would deny, and the first day you could claim all of
-  it. It also shows the last day to sell for the year, the first day you could buy back
-  without losing the loss, and the net gain realized so far. A holding with no price
-  says so instead of a gain, a cached price is marked, and privacy mode masks amounts
-  and unit counts. The plan uses the prices from when the report loaded; if they can't
-  be fetched or read from the cache, the rest of the report still shows. Nothing is
-  recorded.
-  Contribution room
-  shows how what's left was worked out. **Export CSV…** saves the year's sales for
-  your accountant (`marketpulse tax --year YYYY --csv FILE`). The report loads when
-  you open the workspace and again after the portfolio changes; **Recalculate**
-  fetches exchange rates and the plan's prices again. Sales in archived accounts still count, as they do
-  for CRA, but the account is shown only as "Archived account". The figures are
-  estimates, not tax advice: check them against your T5008, T3, and T5 slips.
-- **Automation:** what runs while the app is open, a link to Settings, backup action, errors,
-  snapshot/backup status, and the app and backend versions. **Recent runs** lists the
-  latest automation runs and whether each succeeded, and **Backup check › Verify backups**
-  checks that every backup could be restored ([details](#automation)). **Backups** lists the
-  backups on this Mac with **Restore…** and **Show in Finder**. The restore preview
-  validates the backup and compares account counts, transaction counts, and latest
-  transaction dates. If the backup changes before you restore it, choose **Preview again**
-  to review the updated comparison. After confirmation, the app backs up your current portfolio,
-  restores the selected backup, and reloads the window
-  ([details](data.md#restore-a-database)).
+- **Tax:** the year's capital gains as a statement that adds up: proceeds less cost base, plus any
+  denied losses, is the net gain, and half of it is taxable. The figures are `marketpulse tax`'s: a pooled
+  cost base across your taxable accounts, and each trade day's exchange rate. Pick the year at the top;
+  a year with foreign property and no sale is listed too. Then, each starting with its answer:
+  - **Sales left out**, when there are any: a sale without an exchange rate or a transfer price isn't in the
+    totals. It lists the transactions behind it, what each one needs, and **Edit…** for those the
+    app can edit. Privacy mode shows only what's missing.
+  - **Sales by security:** click one for each of its sales, with its full fractional quantity and rate.
+  - **Denied losses**, when there are any, with the reason: what was bought back and still held.
+  - **Before year end:** what selling everything you hold in a taxable account today would do, as
+    [`marketpulse tax plan`](usage.md#plan-sales-before-year-end) works it out. The largest loss comes first,
+    with the part of a loss that a purchase in the last 30 days would deny and the first day you could
+    claim all of it. It says the last day to sell for the year and the first day you could buy
+    back without losing the loss. A holding with no price says so instead of a gain, and a
+    cached price is marked. The plan uses the prices from when the report loaded; if they can't
+    be fetched or read from the cache, the rest of the report still shows. Nothing is recorded.
+  - **Foreign property (T1135):** whether you likely have to file, and the highest cost in the year, in CAD.
+    A missing exchange rate can make it incomplete, and then it says so.
+  - **Contribution room:** what's left in each registered account, and how it was worked out.
 
-Use **⌘N** to record a transaction: a buy, sell, deposit, withdrawal, dividend,
-interest, fee, reinvested dividend (DRIP), in-kind transfer between your accounts, stock
-split (entered as new shares for old, such as 2 for 1, or 1 for 10 for a consolidation),
-or return of capital. For a transfer, split, or return of capital the form says how much
-of the symbol the account holds now. Once an entry can be saved, a line above **Save**
-says what it will record, with the total, for example "Buy 10 XEQT.TO at 42.00 CAD +
-9.99 fee = 429.99 CAD in Everyday TFSA"; the currency appears only when the app knows it
-without looking up a quote. The symbol field suggests symbols you hold, watch or have
-traded, without going online: click one, or use ↓ and ↑ and press Return. A transfer between a registered and a
-non-registered account needs the market price on its date, because tax treats it as a
-sale (or a new cost base); between two accounts of the same kind, shares move at cost
+  **Export CSV…** saves the year's sales for your accountant (`marketpulse tax --year YYYY --csv FILE`).
+  The report loads when you open the workspace and again after the portfolio changes; **Recalculate**
+  fetches exchange rates and the plan's prices again. Sales in archived accounts still count, as they do
+  for CRA, but the account is shown only as "Archived account". Privacy mode hides every amount and unit
+  count, and whether a T1135 is due. The figures are
+  estimates, not tax advice: check them against your T5008, T3, and T5 slips.
+- **Automation:** whether prices are current, today's value and a backup are saved and price alerts are
+  on, then where prices come from, the latest runs and the backups. What went wrong comes first.
+  See [Automation](#automation).
+
+## Recording a transaction
+
+**⌘N** records a transaction from anywhere in the app. Buy, Sell, Dividend and Deposit are at the top of the
+form, and the menu beside them has the rest: withdrawal, interest, fee, reinvested dividend (DRIP), in-kind
+transfer between your accounts, stock split (new shares for old, such as 2 for 1, or 1 for 10 for a
+consolidation) and return of capital. The form shows only the fields that type uses.
+
+- **Account:** your only one, the one Holdings or Activity is narrowed to, the default one from
+  **Settings › Portfolio**, or the one your latest entry is in.
+- **Symbol:** as you type, it suggests symbols you hold, watch or have traded, without going online. Click
+  one, or use ↓ and ↑ and press Return.
+- **Quantity:** for a sale or a transfer, how many the account holds, and **All** to fill that in.
+- **Price:** **Use 455.20** fills in the latest price the app has. It's only a suggestion, and only for
+  today's date; nothing is filled in by itself.
+- **Currency and FX rate:** they appear when the symbol's currency isn't the account's, or
+  with **Different currency or rate**. Leave the currency blank for the symbol's own.
+
+The line ruled off above the buttons says what will be saved and what it comes to: "Buy 10 XEQT.TO at 42.00 CAD
++ 9.99 fee", in Everyday TFSA, 429.99 CAD. The currency appears only when the app knows it
+without looking up a quote. If something is missing, Save says what beside its field. **Save and add another**
+(⇧⌘Return) keeps the form open, with the same type, account and date, for the next one.
+
+A transfer between a registered and a non-registered account needs the market price on its date, because
+tax treats it as a sale (or a new cost base); between two accounts of the same kind, shares move at cost
 and no price is needed. A sale, transfer or split is checked against what the account
 held on its date: one of shares it didn't hold yet, or that a later sale needs, is refused
 with the reason, and a backdated sale of shares held then is accepted even if they've
-been sold or consolidated since. Use **⌘R** to refresh, **⌘I** to import, and **⌘E**
-to export. Import first previews new entries, duplicates, skipped lines, and new
-accounts. The preview runs the real import against a temporary copy of your
+been sold or consolidated since.
+
+Number fields accept your system's format (`12,5` in French or German, as well as
+`12.5`). When an entry could be read more than one way, such as `1.000`, the form
+shows how it reads it before you save.
+
+The optional **FX rate to CAD** is for a buy, sell, DRIP, deposit, withdrawal, in-kind transfer or
+return of capital in another currency than CAD. Enter the rate from the broker's confirmation,
+in CAD for 1 unit of the currency; it is sent as `--fx-rate`, and
+[used in CAD calculations](usage.md#the-fx-rate-your-broker-charged). Editing a buy, sell, deposit or
+withdrawal with a recorded rate sends the field: clearing it, or changing the currency to CAD, removes the
+rate (`--fx-rate ""`). Changing the currency while keeping the old rate is refused in the form, since that
+rate is for the old currency: enter a new one or clear it.
+
+Transaction saves have a unique request identity. If the command fails after saving,
+the app checks its receipt and confirms "Transaction recorded. Its confirmation failed."
+If it cannot check the outcome, the form keeps the original entry locked and offers
+**Retry save**, which reuses the same request and cannot add a duplicate. When a receipt
+check confirms nothing was saved, you can correct or cancel the entry normally. If you
+force-quit during an uncertain save, check Activity before entering it in a new form.
+
+## Importing a CSV
+
+**⌘I** asks for a file, then shows what importing it would do; nothing is saved until you click **Import**.
+First come the numbers: how many transactions are new, how many are already in your ledger, how many
+lines can't be read, and the accounts it would create. Then each line that's skipped, with the field at fault,
+its value and the reason, and the ones that are duplicates, with a one-line summary of the entry you
+already have. With privacy on, values and summaries are hidden.
+
+The preview runs the real import against a temporary copy of your
 ledger, so it reports exactly what Import will do. The app imports its own copy
 of the file taken when you chose it, so later edits to the file don't apply.
-Select a default account for files without an account column. **Broker format**
-detects Questrade activity exports and Wealthsimple statements from the header
-row (or choose one); the preview names the format it used. Each skipped line is
-listed with the field at fault, its value, and the reason, and duplicates show a
-one-line summary of the entry already in the ledger; with privacy on, values and
-summaries are hidden. See [Import and export](usage.md#import-and-export) for
-what each broker profile reads and skips. Clicking Import adds the valid new
-entries, skipping the reported invalid ones, and takes a safety backup first.
+**Default account** is for lines that don't name one. **Broker format** detects Questrade activity
+exports and Wealthsimple statements from the header row (or choose one), and the preview names the
+format it used; changing either previews again. See [Import and export](usage.md#import-and-export) for
+what each broker profile reads and skips. Importing adds the new entries, leaves out the ones it can't
+read, and takes a safety backup first. **⌘E** exports the ledger.
+
+## Archived accounts, edits and privacy
 
 Archived accounts never appear in the app: not in lists, pickers, holdings,
 activity, totals, or the menu bar. Their history stays in the ledger, and income,
@@ -379,17 +407,6 @@ leave another sale short.
 The one exception is **Settings › Data › Archived accounts**, which lists them only so
 you can **Unarchive** one; the Accounts workspace links to it with a count.
 
-Number fields accept your system's format (`12,5` in French or German, as well as
-`12.5`). When an entry could be read more than one way, such as `1.000`, the form
-shows how it reads it before you save.
-
-Transaction saves have a unique request identity. If the command fails after saving,
-the app checks its receipt and confirms "Transaction recorded. Its confirmation failed."
-If it cannot check the outcome, the form keeps the original entry locked and offers
-**Retry save**, which reuses the same request and cannot add a duplicate. When a receipt
-check confirms nothing was saved, you can correct or cancel the entry normally. If you
-force-quit during an uncertain save, check Activity before entering it in a new form.
-
 Edits and deletes send the activity row's `revision` (`txn edit --revision`, `txn delete
 --revision`), so an entry that changed since the window loaded it is refused with "has
 changed since it was loaded" instead of being overwritten; refresh and try again.
@@ -398,16 +415,6 @@ Each activity row also carries `fx_rate`: the rate the broker charged (CAD per u
 `--fx-rate`, or `null`. Activity shows it under the amount ("1.3612 CAD per USD"), and
 the delete confirmation names it. `value` is unsigned, and `direction` is 1 for money that came into the
 account, -1 for money that left it, and 0 for an entry that moves none.
-
-The transaction form has an optional **FX rate to CAD** field for a buy, sell, DRIP, deposit,
-withdrawal, in-kind transfer or return of capital whose currency isn't CAD (it shows while the
-currency is blank, since a US listing is in USD). Enter the rate from the broker's confirmation,
-in CAD per unit of the transaction currency; it is sent as `--fx-rate`, and
-[used in CAD calculations](usage.md#the-fx-rate-your-broker-charged). A rate needs a currency
-typed in, so the form knows what it converts. Editing a buy, sell, deposit or withdrawal with a
-recorded rate sends the field: clearing it, or changing the currency to CAD, removes the rate
-(`--fx-rate ""`). Changing the currency while keeping the old rate is refused in the form, since that rate is
-for the old currency: enter a new one or clear it.
 
 For clients using the CLI, transaction commands accept `--request-id <uuid>`;
 `marketpulse desktop transaction-status <uuid>` returns `recorded` and `transaction_id`
@@ -445,7 +452,7 @@ which includes contributions; they are not a time-weighted return chart.
 | ⌥↑ / ⌥↓ | Move the selected symbol up or down in **Watchlist** |
 | ← / → | Go from month to month in **Income**'s chart; Return lists that month's entries |
 | ⌘, | Settings |
-| Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
+| Return / Esc | Save / cancel in every form. ⇧⌘Return saves a transaction and starts another. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** or alert (asks first), or remove the selected symbol from **Watchlist** |
 
 With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button
@@ -474,10 +481,14 @@ snapshot when valuation is fresh and complete, and takes a daily backup when
 the latest backup is at least 24 hours old. Missing or stale prices are visible;
 stale quotes do not fire alerts or create performance snapshots.
 
-**Automation › Quote providers** lists Yahoo and, if you set one up, the fallback
-provider. Each shows its status in words (OK, Failing, Not tried, or No key), when it last
-succeeded, how many quotes it served on the last refresh, and its last error. When
-prices come from the offline cache, the panel says how many there are and how old the
+**Automation › While MarketPulse is open** says how each of these stands, in words: "Prices are current", with
+when they were checked and how often they are; "Today's value is saved"; how many price alerts are on; and
+when the latest backup was made, with **Back up now**. A problem comes before all of it, such as the symbols no
+price was found for. The app's own words are in the workspace and the engine's in their tooltips.
+
+**Where prices come from** lists Yahoo and, if you set one up, the fallback
+provider: whether it's working, when it last did, and how many prices it gave on the last refresh. When
+prices come from the offline cache, the first line says how many and how old the
 oldest is. A stale price in **Holdings** has a tooltip giving its age, and a price from
 the fallback names its provider. See [market data and stale prices](data.md#market-data-and-stale-prices).
 
@@ -523,18 +534,26 @@ errors alone don't count. `marketpulse doctor` warns when any run in the last
 the Mac app's refreshes, `runner` for `automation run`) and which daily backup it took
 (`backup_taken`, or null); runs recorded by earlier versions don't have these.
 
-In the app, **Automation › Recent runs** lists the newest 20 runs. Each shows when it
-ran, what started it (**App refresh** or **Automation runner**), whether it succeeded or
-failed and why, whether it took a backup, how many alerts it triggered and how many quotes
-were unavailable. Above the list are the totals over every kept run and when the last
-failure was. The list comes from the snapshot's `automation_history` field and updates
-with each refresh.
+In the app, **Automation › Recent runs** lists the newest 20 runs: when each ran, what started it (**App
+refresh** or **Automation runner**), what it did (took a backup, triggered alerts, couldn't get some prices) and
+whether it succeeded or failed, with why. The line above the table counts every kept run, and says when
+the last failure was. The list comes from the snapshot's `automation_history` field and updates
+with each refresh. **For scripts**, at the end, has the command to run it all with the app closed, and where the
+engine is that the app runs.
 
-**Automation › Backup check › Verify backups** checks every backup in the backups
+**Automation › Backups** lists the backups on this Mac, newest first, with why each was taken and its size. The
+file's name is in the row's tooltip, and **Show in Finder** in its right-click menu selects the file.
+**Restore…** previews a backup first: it validates the backup and compares account counts, transaction
+counts, and latest transaction dates with the ledger you have now. If the backup changes before you restore
+it, choose **Preview again** to review the updated comparison. After confirmation, the app backs up your
+current portfolio, restores the selected backup, and reloads the window
+([details](data.md#restore-a-database)).
+
+**Verify backups** checks every backup in the
 folder, newest first, the way `marketpulse backup verify --all` does: it runs the
 restore preflight (integrity, foreign keys, MarketPulse tables and schema version) on a
-temporary copy of each file. It shows a result for each backup (**Can be restored**, or
-**Can't be restored** with the reason) and an overall result. The check runs in the
+temporary copy of each file. The table gains a **Check** column (**Can be restored**, or
+**Can't be restored** with the reason), with the overall result under it. The check runs in the
 background, so the window stays usable, and it never changes the ledger or the backups.
 The app runs `marketpulse desktop verify-backups`, which prints
 `{version, checked_at, backup_dir, ok, backups: [{name, path, reason, taken_at, size, ok, error}]}`

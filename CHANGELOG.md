@@ -46,10 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the contribution room used against the room available.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
   last run failed or any price or exchange rate came from the offline cache.
-- Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
-  XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
-  price alert forms suggest symbols you hold, watch or have traded as you type, without going
-  online.
+- Recording a transaction in the Mac app takes fewer steps. Buy, Sell, Dividend and Deposit are one
+  click, the form shows only what that type needs, and your usual account is already chosen. It
+  offers the latest price and how many you hold, and a total ruled off above the buttons says what
+  will be saved: "Buy 10 XEQT.TO at 42.00 CAD + 9.99 fee", 429.99 CAD. **Save and add another**
+  (⇧⌘Return) keeps the form open for the next one.
+- The Mac app's transaction and price alert forms suggest symbols you hold, watch or have traded as
+  you type, without going online.
 - Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
   on a transfer an excluded sale lists in Tax, changes its price, the price's currency
   and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
@@ -105,8 +108,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every notice above a workspace in the Mac app has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them.
-- The Mac app's forms open with the cursor in the first field you need, and the price alert
-  and account forms say what's missing before you can save.
+- The Mac app's forms share one layout. They open with the cursor in the first field you need, and
+  Save says what's missing beside its field instead of being greyed out.
+- Import in the Mac app previews the file as soon as you choose it, and starts with the numbers: what's new,
+  what you already have and which lines can't be read, with the reason for each.
+- Tax in the Mac app is laid out as a statement that adds up, from proceeds to the taxable capital gain.
+  Sales by security, the year-end plan, T1135 and contribution room each start with their answer.
+- Automation in the Mac app says how things stand in words, such as "Prices are current", with what
+  went wrong first and what to do about it. Runs and backups are tables, and **Verify backups** puts
+  each result beside its backup.
 - The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says
   so, and after a save that timed out it reloads the ledger and asks you to check whether the
   change was saved. It also says why a terminal couldn't be opened or a privacy change couldn't
