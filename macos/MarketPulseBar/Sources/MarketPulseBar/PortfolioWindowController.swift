@@ -11,6 +11,8 @@ final class PortfolioWindowController: NSWindowController {
     // NSHostingView alone drops SwiftUI toolbars, which hold refresh, privacy and ⌘N.
     host.sceneBridgingOptions = [.toolbars, .title]
     let window = LedgerWindow(contentViewController: host)
+    // SwiftUI names the window at its first update after this, and until then AppKit calls it "Untitled".
+    window.title = Workspace.overview.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
     window.titlebarSeparatorStyle = .none

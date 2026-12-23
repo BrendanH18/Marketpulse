@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// A long table with a selection: the columns of LedgerColumns.swift in a `Table`, which draws only the
@@ -14,7 +15,7 @@ import SwiftUI
 /// The selection is one row's ID, or a set of them where several can be selected, which a table with groups
 /// can't. `rows` are drawn in the order given: sort them by the order `sort` holds. A group row names the rows
 /// under it, in bold, and can't be selected; leave `isGroup` out for a table of thousands of rows. The
-/// total stays at the bottom while the rows scroll.
+/// total stays at the bottom while the rows scroll, and they fade into it while there are more.
 struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: View {
   @StateObject private var edges = LedgerTableEdges()
   let rows: [Row]
@@ -105,6 +106,7 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
         }
       }
       .tableStyle(.inset(alternatesRowBackgrounds: false)).tableColumnHeaders(.hidden).scrollContentBackground(.hidden)
+      .overlay(alignment: .bottom) { if total != nil { LedgerTableFade(end: edges.end) } }
       if let total {
         LedgerTotalRow(columns, cell: total).padding(.bottom, 16).modifier(edges.inset)
       }
@@ -130,8 +132,76 @@ struct LedgerTable<Row: Identifiable, ID: Hashable, Cell: View, Total: View>: Vi
         } action: {
           edges.row = $0
         }
+        .background { if total != nil && row.id == first { LedgerTableFinder(end: edges.end) } }
     }
   }
+}
+
+/// Over the last rows shown while there are more under them. Without it, a total under the first ones reads as
+/// theirs, and cuts a row in two.
+private struct LedgerTableFade: View {
+  @ObservedObject var end: LedgerTableEnd
+
+  var body: some View {
+    if end.more {
+      LinearGradient(colors: [Studio.background.opacity(0), Studio.background], startPoint: .top, endPoint: .bottom)
+        .frame(height: 20).allowsHitTesting(false).accessibilityHidden(true)
+    }
+  }
+}
+
+/// Whether a table has rows under the last one shown. SwiftUI doesn't say where a `Table` is scrolled to, so
+/// this asks the scroll view it's made of.
+@MainActor
+private final class LedgerTableEnd: ObservableObject {
+  @Published private(set) var more = false
+  private weak var scroll: NSScrollView?
+  private var changes: AnyCancellable?
+
+  func follow(_ scroll: NSScrollView?) {
+    guard let scroll, scroll !== self.scroll, let rows = scroll.documentView else { return }
+    self.scroll = scroll
+    let shown = scroll.contentView
+    (shown.postsBoundsChangedNotifications, shown.postsFrameChangedNotifications) = (true, true)
+    rows.postsFrameChangedNotifications = true
+    let center = NotificationCenter.default
+    // After the layout that sends them: a view can't change while the others are laid out.
+    changes = Publishers.Merge3(
+      center.publisher(for: NSView.boundsDidChangeNotification, object: shown),
+      center.publisher(for: NSView.frameDidChangeNotification, object: shown),
+      center.publisher(for: NSView.frameDidChangeNotification, object: rows)
+    )
+    .map { _ in }.prepend(()).receive(on: DispatchQueue.main)
+    .sink { [weak self] in self?.update() }
+  }
+
+  private func update() {
+    guard let scroll, let rows = scroll.documentView else { return }
+    // Not for the few points of space under the last one.
+    let more = rows.bounds.maxY - scroll.documentVisibleRect.maxY > 8
+    if more != self.more { self.more = more }
+  }
+}
+
+/// Behind a row, to find the scroll view around it.
+private struct LedgerTableFinder: NSViewRepresentable {
+  let end: LedgerTableEnd
+
+  final class Finder: NSView {
+    var end: LedgerTableEnd?
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      end?.follow(enclosingScrollView)
+    }
+  }
+
+  func makeNSView(context: Context) -> Finder {
+    let view = Finder()
+    view.end = end
+    return view
+  }
+
+  func updateNSView(_ view: Finder, context: Context) {}
 }
 
 /// Where the table puts its rows. It insets them by an amount that depends on the version of macOS, and on
@@ -149,6 +219,8 @@ private final class LedgerTableEdges: ObservableObject {
   @Published private(set) var right = usual
   var table = Span() { didSet { update() } }
   var row = Span() { didSet { update() } }
+  /// Read by the fade alone: the table isn't redrawn when it changes.
+  let end = LedgerTableEnd()
 
   var inset: some ViewModifier { LedgerTableInset(left: left, right: right) }
 

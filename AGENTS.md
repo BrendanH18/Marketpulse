@@ -19,7 +19,7 @@ the app's decisions in [docs/app-plan.md](docs/app-plan.md).
 | `src/marketpulse/desktop.py`, `automation.py` | Desktop JSON bridge and the shared refresh/backup/alert cycle |
 | `src/marketpulse/desktop_portfolio.py`, `desktop_reports.py` | The bridge's figures per security and account, and its reports loaded on demand (`desktop performance`, `desktop invest`) |
 | `macos/MarketPulseBar/` | SwiftUI app (menu bar + portfolio window), `AppIcon.icns` |
-| `scripts/` | Bridge, coverage and localization checks; QA and standalone app builders; the packaged app's restore smoke (`smoke_restore_app.py`, `drive_app.swift`) and CI screenshots (`screenshot_app.py`); release, benchmark, installer, icon and README-preview scripts |
+| `scripts/` | Bridge, coverage and localization checks; QA and standalone app builders; the packaged app's window and restore smokes (`smoke_window_app.py`, `smoke_restore_app.py`, `drive_app.swift`) and CI screenshots (`screenshot_app.py`); release, benchmark, installer, icon and README-preview scripts |
 | `tests/` | pytest with isolated data, fake Yahoo transport, mocked notifications |
 | `docs/` | User guides, the Mac app's design system (`design.md`), plan, QA checklist, roadmap |
 
@@ -35,7 +35,7 @@ the app's decisions in [docs/app-plan.md](docs/app-plan.md).
 
 - **GitHub Actions use standard GitHub-hosted runners.** MarketPulse is public.
   Use `ubuntu-24.04` for Linux x86_64, `macos-26` for Apple silicon, and
-  `macos-15-intel` to verify the Intel build.
+  `macos-15-intel` to verify the Intel build and to open the app on macOS 15.
 - **Python checks run locally.** The maintainer decided on 2026-11-21 that
   MarketPulse is an exception to the rule that agent compute runs in Boat
   sandboxes, for the Python checks only. Run `uv sync --locked --dev` and the
@@ -82,7 +82,9 @@ full suite once on each pushed commit: Ruff lint and format, mypy, pytest on Lin
 (Python 3.12–3.14) and macOS (3.14, including the darwin-only tests), the coverage
 floors, the package build and install smoke, and, when the Mac app is affected, the
 `menubar` job (Swift format, `swift build`, the bridge check, the standalone app build
-with its smoke test, and the restore-sheet drive). The maintainer decided on
+with its smoke test, the restore-sheet drive, and the window opened and used) and the
+`macos-15` job, which opens and uses the window on macOS 15: SwiftUI's windows differ there,
+and one that opened on macOS 26 crashed at every launch. The maintainer decided on
 2026-11-22 that agents don't rerun all of that themselves:
 
 - While working, run targeted checks: the tests that cover the code you changed, and
@@ -129,8 +131,8 @@ artifact with every workspace of the packaged app, light and dark, at 800×680, 
 (the size the window opens at) and 1440×900, on a fictional offline ledger (`scripts/screenshot_app.py`; see
 [docs/qa.md](docs/qa.md#screenshots-from-ci)). A pull request gets those and the states that show the most, in
 about 6 minutes. A dispatched run (`gh workflow run ci.yml --ref <branch>`, with `-f screenshot_language=fr` for
-French) takes every state, in about 12: use it once a visible change is done. They show only the top of each
-workspace and no interaction, so they count as seeing only what they show.
+French) takes every state, in 12 to 15 (about 20 for the whole job): use it once a visible change is done. They
+show only the top of each workspace and no interaction, so they count as seeing only what they show.
 
 ## Commands
 

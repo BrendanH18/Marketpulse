@@ -303,6 +303,21 @@ private func checkReports() throws {
 private func checkMessages() throws {
   let decoder = JSONDecoder()
   let locale = Locale(identifier: "en_US")
+  // What a refused command prints. In privacy mode a form says none of it (`TransactionSaveResult`).
+  for (output, shown) in [
+    (
+      "Error: Cannot sell 1,234.5 XEQT.TO — only 20 held in this account on 2026-10-01.\n",
+      "Can’t sell 1,234.5 XEQT.TO: only 20 held in this account on \(shownDay("2026-10-01", locale: locale))."
+    ),
+    ("Error: An account named 'Bob's TFSA' already exists.", "An account named “Bob's TFSA” already exists."),
+    ("Error: Something the app doesn't know.\n", "Something the app doesn't know."), ("  No prefix ", "No prefix"),
+    // An older engine, which doesn't have the command the page needs.
+    ("Error: No such command 'performance'.\n", EngineMessage.outdated),
+    ("Usage: marketpulse desktop [OPTIONS] COMMAND\n\nError: No such command 'invest'.\n", EngineMessage.outdated),
+  ] {
+    let message = EngineMessage.refusal(output, locale: locale)
+    precondition(message == shown, message)
+  }
   func money(_ value: Double, _ currency: String) -> String { Format.money(value, currency, privacy: false) }
   for (code, args, shown, inPrivate) in [
     (
@@ -336,8 +351,8 @@ private func checkMessages() throws {
     ),
     (
       "off_target", #"{"bucket":"etf","drift":17.6378,"classes":3}"#,
-      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its own.",
-      "3 asset classes are off target. The furthest, ETF, is above its own."
+      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its target.",
+      "3 asset classes are off target. The furthest, ETF, is above its target."
     ),
     ("later", #"{"amount":5}"#, "English 5.00", "Ledger warning details are hidden in privacy mode."),
     ("room_exceeded", "{}", "English 5.00", nil),
@@ -880,6 +895,15 @@ private func checkHoldings(_ data: Data) throws {
   precondition(whole.subject("NEVER") == nil)
   precondition(whole.balance(account: 0, currency: "CAD")?.value == 400)
   precondition(whole.balance(account: 1, currency: "CAD")?.value == 450)
+  // What's selected stays while the ledger has it: a symbol that was sold still has its gain and its entries.
+  precondition(whole.payload.still([4, 12, 99]) == [4, 12] && whole.payload.still([]).isEmpty)
+  let kept: [HoldingsRow.ID] = [
+    .account(1), .position(account: 1, symbol: "SOLD"), .security("BOTH"), .cash(account: 0, currency: "CAD"),
+    .cash(account: 1, currency: "CAD"), .total,
+  ]
+  precondition(kept.allSatisfy(whole.payload.has))
+  let gone: [HoldingsRow.ID] = [.account(9), .security("NEVER"), .cash(account: 1, currency: "EUR")]
+  precondition(!gone.contains(where: whole.payload.has))
 
   // Money without an exchange rate is still in its own currency.
   json["cash"] = .array([
@@ -1054,9 +1078,10 @@ private func checkTypedEntries(_ data: Data) throws {
   }
   let mine = try accounts([(1, "Everyday", "TFSA"), (2, "Everyday USD", "NONREG"), (3, "Épargne-retraite", "RRSP")])
   let symbols = ["XEQT.TO", "VFV.TO", "BRK-B", "RY.TO", "RY", "ABC.TO", "ABC.V"]
-  /// The fields filled in, in this order: type, quantity, symbol, price, amount, currency, account, date.
-  func parse(_ text: String, _ language: String = "en_CA") -> [String]? {
-    TypedEntry.parse(text, accounts: mine, symbols: symbols, locale: Locale(identifier: language)).map {
+  /// The fields filled in for each way it can be read, in this order: type, quantity, symbol, price, amount,
+  /// currency, account, date.
+  func parse(_ text: String, _ language: String = "en_CA", _ accounts: [DesktopAccount]? = nil) -> [[String]] {
+    TypedEntry.parse(text, accounts: accounts ?? mine, symbols: symbols, locale: Locale(identifier: language)).map {
       [$0.type, $0.quantity, $0.symbol, $0.price, $0.amount, $0.currency, $0.account, $0.date]
     }
   }
@@ -1072,22 +1097,397 @@ private func checkTypedEntries(_ data: Data) throws {
     ("dividend xeqt 12.34", ["DIVIDEND", "", "XEQT.TO", "", "12.34", "", "", ""]),
     ("withdraw", ["WITHDRAWAL", "", "", "", "", "", "", ""]),
     ("drip 0.5 vfv 140", ["DRIP", "0.5", "VFV.TO", "140", "", "", "", ""]),
+    ("buy 10 120 xeqt", ["BUY", "10", "XEQT.TO", "120", "", "", "", ""]),  // no thousands with a space here
+    ("buy de 10", ["BUY", "10", "DE", "", "", "", "", ""]),
+    ("deposit 500 $", ["DEPOSIT", "", "", "", "500", "", "", ""]),
+    // The app's own words for an entry (`sentence`).
+    ("dividend 50 from xeqt", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "", ""]),
+    ("dividend of 50 from xeqt in everyday", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend xeqt 50 from everyday", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend 50 from everyday xeqt", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend of 50", ["DIVIDEND", "", "", "", "50", "", "", ""]),
+    ("dividende de 50", ["DIVIDEND", "", "", "", "50", "", "", ""]),
+    ("interest of 12", ["INTEREST", "", "", "", "12", "", "", ""]),
+    ("fee of 5", ["FEE", "", "", "", "5", "", "", ""]),
+    // Account types have both languages' names in either.
+    ("deposit 500 reer", ["DEPOSIT", "", "", "", "500", "", "3", ""]),
+    ("deposit 500 in celi", ["DEPOSIT", "", "", "", "500", "", "1", ""]),
   ] {
-    precondition(parse(text) == fields, "\(text): \(parse(text) ?? [])")
+    precondition(parse(text) == [fields], "\(text): \(parse(text))")
   }
   for (text, fields) in [
     ("acheter 10 actions de xeqt à 35,10", ["BUY", "10", "XEQT.TO", "35,10", "", "", "", ""]),
     ("Vendre 5 vfv 120,5 dans epargne-retraite", ["SELL", "5", "VFV.TO", "120,5", "", "", "3", ""]),
     ("dépôt 250 le 2026-11-05", ["DEPOSIT", "", "", "", "250", "", "", "2026-11-05"]),
+    ("dépôt 500 $ everyday", ["DEPOSIT", "", "", "", "500", "", "1", ""]),
+    ("dépôt 500$", ["DEPOSIT", "", "", "", "500", "", "", ""]),
+    ("acheter 10 xeqt à 35,10 $", ["BUY", "10", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("dépôt 500 rrsp", ["DEPOSIT", "", "", "", "500", "", "3", ""]),
+    // Thousands are written with a space: joined when what follows can't be another number.
+    ("dépôt 1 000", ["DEPOSIT", "", "", "", "1000", "", "", ""]),
+    ("dépôt 1\u{a0}250\u{202f}000,50 $", ["DEPOSIT", "", "", "", "1250000,50", "", "", ""]),
+    ("acheter 1 000 xeqt", ["BUY", "1000", "XEQT.TO", "", "", "", "", ""]),
+    ("acheter 1 050 xeqt 35,10", ["BUY", "1050", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("vendre 1 250 xeqt à 35,10", ["SELL", "1250", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("vendre 10 xeqt à 1 250 $", ["SELL", "10", "XEQT.TO", "1250", "", "", "", ""]),
+    ("acheter 1250 120 xeqt", ["BUY", "1250", "XEQT.TO", "120", "", "", "", ""]),
   ] {
-    precondition(parse(text, "fr_CA") == fields, "\(text): \(parse(text, "fr_CA") ?? [])")
+    precondition(parse(text, "fr_CA") == [fields], "\(text): \(parse(text, "fr_CA"))")
   }
+  // One entry for each way it can be meant: a number of thousands or a quantity and a price, and either TFSA.
+  let numbers = parse("vendre 1 250 xeqt", "fr_CA")
+  precondition(
+    numbers == [["SELL", "1250", "XEQT.TO", "", "", "", "", ""], ["SELL", "1", "XEQT.TO", "250", "", "", "", ""]],
+    "\(numbers)")
+  precondition(parse("dépôt" + String(repeating: " 111", count: 40), "fr_CA").count <= 1)
+  let twice = try accounts([(1, "At one", "TFSA"), (2, "Elsewhere", "TFSA"), (3, "Savings", "RRSP")])
+  for text in ["deposit 500 in tfsa", "deposit 500 celi"] {
+    precondition(parse(text, "en_CA", twice).map { $0[6] } == ["1", "2"], "\(text): \(parse(text, "en_CA", twice))")
+  }
+  precondition(parse("deposit 500 in savings", "en_CA", twice).map { $0[6] } == ["3"])
   for text in [
     "", "   ", "xeqt", "holdings", "10 xeqt", "split 2 xeqt", "buy 10 xeqt 35 40", "buy 10 xeqt in nowhere",
     "deposit 500 at 5", "deposit 500 lunch", "buy 10 xeqt 35 on 2026-02-30", "buy 10 xeqt at", "buy 10 @ xeqt",
-    "deposit 5 cad usd", "deposit 5 in everyday tfsa",
+    "deposit 5 cad usd", "deposit 5 in everyday tfsa", "deposit 500 from xeqt", "$ 500 deposit",
   ] {
-    precondition(parse(text) == nil, "\(text): \(parse(text) ?? [])")
+    precondition(parse(text).isEmpty, "\(text): \(parse(text))")
+  }
+}
+
+// MARK: The forms
+
+/// What a command records, read from its arguments alone, as the CLI reads them.
+private struct Recorded {
+  var type = ""
+  var (account, target, date, symbol, currency) = ("", "", "", "", "")
+  var (quantity, price, amount, fees) = (0.0, 0.0, 0.0, 0.0)
+  var ratio = ""
+  private(set) var options: [String: String] = [:]
+
+  /// The arguments of `buy`, `deposit`, `asset fixed`…, `words` of which name the command.
+  init(_ arguments: [String], words: Int = 1) {
+    guard let end = arguments.firstIndex(of: "--") else { preconditionFailure("No -- in \(arguments)") }
+    var rest = arguments[words..<end]
+    while let option = rest.popFirst() { options[option] = rest.popFirst() }
+    var values = arguments[(end + 1)...]
+    func number(_ text: String?) -> Double {
+      guard let value = text.flatMap(Double.init) else { preconditionFailure("Not a number in \(arguments)") }
+      return value
+    }
+    let command = arguments[words - 1]
+    type =
+      [
+        "buy": "BUY", "sell": "SELL", "deposit": "DEPOSIT", "withdraw": "WITHDRAWAL", "dividend": "DIVIDEND",
+        "interest": "INTEREST", "fee": "FEE", "drip": "DRIP", "transfer": "TRANSFER", "split": "SPLIT", "roc": "ROC",
+        "fixed": "FIXED", "manual": "MANUAL", "value": "VALUE",
+      ][command] ?? command
+    account = options["--account"] ?? options["--from"] ?? ""
+    target = options["--to"] ?? ""
+    date = options["--date"] ?? options["--start"] ?? ""
+    currency = options["--currency"] ?? ""
+    symbol = options["--symbol"] ?? ""
+    if !["DEPOSIT", "WITHDRAWAL", "INTEREST", "FEE"].contains(type) { symbol = values.popFirst() ?? "" }
+    fees = options["--fees"].map(number) ?? 0
+    price = options["--price"].map(number) ?? 0
+    switch type {
+    case "BUY", "SELL", "DRIP": (quantity, price) = (number(values.popFirst()), number(values.popFirst()))
+    case "TRANSFER": quantity = number(values.popFirst())
+    case "SPLIT": ratio = values.popFirst() ?? ""
+    default: amount = number(values.popFirst())
+    }
+    precondition(values.isEmpty, "\(arguments)")
+  }
+
+  /// What `txn edit` leaves of an entry.
+  init(_ arguments: [String], editing t: DesktopTransaction) {
+    (type, account, date, symbol) = (t.type, String(t.accountId), t.date, t.symbol)
+    (quantity, price, amount, fees, currency) = (t.quantity, t.price, t.amount, t.fees, t.currency)
+    precondition(Array(arguments.prefix(2)) == ["txn", "edit"] && Array(arguments.suffix(2)) == ["--", String(t.id)])
+    var rest = arguments[2..<(arguments.count - 2)]
+    while let option = rest.popFirst(), let value = rest.popFirst() {
+      options[option] = value
+      switch option {
+      case "--account": account = value
+      case "--date": date = value
+      case "--symbol": symbol = value
+      case "--currency": currency = value
+      case "--quantity": quantity = Double(value)!
+      case "--price": price = Double(value)!
+      case "--amount": amount = Double(value)!
+      case "--fees": fees = Double(value)!
+      default: precondition(["--note", "--fx-rate"].contains(option), option)
+      }
+    }
+  }
+
+  /// What a form has to say before it sends this: the sentence, the account and day, and the total.
+  func said(_ accounts: [String: String], currency known: String? = nil) -> [String?] {
+    func number(_ value: Double, _ decimals: Int) -> String {
+      value.formatted(.number.precision(.fractionLength(decimals...8)))
+    }
+    func money(_ text: String) -> String { (known ?? currency).isEmpty ? text : "\(text) \(known ?? currency)" }
+    func total(_ value: Double) -> String { money(value.formatted(.number.precision(.fractionLength(2)))) }
+    let day = shownDay(date)
+    let place = [accounts[account], day].compactMap { $0 }.joined(separator: ", ")
+    let trade = "\(number(quantity, 0)) \(symbol) at \(money(number(price, 2)))"
+    let given = money(number(amount, 2))
+    let fee = number(fees, 2)
+    switch type {
+    case "BUY":
+      return [fees == 0 ? "Buy \(trade)" : "Buy \(trade) + \(fee) fee", place, total(quantity * price + fees)]
+    case "SELL":
+      return [fees == 0 ? "Sell \(trade)" : "Sell \(trade) − \(fee) fee", place, total(quantity * price - fees)]
+    case "DRIP": return ["Reinvested dividend, \(trade)", place, total(quantity * price)]
+    case "TRANSFER":
+      let move = "From \(accounts[account]!) to \(accounts[target] ?? "an archived account"), \(day)"
+      let shares = "\(number(quantity, 0)) \(symbol)"
+      return price == 0
+        ? ["Transfer \(shares) at their cost base", move, nil]
+        : ["Transfer \(shares) at a market price of \(money(number(price, 2)))", move, total(quantity * price)]
+    case "SPLIT":
+      return ["Split \(symbol), \(ratio == "0.1" ? "1 for 10" : "\(Int(Double(ratio)!)) for 1")", place, nil]
+    case "ROC": return ["Return of capital on \(symbol)", place, given]
+    case "DIVIDEND": return ["Dividend from \(symbol)", place, given]
+    case "INTEREST": return [symbol.isEmpty ? "Interest" : "Interest from \(symbol)", place, given]
+    case "DEPOSIT": return ["Deposit", place, given]
+    case "WITHDRAWAL": return ["Withdrawal", place, given]
+    case "FEE": return ["Fee", place, given]
+    case "FIXED":
+      let rate = (Double(options["--rate"]!)! / 100).formatted(.percent.precision(.fractionLength(0...8)))
+      return ["Buy \(symbol), earning \(rate) until \(shownDay(options["--maturity"]!))", place, given]
+    case "MANUAL": return ["Add \(symbol)", place, given]
+    case "VALUE": return ["Value of \(symbol)", place, given]
+    default: preconditionFailure(type)
+    }
+  }
+}
+
+/// What a form's summary says is what its command records, for every type of entry, new, edited and duplicated.
+private func checkForms(_ data: Data) throws {
+  let decoder = JSONDecoder()
+  decoder.keyDecodingStrategy = .convertFromSnakeCase
+  var json = try JSONDecoder().decode(JSON.self, from: data)
+  guard case .array(let accounts) = json["accounts"], case .array(let positions) = json["positions"],
+    case .array(let assets) = json["assets"], case .array(let activity) = json["activity"],
+    case .array(let quotes) = json["status"]["watchlist"]
+  else { preconditionFailure("The payload has no accounts, positions, assets, entries or watchlist") }
+  func made(_ template: JSON, _ fields: [String: JSON]) -> JSON {
+    fields.reduce(into: template) { $0[$1.key] = $1.value }
+  }
+  func account(_ id: Double, _ name: String, _ type: String, _ currency: String = "CAD") -> JSON {
+    made(
+      accounts[0],
+      [
+        "id": .number(id), "name": .text(name), "type": .text(type), "currency": .text(currency),
+        "registered": .bool(type != "NONREG"),
+      ])
+  }
+  func position(_ symbol: String, _ currency: String, _ kind: String = "market", in account: Double = 2) -> JSON {
+    made(
+      positions[0],
+      [
+        "id": .text("\(account):\(symbol)"), "account_id": .number(account), "symbol": .text(symbol),
+        "name": .text(symbol), "currency": .text(currency), "kind": .text(kind), "quantity": .number(100),
+        "price": .number(50),
+      ])
+  }
+  json["accounts"] = .array([
+    account(1, "Everyday", "TFSA"), account(2, "Trading", "NONREG"), account(3, "Dollars", "NONREG", "USD"),
+  ])
+  json["positions"] = .array([
+    // Recorded in US dollars and never quoted, and a US listing recorded in Canadian ones.
+    position("TWTR", "USD"), position("MSFT", "CAD"), position("XEQT.TO", "CAD"),
+    position("GIC-9", "USD", "fixed_income"),
+  ])
+  json["assets"] = .array([
+    made(assets[0], ["symbol": .text("GIC-9"), "kind": .text("fixed_income"), "currency": .text("")])
+  ])
+  json["status"]["watchlist"] = .array([
+    made(quotes[0], ["symbol": .text("XEQT.TO"), "currency": .text("CAD"), "price": .number(35.1)]),
+    made(quotes[0], ["symbol": .text("AAPL"), "currency": .text("USD"), "price": .number(228.4)]),
+  ])
+  let desktop = try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
+  let names = ["1": "Everyday", "2": "Trading", "3": "Dollars"]
+  func reading(_ draft: TransactionSheetDraft, _ t: DesktopTransaction? = nil, privacy: Bool = false)
+    -> TransactionReading
+  { TransactionReading(draft, editing: t, desktop: desktop, privacy: privacy) }
+  func shown(_ summary: FormSummary?) -> [String?] { summary.map { [$0.text, $0.place, $0.total] } ?? [] }
+
+  // New entries, as they're filled in: the currency each is recorded in, or nil where only the engine knows.
+  var kinds: Set<String> = []
+  for (fields, currency) in [
+    (["BUY", "2", "twtr", "5", "54.20", ""], "USD"), (["BUY", "2", "MSFT", "10", "560", "9.99"], "CAD"),
+    (["BUY", "2", "NEW", "10", "238", "0"], nil), (["BUY", "2", "AAPL", "1.25", "228.4", "0"], "USD"),
+    (["BUY", "1", "MSFT", "1", "400", ""], nil), (["BUY", "2", "GIC-9", "1", "1000", ""], "USD"),
+    (["SELL", "2", "TWTR", "5", "54.2", "1"], "USD"), (["SELL", "2", "MSFT", "3", "560.125", ""], "CAD"),
+    (["DRIP", "2", "XEQT.TO", "0.5", "35", ""], "CAD"), (["DRIP", "2", "MSFT", "0.123456", "560", ""], "CAD"),
+    (["TRANSFER", "2", "MSFT", "4", "560", ""], "CAD"), (["TRANSFER", "3", "AAPL", "4", "", ""], "USD"),
+    (["SPLIT", "2", "XEQT.TO", "", "", ""], ""), (["ROC", "2", "TWTR", "12.5", "", ""], "USD"),
+    (["DIVIDEND", "2", "TWTR", "7.5", "", ""], "USD"), (["DIVIDEND", "2", "MSFT", "7.5", "", ""], "CAD"),
+    (["DEPOSIT", "2", "", "1000", "", ""], "CAD"), (["DEPOSIT", "3", "", "0.01", "", ""], "USD"),
+    (["WITHDRAWAL", "3", "", "20", "", ""], "USD"), (["INTEREST", "1", "", "3.21", "", ""], "CAD"),
+    (["FEE", "2", "", "4", "", ""], "CAD"),
+  ] as [([String], String?)] {
+    let draft = TransactionSheetDraft()
+    let entry = TransactionEntry(type: fields[0], account: fields[1], date: "2026-06-02", splitNew: "1", splitOld: "10")
+    draft.start(entry, in: desktop, accountFilter: 0)
+    (draft.symbol, draft.quantity, draft.price) = (fields[2], fields[3], fields[4])
+    (draft.amount, draft.fees) = (fields[3], fields[5])
+    if fields[0] == "TRANSFER" { draft.target = fields[1] == "2" ? "1" : "2" }
+    let form = reading(draft)
+    precondition(form.problems.isEmpty, "\(fields): \(form.problems)")
+    let sent = Recorded(form.entry.arguments())
+    precondition(sent.type == fields[0] && sent.currency == currency ?? "", "\(fields): \(sent)")
+    precondition(shown(form.summary) == sent.said(names), "\(fields): \(shown(form.summary)) for \(sent)")
+    precondition(form.currencyUnknown == (currency == nil), "\(fields)")
+    let hidden = reading(draft, privacy: true).summary
+    precondition(fields[0] == "SPLIT" || hidden?.text.contains(where: \.isNumber) == (fields[2] == "GIC-9"))
+    kinds.insert(sent.type)
+  }
+  precondition(kinds == Set(TransactionEntry.types))
+
+  // A currency typed is the one that's sent, with its exchange rate, and warned about where it isn't the holding's.
+  let draft = TransactionSheetDraft()
+  draft.start(TransactionEntry(type: "BUY", account: "2", symbol: "MSFT"), in: desktop, accountFilter: 0)
+  (draft.quantity, draft.price) = ("2", "400")
+  precondition(reading(draft).showsCurrency && reading(draft).heldIn == "Trading holds MSFT in CAD.")
+  precondition(reading(draft).mixes == nil)
+  draft.typedCurrency = "usd"
+  draft.fxRate = "1.3612"
+  let mixed = reading(draft)
+  let dollars = Recorded(mixed.entry.arguments())
+  precondition(dollars.currency == "USD" && dollars.options["--fx-rate"] == "1.3612")
+  precondition(shown(mixed.summary) == dollars.said(names) && mixed.mixes?.contains("isn’t converted") == true)
+  // Its field stays while the code in it is replaced.
+  draft.fxRate = ""
+  draft.symbol = "XEQT.TO"
+  for typed in ["us", "", "e", "eur"] {
+    draft.typedCurrency = typed
+    precondition(reading(draft).showsCurrency, typed)
+  }
+  let plain = TransactionSheetDraft()
+  plain.start(TransactionEntry(type: "BUY", account: "2", symbol: "XEQT.TO"), in: desktop, accountFilter: 0)
+  precondition(!reading(plain).showsCurrency && reading(plain).heldIn == nil)
+
+  // Edits, and duplicates of the same entries.
+  func recorded(_ fields: [String: JSON]) throws -> DesktopTransaction {
+    let usual: [String: JSON] = [
+      "id": .number(7), "account_id": .number(2), "date": .text("2026-06-02"), "symbol": .text(""),
+      "quantity": .number(0), "price": .number(0), "amount": .number(0), "fees": .number(0), "currency": .text("CAD"),
+      "note": .text("Fictional"), "ratio": .number(0), "fx_rate": .null, "target_account": .text(""),
+      "target_account_id": .null,
+    ]
+    let entry = made(activity[0], usual.merging(fields) { $1 })
+    return try decoder.decode(DesktopTransaction.self, from: JSONEncoder().encode(entry))
+  }
+  func trade(_ type: String, _ symbol: String, _ currency: String, _ fields: [String: JSON] = [:]) throws
+    -> DesktopTransaction
+  {
+    let trade: [String: JSON] = [
+      "type": .text(type), "symbol": .text(symbol), "quantity": .number(4), "price": .number(31.5),
+      "currency": .text(currency),
+    ]
+    return try recorded(trade.merging(fields) { $1 })
+  }
+  func paid(_ type: String, _ symbol: String, _ currency: String) throws -> DesktopTransaction {
+    try recorded([
+      "type": .text(type), "symbol": .text(symbol), "amount": .number(1234.5), "currency": .text(currency),
+    ])
+  }
+  let moved = try trade(
+    "TRANSFER", "XEQT.TO", "CAD", ["target_account_id": .number(1), "target_account": .text("Everyday")])
+  // Its receiving account is archived, so it has no name.
+  let away = try trade("TRANSFER", "XEQT.TO", "CAD", ["target_account_id": .number(9)])
+  let lent = try paid("INTEREST", "XEQT.TO", "CAD")
+  for t in [
+    try trade("BUY", "MSFT", "CAD", ["fees": .number(9.99)]),
+    try trade("BUY", "MSFT", "USD", ["fx_rate": .number(1.36)]),
+    try trade("SELL", "TWTR", "USD"), try paid("DIVIDEND", "TWTR", "USD"), lent, try paid("INTEREST", "", "USD"),
+    try paid("DEPOSIT", "", "USD"), try paid("WITHDRAWAL", "", "CAD"), try paid("FEE", "", "CAD"), moved, away,
+  ] {
+    let draft = TransactionSheetDraft()
+    draft.load(t)
+    precondition(!draft.asksCurrency)
+    let form = reading(draft, t)
+    let untouched = form.entry.editArguments(id: t.id, revision: [])
+    var kept = Recorded(untouched, editing: t)
+    kept.target = t.targetAccountId.map(String.init) ?? ""
+    precondition(form.problems.isEmpty && kept.currency == t.currency, "\(t.type): \(form.problems)")
+    precondition(shown(form.summary) == kept.said(names), "\(shown(form.summary)) for \(kept)")
+    if t.type == "TRANSFER" { continue }
+    // A symbol typed over and put back leaves the entry as it was, its currency and exchange rate included.
+    if form.entry.needsSymbol {
+      for symbol in [t.symbol + "X", "XEQT.TO", t.symbol] {
+        draft.symbol = symbol
+        draft.symbolChanged()
+        precondition(symbol == t.symbol || draft.currency == "", symbol)
+      }
+    }
+    precondition(reading(draft, t).entry.editArguments(id: t.id, revision: []) == untouched, t.type)
+    // The same again.
+    let copy = TransactionSheetDraft()
+    copy.start(TransactionEntry(again: t), in: desktop, accountFilter: 0)
+    let again = reading(copy)
+    let sent = Recorded(again.entry.arguments())
+    precondition(sent.type == t.type && sent.symbol == t.symbol && sent.currency == t.currency, "\(sent)")
+    precondition(again.problems.isEmpty && shown(again.summary) == sent.said(names), "\(shown(again.summary))")
+  }
+  // A currency typed for another symbol isn't replaced.
+  let another = TransactionSheetDraft()
+  another.load(try trade("BUY", "MSFT", "CAD"))
+  another.symbol = "TWTR"
+  another.symbolChanged()
+  another.typedCurrency = "GBP"
+  another.symbol = "MSFT"
+  another.symbolChanged()
+  precondition(another.currency == "GBP")
+
+  // The security that paid interest goes with it, but not one left from another type.
+  let interest = TransactionSheetDraft()
+  interest.start(TransactionEntry(again: lent), in: desktop, accountFilter: 0)
+  interest.chosenType = "DEPOSIT"
+  interest.chosenType = "INTEREST"
+  precondition(Recorded(reading(interest).entry.arguments()).symbol == "")
+  let changed = TransactionSheetDraft()
+  changed.start(TransactionEntry(type: "BUY", account: "2", symbol: "TWTR"), in: desktop, accountFilter: 0)
+  changed.chosenType = "INTEREST"
+  changed.amount = "5"
+  let general = reading(changed)
+  precondition(Recorded(general.entry.arguments()).symbol == "" && general.summary?.text == "Interest")
+  precondition(general.code == "CAD")
+
+  // An archived account isn't chosen, nor saved to: the form asks for one.
+  let archived = TransactionSheetDraft()
+  archived.start(TransactionEntry(again: away), in: desktop, accountFilter: 0)
+  precondition(archived.target == "" && archived.account == "2")
+  precondition(reading(archived).problems[.target] != nil && reading(archived).summary == nil)
+  archived.target = "9"  // archived with the form open
+  precondition(reading(archived).problems[.target] != nil)
+  let gone = TransactionSheetDraft()
+  gone.start(
+    TransactionEntry(again: try trade("BUY", "XEQT.TO", "CAD", ["account_id": .number(9)])), in: desktop,
+    accountFilter: 2)
+  precondition(gone.account == "" && reading(gone).problems[.account] != nil)
+
+  // The assets' forms.
+  let listed = desktop.accounts
+  for (entry, code) in [
+    (
+      AssetEntry(
+        kind: "FIXED", account: "1", symbol: "gic-2", value: "5000", rate: "4.125", date: "2026-01-05",
+        maturity: "2028-01-05"), "CAD"
+    ),
+    (AssetEntry(kind: "MANUAL", account: "2", symbol: "COTTAGE", value: "350000", date: "2024-05-01"), "CAD"),
+    (
+      AssetEntry(kind: "MANUAL", account: "2", symbol: "CABIN", value: "1.5", date: "2024-05-01", currency: "usd"),
+      "USD"
+    ),
+    (AssetEntry(kind: "VALUE", symbol: "COTTAGE", value: "0", date: "2026-05-01"), "CAD"),
+  ] {
+    let sent = Recorded(entry.arguments(), words: AssetEntry.commandWords)
+    let summary = FormSummary.asset(entry, accounts: listed, code: code, privacy: false)
+    precondition(sent.type == entry.kind && (sent.currency.isEmpty || sent.currency == code), "\(sent)")
+    precondition(shown(summary) == sent.said(names, currency: code), "\(shown(summary)) for \(sent)")
   }
 }
 
@@ -1172,11 +1572,15 @@ private func checkPalette(_ data: Data) throws {
     ("interest 3 on 2026-11-05", "Interest of 3 on \(shownDay("2026-11-05", locale: locale))"), ("fee 10", "Fee of 10"),
     ("drip 0.5 xeqt 34", "Reinvest 0.5 XEQT.TO at 34"), ("deposit in \(name)", "Deposit in \(name)"),
   ] {
-    let entry = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
-    precondition(
-      entry?.sentence(accounts: accounts, locale: locale) == sentence, "\(text): \(String(describing: entry))")
+    let entries = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
+    let said = entries.map { $0.sentence(accounts: accounts, locale: locale) }
+    precondition(said == [sentence], "\(text): \(said)")
+    // It can be typed again as it's said.
+    let again = TypedEntry.parse(sentence, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
+    let readable = ["Buy", "Sell", "Dividend", "Deposit", "Withdraw"].contains { sentence.hasPrefix($0) }
+    precondition(!readable || again.map { $0.sentence(accounts: accounts, locale: locale) } == [sentence], sentence)
   }
-  precondition(TypedEntry.parse("buy", accounts: [], symbols: [])?.sentence(accounts: []) == nil)
+  precondition(TypedEntry.parse("buy", accounts: [], symbols: []).map { $0.sentence(accounts: []) } == [nil])
 }
 
 // MARK: Dates and numbers
@@ -1255,6 +1659,7 @@ func checkModels(demo: Data, full: Data) throws {
   try checkHoldings(full)
   try checkToday(full)
   try checkTypedEntries(full)
+  try checkForms(full)
   try checkPalette(full)
   checkTheme()
   checkDates()

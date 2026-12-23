@@ -265,8 +265,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Verify backups**: the overall result says "1 of N backups can't be
     restored.", that file's row says "Can't be restored" with the reason, the others say
     "Can be restored", and the folder holds the same files as before (no `-wal` or `-shm`
-    files beside the backups). In the demo, **Backups** says the demo has none, and
-    **Verify backups** is unavailable with "The demo has no backups to verify."
+    files beside the backups). In the demo, **Backups** says "The demo has no backups. Your own
+    portfolio's backups appear here." and has no **Verify backups** button.
 
 19. **Settings and appearance.** **MarketPulse › Settings…** (⌘,) opens a window with
     General, Appearance, Portfolio, and Data tabs; **Settings…** in the popover's **…** menu and
@@ -549,7 +549,7 @@ checklist.
 | Run | Also has | Takes |
 | --- | --- | --- |
 | A pull request, or a push to `main` | The states that show the most: details, privacy mode, a plan, a few sheets, the palette, the popover, and an empty ledger, one with problems and one with every type of entry | About 6 minutes |
-| `gh workflow run ci.yml --ref <branch>` | Every state in the script, at every size it names, or only the usual ones with `-f every_screenshot=false`. `-f screenshot_language=fr` is for French | About 12 minutes |
+| `gh workflow run ci.yml --ref <branch>` | Every state in the script, at every size it names, or only the usual ones with `-f every_screenshot=false`. `-f screenshot_language=fr` is for French | 12 to 15 minutes, about 20 for the whole job |
 
 Download them with `gh run download <run-id> -n app-screenshots -D <dir>`. On a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the terminal needs the

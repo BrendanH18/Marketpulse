@@ -1,4 +1,3 @@
-import Accessibility
 import SwiftUI
 
 /// A GIC or bond (`asset fixed`), an asset valued by hand (`asset manual`), or a new valuation
@@ -105,7 +104,8 @@ struct AssetSheet: View {
         named(String(localized: "New value")), text: $draft.value, focus: $focus, field: .value,
         problem: draft.attempted ? problems[.value] : nil)
       FormRow(String(localized: "Valued on")) {
-        DatePicker("Valued on", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+        DatePicker("Valued on", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+          .dayField($draft.date, through: .now)
       }
     }
   }
@@ -115,7 +115,7 @@ struct AssetSheet: View {
       Picker("Account", selection: $draft.account) {
         if draft.account.isEmpty { Text("Choose account").tag("") }
         ForEach(accounts) { Text(verbatim: $0.name).tag(String($0.id)) }
-      }.labelsHidden()
+      }.labelsHidden().focused($focus, equals: .account)
     }
     FormRow(
       String(localized: "Symbol"),
@@ -152,13 +152,15 @@ struct AssetSheet: View {
       String(localized: "Start date"),
       about: String(localized: "The principal is recorded as a purchase on this day.")
     ) {
-      DatePicker("Start date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+      DatePicker("Start date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        .dayField($draft.date, through: .now)
     }
     FormRow(
       String(localized: "Matures on"), about: String(localized: "It earns interest until then."),
       note: problems[.maturity].map(FormNote.problem)
     ) {
-      DatePicker("Matures on", selection: $draft.maturity, displayedComponents: .date).labelsHidden()
+      DatePicker("Matures on", selection: $draft.maturity, displayedComponents: .date)
+        .focused($focus, equals: .maturity).dayField($draft.maturity)
     }
   }
 
@@ -173,7 +175,8 @@ struct AssetSheet: View {
       }.labelsHidden()
     }
     FormRow(String(localized: "Acquired on")) {
-      DatePicker("Acquired on", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+      DatePicker("Acquired on", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        .dayField($draft.date, through: .now)
     }
   }
 
@@ -227,30 +230,14 @@ struct AssetSheet: View {
   }
 
   private var summary: FormSummary? {
-    let entry = entry
-    guard problems.isEmpty, entry.isValid(), let value = NumberInput.parse(entry.value) else { return nil }
-    let amount = privacy ? Format.mask : FormSummary.exact(value, minimumDecimals: 2)
-    let total = code.map { "\(amount) \($0)" } ?? amount
-    let day = shownDay(entry.date)
-    if kind == "VALUE" {
-      return FormSummary(text: String(localized: "Value of \(entry.symbolCode)"), place: day, total: total)
-    }
-    let account = accounts.first { String($0.id) == entry.account }?.name ?? ""
-    let place = "\(account), \(day)"
-    guard kind == "FIXED", let rate = NumberInput.parse(entry.rate) else {
-      return FormSummary(text: String(localized: "Add \(entry.symbolCode)"), place: place, total: total)
-    }
-    let percent = (rate / 100).formatted(.percent.precision(.fractionLength(0...4)))
-    let until = shownDay(entry.maturity)
-    return FormSummary(
-      text: String(localized: "Buy \(entry.symbolCode), earning \(percent) until \(until)"), place: place, total: total)
+    problems.isEmpty ? FormSummary.asset(entry, accounts: accounts, code: code, privacy: privacy) : nil
   }
 
   private func save() {
     // An uncertain save always retries as it was, even once a refresh shows the asset it added.
     if draft.request == nil, let field = Field.allCases.first(where: { problems[$0] != nil }) {
       draft.attempted = true
-      AccessibilityNotification.Announcement(problems[field] ?? "").post()
+      announce(problems[field])
       focus = field
       return
     }

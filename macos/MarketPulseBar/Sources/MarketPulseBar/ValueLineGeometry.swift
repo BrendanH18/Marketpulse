@@ -251,8 +251,8 @@ struct ValueLineGeometry: Equatable {
     var marks: [DateMark] = []
     func mark(_ day: Int, _ kind: DateMark.Kind) {
       let x = self.x(day)
-      // Whole, and clear of today's dot.
-      if x >= 30 && x <= plot.maxX - 16 { marks.append(DateMark(day: day, x: x, kind: kind)) }
+      // Clear of today's dot.
+      if x >= 0 && x <= plot.maxX - 16 { marks.append(DateMark(day: day, x: x, kind: kind)) }
     }
     if perDay * 7 >= 110 {
       let weekly = perDay < 64

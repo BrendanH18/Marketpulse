@@ -13,11 +13,11 @@ enum Studio {
   /// What lies over the window: the command palette.
   static let panel = Color(light: "#ffffff", dark: "#2e2e31")
   static let text = Color(light: "#1d1d1f", dark: "#f1f1f3")
-  static let muted = Color(light: "#5f5f66", dark: "#a9a9b0")
+  static let muted = Color(light: "#5f5f66", dark: "#b4b4bb")
   /// MarketPulse's own green: your line on a chart, the headline when it's up, the gained part of a bar.
   static let gain = Color(light: "#127a56", dark: "#5fcba4")
-  static let loss = Color(light: "#c22a25", dark: "#ff8a80")
-  static let caution = Color(light: "#8a5700", dark: "#f0b14a")
+  static let loss = Color(light: "#b82622", dark: "#ff9a92")
+  static let caution = Color(light: "#885500", dark: "#f0b14a")
   /// The prominent button. Its white label needs a dark fill in both appearances.
   static let fill = Color(light: "#157356", dark: "#157356")
   /// Hairlines between rows, and gridlines.
@@ -30,15 +30,21 @@ enum Studio {
   private static let etf = Color(light: "#2f6db5", dark: "#5c98de")
   private static let equity = Color(light: "#b68126", dark: "#c6923c")
   private static let fixedIncome = Color(light: "#8a4f9e", dark: "#b57bc4")
+  private static let fund = Color(light: "#004f6a", dark: "#8ce3f8")
+  private static let crypto = Color(light: "#8f1340", dark: "#eda6c1")
+  private static let realEstate = Color(light: "#666820", dark: "#b5d160")
   private static let otherClass = Color(light: "#85858c", dark: "#8f8f96")
 
   /// An asset class's colour, by its key ("etf"), so a class keeps it whatever its rank. Always beside
-  /// the class's name: classes without a hue of their own share the grey.
+  /// the class's name: cash and the rare classes share the grey.
   static func assetClass(_ key: String) -> Color {
     switch key {
     case "etf": etf
     case "equity": equity
     case "fixed_income": fixedIncome
+    case "fund": fund
+    case "crypto": crypto
+    case "real_estate": realEstate
     default: otherClass
     }
   }

@@ -90,8 +90,8 @@ the command line all do much less work.
   returns and percentage changes stay. See [Privacy mode](docs/desktop.md#privacy-mode).
 - Dates in the Mac app read "Dec 11", with the year only when it isn't this one, and it says "exchange rate"
   everywhere instead of "FX rate".
-- Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a few seconds and are
-  read out by VoiceOver; errors stay until you close them.
+- Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a few seconds; errors
+  stay until you close them. VoiceOver reads out both, and what a form is missing when you save it.
 - The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says so, and after a save
   that timed out it reloads the ledger and asks you to check whether the change was saved. It also says why
   a terminal couldn't be opened or a privacy change couldn't be saved.
@@ -131,6 +131,13 @@ the command line all do much less work.
   how much was added, as the screen does.
 - The Mac app names cost base increases "Cost base increase" instead of "Acb_Increase", and its forms no longer say
   how a decimal such as "21,55" is read where decimals follow a comma, as in French.
+- The Mac app's transaction form saves an entry in the currency it shows. A purchase or sale of something the
+  account already holds goes in the currency it's held in; left blank, it could be saved in another one and counted in
+  the holding's cost base without being converted. The form warns when you choose a different currency.
+- When the Mac app can't save something, the reason no longer starts with "Error:". Selling more than the account holds
+  and a duplicate account name are explained in French too, and importing one transaction says "Imported 1 entry".
+- In French, the Mac app's settings and welcome say plainly that totals are converted to the currency chosen there;
+  they could be read as each account's own.
 - In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no
   longer names an archived account that a transfer went to.
 - `marketpulse tax --incomplete` now points to the transaction missing an exchange rate or transfer price and

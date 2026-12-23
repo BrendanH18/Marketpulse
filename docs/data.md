@@ -77,8 +77,8 @@ marketpulse provider status             # how each provider did on the last refr
 marketpulse provider clear              # remove the provider and its key
 ```
 
-In the Mac app, use **Settings › General › Market data**. **Automation › Quote
-providers** shows each provider's status.
+In the Mac app, use **Settings › General › Fallback provider**. **Automation › Where
+prices come from** shows how each provider is doing.
 
 Know these limits before you rely on it:
 

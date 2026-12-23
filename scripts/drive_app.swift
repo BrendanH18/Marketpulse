@@ -3,8 +3,8 @@ import ApplicationServices
 
 // Drives a running MarketPulse app through the macOS Accessibility API, the way VoiceOver or a
 // person would: it finds controls by their visible or accessibility label and presses them.
-// scripts/smoke_restore_app.py and scripts/screenshot_app.py compile it with swiftc and run one
-// command per step:
+// scripts/smoke_restore_app.py, scripts/smoke_window_app.py and scripts/screenshot_app.py compile it with
+// swiftc and run one command per step:
 //
 //   drive_app <pid> workspace <name> [<menu>] choose a workspace from the Workspace menu, named <menu> in the
 //                                             app's language, and wait until the window shows it
@@ -14,6 +14,7 @@ import ApplicationServices
 //   drive_app <pid> select <text>             select the first table row that shows or reads this text, and
 //                                             put the keyboard's focus on its table
 //   drive_app <pid> deselect <text>           take the selection off that row
+//   drive_app <pid> select-briefly <text>     select it for a tenth of a second, less than its details take to open
 //   drive_app <pid> choose <control> <item>   open this control's menu and choose an item from it
 //   drive_app <pid> choose-file <path>        choose this file in the open panel that's showing
 //   drive_app <pid> key <name>                type a key into the app: down, up, left, space, return, escape,
@@ -29,6 +30,7 @@ import ApplicationServices
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
 //   drive_app <pid> wait-gone <label>         wait until no control has this label
+//   drive_app <pid> wait-no-text <text>       wait until no text in the app contains <text>
 //   drive_app <pid> settle                    wait until the windows stop changing and nothing is loading
 //   drive_app <pid> resize <width> <height>   move the window to the screen's top left and resize it
 //   drive_app <pid> window-id [sheet|popover] print the window's (or its open sheet's, or the popover's) number
@@ -352,14 +354,14 @@ case "press", "press-prefix":
     controls(app, matching: match).first(where: isEnabled)
   }
   press(app, control, "\"\(labels(control).first ?? argument)\"")
-case "select", "deselect":
+case "select", "deselect", "select-briefly":
   let (table, row) = waitFor(app, "a row with \"\(argument)\"") { () -> (AXUIElement, AXUIElement)? in
     for (table, rows) in tables(app) {
       if let row = rows.first(where: { spoken($0).contains(argument) }) { return (table, row) }
     }
     return nil
   }
-  let selecting = command == "select"
+  let selecting = command != "deselect"
   if selecting {
     // A key typed next goes to the focus, which can take a moment to move here.
     _ = waitFor(app, "the table to take the keyboard's focus") { () -> Bool? in
@@ -371,6 +373,10 @@ case "select", "deselect":
   let result = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, value)
   if result != .success { fail(app, "Selecting \"\(argument)\" failed (AXError \(result.rawValue)).") }
   print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
+  if command == "select-briefly" {
+    Thread.sleep(forTimeInterval: 0.1)
+    AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanFalse)
+  }
 case "key":
   guard let code = keys[argument] else { usage() }
   strike(app, pid, code) {
@@ -410,11 +416,12 @@ case "hover", "click":
   print("\(command == "click" ? "Clicked" : "Pointed") at \(Int(place.x)),\(Int(place.y))")
 case "drag":
   let (from, to) = (center(app, argument), center(app, rest[1]))
+  let (across, down) = (to.x - from.x, to.y - from.y)
   mouse([(.mouseMoved, from), (.leftMouseDown, from)])
-  mouse(
-    (1...12).map { CGFloat($0) / 12 }.map {
-      (.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * $0, y: from.y + (to.y - from.y) * $0))
-    })
+  for step in 1...12 {
+    let part = CGFloat(step) / 12
+    mouse([(.leftMouseDragged, CGPoint(x: from.x + across * part, y: from.y + down * part))])
+  }
   mouse([(.leftMouseUp, to), (.mouseMoved, .zero)])
   print("Dragged \(argument) to \(rest[1])")
 case "choose":
@@ -490,6 +497,11 @@ case "wait-gone":
     controls(app, matching: { $0 == argument }).isEmpty ? true : nil
   }
   print("\"\(argument)\" is gone")
+case "wait-no-text":
+  _ = waitFor(app, "no text containing \"\(argument)\"") {
+    scope(app).flatMap(labels).contains { $0.contains(argument) } ? nil : true
+  }
+  print("Nothing says \"\(argument)\"")
 case "settle":
   // Settled: three looks 0.3 s apart find the same elements with the same labels, none loading.
   // A table counts as one element with its row count.

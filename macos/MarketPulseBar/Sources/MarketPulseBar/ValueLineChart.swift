@@ -581,6 +581,7 @@ private struct ValueLineDots: View {
 // MARK: - The axes
 
 private struct DateLabel: Identifiable {
+  /// Its middle: the day's place, or further in for one at the left edge, so that it's whole.
   let x: CGFloat
   let width: CGFloat
   let text: String
@@ -588,7 +589,7 @@ private struct DateLabel: Identifiable {
 
   static func all(_ geometry: ValueLineGeometry) -> [DateLabel] {
     let day = Date.FormatStyle.dateTime.month(.abbreviated)
-    return geometry.dates.compactMap { mark in
+    var labels = geometry.dates.compactMap { mark -> DateLabel? in
       guard let date = LedgerDate.date(DayNumber.text(mark.day)) else { return nil }
       let text =
         switch mark.kind {
@@ -597,8 +598,13 @@ private struct DateLabel: Identifiable {
         case .monthAndYear: date.formatted(day.year())
         case .year: date.formatted(.dateTime.year())
         }
-      return DateLabel(x: mark.x, width: Studio.width(of: text, size: 11, weight: .medium), text: text)
+      let width = Studio.width(of: text, size: 11, weight: .medium)
+      return DateLabel(x: max(mark.x, width / 2 + 8), width: width, text: text)
     }
+    if labels.count > 1, labels[1].x - labels[0].x < (labels[0].width + labels[1].width) / 2 + 12 {
+      labels.removeFirst()
+    }
+    return labels
   }
 }
 

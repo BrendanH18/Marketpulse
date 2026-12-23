@@ -27,7 +27,9 @@ struct RestoreBackupSheet: View {
             try Task.checkCancellation()
             draft.state = .ready(preview)
           } catch {
-            if !Task.isCancelled { draft.state = .failed(error.localizedDescription) }
+            guard !Task.isCancelled else { return }
+            draft.state = .failed(error.localizedDescription)
+            announce(error.localizedDescription)
           }
         }
       case .ready(let preview):
@@ -42,7 +44,11 @@ struct RestoreBackupSheet: View {
         if model.saving { ProgressView().controlSize(.small) }
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
         // Return doesn't press it: it replaces everything.
-        Button("Restore", role: .destructive, action: restore).disabled(!draft.canRestore || !model.canEdit)
+        let enabled = draft.canRestore && model.canEdit
+        Button(role: .destructive, action: restore) {
+          // The system leaves a destructive button as plain as Cancel.
+          Text("Restore").foregroundStyle(enabled ? AnyShapeStyle(Studio.loss) : AnyShapeStyle(.primary))
+        }.disabled(!enabled)
       }
     }
   }

@@ -71,6 +71,23 @@ extension DesktopPayload {
   /// A share of net worth, given in percent. Privacy mode masks it: with one amount known, it gives away the others.
   func shownShare(_ weight: Double) -> String { status.privacy ? Format.mask : shownPercent(weight) }
 
+  /// The ones of these entries that the ledger still has.
+  func still(_ entries: Set<Int>) -> Set<Int> {
+    entries.isEmpty ? entries : entries.intersection(activity.lazy.map(\.id))
+  }
+
+  /// Whether the ledger still has what was selected. A symbol stays once it's sold: its gain, its income and its
+  /// entries are still there to read. An older engine doesn't say which ones those are.
+  func has(_ id: HoldingsRow.ID) -> Bool {
+    switch id {
+    case .account(let id): accounts.contains { $0.id == id }
+    case .position(_, let symbol), .security(let symbol): securities?.contains { $0.symbol == symbol } ?? true
+    case .cash(let account, let currency):
+      cash?.contains { (account == 0 || $0.accountId == account) && $0.currency == currency && $0.amount != 0 } ?? false
+    case .total: true
+    }
+  }
+
   /// The account a new entry starts in: the only one, the only one that holds its symbol, the one the window is
   /// narrowed to, the one named in Settings › Portfolio, or the one the latest entry went to.
   func usualAccount(for symbol: String = "", narrowedTo filter: Int = 0) -> String {
@@ -272,22 +289,48 @@ private func cents(_ value: Double) -> Double {
 /// An entry typed as a sentence: "buy 10 xeqt 35.10", "deposit 500 in tfsa", "vendre 5 vfv à 120,50".
 struct TypedEntry {
   /// The transaction form filled in with what was typed. A field that wasn't typed stays blank, and a
-  /// word that can't be placed gives nil: it never guesses. The form checks the rest.
+  /// word that can't be placed gives none: it never guesses. The form checks the rest. What can be meant in
+  /// more than one way, such as "tfsa" with two of them, gives an entry for each.
   ///
   /// A trade's first number is its quantity and the second its price, as in the CLI; "at" or "@" marks a
   /// price. The account comes after "in", or last. `symbols` are the ones the user has: "xeqt" is
   /// XEQT.TO when that's the only one it can be.
   static func parse(
     _ text: String, accounts: [DesktopAccount], symbols: [String], locale: Locale = .current
-  ) -> TransactionEntry? {
-    var words = text.split(whereSeparator: \.isWhitespace).map(String.init)[...]
-    guard let verb = words.popFirst(), let type = types[plain(verb)] else { return nil }
-    var typed = TypedEntry(accounts: accounts, symbols: symbols, locale: locale)
-    typed.entry.type = type
-    while let word = words.popFirst() {
-      guard typed.place(word, before: &words) else { return nil }
+  ) -> [TransactionEntry] {
+    readings(of: text.split(whereSeparator: \.isWhitespace).map(String.init), locale: locale)
+      .flatMap { reading -> [TransactionEntry] in
+        var words = reading[...]
+        guard let verb = words.popFirst(), let type = types[plain(verb)] else { return [] }
+        var typed = TypedEntry(accounts: accounts, symbols: symbols, locale: locale)
+        typed.entry.type = type
+        while let word = words.popFirst() {
+          guard typed.place(word, before: &words) else { return [] }
+        }
+        return typed.finished()
+      }
+  }
+
+  /// The words in every way their numbers can be read. Where thousands are grouped with a space, "1 250" is one
+  /// number or two, but "1 000" only one: nobody writes a number "000".
+  private static func readings(of words: [String], locale: Locale) -> [[String]] {
+    let grouped = locale.groupingSeparator?.allSatisfy(\.isWhitespace) == true
+    var readings: [[String]] = [[]]
+    for word in words {
+      // French writes "500 $".
+      if word == "$", readings[0].last?.first?.isNumber == true { continue }
+      let group = grouped && word.wholeMatch(of: #/[0-9]{3}([.,][0-9]+)?\$?/#) != nil
+      readings = readings.flatMap { reading -> [[String]] in
+        guard group, let last = reading.last, last.wholeMatch(of: #/[1-9][0-9]{0,2}( [0-9]{3})*/#) != nil else {
+          return [reading + [word]]
+        }
+        let joined: [String] = reading.dropLast() + ["\(last) \(word)"]
+        return word.hasPrefix("0") ? [joined] : [joined, reading + [word]]
+      }
+      // An entry has two numbers at most. More are never read, however many ways there are.
+      readings = Array(readings.prefix(8))
     }
-    return typed.finished()
+    return readings
   }
 
   private let accounts: [DesktopAccount]
@@ -296,6 +339,8 @@ struct TypedEntry {
   private var entry = TransactionEntry()
   /// The numbers typed so far, without a price marked as one.
   private var numbers: [String] = []
+  /// The accounts the one that was typed can be.
+  private var named: [DesktopAccount] = []
 
   private init(accounts: [DesktopAccount], symbols: [String], locale: Locale) {
     self.accounts = accounts
@@ -316,7 +361,15 @@ struct TypedEntry {
       return true
     }
     if ["in", "into", "from", "dans"].contains(lower) {
-      return place(account: rest, after: &rest)
+      if place(account: rest, after: &rest) { return true }
+      // "dividend 50 from xeqt"
+      return lower == "from" && entry.type == "DIVIDEND" && needsSymbol && rest.first.map(isSymbol) == true
+    }
+    // "dividend of 50", "frais de 5". A trade has no such word: "buy de 10" is Deere, as DE is for who has it.
+    if ["of", "de"].contains(lower), !priced, !(needsSymbol && symbols.contains(lower.uppercased())),
+      rest.first.flatMap(number) != nil
+    {
+      return true
     }
     if ["on", "le"].contains(lower), let date = rest.first, LedgerDate.date(date) != nil {
       return true
@@ -352,7 +405,7 @@ struct TypedEntry {
     return true
   }
 
-  /// The one account the first of `words` name, by its name or else its type.
+  /// The accounts the first of `words` name, by their name or else their type.
   private mutating func place(account words: ArraySlice<String>, after rest: inout ArraySlice<String>) -> Bool {
     let typed = words.map(Self.plain)
     func length(_ name: String) -> Int? {
@@ -362,29 +415,34 @@ struct TypedEntry {
     var found = accounts.compactMap { account in length(account.name).map { (account, $0) } }
     if found.isEmpty {
       found = accounts.compactMap { account in
-        (length(account.type) ?? length(DesktopAccount.typeLabel(account.type))).map { (account, $0) }
+        (length(account.type) ?? length(DesktopAccount.typeLabel(account.type))
+          ?? Self.frenchTypes[account.type].flatMap(length)).map { (account, $0) }
       }
     }
     // The longest name wins: "TFSA USD" over "TFSA".
     let longest = found.map(\.1).max()
     found.removeAll { $0.1 != longest }
-    guard entry.account.isEmpty, found.count == 1 else { return false }
-    entry.account = String(found[0].0.id)
-    rest = words.dropFirst(found[0].1)
+    guard named.isEmpty, let longest else { return false }
+    named = found.map(\.0)
+    rest = words.dropFirst(longest)
     return true
   }
 
-  private func finished() -> TransactionEntry? {
+  private func finished() -> [TransactionEntry] {
     var (entry, numbers) = (entry, numbers)
     if priced && numbers.count == 2 && entry.price.isEmpty { entry.price = numbers.removeLast() }
-    guard numbers.count <= 1 else { return nil }
+    guard numbers.count <= 1 else { return [] }
     if priced { entry.quantity = numbers.first ?? "" } else { entry.amount = numbers.first ?? "" }
-    return entry
+    guard !named.isEmpty else { return [entry] }
+    return named.map { account in
+      entry.account = String(account.id)
+      return entry
+    }
   }
 
-  /// `word` as typed, without a dollar sign, when it reads as a number.
+  /// `word` as typed, without a dollar sign or spaces between thousands, when it reads as a number.
   private func number(_ word: String) -> String? {
-    let text = word.trimmingCharacters(in: ["$"])
+    let text = word.trimmingCharacters(in: ["$"]).replacing(" ", with: "")
     guard let first = text.first, first.isNumber || first == "." || first == ",",
       NumberInput.parse(text, locale: locale) != nil
     else { return nil }
@@ -416,6 +474,10 @@ struct TypedEntry {
     "drip": "DRIP",
   ]
   private static let currencies = Set(Locale.commonISOCurrencyCodes)
+  /// What an account type is called in French. The English names are the types themselves.
+  private static let frenchTypes = [
+    "TFSA": "CELI", "RRSP": "REER", "FHSA": "CELIAPP", "RESP": "REEE", "LIRA": "CRI", "RRIF": "FERR",
+  ]
 
   /// Lower case, without accents.
   private static func plain(_ word: String) -> String {

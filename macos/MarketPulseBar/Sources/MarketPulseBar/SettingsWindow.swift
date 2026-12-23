@@ -107,7 +107,7 @@ private struct GeneralSettings: View {
             ForEach(Self.intervals, id: \.self) { interval($0).tag($0) }
           }
         }
-        FormRow("", note: model.loginError.map(FormNote.problem)) {
+        FormRow(String(localized: "Startup"), note: model.loginError.map(FormNote.problem)) {
           Toggle("Launch at login", isOn: Binding(get: { model.loginEnabled }, set: model.setLoginItem))
             .help(
               "Refreshes, daily snapshots, backups and alerts run while MarketPulse is open, even with the window closed."
@@ -122,9 +122,11 @@ private struct GeneralSettings: View {
       MarketDataSection(model: model)
       Hairline(color: Studio.line)
       FormGroup {
-        FormRow(String(localized: "Terminal")) {
+        FormRow(String(localized: "Open the terminal app in")) {
           SettingsPicker(String(localized: "Open the terminal app in"), selection: $model.terminal) {
-            ForEach(TerminalLauncher.choices, id: \.self) { Text($0 == "iterm" ? "iTerm" : $0.capitalized).tag($0) }
+            ForEach(TerminalLauncher.choices, id: \.self) { choice in
+              Text(verbatim: terminalName(choice)).tag(choice)
+            }
           }
         }
         FormRow("") { Toggle("⌥⌘M opens the terminal app from anywhere", isOn: $model.hotKeyEnabled) }
@@ -195,6 +197,14 @@ private struct GeneralSettings: View {
     }
     // A save reloads the portfolio, and setConfig ignores changes made until it finishes.
     .disabled(model.desktop?.settings == nil || model.saving)
+  }
+
+  private func terminalName(_ choice: String) -> String {
+    switch choice {
+    case "auto": String(localized: "Automatic")
+    case "iterm": "iTerm"
+    default: choice.capitalized
+    }
   }
 
   /// One sentence per interval, so each language can word (and pluralize) its own.
@@ -289,7 +299,7 @@ private struct MarketDataSection: View {
   @ViewBuilder private func key(_ chosen: QuoteProviderOption?, replaces: Bool) -> some View {
     FormRow(replaces ? String(localized: "Replace key") : String(localized: "API key")) {
       SecureField("API key", text: $draft.key, prompt: Text("Paste your key"))
-        .labelsHidden().onSubmit(save)
+        .fieldEdge().labelsHidden().onSubmit(save)
         .accessibilityLabel("\(chosen?.label ?? draft.provider) API key")
       Button("Save", action: save).disabled(trimmedKey.isEmpty)
     }

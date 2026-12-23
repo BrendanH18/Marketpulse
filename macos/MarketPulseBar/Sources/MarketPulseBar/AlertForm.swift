@@ -101,6 +101,7 @@ struct AlertSheet: View {
   private func save() {
     guard symbolProblem == nil && thresholdProblem == nil else {
       draft.attempted = true
+      announce(symbolProblem ?? thresholdProblem)
       if symbolProblem != nil { symbolFocused = true } else { focus = .threshold }
       return
     }

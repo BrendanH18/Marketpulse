@@ -18,7 +18,7 @@ struct AccountSheet: View {
       FormGroup {
         FormRow(
           String(localized: "Name"),
-          note: draft.attempted && name.isEmpty ? .problem(String(localized: "Enter a name for the account.")) : nil
+          note: draft.attempted ? nameProblem.map(FormNote.problem) : nil
         ) {
           FormText(String(localized: "Name"), text: $draft.name, prompt: String(localized: "My TFSA"))
             .focused($focus, equals: .name)
@@ -88,6 +88,11 @@ struct AccountSheet: View {
     }
   }
 
+  private var nameProblem: String? { name.isEmpty ? String(localized: "Enter a name for the account.") : nil }
+  private var currencyProblem: String? {
+    CurrencyInput.isValid(currency) ? nil : String(localized: "Enter a three-letter currency code, like CAD.")
+  }
+
   private var typeNote: FormNote? {
     guard let editing, draft.type != editing.type else { return nil }
     return .caution(
@@ -98,10 +103,9 @@ struct AccountSheet: View {
   }
 
   private var currencyNote: FormNote? {
-    if !CurrencyInput.isValid(currency) {
+    if let currencyProblem {
       // Not while the first letters are being typed.
-      return draft.attempted || focus != .currency
-        ? .problem(String(localized: "Enter a three-letter currency code, like CAD.")) : nil
+      return draft.attempted || focus != .currency ? .problem(currencyProblem) : nil
     }
     guard let editing, currency != editing.currency, hasActivity(editing) else { return nil }
     return .caution(
@@ -112,9 +116,10 @@ struct AccountSheet: View {
   }
 
   private func save() {
-    guard !name.isEmpty, CurrencyInput.isValid(currency) else {
+    if let problem = nameProblem ?? currencyProblem {
       draft.attempted = true
-      focus = name.isEmpty ? .name : .currency
+      announce(problem)
+      focus = nameProblem != nil ? .name : .currency
       return
     }
     let success = editing == nil ? String(localized: "Account created") : String(localized: "Account updated")
@@ -191,8 +196,7 @@ struct RoomSheet: View {
         }
         FormNumber(
           String(localized: "Room in CAD"), text: $draft.amount, focus: $focus, field: .amount,
-          problem: draft.attempted && NumberInput.parse(draft.amount) == nil
-            ? String(localized: "Enter the amount from CRA. It can be zero or less.") : nil,
+          problem: draft.attempted ? problem : nil,
           note: .help(whence))
       }.disabled(model.saving)
       FormMessage(explanation)
@@ -207,6 +211,11 @@ struct RoomSheet: View {
       DispatchQueue.main.async { focus = .amount }
     }
     .onChange(of: draft.type) { _, _ in load() }
+  }
+
+  private var problem: String? {
+    NumberInput.parse(draft.amount) == nil
+      ? String(localized: "Enter the amount from CRA. It can be zero or less.") : nil
   }
 
   /// Where the figure comes from, or the one it takes the place of.
@@ -253,8 +262,9 @@ struct RoomSheet: View {
   }
 
   private func save() {
-    guard NumberInput.parse(draft.amount) != nil else {
+    if let problem {
       draft.attempted = true
+      announce(problem)
       focus = .amount
       return
     }

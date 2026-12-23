@@ -1,4 +1,3 @@
-import Accessibility
 import SwiftUI
 
 /// Records an entry, or changes one. It shows only the fields the type uses, and what Save would record.
@@ -34,7 +33,7 @@ struct TransactionSheet: View {
       model: model
     ) {
       Group {
-        if editing == nil { TransactionTypePicker(type: $draft.type) }
+        if editing == nil { TransactionTypePicker(type: $draft.chosenType) }
         FormGroup { whereAndWhat(form) }
         FormGroup { figures(form) }
         FormGroup { whenAndWhy }
@@ -64,14 +63,9 @@ struct TransactionSheet: View {
     }
     .interactiveDismissDisabled(locked)
     .onAppear(perform: start)
-    .onChange(of: draft.symbol) { _, _ in
-      // The original currency belongs to the original symbol: work it out again for a new one, unless the
-      // user typed a currency themselves.
-      let original = editing.map { ($0.symbol, $0.currency) } ?? prefill.map { ($0.symbolCode, $0.currencyCode) }
-      if let (symbol, currency) = original, draft.entry.symbolCode != symbol, draft.entry.currencyCode == currency {
-        draft.currency = ""
-      }
-    }
+    .onChange(of: draft.symbol) { _, _ in draft.symbolChanged() }
+    // What was saved has its figures in it.
+    .onChange(of: privacy) { _, _ in draft.saved = nil }
     .onChange(of: draft.account) { _, _ in chooseTarget() }
     .onChange(of: draft.type) { _, _ in
       chooseTarget()
@@ -96,12 +90,12 @@ struct TransactionSheet: View {
       FormFact(String(localized: "Symbol"), editing.symbol)
     } else {
       FormRow(accountName, note: note(.account, form)) {
-        accountPicker(accountName, selection: $draft.account, from: accounts)
+        accountPicker(accountName, selection: $draft.account, .account, from: accounts)
       }
       if transfer {
         FormRow(String(localized: "To account"), note: note(.target, form)) {
           accountPicker(
-            String(localized: "To account"), selection: $draft.target,
+            String(localized: "To account"), selection: $draft.target, .target,
             from: accounts.filter { String($0.id) != draft.account })
         }
       }
@@ -113,17 +107,21 @@ struct TransactionSheet: View {
               account: draft.account)
           }
         }
+      } else if !form.entry.symbol.isEmpty {
+        FormFact(String(localized: "Symbol"), form.entry.symbolCode)
       }
     }
   }
 
-  private func accountPicker(_ name: String, selection: Binding<String>, from accounts: [DesktopAccount]) -> some View {
+  private func accountPicker(
+    _ name: String, selection: Binding<String>, _ field: TransactionEntry.Field, from accounts: [DesktopAccount]
+  ) -> some View {
     Picker(name, selection: selection) {
       if !accounts.contains(where: { String($0.id) == selection.wrappedValue }) {
         Text("Choose account").tag(selection.wrappedValue)
       }
       ForEach(accounts) { Text(verbatim: $0.name).tag(String($0.id)) }
-    }.labelsHidden()
+    }.labelsHidden().focused($focus, equals: field)
   }
 
   @ViewBuilder private func figures(_ form: TransactionReading) -> some View {
@@ -172,11 +170,12 @@ struct TransactionSheet: View {
         name,
         about: String(
           localized:
-            "Leave blank to use the symbol's listing currency (or the account's for cash entries). Enter one if the price is in another currency."
-        ), note: note(.currency, form)
+            "Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it’s the account’s."
+        ),
+        note: note(.currency, form) ?? form.mixes.map(FormNote.caution) ?? form.heldIn.map(FormNote.help)
       ) {
         Spacer(minLength: 0)
-        FormText(name, text: $draft.currency, prompt: form.code ?? String(localized: "Automatic"))
+        FormText(name, text: $draft.typedCurrency, prompt: form.code ?? String(localized: "Automatic"))
           .multilineTextAlignment(.trailing).frame(width: 130).focused($focus, equals: .currency)
       }
       if form.showsRate {
@@ -191,7 +190,9 @@ struct TransactionSheet: View {
             String(localized: "What your broker charged in CAD for 1 \(form.code ?? String(localized: "unit")).")))
       }
     } else if form.entry.usesCurrency {
-      FormRow("") {
+      // Once the symbol is typed: it's unknown on the way to a known one too.
+      let unknown = form.currencyUnknown && !symbolFocused
+      FormRow("", note: unknown ? .help(String(localized: "Its currency is looked up when you save.")) : nil) {
         Button("Different currency or rate") {
           draft.asksCurrency = true
           go(to: .currency)
@@ -213,7 +214,10 @@ struct TransactionSheet: View {
       Text("new shares for every")
       FormText(String(localized: "Old shares"), text: $draft.splitOld).multilineTextAlignment(.trailing)
         .monospacedDigit().frame(width: 56)
-      Text("held")
+      // French counts them: "1 détenue", "2 détenues".
+      Text(
+        verbatim: NumberInput.parse(draft.splitOld) == 1
+          ? String(localized: "held (1 share)", defaultValue: "held") : String(localized: "held"))
     }
   }
 
@@ -223,7 +227,8 @@ struct TransactionSheet: View {
       if !editing.note.isEmpty { FormFact(String(localized: "Note"), editing.note) }
     } else {
       FormRow(String(localized: "Date")) {
-        DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+        DatePicker("Date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+          .dayField($draft.date, through: .now)
       }
       FormRow(String(localized: "Note")) {
         FormText(String(localized: "Note"), text: $draft.note, prompt: String(localized: "Optional"))
@@ -301,21 +306,12 @@ struct TransactionSheet: View {
       if priceOnly { go(to: .price) }
       return
     }
-    if let prefill { draft.load(prefill) }
-    if draft.account.isEmpty {
-      draft.account = model.desktop?.usualAccount(for: draft.symbol, narrowedTo: accountFilter) ?? ""
-    }
-    chooseTarget()
+    draft.start(prefill, in: model.desktop, accountFilter: accountFilter)
     goToFirstEmpty()
   }
 
-  /// With two accounts, shares can only go to the other one.
   private func chooseTarget() {
-    if draft.target == draft.account { draft.target = "" }
-    let others = accounts.filter { String($0.id) != draft.account }
-    if draft.type == "TRANSFER", editing == nil, draft.target.isEmpty, !draft.account.isEmpty, others.count == 1 {
-      draft.target = String(others[0].id)
-    }
+    if editing == nil { draft.chooseTarget(among: accounts) }
   }
 
   private func goToFirstEmpty() {
@@ -340,7 +336,7 @@ struct TransactionSheet: View {
   private func save(_ form: TransactionReading, another: Bool = false) {
     if draft.request == nil, let field = TransactionEntry.Field.allCases.first(where: { form.problems[$0] != nil }) {
       draft.attempted = true
-      AccessibilityNotification.Announcement(form.problems[field] ?? "").post()
+      announce(form.problems[field])
       go(to: field)
       return
     }
@@ -396,213 +392,19 @@ private struct TransactionTypePicker: View {
           ForEach(others, id: \.self) { Text(verbatim: TransactionEntry.title($0)).tag($0) }
         }.pickerStyle(.inline).labelsHidden()
       } label: {
-        Text(verbatim: chosen ?? String(localized: "More"))
+        // Filled like the chosen segment when it holds the choice. The system's own menu can't be.
+        HStack(spacing: 10) {
+          Text(verbatim: chosen ?? String(localized: "More")).font(Studio.body)
+          Image(systemName: "chevron.down").font(Studio.caption.weight(.semibold)).imageScale(.small)
+        }
+        .foregroundStyle(chosen == nil ? Studio.text : Color(nsColor: .alternateSelectedControlTextColor))
+        .padding(.horizontal, 12).frame(height: 24)
+        .background(chosen == nil ? Studio.text.opacity(0.08) : .accentColor, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
       }
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
       .fixedSize().help("Other types of transaction").accessibilityLabel("Other types of transaction")
       .accessibilityValue(usual.contains(type) ? "" : TransactionEntry.title(type))
     }
-  }
-}
-
-/// What the form reads from what's filled in and from the ledger, worked out once each time it redraws.
-private struct TransactionReading {
-  let entry: TransactionEntry
-  let account: DesktopAccount?
-  let known: KnownSymbol?
-  /// What the account holds of the symbol now.
-  let held: DesktopPosition?
-  /// The currency it's recorded in, when the app can tell.
-  let code: String?
-  /// The currency and rate fields are there when the entry or the symbol is in another currency than the
-  /// account, once they've been asked for, and when there's a rate in them.
-  let showsCurrency: Bool
-  let showsRate: Bool
-  let problems: [TransactionEntry.Field: String]
-  let summary: FormSummary?
-  /// Why tax needs a transfer's market price, when it does.
-  let transferNote: String?
-  /// That the account holds none of what the entry acts on.
-  let notHeld: String?
-  /// What a split makes of the shares held now.
-  let splitResult: String?
-  let suggestedPrice: String?
-  private let privacy: Bool
-
-  init(_ draft: TransactionSheetDraft, editing: DesktopTransaction?, desktop: DesktopPayload?, privacy: Bool) {
-    self.privacy = privacy
-    let accounts = desktop?.accounts ?? []
-    var entry = draft.entry
-    entry.recordedFxRate = editing?.fxRate
-    entry.recordedCurrency = editing?.currency ?? ""
-    let from = accounts.first { String($0.id) == entry.account }
-    let to = accounts.first { String($0.id) == entry.target }
-    var transferNote: String?
-    if entry.type == "TRANSFER" {
-      // In kind, into or out of a registered account: tax treats it as a sale or a new cost base. A transfer
-      // being edited may name an archived account, which isn't listed: keep its price required.
-      if let out = from?.registered, let into = to?.registered {
-        entry.priceRequired = out != into
-      } else {
-        entry.priceRequired = editing != nil
-      }
-      if entry.priceRequired, let into = to?.registered {
-        transferNote =
-          into
-          ? String(localized: "For tax, this counts as selling at the market price that day, and a loss is denied.")
-          : String(localized: "For tax, the new cost base is the market price that day.")
-      }
-    }
-    let symbol = entry.symbolCode
-    let known = entry.needsSymbol ? KnownSymbol(symbol, in: desktop) : nil
-    var code = FormSummary.currency(
-      of: entry, account: from, assets: desktop?.assets, known: known, storedSymbol: editing?.symbol ?? "")
-    let other = [code, entry.needsSymbol ? known?.priceCurrency : nil].contains { $0 != nil && $0 != from?.currency }
-    showsCurrency = entry.usesCurrency && (draft.asksCurrency || (other && from != nil) || !draft.fxRate.isEmpty)
-    // There's nothing to convert in CAD.
-    showsRate = showsCurrency && entry.usesFxRate && code != "CAD"
-    if !showsRate {
-      entry.fxRate = ""
-    } else if !draft.fxRate.isEmpty && entry.currencyCode.isEmpty, let known = code {
-      // The rate converts the currency on screen, so that one goes with it.
-      entry.currency = known
-    }
-    // Not while it's being typed.
-    if let typed = code, !CurrencyInput.isValid(typed) { code = nil }
-    let held = desktop?.positions.first { String($0.accountId) == entry.account && $0.symbol == symbol }
-
-    self.entry = entry
-    account = from
-    self.known = known
-    self.held = held
-    self.code = code
-    self.transferNote = transferNote
-    problems = entry.problems()
-    summary = FormSummary.transaction(entry, accounts: accounts, code: code, privacy: privacy)
-
-    var notHeld: String?
-    if !privacy, editing == nil, ["SELL", "TRANSFER", "SPLIT", "ROC"].contains(entry.type), !symbol.isEmpty,
-      held == nil, let name = from?.name
-    {
-      notHeld =
-        entry.type == "ROC"
-        ? String(
-          localized:
-            "\(name) holds no \(symbol) now. A return of capital only lowers the cost of shares held on its date.")
-        : String(localized: "\(name) holds no \(symbol) now. An earlier date is checked against what it held then.")
-    }
-    self.notHeld = notHeld
-
-    if entry.type == "SPLIT", !privacy, let ratio = entry.ratio(), ratio != 1, let held {
-      let (before, after) = (Self.shares(held.quantity), Self.shares(held.quantity * ratio))
-      splitResult = String(localized: "\(before) \(held.symbol) become \(after), at the same total cost base.")
-    } else {
-      splitResult = nil
-    }
-
-    if let price = known?.price, let currency = known?.priceCurrency, currency == code,
-      LedgerDate.string(draft.date) == LedgerDate.string(.now)
-    {
-      suggestedPrice = price.formatted(
-        .number.grouping(.never).precision(.fractionLength(2...(price < 1 ? 6 : 4))))
-    } else {
-      suggestedPrice = nil
-    }
-  }
-
-  /// A field's name with the currency it's in.
-  func named(_ field: String) -> String { code.map { "\(field) (\($0))" } ?? field }
-
-  func shares(_ quantity: Double) -> String { privacy ? Format.mask : Self.shares(quantity) }
-
-  private static func shares(_ quantity: Double) -> String {
-    quantity.formatted(.number.precision(.fractionLength(0...6)))
-  }
-}
-
-private final class TransactionSheetDraft: ObservableObject {
-  @Published var request: TransactionSaveRequest?
-  /// The symbol of the suggestion chosen with the arrow keys, if any.
-  @Published var suggestion: String?
-  /// Save was tried with something missing: say what, beside each field.
-  @Published var attempted = false
-  /// "Different currency or rate" was chosen.
-  @Published var asksCurrency = false
-  /// What "Save and add another" just saved.
-  @Published var saved: String?
-  /// Whether the sheet has been filled in (only once, so what's typed isn't reset).
-  var loaded = false
-  @Published var type = "BUY"
-  @Published var account = ""
-  @Published var target = ""
-  @Published var symbol = ""
-  @Published var quantity = ""
-  @Published var price = ""
-  @Published var amount = ""
-  /// Blank for none.
-  @Published var fees = ""
-  @Published var currency = ""
-  @Published var fxRate = ""
-  @Published var note = ""
-  @Published var date = Date.now
-  @Published var splitNew = "2"
-  @Published var splitOld = "1"
-
-  var entry: TransactionEntry {
-    TransactionEntry(
-      type: type, account: account, target: target, date: LedgerDate.string(date), symbol: symbol,
-      quantity: quantity, price: price, amount: amount,
-      fees: fees.trimmingCharacters(in: .whitespaces).isEmpty ? "0" : fees, currency: currency, fxRate: fxRate,
-      note: note, splitNew: splitNew, splitOld: splitOld)
-  }
-
-  func load(_ t: DesktopTransaction) {
-    type = t.type
-    account = String(t.accountId)
-    target = t.targetAccountId.map(String.init) ?? ""
-    symbol = t.symbol
-    quantity = NumberInput.editable(t.quantity)
-    // A transfer without a market price stores 0: show the field blank, as when it was recorded.
-    price = t.type == "TRANSFER" && t.price == 0 ? "" : NumberInput.editable(t.price)
-    amount = NumberInput.editable(t.amount)
-    fees = t.fees == 0 ? "" : NumberInput.editable(t.fees)
-    currency = t.currency
-    fxRate = t.fxRate.map { NumberInput.editable($0) } ?? ""
-    note = t.note
-    date = LedgerDate.date(t.date) ?? date
-  }
-
-  func load(_ entry: TransactionEntry) {
-    type = entry.type
-    account = entry.account
-    target = entry.target
-    symbol = entry.symbol
-    quantity = entry.quantity
-    price = entry.price
-    amount = entry.amount
-    fees = NumberInput.parse(entry.fees) == 0 ? "" : entry.fees
-    currency = entry.currency
-    fxRate = entry.fxRate
-    note = entry.note
-    splitNew = entry.splitNew
-    splitOld = entry.splitOld
-    date = LedgerDate.date(entry.date) ?? date
-  }
-
-  /// Ready for the next entry, of the same type in the same account on the same day.
-  func startAnother(after summary: FormSummary?) {
-    request = nil
-    attempted = false
-    asksCurrency = false
-    saved = summary?.text
-    symbol = ""
-    quantity = ""
-    price = ""
-    amount = ""
-    fees = ""
-    currency = ""
-    fxRate = ""
-    note = ""
-    splitNew = "2"
-    splitOld = "1"
   }
 }

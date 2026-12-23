@@ -11,7 +11,7 @@ enum CLIError: LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .failed(let message): return message.trimmingCharacters(in: .whitespacesAndNewlines)
+    case .failed(let message): return EngineMessage.refusal(message)
     case .timedOut:
       return String(localized: "MarketPulse took more than 2 minutes to answer, so it was stopped. Try again.")
     case .launch(let message):

@@ -184,6 +184,7 @@ private struct IncomeChart: View {
       @unknown default: break
       }
     }
+    .accessibilityAction { if let month = draft.month { open(month) } }
   }
 
   private func bars(_ top: Double, _ included: (String) -> Bool) -> IncomeBars {
@@ -229,7 +230,7 @@ private struct IncomeBars: Shape {
   func path(in rect: CGRect) -> Path {
     var path = Path()
     let slot = rect.width / CGFloat(max(1, heights.count))
-    let width = min(48, slot * 0.64)
+    let width = min(24, slot * 0.64)
     for (index, height) in heights.enumerated() where height > 0 {
       let size = CGSize(width: width, height: max(1, rect.height * height))
       let origin = CGPoint(x: rect.minX + slot * (CGFloat(index) + 0.5) - width / 2, y: rect.maxY - size.height)

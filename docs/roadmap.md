@@ -76,7 +76,7 @@ for this milestone.
 | Issue | Why |
 | --- | --- |
 | [#27](https://github.com/BrendanH18/Marketpulse/issues/27) | The old roadmap issue, superseded by this page. |
-| [#47](https://github.com/BrendanH18/Marketpulse/issues/47) | Accessibility: the code shipped in 3.0.0 (#83), but the Accessibility Inspector audit and the VoiceOver walkthrough are not planned. Unverified as a result: whether VoiceOver reads Overview's three metric cards as separate items ([QA](qa.md) item 26). |
+| [#47](https://github.com/BrendanH18/Marketpulse/issues/47) | Accessibility: the code shipped in 3.0.0 (#83), but the Accessibility Inspector audit and the VoiceOver walkthrough are not planned. Unverified as a result: how VoiceOver reads the rebuilt window, such as the value line as a slider and each table row as one line ([QA](qa.md) item 26). |
 | [#48](https://github.com/BrendanH18/Marketpulse/issues/48) | Persistent backend process: the [measurements](performance.md) supported deferring it (a zero-delay offline engine refresh takes about 0.2 s on hosted macOS), and the Windows app it would also have served was dropped. Open a new issue with native app timings if refreshes feel slow. |
 
 ## Dropped

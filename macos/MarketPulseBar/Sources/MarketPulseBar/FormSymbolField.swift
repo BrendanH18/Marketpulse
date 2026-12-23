@@ -141,7 +141,7 @@ struct FormSymbolField: View {
 
   var body: some View {
     let shown = suggestions
-    TextField("Symbol", text: $text, prompt: Text(verbatim: prompt))
+    TextField("Symbol", text: $text, prompt: Text(verbatim: prompt)).fieldEdge()
       // Outside a form, nothing else says what it's for.
       .accessibilityLabel("Symbol")
       .focused(focus)

@@ -12,9 +12,11 @@ struct FormSummary: Equatable {
   var total: String?
 
   /// Nil until the entry can be saved and its account is listed. `code` is the currency it's recorded in, as
-  /// `currency(of:…)` gives it.
+  /// `currency(of:…)` gives it. `target` names the account a transfer that's edited went to, for one that's
+  /// archived and so not listed.
   static func transaction(
-    _ entry: TransactionEntry, accounts: [DesktopAccount], code: String?, privacy: Bool, locale: Locale = .current
+    _ entry: TransactionEntry, accounts: [DesktopAccount], code: String?, privacy: Bool, target: String? = nil,
+    locale: Locale = .current
   ) -> FormSummary? {
     guard entry.isValid(locale: locale) else { return nil }
     guard let account = accounts.first(where: { String($0.id) == entry.account }) else { return nil }
@@ -68,7 +70,7 @@ struct FormSummary: Equatable {
         text: String(localized: "Reinvested dividend, \(shares) \(symbol) at \(each)"), place: place,
         total: total(quantity * price))
     case "TRANSFER":
-      guard let target = accounts.first(where: { String($0.id) == entry.target })?.name else { return nil }
+      guard let target = accounts.first(where: { String($0.id) == entry.target })?.name ?? target else { return nil }
       let quantity = value(entry.quantity)
       let shares = units(quantity)
       let move = String(localized: "From \(account.name) to \(target), \(shownDay(entry.date))")
@@ -92,32 +94,55 @@ struct FormSummary: Equatable {
     case "DIVIDEND": return amount(String(localized: "Dividend from \(symbol)"))
     case "DEPOSIT": return amount(String(localized: "Deposit"))
     case "WITHDRAWAL": return amount(String(localized: "Withdrawal"))
-    case "INTEREST": return amount(String(localized: "Interest"))
+    case "INTEREST":
+      return amount(symbol.isEmpty ? String(localized: "Interest") : String(localized: "Interest from \(symbol)"))
     case "FEE": return amount(String(localized: "Fee"))
     default: return nil
     }
   }
 
-  /// The currency the entry is recorded in, when the app can tell without a lookup: the one typed,
-  /// the account's for an entry without a symbol, the one saved for the symbol's asset (an asset
-  /// valued by hand, a GIC or a bond takes the account's), or the one its listing is known to trade in,
-  /// as `Tracker.resolve_currency` picks it. `storedSymbol` is the symbol saved on the entry being
-  /// edited, which an edit keeps when the form doesn't send one.
+  /// The currency the entry is recorded in, when the app can tell without a lookup: the one typed, the
+  /// account's for an entry without a symbol, the one the account holds the symbol in, the one saved for the
+  /// symbol's asset (an asset valued by hand, a GIC or a bond takes the account's), or the one its listing is
+  /// known to trade in. The form sends it along. The engine picks the same one, but for the holding's: it
+  /// doesn't look at that, nor convert an entry in another currency.
   static func currency(
-    of entry: TransactionEntry, account: DesktopAccount?, assets: [DesktopAsset]?, known: KnownSymbol?,
-    storedSymbol: String = ""
+    of entry: TransactionEntry, account: DesktopAccount?, held: DesktopPosition?, assets: [DesktopAsset]?,
+    known: KnownSymbol?
   ) -> String? {
     guard entry.usesCurrency else { return nil }
     if !entry.currencyCode.isEmpty { return entry.currencyCode }
-    // The symbol the engine works the currency out from: the one sent, or for an edit that sends
-    // none (interest paid by a security, say), the one already saved, which `txn edit` keeps.
-    let symbol = entry.needsSymbol ? entry.symbolCode : storedSymbol.trimmingCharacters(in: .whitespaces).uppercased()
+    let symbol = entry.symbolCode
     if symbol.isEmpty { return entry.needsSymbol ? nil : account?.currency }
+    if let held { return held.currency }
     if let asset = assets?.first(where: { $0.symbol == symbol }) {
       if !asset.currency.isEmpty { return asset.currency }
       if asset.kind != "market" { return account?.currency }
     }
     return known?.currency
+  }
+
+  /// What the asset form records: a GIC or bond, an asset valued by hand, or a new valuation of one. Nil until
+  /// it can be saved. `code` is the currency its figures are in.
+  static func asset(
+    _ entry: AssetEntry, accounts: [DesktopAccount], code: String?, privacy: Bool, locale: Locale = .current
+  ) -> FormSummary? {
+    guard entry.isValid(locale: locale), let value = NumberInput.parse(entry.value, locale: locale) else { return nil }
+    let amount = privacy ? Format.mask : exact(value, minimumDecimals: 2, locale: locale)
+    let total = code.map { "\(amount) \($0)" } ?? amount
+    let day = shownDay(entry.date)
+    if entry.kind == "VALUE" {
+      return FormSummary(text: String(localized: "Value of \(entry.symbolCode)"), place: day, total: total)
+    }
+    guard let account = accounts.first(where: { String($0.id) == entry.account })?.name else { return nil }
+    let place = "\(account), \(day)"
+    guard entry.kind == "FIXED", let rate = NumberInput.parse(entry.rate, locale: locale) else {
+      return FormSummary(text: String(localized: "Add \(entry.symbolCode)"), place: place, total: total)
+    }
+    let percent = (rate / 100).formatted(.percent.locale(locale).precision(.fractionLength(0...8)))
+    let until = shownDay(entry.maturity)
+    return FormSummary(
+      text: String(localized: "Buy \(entry.symbolCode), earning \(percent) until \(until)"), place: place, total: total)
   }
 
   /// `number` with the fewest decimals, at least `minimumDecimals`, that read back as exactly the

@@ -15,7 +15,8 @@ panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (for
    in a table is ink with a plus sign. Red means value was lost, so a purchase, a withdrawal or a
    fee in Activity stays ink.
 2. **Green is MarketPulse's own colour, used sparingly:** your line on a chart, the headline change
-   when it's up, the gained part of a bar, and the one prominent button. Never a whole column.
+   when it's up, the gained part of a bar, the bars of your income, and the one prominent button. Never a whole
+   column.
 3. **Rules, not cards.** Sections are separated by space and a hairline. No filled panels, no
    shadows and no borders around content.
 4. **A total is ruled off as in a book:** one darker line above, two below. Only for a row that
@@ -37,22 +38,25 @@ panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (for
 | `raised` | `#f4f4f6` | `#29292b` | Hovered row, field, segmented track |
 | `panel` | `#ffffff` | `#2e2e31` | What lies over the window: the command palette |
 | `text` | `#1d1d1f` | `#f1f1f3` | Text and figures |
-| `muted` | `#5f5f66` | `#a9a9b0` | Second lines, headers, axes |
+| `muted` | `#5f5f66` | `#b4b4bb` | Second lines, headers, axes |
 | `gain` | `#127a56` | `#5fcba4` | Your line, the headline when up, the gained part of a bar |
-| `loss` | `#c22a25` | `#ff8a80` | Losses |
-| `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
+| `loss` | `#b82622` | `#ff9a92` | Losses |
+| `caution` | `#885500` | `#f0b14a` | Triggered alerts, cached prices |
 | `fill` | `#157356` | `#157356` | The prominent button, under a white label |
 | `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
 | `panelLine` | `#dcdce0` | `#4a4a4e` | The same on a panel, and around it |
 | `rule` | `#8b8b91` | `#77777e` | Total rules, reference ticks |
 
 Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
-`#2f6db5` / `#5c98de`, equity `#b68126` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, cash and
-anything else `#85858c` / `#8f8f96`.
+`#2f6db5` / `#5c98de`, equity `#b68126` / `#c6923c`, fixed income `#8a4f9e` / `#b57bc4`, funds
+`#004f6a` / `#8ce3f8`, crypto `#8f1340` / `#eda6c1`, real estate `#666820` / `#b5d160`, cash and anything
+else `#85858c` / `#8f8f96`. Any two can end up side by side, so a new one also has to be told apart from all the
+others, by people who see red and green alike too.
 
 Text needs 4.5:1 on every surface it sits on, and marks 3:1, in both appearances
-(`tests/test_palette_contrast.py`). Don't use `.secondary` for text: at 50% black it's about 4:1.
-Selection and focus use the reader's own accent colour, with the system's label colours.
+(`tests/test_palette_contrast.py`). A selected row is a surface too: the system fills it with grey while the
+keyboard's focus is elsewhere, and its text keeps its colours. Don't use `.secondary` for text: at 50% black
+it's about 4:1. Selection and focus use the reader's own accent colour, with the system's label colours.
 
 | Role | Size | Weight |
 | --- | --- | --- |
@@ -179,6 +183,8 @@ spinner (`InvestPlanner`).
 - A table of any length that has the page to itself is a `LedgerTable`. One short enough to draw whole, on a
   page with other sections, is a `LedgerList`: the same keys, selection colours and context menu, inside the
   page's own scrolling. Its rows can also be put in another order.
+- A `LedgerTable`'s total stays at the bottom, and the last rows shown fade into it while there are more under
+  them: ruled off right under a row, it would read as the total of the rows in sight.
 - What's selected in Holdings, Activity or Accounts has details: on the content's background beside the
   table from 960 points of window, in a sheet over it below that. `DetailsPage` lays them out. A
   `DetailsHeading` has the name and one figure at 28 points; then come `LedgerFact`s, and sections whose
@@ -196,17 +202,21 @@ sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `
 - The title says what the form does. There's no sentence under it unless a person has to know something before
   they start.
 - The fields' names stand in one muted column and the fields in another. Figures are typed on the right, so
-  they line up over the total.
+  they line up over the total. Every field has the same edge (`fieldEdge`), dark enough to find: the system's own is
+  barely there on a sheet.
 - Only the fields the entry uses are there. One with a usual answer, such as an account, starts with it. What
   the app knows, such as the latest price or how many are held, is offered beside the field as a link: a person takes
   it, and nothing is filled in behind their back.
 - Under a field there's at most one line, a `FormNote`. A problem (red, and only once Save has been tried) comes
   before a caution, and a caution before help. Help is for where a person would really be stuck; the rest is a
   tooltip.
-- Save is never greyed out because something is missing: it says what, and puts the cursor there.
-- `FormTotal` says what will be saved, ruled off as a total. It doesn't change height, so the buttons stay put.
+- Save is never greyed out because something is missing: it says what, aloud too for VoiceOver (`announce`), and
+  puts the cursor there.
+- `FormTotal` says what will be saved, ruled off as a total. It says exactly what the command records, currency
+  included, which `scripts/check_native_models.swift` checks for every type of entry. It doesn't change height, so
+  the buttons stay put.
 - `FormButtons` has Cancel and the action, named, on the right. Return saves and Escape cancels. Anything else
-  is on the left.
+  is on the left. An action that replaces everything, such as Restore, is red and has no key.
 - The first empty field has the focus. An edit leaves it alone, since any field could be the one.
 
 Settings uses the same rows, with a wider column of names (`\.formNames`) and a hairline between groups.
@@ -230,10 +240,10 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   workspace takes only the values it shows, not `payload`: comparing two of those goes through every entry.
 - A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
   redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
-- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to and a
-  `LedgerSearchField`. Another line of controls that has to wrap in a narrow
-  window goes in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
-  which is slow with pickers in it.
+- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to, in semibold
+  when that leaves rows out, and a `LedgerSearchField`. **Clear filters** follows the menus while one does.
+  Another line of controls that has to wrap in a narrow window goes in `SideBySide`. `ViewThatFits` measures
+  every arrangement again with each redraw of the window, which is slow with pickers in it.
 - A menu behind an icon alone, like **More** (…) in a `DetailsFooter`, is an `IconMenu`: it's as high as
   the buttons beside it, which the system's isn't.
 - A report that takes long loads when its workspace opens, and stays on screen while a new one loads

@@ -23,6 +23,8 @@ final class HoldingsDraft: ObservableObject {
     assetClass = key
   }
 
+  func clear() { (selection, closed, search, assetClass) = (nil, nil, "", "") }
+
   private var kept: HoldingsBook?
 
   /// What the table and the details are made from, kept until the portfolio changes.
@@ -93,7 +95,7 @@ struct HoldingsWorkspace: View {
         if book.isEmpty {
           empty.padding(.horizontal, Studio.margin).padding(.top, 8)
         } else {
-          FilterBar {
+          FilterBar(clear: accountFilter != 0 || !draft.assetClass.isEmpty ? clear : nil) {
             filters
           } trailing: {
             LedgerSearchField(prompt: String(localized: "Search holdings"), text: $draft.search)
@@ -155,7 +157,7 @@ struct HoldingsWorkspace: View {
           options: [
             .init(id: true, label: narrow ? String(localized: "By account") : String(localized: "Grouped by account")),
             .init(id: false, label: String(localized: "Not grouped")),
-          ])
+          ], narrows: false)
       }
     }
     let classes = book.classes

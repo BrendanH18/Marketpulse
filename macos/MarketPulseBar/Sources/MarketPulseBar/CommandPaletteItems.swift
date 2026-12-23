@@ -68,6 +68,7 @@ struct PaletteSection: Identifiable {
 struct PaletteCatalog {
   private static let placeLimit = 8
   private static let actionLimit = 6
+  private static let entryLimit = 4
   private static let transactionLimit = 5
   private static let recentLimit = 5
 
@@ -134,8 +135,9 @@ struct PaletteCatalog {
     var doing = doable.prefix(Self.actionLimit).filter { $0.match <= loosest }.map { toDo[$0.row] }
     let named = symbol(query)
     if canEdit, let named { doing = Self.about(named) + doing }
-    if let entry = typedEntry(query) {
-      doing.insert(entry, at: 0)
+    let entries = typedEntries(query)
+    if !entries.isEmpty {
+      doing = entries + doing
       doingMatch = .whole
     }
     let go = PaletteSection(id: .go, items: places)
@@ -161,14 +163,16 @@ struct PaletteCatalog {
     return query.ranked(items.map(\.names), recent: recent.compactMap { rows[$0] })
   }
 
-  /// "buy 10 xeqt 35.10": opens the form with that in it. It never saves.
-  private func typedEntry(_ query: PaletteQuery) -> PaletteItem? {
-    guard canEdit, let payload,
-      let entry = TypedEntry.parse(query.text, accounts: payload.accounts, symbols: symbols.map(\.code)),
-      let sentence = entry.sentence(accounts: payload.accounts)
-    else { return nil }
-    return PaletteItem("typed entry", "plus", "\(sentence)…", detail: String(localized: "Check it, then save")) {
-      $1.record(entry)
+  /// "buy 10 xeqt 35.10": opens the form with that in it. It never saves. One for each account or number it
+  /// can mean.
+  private func typedEntries(_ query: PaletteQuery) -> [PaletteItem] {
+    guard canEdit, let payload else { return [] }
+    let entries = TypedEntry.parse(query.text, accounts: payload.accounts, symbols: symbols.map(\.code))
+    return entries.prefix(Self.entryLimit).enumerated().compactMap { index, entry in
+      guard let sentence = entry.sentence(accounts: payload.accounts) else { return nil }
+      return PaletteItem(
+        "typed entry \(index)", "plus", "\(sentence)…", detail: String(localized: "Check it, then save")
+      ) { $1.record(entry) }
     }
   }
 

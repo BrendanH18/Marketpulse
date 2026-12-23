@@ -171,12 +171,6 @@ struct TransactionEntry {
 
   func isValid(locale: Locale = .current) -> Bool { problems(locale: locale).isEmpty }
 
-  /// What has to change first, or nil.
-  func validationMessage(locale: Locale = .current) -> String? {
-    let found = problems(locale: locale)
-    return Field.allCases.lazy.compactMap { found[$0] }.first
-  }
-
   /// What has to change before the entry can be saved, by the field it's about.
   func problems(locale: Locale = .current) -> [Field: String] {
     func positive(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? 0) > 0 }
@@ -256,8 +250,10 @@ struct TransactionEntry {
         "DIVIDEND": "dividend", "INTEREST": "interest", "FEE": "fee",
       ][type]!
       let fees = trade ? ["--fees", number(self.fees)] : []
+      // The security that paid it, if any.
+      let payer = type == "INTEREST" && !symbolCode.isEmpty ? ["--symbol", symbolCode] : []
       let values = (needsSymbol ? [symbolCode] : []) + (trade ? [quantity, price] : [amount]).map(number)
-      return [command, "--account", account] + common + fees + currency + rate + ["--"] + values
+      return [command, "--account", account] + common + fees + payer + currency + rate + ["--"] + values
     }
   }
 
@@ -375,6 +371,8 @@ struct AssetClassOption: Identifiable, Equatable {
   let label: String
   /// `label` in the user's language.
   var localizedLabel: String { Loc.backend(label) }
+  /// In place of a target. Its own key: French agrees with what there's none of.
+  static var noTarget: String { String(localized: "None (target)", defaultValue: "None") }
   /// Python's `AssetClass`, in its order; scripts/check_native_bridge.py checks they match.
   static let all = [
     AssetClassOption(key: "equity", label: "Equity"),
@@ -890,10 +888,10 @@ struct DesktopTransaction: Decodable, Identifiable, Hashable {
   /// The FX rate the broker charged (CAD per unit of `currency`), if one was recorded.
   /// Absent from older engines.
   let fxRate: Double?
-  /// The recorded FX rate as the app shows it ("1.3612 CAD per USD"), or nil without one.
+  /// The recorded FX rate as the app shows it ("1.3610 CAD per USD"), or nil without one.
   var fxRateLabel: String? {
     guard let fxRate else { return nil }
-    let rate = fxRate.formatted(.number.precision(.fractionLength(0...6)))
+    let rate = fxRate.formatted(.number.precision(.fractionLength(4...6)))
     return String(localized: "\(rate) CAD per \(currency)")
   }
   /// Unsigned headline value, computed by the Python ledger (`Transaction.gross_value`).
@@ -901,6 +899,8 @@ struct DesktopTransaction: Decodable, Identifiable, Hashable {
   /// +1 money into the account, -1 money out, 0 for share-only entries (DRIP, split, transfer).
   let direction: Int
   let targetAccount: String
+  /// The account a transfer went to. An archived one is hidden everywhere, so it has no name.
+  var shownTarget: String { targetAccount.isEmpty ? String(localized: "an archived account") : targetAccount }
   /// A transfer's destination account id.
   let targetAccountId: Int?
   /// Sent back with an edit or delete, which the engine refuses if the entry changed since.
@@ -1866,6 +1866,34 @@ enum EngineMessage {
       localized:
         "This entry has an exchange rate for \(from), and this edit changes its currency to \(to). Enter a new rate, or remove it."
     )
+  }
+
+  /// For a command this engine doesn't have: one named in MARKETPULSE_CLI or found on the PATH can be older than the app.
+  static var outdated: String {
+    String(localized: "This version of the engine is too old for this. Update MarketPulse.")
+  }
+
+  /// What a command that failed says, without the "Error: " the CLI starts it with, and the refusals people
+  /// meet most in the user's language. The others come without a code, in English.
+  static func refusal(_ output: String, locale: Locale = .current) -> String {
+    let message = output.trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("Error: ")
+    if let sale = message.wholeMatch(
+      of: #/Cannot sell ([0-9.,]+) (.+) — only ([0-9.,]+) held in this account on (\d{4}-\d{2}-\d{2})\./#)
+    {
+      func units(_ text: Substring) -> String {
+        Double(text.replacing(",", with: "")).map {
+          $0.formatted(.number.locale(locale).precision(.fractionLength(0...4)))
+        } ?? String(text)
+      }
+      let (sold, held, day) = (units(sale.1), units(sale.3), shownDay(String(sale.4), locale: locale))
+      return String(localized: "Can’t sell \(sold) \(String(sale.2)): only \(held) held in this account on \(day).")
+    }
+    if let account = message.wholeMatch(of: #/An account named '(.+)' already exists\./#) {
+      return String(localized: "An account named “\(String(account.1))” already exists.")
+    }
+    // The CLI may print its usage first.
+    if output.contains("Error: No such command") { return outdated }
+    return String(message)
   }
 
   /// Two listings sent as "A B".

@@ -312,7 +312,7 @@ struct NativeBridgeCheck {
       let converts = ["BUY", "SELL", "DRIP", "DEPOSIT", "WITHDRAWAL", "ROC", "ACB_INCREASE", "TRANSFER"]
       let expectedFxRate: Double? = converts.contains(row.transaction.type) ? 1.35 : nil
       precondition(row.transaction.fxRate == expectedFxRate, "FX rate differs for \(row.transaction.type)")
-      precondition(row.transaction.fxRateLabel == expectedFxRate.map { _ in "1.35 CAD per USD" })
+      precondition(row.transaction.fxRateLabel == expectedFxRate.map { _ in "1.3500 CAD per USD" })
     }
     precondition(payload.activity.contains { $0.type == "BUY" && $0.signedValue < 0 })
     precondition(payload.activity.contains { $0.type == "DIVIDEND" && $0.signedValue > 0 })
@@ -464,7 +464,7 @@ struct NativeBridgeCheck {
     edited.currency = "EUR"
     let changed = EngineMessage.fxRateCurrencyChanged(from: "USD", to: "EUR")
     precondition(
-      edited.validationMessage(locale: us) == changed && changed.hasPrefix("This entry has an exchange rate"))
+      edited.problems(locale: us)[.fxRate] == changed && changed.hasPrefix("This entry has an exchange rate"))
     edited.fxRate = "1.47"
     precondition(edited.isValid(locale: us))
     var unrated = TransactionEntry(

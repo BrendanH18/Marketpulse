@@ -32,8 +32,8 @@ just fetched before each launch. The app itself must not reach the network eithe
 
 macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
 windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
-Recording permissions. It takes about six minutes, or twelve with --all, and puts back the app's own defaults
-(dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
+Recording permissions. It takes about six minutes, or 12 to 15 with --all, and puts back the app's own
+defaults (dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
 `app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
 new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
 MARKETPULSE_CONFIG=DIR/config.toml.
@@ -321,13 +321,27 @@ STATES = [
         sheet=True,
         once=True,
     ),
+    State(  # in another currency than the holding, which adds it to its cost base as it is
+        "record-currency",
+        [RECORD, 'choose Account "Retirement RRSP"', "focus Symbol", "type msft", "focus Quantity", "type 2"]
+        + ["focus Price", "type 640", "focus Currency", "type cad"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(  # a symbol the app has no quote of, so it can't tell the currency
+        "record-unknown",
+        [RECORD, "focus Symbol", "type abcd", "focus Quantity", "type 2", "focus Price", "type 640"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
     State(
         "record-transfer",
         [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" "Transfer in kind"']
         + ['choose "To account" "Retirement RRSP"', "focus Symbol", "type voo", "focus Quantity", "type 5"],
         ["press Cancel"],
         sheet=True,
-        once=True,
     ),
     State(
         "record-split",
@@ -377,6 +391,13 @@ STATES = [
     State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
     State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,), usual=1200),
     State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
+    State(  # two entries in French, which can write 1250 that way
+        "palette-numbers",
+        ["workspace Holdings", FIND, 'type "vendre 1 250 xeqt"'],
+        ["key escape"],
+        widths=(1200,),
+        once=True,
+    ),
     State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, usual=1440),
     State("popover-pointing", ["menu-bar-item", "hover 60 18 popover"], ["menu-bar-item", "hover 0 0"], popover=True),
 ]
@@ -706,8 +727,17 @@ def seed_entries(store: Store, today: date, history: dict[str, dict[str, float]]
             Transaction(tfsa, kinds.DRIP, day(300), "XEQT.TO", 1.2345, close("XEQT.TO", 300)),
             Transaction(tfsa, kinds.ROC, day(210), "ZAG.TO", amount=61.73),
             Transaction(tfsa, kinds.SPLIT, day(150), "XEQT.TO", ratio=1.5),
-            Transaction(joint, kinds.TRANSFER, day(120), "ENB.TO", 40, close("ENB.TO", 120), target_account_id=tfsa),
-            Transaction(joint, kinds.TRANSFER, day(110), "ENB.TO", 10, target_account_id=old),
+            Transaction(
+                joint,
+                kinds.TRANSFER,
+                day(120),
+                "ENB.TO",
+                40,
+                close("ENB.TO", 120),
+                currency="CAD",
+                target_account_id=tfsa,
+            ),
+            Transaction(joint, kinds.TRANSFER, day(110), "ENB.TO", 10, currency="CAD", target_account_id=old),
             Transaction(joint, kinds.ACB_INCREASE, day(100), "ENB.TO", amount=25),
             Transaction(joint, kinds.DIVIDEND, day(95), "ENB.TO", amount=47.13),
             Transaction(joint, kinds.BUY, day(90), "CABIN", 1, 182000, note="My half, at the notary's figure"),
