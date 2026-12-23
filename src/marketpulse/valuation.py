@@ -27,6 +27,7 @@ class PositionView:
     quote: Quote | None = None
     fx_rate: float | None = None  # base per native
     weight: float = 0.0  # % of net worth
+    held_since: str = ""  # see `Holding`
 
     @property
     def priced(self) -> bool:
@@ -290,6 +291,7 @@ def build_view(
             prev_close=prev,
             quote=quote,
             fx_rate=fx.rate(h.currency),
+            held_since=h.held_since,
         )
         if hidden:
             # Out of totals but in returns; a value we can't price must not count as zero there.

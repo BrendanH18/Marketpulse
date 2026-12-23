@@ -1617,6 +1617,11 @@ class Store:
         with self._write():
             self._conn.executemany(_SNAPSHOT_UPSERT, [self._snapshot_params(s) for s in snaps])
 
+    def saved_values(self) -> list[Snapshot]:
+        """Every daily snapshot, oldest first, without decoding their breakdowns: `detail` is empty."""
+        rows = self._query("SELECT date, net_worth, book, contributions, currency FROM snapshots ORDER BY date")
+        return [Snapshot(r[0], r[1], r[2], r[3], r[4], {}) for r in rows]
+
     def snapshots(self, since: str | None = None) -> list[Snapshot]:
         rows = self._query(
             "SELECT * FROM snapshots" + (" WHERE date >= ?" if since else "") + " ORDER BY date",

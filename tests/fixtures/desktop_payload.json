@@ -130,6 +130,7 @@
       "day_change_pct": 0.7454,
       "weight": 14.1027,
       "first_date": "2026-01-05",
+      "held_since": "2025-06-02",
       "stale": true,
       "quote_source": "yahoo",
       "quote_age_seconds": 7300.0
@@ -166,6 +167,9 @@
       "unconverted": [
         "EUR"
       ],
+      "income_unconverted": [
+        "NOK"
+      ],
       "first_date": "2026-01-05",
       "last_date": "2026-11-02"
     }
@@ -194,6 +198,12 @@
     {
       "date": "2026-01-05",
       "value": 8000.0
+    }
+  ],
+  "late_flows": [
+    {
+      "date": "2026-02-10",
+      "value": 1250.0
     }
   ],
   "attention": [
@@ -314,7 +324,9 @@
       "id": 3,
       "triggered_at": "2026-11-20T10:00:00",
       "active": true,
-      "description": "XEQT.TO above 40.00"
+      "description": "XEQT.TO above 40.00",
+      "price": 40.55,
+      "currency": "CAD"
     }
   ],
   "automation": {

@@ -5,13 +5,13 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from itertools import accumulate, pairwise
 from typing import TYPE_CHECKING, Literal
 
-from .ledger import LedgerState, replay_by_day, transaction_currency
+from .ledger import LedgerState, replay_by_day, replay_by_entry, transaction_currency
 from .models import EPSILON, Account, AssetClass, FxRates, Transaction, TxnType, guess_currency
 from .tax import DENIED_REGISTERED, Disposition, TaxReport
 from .valuation import Breakdown, PortfolioView
@@ -224,8 +224,9 @@ SPLIT_DAYS = 7  # how far the date it was recorded for may be from the day its p
 def cost_by_currency(state: LedgerState, accounts: dict[int, Account]) -> dict[str, float]:
     """The cost of what's held, and tracked cash: what a snapshot saves as `book`, before conversion."""
     cost: dict[str, float] = defaultdict(float)
-    for h in state.open_holdings():
-        cost[h.currency] += h.book
+    for h in state.holdings.values():  # `open_holdings` also sorts them, and `cost_by_day` asks for each day
+        if h.quantity > EPSILON:
+            cost[h.currency] += h.book
     for (account_id, currency), amount in state.cash_balances().items():
         account = accounts.get(account_id)
         if account and account.track_cash:
@@ -252,6 +253,50 @@ def cost_by_day(
     return costs
 
 
+def _at_todays_rates(amounts: Mapping[str, float], fx: FxRates) -> tuple[float, float]:
+    """`amounts` at today's rates, and the part of that (ignoring signs) that is in a foreign currency."""
+    converted = {c: amount * (fx.rate(c) or 0.0) for c, amount in amounts.items()}
+    return sum(converted.values()), sum(abs(v) for c, v in converted.items() if c and c != fx.base)
+
+
+def _entered(
+    old: Snapshot, new: Snapshot, before: Mapping[str, float], after: Mapping[str, float], fx: FxRates
+) -> tuple[float, float]:
+    """What the ledger's entries between two saved values did to the cost, from `before` to `after`, at today's
+    rates, and how far from it exchange rates may have taken the cost that was saved."""
+    traded, foreign = _at_todays_rates({c: after.get(c, 0.0) - before.get(c, 0.0) for c in {*before, *after}}, fx)
+    days = (date.fromisoformat(new.date) - date.fromisoformat(old.date)).days
+    moved = min(RATE_MOVE * math.sqrt(days), RATE_BAND) * _at_todays_rates(after, fx)[1]
+    return traded, moved + RATE_BAND * foreign
+
+
+def late_costs(
+    saved: Sequence[Snapshot], costs: Sequence[dict[str, float]], fx: FxRates
+) -> list[tuple[str, float]] | None:
+    """How far each saved cost moved from the one before beyond what the ledger's entries of those days
+    explain: the day and the amount, oldest first. None when a currency has no rate.
+
+    An entry made after its date is there twice: less its cost on its date, whose value was saved without
+    it, then its cost on the day it was made. Between two saved values these come to nothing when the
+    entry is dated and made between them; else the later value has money in it that the ledger counts at
+    another time. `saved` is in `fx.base`, and `costs` are the ledger's on its days (`cost_by_day`)."""
+    if any(fx.rate(currency) is None for currency in set().union(*costs)):
+        return None
+    late: list[tuple[str, float]] = []
+    held: Mapping[str, float] = {}
+    foreign = 0.0
+    for (old, new), (before, after) in zip(pairwise(saved), pairwise(costs), strict=True):
+        if after is not held:
+            held, foreign = after, _at_todays_rates(after, fx)[1]
+        change = new.book - old.book
+        if before is after and abs(change) <= HALF_CENT + RATE_MOVE * foreign:
+            continue  # nearly every day: nothing was entered, and only exchange rates have moved
+        traded, slack = _entered(old, new, before, after, fx)
+        if abs(change - traded) > HALF_CENT + slack:
+            late.append((new.date, change - traded))
+    return late
+
+
 def agreed_since(
     saved: Sequence[Snapshot],
     flows: Sequence[tuple[str, float, str]],
@@ -266,11 +311,6 @@ def agreed_since(
     `flows` are the ledger's (`external_flows`), `costs` its costs on each of `saved`'s days
     (`cost_by_day`), `splits` the date and ratio of each split of something held, and `unverified` the
     days, in order, of entries whose flows can't be checked. `fx` has a rate for every currency."""
-
-    def today(amounts: Mapping[str, float]) -> tuple[float, float]:
-        """`amounts` at today's rates, and the part of that (ignoring signs) that is in a foreign currency."""
-        converted = {c: amount * (fx.rate(c) or 0.0) for c, amount in amounts.items()}
-        return sum(converted.values()), sum(abs(v) for c, v in converted.items() if c and c != fx.base)
 
     starts = {0: ""}  # the values a new history has to start from, and why
     late: dict[int, float] = {}  # money that reached a value and not its contributions, by its index
@@ -288,7 +328,7 @@ def agreed_since(
             bisect_right(flow_days, old.date) if old else 0 : bisect_right(flow_days, new.date)
         ]:
             moved[currency] += amount
-        expected, foreign = today(moved)
+        expected, foreign = _at_todays_rates(moved, fx)
         change = new.contributions - (old.contributions if old else 0.0)
         if abs(change - expected) > HALF_CENT + RATE_BAND * foreign:
             waiting = True
@@ -299,23 +339,20 @@ def agreed_since(
                 starts[i] = FLOWS_DIFFER
             # An entry made or removed since the last value, but dated before it, changes the saved cost though
             # the ledger has nothing on these days to explain it.
-            before, after = costs[i - 1], costs[i]
-            traded = today({c: after.get(c, 0.0) - before.get(c, 0.0) for c in {*before, *after}})
-            days = (date.fromisoformat(new.date) - date.fromisoformat(old.date)).days
-            slack = min(RATE_MOVE * math.sqrt(days), RATE_BAND) * today(after)[1] + RATE_BAND * traded[1]
-            cost = new.book - old.book - traded[0]
+            traded, slack = _entered(old, new, costs[i - 1], costs[i], fx)
+            cost = new.book - old.book - traded
             if abs(cost) > max(HALF_CENT + slack, UNEXPLAINED * old.net_worth):
                 # That's no trouble when no money moved, as in a sale or a dividend: the ledger has one of that
                 # size, or several in a row, further back. Until it's entered, the saved cost lacks it.
-                sizes = (expected - traded[0], *quiet, *accumulate(reversed(quiet)))
+                sizes = (expected - traded, *quiet, *accumulate(reversed(quiet)))
                 known = any(abs(cost - size) <= HALF_CENT + slack for size in sizes)
                 value = new.net_worth - old.net_worth - change
                 if not known or (slack and value / cost >= 0.5):  # with slack, the size may be a coincidence
                     starts[i], late[i] = FLOWS_DIFFER, new.book - old.book - change
-            quiet.append(traded[0] - expected)
+            quiet.append(traded - expected)
         if waiting:
             starts[i] = FLOWS_DIFFER
-            held, foreign = today(costs[i])
+            held, foreign = _at_todays_rates(costs[i], fx)
             waiting = abs(new.book - held) > HALF_CENT + RATE_BAND * foreign
     for i in _split_steps(saved, splits, late):
         starts.setdefault(i, SPLIT)
@@ -676,6 +713,35 @@ def income_by_symbol(
         if year is None or inc.date.startswith(str(year)):
             totals[inc.symbol or "Interest"] += convert(inc.amount, inc.currency) or 0.0
     return sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
+
+
+def income_per_unit(
+    transactions: Iterable[Transaction], accounts: dict[int, Account], since: str
+) -> dict[str, dict[str, float]]:
+    """What a unit of each symbol was paid after `since`, by currency, over the active accounts.
+
+    Each payment is divided by the units held when it was paid: what was bought or sold since had no part
+    in it. The units are today's, so a split since divides it too. A payment entered after the last units
+    were sold is theirs, and a symbol paid before any was held is left out: the ledger can't say."""
+    active = [account_id for account_id, account in accounts.items() if not account.archived]
+    units: dict[str, float] = {}  # held in `active`, or until the last were sold
+    paid: dict[str, dict[str, float]] = {}
+    unknown = set()
+    for t, state in replay_by_entry((t for t in transactions if t.symbol), accounts):
+        before = units.get(t.symbol, 0.0)
+        if t.type in (TxnType.DIVIDEND, TxnType.INTEREST, TxnType.DRIP) and t.date > since and t.account_id in active:
+            if before:
+                payment, sums = state.income[-1], paid.setdefault(t.symbol, defaultdict(float))
+                sums[payment.currency] += payment.amount / before
+            else:
+                unknown.add(t.symbol)
+        if t.type.uses_quantity or t.type is TxnType.SPLIT:
+            now = sum(h.quantity for a in active if (h := state.holdings.get((a, t.symbol))))
+            if now > EPSILON:
+                if t.type is TxnType.SPLIT and t.symbol in paid:
+                    paid[t.symbol] = {c: amount * before / now for c, amount in paid[t.symbol].items()}
+                units[t.symbol] = now
+    return {symbol: sums for symbol, sums in paid.items() if symbol not in unknown}
 
 
 @dataclass

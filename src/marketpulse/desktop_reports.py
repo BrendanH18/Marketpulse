@@ -28,7 +28,7 @@ from .analytics import (
     volatility,
 )
 from .db import Snapshot
-from .desktop_portfolio import money, percent, rounded, untracked_deposits
+from .desktop_portfolio import money, percent, rounded, untracked_deposits, with_todays
 from .fmt import MASK
 from .models import FxRates, TxnType
 from .services import LedgerRead, Tracker
@@ -66,7 +66,7 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
     today = date.today()
-    everything = history(tracker, ledger, view, today)
+    everything = with_todays(tracker.store.snapshots(), tracker, ledger, view, today)
     saved = [s for s in everything if s.currency == view.base]
     notes = Notes()
 
@@ -86,10 +86,11 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
             accounts=", ".join(names),
             archived=len(untracked) - len(names),
         )
-    if view.excluded:
-        count = len(view.excluded)
-        text = f"{count} {'holding has' if count == 1 else 'holdings have'} no price, so returns can't be worked out."
-        notes.add("holdings_excluded", text, count=count)
+    count, hidden = unpriced(ledger, view, unrated)
+    if count or hidden:
+        where = "" if not hidden else " (counting archived accounts)" if count else " in archived accounts"
+        text = f"Holdings without a price{where}: {count + hidden}. Returns can't be worked out."
+        notes.add("holdings_excluded", text, count=count, archived=hidden)
     for name in view.archived_with_value:
         text = f"Daily history is paused because archived account {name} still holds investments or cash."
         notes.add("snapshots_paused", text, account=name)
@@ -122,13 +123,14 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
     }
 
 
-def history(tracker: Tracker, ledger: LedgerRead, view: PortfolioView, today: date) -> list[Snapshot]:
-    """The value saved each day. Today's is worked out again (and not saved): one from before an entry
-    made since would disagree with the ledger, and hide the return until the next refresh saves another."""
-    saved = tracker.store.snapshots()
-    if saved and saved[-1].date == today.isoformat() and not view.excluded and not view.archived_with_value:
-        saved[-1] = tracker.todays_snapshot(view, view.fx, ledger.flows) or saved[-1]
-    return saved
+def unpriced(ledger: LedgerRead, view: PortfolioView, unrated: set[str]) -> tuple[int, int]:
+    """How many holdings have no price, in active accounts and in archived ones. Without the ones only an
+    exchange rate is missing for: `flows_without_rate` says so."""
+    count = sum(p.price is None and not (p.quote and p.quote.currency in unrated) for p in view.positions)
+    open_holdings = ledger.state.open_holdings()
+    rated = {(ledger.accounts[h.account_id].name, h.symbol) for h in open_holdings if h.currency not in unrated}
+    hidden = [args for code, args in view.excluded_items if code == "archived_holding"]
+    return count, sum((args["account"], args["symbol"]) in rated for args in hidden)
 
 
 def running_total(flows: list[tuple[str, float]] | None, saved: list[Snapshot]) -> list[float | None]:

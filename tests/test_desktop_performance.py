@@ -15,7 +15,7 @@ import pytest
 from click.testing import CliRunner
 from conftest import add_txn
 
-from marketpulse import analytics, desktop_reports, services, valuation
+from marketpulse import analytics, desktop, desktop_reports, services, valuation
 from marketpulse.cli import main
 from marketpulse.db import Snapshot, Store
 from marketpulse.desktop_reports import performance_report
@@ -37,7 +37,7 @@ class Calendar:
             def today(cls):
                 return cls(calendar.today.year, calendar.today.month, calendar.today.day)
 
-        for module in (services, valuation, analytics, desktop_reports):
+        for module in (services, valuation, analytics, desktop, desktop_reports):
             monkeypatch.setattr(module, "date", Today)
 
     def on(self, days: int) -> str:
@@ -631,7 +631,47 @@ def test_a_holding_without_a_price_leaves_money_weighted_unknown(tracker, store,
     assert (money["value"], money["gain"], money["annual_pct"], money["period_pct"]) == (None, None, None, None)
     assert money["net_contributions"] == 410.0 and report["statement"] is None
     assert report["time_weighted"] is None and report["points"][-1]["value"] == 400.0  # not a value without it
-    assert notes(report)["holdings_excluded"] == {"count": 1}
+    assert notes(report)["holdings_excluded"] == {"count": 1, "archived": 0}
+
+
+def test_a_missing_rate_is_not_a_missing_price(tracker, store, fake, days):
+    """Each figure that's missing has a reason, and only the right one."""
+    del fake.quotes["USDCAD=X"]
+    account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
+    old = store.add_account(Account(name="Fictional old"))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=5000)
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    add_txn(store, account, TxnType.BUY, days.on(0), "AAPL", 10, 100, ccy="USD")  # its price is known
+    add_txn(store, old, TxnType.BUY, days.on(0), "AAPL", 1, 100, ccy="USD")
+    store.update_account(replace(old, archived=True))
+    days.save(0, 1, AAPL=100.0)
+    unrated = {"flows_without_rate": {"currency": "USD"}, "snapshots_paused": {"account": "Fictional old"}}
+    assert notes(performance_report(tracker)) == unrated
+    add_txn(store, account, TxnType.BUY, days.on(1), "GHOST", 1, 10)
+    report = performance_report(tracker)
+    assert notes(report) == {**unrated, "holdings_excluded": {"count": 1, "archived": 0}}
+
+
+def test_cash_without_a_rate_is_not_a_holding_without_a_price(tracker, store, fake, days):
+    account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=100, ccy="NOK")
+    days.save(0)
+    assert notes(performance_report(tracker))["flows_without_rate"] == {"currency": "NOK"}
+    assert "holdings_excluded" not in notes(performance_report(tracker))
+
+
+@pytest.mark.parametrize("shown_too", [False, True])
+def test_a_holding_without_a_price_in_an_archived_account(tracker, store, days, account, shown_too):
+    old = store.add_account(Account(name="Fictional old"))
+    add_txn(store, account, TxnType.BUY, days.on(0), "GHOST" if shown_too else "ETF", 10, 40)
+    add_txn(store, old, TxnType.BUY, days.on(0), "PHANTOM", 5, 40)
+    store.update_account(replace(old, archived=True))
+    days.save(0)
+    report = performance_report(tracker)
+    assert report["money_weighted"]["value"] is None  # so something has to say why
+    assert notes(report)["holdings_excluded"] == {"count": int(shown_too), "archived": 1}
+    (text,) = [note["text"] for note in report["notes"] if note["code"] == "holdings_excluded"]
+    assert "archived" in text and "PHANTOM" not in text and "Fictional old" not in text
 
 
 def test_a_price_lost_since_todays_value_was_saved(tracker, store, days, account):
@@ -640,7 +680,7 @@ def test_a_price_lost_since_todays_value_was_saved(tracker, store, days, account
     days.save(0, 35, XIU=40.0)
     store._exec("DELETE FROM quote_cache WHERE symbol = 'XIU'")
     report = performance_report(tracker)
-    assert notes(report) == {"holdings_excluded": {"count": 1}}
+    assert notes(report) == {"holdings_excluded": {"count": 1, "archived": 0}}
     assert shown(report) == (0.0, days.on(0)) and report["points"][-1]["value"] == 800.0
 
 
@@ -655,6 +695,87 @@ def test_an_archived_account_that_still_holds_something(tracker, store, days, ac
     assert shown(report) == (0.0, days.on(0)) and report["points"][-1]["value"] == 600.0  # saved before
     assert report["money_weighted"]["value"] == 600.0 and report["money_weighted"]["gain"] == 0.0
     assert report["statement"]["value"] == 600.0
+
+
+# ── what the chart can say was added ──────────────────────────────────────────
+
+
+def late(tracker) -> dict[str, float]:
+    """`late_flows`: what reached a saved value on another day than the ledger has it."""
+    return {row["date"]: row["value"] for row in desktop.cached_snapshot(tracker)["late_flows"]}
+
+
+def test_an_account_imported_later_is_no_gain(tracker, store, days, account):
+    """The chart's change since day 0 is 50,000, and the ledger has none of it as added since."""
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 250, 40)
+    days.save(0, 2)
+    older = store.add_account(Account(name="Cedar RRSP", type=AccountType.RRSP))
+    add_txn(store, older, TxnType.BUY, days.on(-700), "ETF", 1250, 30)
+    days.save(3, 40)
+    payload = desktop.cached_snapshot(tracker)
+    history = {row["date"]: row["value"] for row in payload["status"]["history"]}
+    assert history[days.on(3)] - history[days.on(2)] == 50_000.0
+    assert [row for row in payload["flows"] if row["date"] > days.on(0)] == []
+    assert payload["late_flows"] == [{"date": days.on(3), "value": 37_500.0}]  # at its cost
+
+
+def test_an_entry_a_day_late_cancels_out_once_the_range_has_both_days(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 250, 40)
+    days.save(0, 10)
+    add_txn(store, account, TxnType.BUY, days.on(10), "ETF", 25, 40)  # made after day 10's value was saved
+    days.save(11, 20)
+    assert late(tracker) == {days.on(10): -1000.0, days.on(11): 1000.0}
+
+
+def test_an_entry_deleted_later_was_in_the_values_until_then(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 250, 40)
+    days.save(0, 4)
+    mistake = add_txn(store, account, TxnType.BUY, days.on(5), "ETF", 25, 40)
+    days.save(5, 9)
+    store.delete_transaction(mistake.id)
+    days.save(10, 12)
+    assert late(tracker) == {days.on(5): 1000.0, days.on(10): -1000.0}
+
+
+def test_money_entered_on_its_day_is_never_late(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    days.save(0, 9)
+    add_txn(store, account, TxnType.BUY, days.on(10), "ETF", 1000, 40)  # more than there was
+    days.save(10, 19)
+    add_txn(store, account, TxnType.SPLIT, days.on(20), "ETF", ratio=2)
+    days.save(20, 29, ETF=20.0)
+    add_txn(store, account, TxnType.SELL, days.on(30), "ETF", 1500, 20)
+    days.save(30, 31)
+    assert late(tracker) == {}
+
+
+def test_exchange_rates_are_not_taken_for_late_entries(tracker, ordinary):
+    assert late(tracker) == {}  # fourteen months with US shares, at a rate that moves each day
+
+
+def test_late_entries_are_unknown_without_a_rate(tracker, store, fake, days, account):
+    del fake.quotes["USDCAD=X"]
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
+    days.save(0, 2)
+    add_txn(store, account, TxnType.BUY, days.on(2), "AAPL", 1, 100, ccy="USD")
+    assert desktop.cached_snapshot(tracker)["late_flows"] is None
+
+
+def test_todays_value_has_what_was_entered_since_it_was_saved(tracker, store, days):
+    account = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=20_000)
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
+    days.save(0, 5)
+    add_txn(store, account, TxnType.DEPOSIT, days.on(5), amount=500)
+    payload = desktop.cached_snapshot(tracker)  # before a refresh, which offline may be days away
+    status = payload["status"]
+    assert status["net_worth"] == 20_500.0
+    assert [row["value"] for row in status["history"][-2:]] == [20_000.0, 20_500.0]
+    assert payload["flows"][-1] == {"date": days.on(5), "value": 500.0} and payload["late_flows"] == []
+    # Nothing is saved, and `status --json` still reads what was.
+    assert store.snapshots()[-1].net_worth == 20_000.0
+    view = tracker.valuation(record=False)
+    assert tracker.status_payload(view, evaluate_alerts=False)["history"][-1]["value"] == 20_000.0
 
 
 # ── the statement ─────────────────────────────────────────────────────────────

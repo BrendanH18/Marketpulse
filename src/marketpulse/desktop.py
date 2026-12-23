@@ -25,15 +25,19 @@ from .db import BACKUP_DIRNAME, AutomationRun, Store, list_backups, managed_back
 from .desktop_portfolio import (
     NO_HOLDINGS,
     account_figures,
+    alert_rows,
     archived_ids,
     attention,
     cash_rows,
     flow_rows,
     income_and_gains,
     income_other,
+    late_rows,
     money,
+    percent,
     rounded,
     securities,
+    with_todays,
 )
 from .files import open_private_text
 from .ledger import LedgerIssue
@@ -129,8 +133,13 @@ def _payload(
     known_revision: str,
 ) -> dict:
     txns, amap, state = ledger.transactions, ledger.accounts, ledger.state
-    status = tracker.status_payload(view, history_days=None, evaluate_alerts=False)
+    today = date.today()
+    status = tracker.status_payload(view, history_days=0, evaluate_alerts=False)
     status["fired"] = fired
+    # Every day, and today as the ledger has it now: `status --json` only reads what was saved.
+    every = with_todays(tracker.store.saved_values(), tracker, ledger, view, today)
+    saved = [s for s in every if s.currency == view.base]
+    status["history"] = [{"date": s.date, "value": money(s.net_worth)} for s in saved]
     # Archived accounts never appear in the app (valuation already leaves out their
     # holdings); their own transactions are hidden too, though the ledger keeps them.
     archived = archived_ids(ledger)
@@ -150,7 +159,8 @@ def _payload(
     room = [r for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)]
     drifts = rebalance(view.by_class, targets, view.net_worth) if targets else []
     figures = account_figures(view)
-    by_symbol, elsewhere = income_and_gains(ledger, archived, date.today())
+    by_symbol, elsewhere = income_and_gains(ledger, archived, today)
+    watchlist = tracker.store.watchlist()
     return {
         "version": 2,
         "demo": False,
@@ -158,7 +168,7 @@ def _payload(
         "cached": cached,
         "status": status,
         # Saved order includes symbols whose quotes are unavailable; status only has priced rows.
-        "watchlist_symbols": tracker.store.watchlist(),
+        "watchlist_symbols": watchlist,
         # Each with the revision an edit, archive or unarchive sends back (`accounts edit --revision`).
         "accounts": [
             # `registered`: tax-sheltered, so an in-kind transfer across that line needs a market price.
@@ -185,14 +195,15 @@ def _payload(
                 "average_cost": rounded(p.avg_cost, 6),  # per unit, in `currency`
                 "price": p.price,
                 "currency": p.currency,
-                "value": p.value_base,
-                "book": p.book_base,
-                "gain": p.gain_base,
-                "gain_pct": p.gain_pct,
+                "value": money(p.value_base),
+                "book": money(p.book_base),
+                "gain": money(p.gain_base),
+                "gain_pct": percent(p.gain_pct),
                 "day_change": money(p.day_change_base),
                 "day_change_pct": p.day_change_pct,
                 "weight": p.weight,
-                "first_date": p.first_date,
+                "first_date": p.first_date,  # in this account
+                "held_since": p.held_since,  # in any: moving it between accounts doesn't start it over
                 "stale": p.stale,
                 # Who supplied the price ("" for manual and fixed-income assets) and how old it is.
                 "quote_source": p.quote.source if p.quote else "",
@@ -200,11 +211,12 @@ def _payload(
             }
             for p in view.positions
         ],
-        "securities": securities(tracker.store, ledger, view, by_symbol),
+        "securities": securities(tracker.store, ledger, view, by_symbol, today),
         "income_other": income_other(elsewhere, view.fx),
         "cash": cash_rows(view),
         "flows": flow_rows(ledger, view.fx),
-        "attention": attention(tracker.store, view, room, drifts, valued, date.today()),
+        "late_flows": late_rows(ledger, view.fx, saved),
+        "attention": attention(tracker.store, view, room, drifts, valued, today),
         "activity": [activity_row(t, amap, generation) for t in visible],
         "activity_unchanged": unchanged,
         "allocation": [asdict(b) for b in view.by_class],
@@ -218,7 +230,7 @@ def _payload(
         "identical_property": [{"symbol": s, "pool": p} for s, p in sorted(tracker.store.identical_property().items())],
         "income_months": [{"date": d, "value": v} for d, v in income_by_month(state, view.fx.convert)],
         "room": [asdict(r) for r in room],
-        "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],
+        "alerts": alert_rows(tracker, view, watchlist),
         "automation": report,
         # The newest recorded cycles (this one included) and totals over every kept run.
         "automation_history": automation_history(tracker.store),

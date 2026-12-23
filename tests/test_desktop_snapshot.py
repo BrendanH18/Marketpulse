@@ -116,7 +116,6 @@ def test_cached_snapshot_matches_the_refresh_before_it_without_a_request(tracker
     watched_usd_ledger(store)
     fake.set_history("USDCAD=X", {"2025-01-03": 1.30}, currency="CAD")
     live = desktop.snapshot(tracker, fresh=True)
-    live["alerts"] = [{**asdict(a), "description": a.describe()} for a in store.alerts()]  # as it left them
     assert live["cached"] is False and len(notifications) == 1
     runs, snapshots, backups = store.automation_runs(), store.snapshots(), store.backups()
     fake.calls.clear()

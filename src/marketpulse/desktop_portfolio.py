@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import asdict
 from datetime import date
 
-from .analytics import RebalanceRow, flows_by_day
-from .db import Store
+from .analytics import RebalanceRow, cost_by_day, flows_by_day, income_per_unit, late_costs
+from .db import Snapshot, Store
 from .ledger import RoomStatus
 from .models import AssetKind, FxRates
-from .services import LedgerRead
+from .services import LedgerRead, Tracker
 from .valuation import PortfolioView, PositionView
 
 MATURING_DAYS = 30  # how long before its maturity date a holding is worth a mention
@@ -64,13 +65,17 @@ class Sums:
         self.native[figure][currency] += amount
 
     def in_base(self, fx: FxRates) -> dict:
-        """Each figure in the base currency, and the currencies `unconverted` for want of a rate."""
-        missing = {c for sums in self.native.values() for c, amount in sums.items() if amount and fx.rate(c) is None}
+        """What of each figure has a rate, in the base currency, and the currencies `unconverted` for want of one."""
         converted = {
             figure: money(sum(fx.convert(amount, c) or 0.0 for c, amount in sums.items()))
             for figure, sums in self.native.items()
         }
-        return {**converted, "unconverted": sorted(missing)}
+        return {**converted, "unconverted": self.unrated(fx, self.native)}
+
+    def unrated(self, fx: FxRates, figures: Iterable[str]) -> list[str]:
+        """The currencies without a rate that some of `figures` is in."""
+        amounts = (pair for figure in figures for pair in self.native[figure].items())
+        return sorted({c for c, amount in amounts if amount and fx.rate(c) is None})
 
 
 def income_and_gains(ledger: LedgerRead, archived: set[int], today: date) -> tuple[dict[str, Sums], dict[str, Sums]]:
@@ -97,7 +102,7 @@ def income_and_gains(ledger: LedgerRead, archived: set[int], today: date) -> tup
     return symbols, other
 
 
-def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict[str, Sums]) -> list[dict]:
+def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict[str, Sums], today: date) -> list[dict]:
     """A row for each symbol recorded in an active account, those still held first, then A to Z."""
     archived = archived_ids(ledger)
     first: dict[str, str] = {}
@@ -110,10 +115,14 @@ def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict
     held: dict[str, list[PositionView]] = defaultdict(list)
     for p in view.positions:
         held[p.symbol].append(p)
+    paying = {s for s in held if s in sums and sums[s].native["income_trailing"]}
+    entries = (t for t in ledger.transactions if t.symbol in paying)
+    paid = income_per_unit(entries, ledger.accounts, same_day_last_year(today).isoformat())
     assets, names = store.assets(), store.cached_quotes([s for s in first if s not in held])
     rows = []
     for symbol in sorted(first, key=lambda s: (s not in held, s)):
         positions, asset, quote = held.get(symbol, []), assets.get(symbol), names.get(symbol)
+        made = sums[symbol] if symbol in sums else Sums(*INCOME, "realized", "realized_ytd")
         closed_name = (asset.name if asset else "") or (quote.name if quote else "") or symbol
         rows.append(
             {
@@ -123,8 +132,10 @@ def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict
                 "asset_class": positions[0].asset_class.value if positions else None,
                 "held": bool(positions),
                 "accounts": len(positions),
-                **holding_figures(positions, sums[symbol].native["income_trailing"] if symbol in sums else {}),
-                **(sums[symbol] if symbol in sums else Sums(*INCOME, "realized", "realized_ytd")).in_base(view.fx),
+                **holding_figures(positions, paid.get(symbol, {})),
+                **made.in_base(view.fx),
+                # Without the gains: they can be in a currency nothing was paid in.
+                "income_unconverted": made.unrated(view.fx, INCOME),
                 "first_date": first[symbol],
                 "last_date": last[symbol],
             }
@@ -132,14 +143,14 @@ def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict
     return rows
 
 
-def holding_figures(positions: Sequence[PositionView], trailing: dict[str, float]) -> dict:
+def holding_figures(positions: Sequence[PositionView], paid: dict[str, float]) -> dict:
     """What one security's `positions` come to over every active account; none when it's closed.
-    `trailing` is its income of the last 12 months by currency."""
+    `paid` is what a unit was paid in the last 12 months, by currency (`income_per_unit`)."""
     quantity = sum(p.quantity for p in positions)
     currencies = {p.currency for p in positions}
     currency = currencies.pop() if len(currencies) == 1 else None  # else no price or cost per unit is comparable
     native_book = sum(p.book for p in positions)
-    comparable = currency is not None and native_book > 0 and trailing and set(trailing) == {currency}
+    unit_paid = paid[currency] if currency and native_book > 0 and set(paid) == {currency} else None
     priced = bool(positions) and all(p.priced for p in positions)
     value, book, gain, day_change = (
         total(getattr(p, figure) for p in positions) if priced else None
@@ -159,7 +170,8 @@ def holding_figures(positions: Sequence[PositionView], trailing: dict[str, float
         "day_change_pct": percent(positions[0].day_change_pct) if priced else None,
         "weight": percent(sum(p.weight for p in positions)) if priced else None,
         "stale": any(p.stale for p in positions),
-        "yield_on_cost_pct": percent(sum(trailing.values()) / native_book * 100) if comparable else None,
+        # Per unit, over the average cost of one: units sold since took their part of the income with them.
+        "yield_on_cost_pct": None if unit_paid is None else percent(unit_paid * quantity / native_book * 100),
         **year_range(positions, currency),
     }
 
@@ -263,6 +275,40 @@ def flow_rows(ledger: LedgerRead, fx: FxRates) -> list[dict] | None:
     return None if days is None else [{"date": day, "value": money(amount)} for day, amount in days]
 
 
+def with_todays(
+    saved: list[Snapshot], tracker: Tracker, ledger: LedgerRead, view: PortfolioView, today: date
+) -> list[Snapshot]:
+    """`saved`, every daily value, with today's worked out again (and not saved): one from before an entry
+    made since would disagree with the ledger until the next refresh saves another."""
+    if saved and saved[-1].date == today.isoformat() and not view.excluded and not view.archived_with_value:
+        saved[-1] = tracker.todays_snapshot(view, view.fx, ledger.flows) or saved[-1]
+    return saved
+
+
+def late_rows(ledger: LedgerRead, fx: FxRates, saved: Sequence[Snapshot]) -> list[dict] | None:
+    """What reached the values in `saved` on another day than the ledger has it (`late_costs`), or None when
+    that can't be told. Over a time these don't cancel out in, `flow_rows` don't explain the change."""
+    late = late_costs(saved, cost_by_day(ledger.transactions, ledger.accounts, [s.date for s in saved]), fx)
+    return None if late is None else [{"date": day, "value": money(amount)} for day, amount in late]
+
+
+def alert_rows(tracker: Tracker, view: PortfolioView, watched: Sequence[str]) -> list[dict]:
+    """Each alert, with the price its listing was last at and the currency of that and of the threshold.
+    None for a symbol no refresh asks about: a price saved long ago says nothing."""
+    alerts = tracker.store.alerts()
+    refreshed = {*view.quotes, *watched, *(a.symbol for a in alerts if a.active)}
+    quotes, _ = tracker.offline().market.quotes([a.symbol for a in alerts if a.symbol in refreshed])
+    return [
+        {
+            **asdict(a),
+            "description": a.describe(),
+            "price": q.price if (q := quotes.get(a.symbol)) else None,
+            "currency": q.currency if q else None,
+        }
+        for a in alerts
+    ]
+
+
 def attention(
     store: Store,
     view: PortfolioView,
@@ -284,7 +330,7 @@ def attention(
             text = f"{r.account_type} contributions are {over:,.2f} CAD over your room."
             add("room_exceeded", "critical", text, account_type=r.account_type, amount=over)
     for a in store.alerts():
-        if a.triggered_at:
+        if a.active and a.triggered_at:
             text = f"Alert reached: {a.describe()}."
             add("alert_triggered", "warning", text, symbol=a.symbol, alert_id=a.saved_id, triggered_at=a.triggered_at)
     for c in view.cash:

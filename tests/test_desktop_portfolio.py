@@ -90,7 +90,10 @@ def test_a_security_covers_every_active_account_that_holds_it(tracker, portfolio
     assert (row["value"], row["book"]) == (149 * 40.0, round(book, 2))
     assert row["gain_pct"] == pytest.approx((5960 - book) / book * 100, abs=1e-4)
     assert (row["day_change"], row["day_change_pct"]) == (149 * -0.5, round(-0.5 / 40.5 * 100, 4))
-    assert row["income_total"] == 21 + 34 and row["yield_on_cost_pct"] == pytest.approx(55 / book * 100, abs=1e-4)
+    # 34 was paid for the second account's 50 units and the first's 100, and 21 for the 149 there are now.
+    paid = 34 / 150 + 21 / 149
+    assert row["income_total"] == 21 + 34
+    assert row["yield_on_cost_pct"] == pytest.approx(paid * 149 / book * 100, abs=1e-4)
     assert (row["first_date"], row["last_date"]) == (ago(399), ago(3))
     assert row["realized"] == row["realized_ytd"] == 0  # the archived account's sale isn't in it
     usd = by(payload["securities"])["AAPL"]
@@ -267,6 +270,104 @@ def test_a_currency_whose_amounts_cancel_needs_no_rate():
     assert sums.in_base(FxRates("CAD")) == {"income_total": 0.0, "unconverted": []}
 
 
+def test_a_gain_without_a_rate_says_nothing_about_the_income(tracker, portfolio, store):
+    add_txn(store, portfolio[1], TxnType.BUY, ago(50), "FJORD.OL", 5, 100, ccy="NOK")
+    add_txn(store, portfolio[1], TxnType.SELL, ago(40), "FJORD.OL", 5, 120, ccy="NOK")
+    rows = by(desktop.snapshot(tracker)["securities"])
+    assert (rows["FJORD.OL"]["unconverted"], rows["FJORD.OL"]["income_unconverted"]) == (["NOK"], [])
+    add_txn(store, portfolio[1], TxnType.DIVIDEND, ago(45), "FJORD.OL", amount=7, ccy="NOK")
+    assert by(desktop.snapshot(tracker)["securities"])["FJORD.OL"]["income_unconverted"] == ["NOK"]
+
+
+def buy(quantity, price=10.0, day=300):
+    return TxnType.BUY, day, {"qty": quantity, "price": price}
+
+
+def sell(quantity, day):
+    return TxnType.SELL, day, {"qty": quantity, "price": 10.0}
+
+
+def paid(amount, day):
+    return TxnType.DIVIDEND, day, {"amount": amount}
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        # Four payments of 0.18 on units that cost 10: a yield of 7.2%, whatever was held since.
+        ([buy(100), *(paid(18, day) for day in (280, 200, 100, 10))], 7.2),
+        ([buy(100), *(paid(18, day) for day in (280, 200, 100, 10)), sell(90, 5)], 7.2),  # it said 72
+        ([buy(100), paid(30, 200), buy(100, day=10)], 3.0),  # it said 1.5
+        ([buy(100), paid(30, 200), sell(100, 100), buy(40, day=10)], 3.0),
+        # Split two for one: 0.30 on a unit is 0.15 on each of its halves, which cost 5.
+        ([buy(100), paid(30, 200), (TxnType.SPLIT, 100, {"ratio": 2}), paid(30, 50)], 6.0),
+        ([buy(100), sell(100, 20), paid(30, 10), buy(50, day=5)], 3.0),  # paid once they were sold
+        ([paid(30, 200), buy(100, day=100)], None),  # on units the ledger doesn't have
+        ([buy(100), paid(30, 380)], None),  # over a year ago
+    ],
+)
+def test_a_yield_on_cost_is_what_a_unit_paid_over_what_one_cost(tracker, store, entries, expected):
+    account = store.add_account(Account(name="Fictional", type=AccountType.TFSA))
+    for kind, day, figures in entries:
+        add_txn(store, account, kind, ago(day), "XEQT.TO", **figures)
+    row = by(desktop.snapshot(tracker)["securities"])["XEQT.TO"]
+    assert row["yield_on_cost_pct"] == (None if expected is None else pytest.approx(expected, abs=1e-4))
+
+
+def test_a_yield_on_cost_over_two_accounts_with_a_split_in_each(tracker, store):
+    first, second = (store.add_account(Account(name=name, type=AccountType.TFSA)) for name in ("Birch", "Cedar"))
+    for account, units in ((first, 100), (second, 50)):
+        add_txn(store, account, TxnType.BUY, ago(300), "XEQT.TO", units, 10)
+        add_txn(store, account, TxnType.DIVIDEND, ago(200), "XEQT.TO", amount=units * 0.3)
+        add_txn(store, account, TxnType.SPLIT, ago(100), "XEQT.TO", ratio=2)
+    add_txn(store, first, TxnType.TRANSFER, ago(50), "XEQT.TO", 80, 5, target_account_id=second.saved_id)
+    assert by(desktop.snapshot(tracker)["securities"])["XEQT.TO"]["yield_on_cost_pct"] == pytest.approx(3, abs=1e-4)
+
+
+def test_a_position_worth_what_it_cost_gained_nothing(tracker, store, fake):
+    fake.set_quote("XEQT.TO", 200.0, 200.0, "CAD")
+    account = store.add_account(Account(name="Fictional", type=AccountType.TFSA))
+    for quantity, price in ((0.1, 199.9999), (0.2, 200.0001)):
+        add_txn(store, account, TxnType.BUY, ago(10), "XEQT.TO", quantity, price)
+    (row,) = desktop.snapshot(tracker)["positions"]
+    # As exact floats, the gain was under a hundredth of a cent, and shown as "+$0.00".
+    assert (row["value"], row["book"], row["gain"], row["gain_pct"]) == (60.0, 60.0, 0.0, 0.0)
+
+
+def test_moving_a_holding_between_accounts_keeps_the_day_it_was_bought(tracker, store):
+    first, second = (store.add_account(Account(name=name, type=AccountType.TFSA)) for name in ("Birch", "Cedar"))
+    add_txn(store, first, TxnType.BUY, ago(700), "XEQT.TO", 100, 10)
+    add_txn(store, first, TxnType.TRANSFER, ago(30), "XEQT.TO", 100, 40, target_account_id=second.saved_id)
+    (row,) = desktop.snapshot(tracker)["positions"]
+    assert (row["account"], row["first_date"], row["held_since"]) == ("Cedar", ago(30), ago(700))
+
+
+def test_an_alert_has_the_price_it_is_checked_against(tracker, store, fake):
+    account = store.add_account(Account(name="Fictional", type=AccountType.TFSA))
+    add_txn(store, account, TxnType.BUY, ago(10), "AAPL", 1, 260)  # recorded in CAD: worth 270 there
+    store.upsert_asset(Asset("COTTAGE", AssetKind.MANUAL, currency="CAD"))
+    add_txn(store, account, TxnType.BUY, ago(10), "COTTAGE", 1, 654_321)
+    fake.set_quote("SHOP.TO", 90.0, 91.0, "CAD")
+    fake.set_quote("VFV.TO", 150.0, 149.0, "CAD")
+    for symbol, level in (("AAPL", 210), ("COTTAGE", 700_000), ("SHOP.TO", 95)):
+        store.add_alert(Alert(symbol, "above", level))
+    paused = store.add_alert(Alert("VFV.TO", "above", 160))
+    prices = {row["symbol"]: (row["price"], row["currency"]) for row in desktop.snapshot(tracker)["alerts"]}
+    assert prices == {
+        "AAPL": (200.0, "USD"),  # the listing's, as the threshold is: not what the holding is worth in CAD
+        "COTTAGE": (None, None),  # valued by hand, so its alert is never checked
+        "SHOP.TO": (90.0, "CAD"),
+        "VFV.TO": (150.0, "CAD"),
+    }
+    # No refresh asks about a paused alert's symbol, unless it's held or watched: its price would only get older.
+    store.update_alert(replace(paused, active=False))
+    fake.calls.clear()
+    saved = by(desktop.cached_snapshot(tracker)["alerts"])
+    assert not fake.calls and saved["VFV.TO"]["price"] is None and saved["AAPL"]["price"] == 200.0
+    store.add_watch(["VFV.TO"])
+    assert by(desktop.cached_snapshot(tracker)["alerts"])["VFV.TO"]["price"] == 150.0
+
+
 def test_the_last_twelve_months_start_after_the_same_date_last_year():
     assert same_day_last_year(date(2025, 3, 1)) == date(2024, 3, 1)
     assert same_day_last_year(date(2024, 2, 29)) == date(2023, 2, 28)
@@ -383,6 +484,10 @@ def test_the_worst_comes_first_and_an_alert_stays_until_it_is_reset(tracker, sto
     args = items[1]["args"]
     assert (args["symbol"], args["alert_id"]) == ("XEQT.TO", alert.saved_id) and args["triggered_at"]
     assert desktop.cached_snapshot(tracker)["attention"] == items
+    # Paused, it isn't checked, so nothing can say whether its price is still there.
+    (reached,) = store.alerts()
+    store.update_alert(replace(reached, active=False))
+    assert codes(desktop.cached_snapshot(tracker)["attention"]) == [*codes(items)[:1], *codes(items)[2:]]
 
 
 # ── the demo ──────────────────────────────────────────────────────────────────
