@@ -150,7 +150,7 @@ private struct GeneralSettings: View {
           Toggle("Check for updates automatically", isOn: $model.checkForUpdates)
         }
         FormRow("") {
-          Button("Check Now") { model.checkForUpdatesNow() }
+          Button("Check now") { model.checkForUpdatesNow() }
             .disabled(!model.checkForUpdates || model.checkingForUpdates)
           Text(updateStatus).foregroundStyle(Studio.muted)
           if model.checkingForUpdates { ProgressView().controlSize(.small) }
@@ -160,8 +160,8 @@ private struct GeneralSettings: View {
             VStack(alignment: .leading, spacing: 8) {
               Text("MarketPulse \(update.version) is available")
               HStack(spacing: 8) {
-                Button("Release Notes") { model.openReleaseNotes() }
-                Button("Copy Install Command") { model.copyInstallCommand() }
+                Button("Release notes") { model.openReleaseNotes() }
+                Button("Copy install command") { model.copyInstallCommand() }
               }
             }
           }
@@ -432,7 +432,7 @@ private struct DataSettings: View {
           )
           .foregroundStyle(Studio.muted)
           Spacer(minLength: 0)
-          Button("Show Backups…") { model.showWorkspace(.automation) }.disabled(model.demo)
+          Button("Show backups") { model.showWorkspace(.automation) }.disabled(model.demo)
         }
       }
       // The only place archived accounts appear, solely so they can be brought back.

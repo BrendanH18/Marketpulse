@@ -153,11 +153,11 @@ own would be too faint to read.
 The app downloaded from GitHub Releases checks for a newer version at most once a day,
 while it runs. When there is one, the portfolio window shows a banner, the app menu
 gains **Update Available**, and the menu bar popover gets a line. Each offers the release
-notes and **Copy Install Command**: the [one-line install](install.md#update) for that
+notes and **Copy install command**: the [one-line install](install.md#update) for that
 version (with `--dir /Applications` if the app runs from there), to paste into Terminal.
 Nothing is downloaded or installed for you, and your portfolio isn't touched. Closing the
 banner hides it until the next version. **MarketPulse › Check for Updates…** or
-**Settings › General › Check Now** checks straight away.
+**Settings › General › Check now** checks straight away.
 
 **What's sent:** one HTTPS `GET` to
 `https://api.github.com/repos/BrendanH18/Marketpulse/releases/latest`, with the headers
@@ -167,7 +167,7 @@ identifiers, portfolio data, or settings. GitHub sees your IP address, as with a
 request. The answer is only compared with the app's version.
 
 **Turning it off:** **Settings › General › Check for updates automatically**. Off means no
-request at all, including **Check Now**. The demo never checks. Copies built from a checkout
+request at all, including **Check now**. The demo never checks. Copies built from a checkout
 (`marketpulse desktop install`) never check: update the checkout and run the install again.
 Failures (offline, GitHub rate limits) are silent, and the next check is a day later.
 

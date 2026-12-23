@@ -134,7 +134,7 @@ final class StatusModel: ObservableObject {
   /// Asks the portfolio window to show the welcome sheet. It stays pending while another sheet
   /// is open; the window clears it once the welcome is showing.
   @Published var welcomeRequest: WelcomeRequest?
-  /// Asks the portfolio window to switch workspace (Settings › Data › Show Backups).
+  /// Asks the portfolio window to switch workspace (Settings › Data › Show backups).
   @Published var workspaceRequest: Workspace?
   /// What a menu asks of the portfolio window.
   enum WindowRequest { case transaction, palette, details }

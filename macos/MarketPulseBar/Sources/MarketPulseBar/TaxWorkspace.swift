@@ -27,7 +27,7 @@ struct TaxWorkspace: View {
         VStack(alignment: .leading, spacing: 0) {
           Text("Couldn't work out your capital gains").font(Studio.sectionTitle)
           EmptyLine(error) {
-            Button("Try Again") { model.loadTax(force: true) }
+            Button("Try again") { model.loadTax(force: true) }
           }
         }
       } else {

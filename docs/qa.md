@@ -284,20 +284,20 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       "••••", the same as the eye button. `marketpulse config` (with the QA app's
       `MARKETPULSE_CONFIG`) shows the new values.
     - **Data:** the portfolio path is the scratch `data` folder; **Show in Finder**
-      selects it. **Show Backups…** opens **Automation**.
+      selects it. **Show backups** opens **Automation**.
     Quit and relaunch: every setting is kept. In the demo, General, Appearance, and Portfolio say
     that settings are read-only and their controls are disabled.
 
 20. **Update check.** The QA app reads the fictional release in the scratch folder's
     `update-feed.json` (v99.0.0) instead of GitHub. After launch, the window shows
-    "MarketPulse 99.0.0 is available." with **Release Notes** and **Copy Install Command**;
+    "MarketPulse 99.0.0 is available." with **Release notes** and **Copy install command**;
     the app menu has **Update Available: MarketPulse 99.0.0…** and the popover has a
-    "MarketPulse 99.0.0 is available" line. **Copy Install Command** says it was copied,
+    "MarketPulse 99.0.0 is available" line. **Copy install command** says it was copied,
     and the clipboard holds `curl -fsSL https://github.com/BrendanH18/Marketpulse/releases/download/v99.0.0/install.sh | bash -s -- --version v99.0.0`
     (don't run it). Closing the banner (×) hides it in all three places, also after a
     relaunch; **Check for Updates…** brings it back and Settings says "MarketPulse 99.0.0
     is available." Turn off **Check for updates automatically**: the banner and menu item
-    disappear and **Check Now** is disabled. In the demo, no banner appears.
+    disappear and **Check now** is disabled. In the demo, no banner appears.
 
 21. **Edit and delete transactions.** In **Activity**, right-click the AAPL sell (Cash
     Account) and choose **Edit…**. The sheet reads "Edit transaction" with Type "Sell"

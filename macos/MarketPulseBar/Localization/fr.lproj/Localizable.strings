@@ -22,8 +22,9 @@
 "Dismiss" = "Fermer";
 "Dismiss message" = "Fermer le message";
 "MarketPulse %@ is available." = "MarketPulse %@ est disponible.";
-"Release Notes" = "Notes de version";
+"Release notes" = "Notes de version";
 "Copy Install Command" = "Copier la commande d’installation";
+"Copy install command" = "Copier la commande d’installation";
 "Paste it into Terminal to install the update. Your portfolio isn't changed." = "Collez-la dans le Terminal pour installer la mise à jour. Votre portefeuille n’est pas modifié.";
 "Hide until the next version" = "Masquer jusqu’à la prochaine version";
 "Hide update notice" = "Masquer l’avis de mise à jour";
@@ -132,7 +133,6 @@
 "Watching" = "Surveillée";
 "Monthly income chart" = "Graphique des revenus mensuels";
 "Couldn't work out your capital gains" = "Impossible de calculer vos gains en capital";
-"Try Again" = "Réessayer";
 "Working out your capital gains…" = "Calcul de vos gains en capital…";
 "Tax year" = "Année d’imposition";
 "Not updated" = "Non mis à jour";
@@ -229,7 +229,7 @@
 "The demo uses fictional prices, so no quote provider is contacted." = "La démo utilise des cours fictifs; aucun fournisseur n’est contacté.";
 "Provider status appears here after the next refresh." = "L’état des fournisseurs apparaîtra ici après la prochaine actualisation.";
 "Some prices or exchange rates are from the offline cache." = "Certains cours ou taux de change viennent du cache hors ligne.";
-"Set Up…" = "Configurer…";
+"Set up…" = "Configurer…";
 "1 price is from the offline cache." = "1 cours vient du cache hors ligne.";
 "%lld prices are from the offline cache." = "%lld cours viennent du cache hors ligne.";
 "1 price is from the offline cache; it's from %@." = "1 cours vient du cache hors ligne (%@).";
@@ -530,7 +530,7 @@
 "Launch at login" = "Ouvrir à la connexion";
 "Refreshes, daily snapshots, backups and alerts run while MarketPulse is open, even with the window closed." = "Les actualisations, instantanés quotidiens, sauvegardes et alertes s’exécutent tant que MarketPulse est ouvert, même fenêtre fermée.";
 "Check for updates automatically" = "Rechercher les mises à jour automatiquement";
-"Check Now" = "Vérifier maintenant";
+"Check now" = "Vérifier maintenant";
 "MarketPulse %@ is available" = "MarketPulse %@ est disponible";
 "Updates" = "Mises à jour";
 "Once a day, MarketPulse asks GitHub for the version number of its latest release. Nothing about you or your portfolio is sent, and updates are never installed for you: paste the install command into Terminal." = "Une fois par jour, MarketPulse demande à GitHub le numéro de sa dernière version. Rien sur vous ou votre portefeuille n’est envoyé, et les mises à jour ne sont jamais installées pour vous : collez la commande d’installation dans Terminal.";
@@ -565,7 +565,7 @@
 "Your portfolio stays on this Mac and is never uploaded. MarketPulse goes online only for prices, exchange rates and the update check." = "Votre portefeuille reste sur ce Mac et n’est jamais téléversé. MarketPulse ne va en ligne que pour les cours, les taux de change et la vérification des mises à jour.";
 "Backups kept" = "Sauvegardes conservées";
 "None in the demo" = "Aucune dans la démo";
-"Show Backups…" = "Afficher les sauvegardes…";
+"Show backups" = "Afficher les sauvegardes";
 "Archived accounts (%lld)" = "Comptes archivés (%lld)";
 "Unarchive" = "Désarchiver";
 "Archived accounts are hidden everywhere else and left out of your totals. Their transactions are kept. Unarchive one to bring it back." = "Les comptes archivés sont masqués partout ailleurs et exclus de vos totaux. Leurs opérations sont conservées. Désarchivez-en un pour le rétablir.";
@@ -1254,7 +1254,7 @@
 "%lld price alerts are on" = "%lld alertes de prix actives";
 "Checked at each refresh. An alert that went off is ready again once its condition is no longer met." = "Vérifiées à chaque actualisation. Une alerte déclenchée se réarme dès que sa condition n’est plus remplie.";
 "Create one in Watchlist to hear when a price gets where you want it." = "Créez-en une dans la liste de suivi pour savoir quand un cours atteint votre seuil.";
-"Show Alerts" = "Voir les alertes";
+"Show alerts" = "Voir les alertes";
 "The demo isn't backed up" = "La démo n’est pas sauvegardée";
 "A backup is made each day, and before every import and restore." = "Une sauvegarde est faite chaque jour, et avant chaque importation et restauration.";
 "Your own portfolio is backed up each day." = "Votre propre portefeuille est sauvegardé chaque jour.";

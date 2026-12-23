@@ -97,7 +97,7 @@ struct AutomationWorkspace: View {
         EmptyView()
       }
       state(alerts, alertsOn == 0 ? noAlerts : checkedAlerts) {
-        Button("Show Alerts") { model.showWorkspace(.watchlist) }
+        Button("Show alerts") { model.showWorkspace(.watchlist) }
       }
       state(
         backedUp,
@@ -314,7 +314,7 @@ private struct PriceSources: View {
               String(localized: "No fallback provider is set up"),
               detail: String(localized: "One keeps prices current when the first can't be reached."))
             Spacer(minLength: 0)
-            Button("Set Up…") { model.showSettingsWindow(tab: 0) }
+            Button("Set up…") { model.showSettingsWindow(tab: 0) }
           }
         }
       }
@@ -328,7 +328,7 @@ private struct PriceSources: View {
       LedgerLabel(
         state(p), detail: lines.joined(separator: " "), tint: p.health == .failing ? Studio.loss : Studio.text)
       Spacer(minLength: 0)
-      if p.health == .notConfigured { Button("Set Up…") { model.showSettingsWindow(tab: 0) } }
+      if p.health == .notConfigured { Button("Set up…") { model.showSettingsWindow(tab: 0) } }
     }
     .help(error ?? "")
     .accessibilityElement(children: .contain)

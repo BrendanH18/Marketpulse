@@ -114,9 +114,9 @@ struct ShellBanners: View {
       ShellBanner(
         text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
         actions: [
-          ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
+          ShellBannerAction(String(localized: "Release notes")) { model.openReleaseNotes() },
           ShellBannerAction(
-            String(localized: "Copy Install Command"),
+            String(localized: "Copy install command"),
             help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
           ) { model.copyInstallCommand() },
         ],

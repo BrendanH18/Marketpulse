@@ -53,7 +53,7 @@ struct PopoverView: View {
         HStack(spacing: 8) {
           Button("MarketPulse \(update.version) is available") { model.openReleaseNotes() }.foregroundStyle(p.accent)
           Spacer(minLength: 0)
-          Button("Copy Install Command") { model.copyInstallCommand() }.foregroundStyle(p.muted)
+          Button("Copy install command") { model.copyInstallCommand() }.foregroundStyle(p.muted)
         }.buttonStyle(.plain).font(Studio.note).padding(.horizontal, Self.margin).padding(.vertical, 9)
       }
       Hairline(color: p.line)
