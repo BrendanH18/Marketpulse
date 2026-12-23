@@ -193,9 +193,9 @@ struct HoldingsWorkspace: View {
   @ViewBuilder private var empty: some View {
     if book.payload.accounts.isEmpty {
       EmptyLine(
-        String(localized: "Create an account, then record a transaction or import your broker's CSV.")
+        String(localized: "Add an account, then record a transaction or import your broker's CSV.")
       ) {
-        Button("Create an account", action: actions.addAccount).prominentButton().needsEditing()
+        Button("Add account…", action: actions.addAccount).prominentButton().needsEditing()
       }
     } else {
       EmptyLine(String(localized: "Record a buy or import transactions to see your holdings.")) {

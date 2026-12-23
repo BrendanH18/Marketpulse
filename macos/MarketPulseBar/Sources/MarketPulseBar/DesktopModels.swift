@@ -91,7 +91,7 @@ struct TransactionEntry {
     case "SPLIT": return String(localized: "Split")
     case "ROC": return String(localized: "ROC")
     case "VALUATION": return String(localized: "Valuation")
-    case "ACB_INCREASE": return String(localized: "Cost base increase")
+    case "ACB_INCREASE": return String(localized: "ACB increase")
     default: return type.capitalized
     }
   }
@@ -100,6 +100,7 @@ struct TransactionEntry {
     switch type {
     case "DRIP": return String(localized: "Reinvested dividend")
     case "ROC": return String(localized: "Return of capital")
+    case "ACB_INCREASE": return String(localized: "Cost base increase")
     default: return label(type)
     }
   }
@@ -109,8 +110,7 @@ struct TransactionEntry {
     case "DRIP": return String(localized: "Reinvested dividend (DRIP)")
     case "TRANSFER": return String(localized: "Transfer in kind")
     case "SPLIT": return String(localized: "Stock split")
-    case "ROC": return String(localized: "Return of capital")
-    default: return label(type)
+    default: return words(type)
     }
   }
 

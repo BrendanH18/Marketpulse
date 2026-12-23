@@ -23,10 +23,10 @@ struct OverviewWorkspace: View {
     } content: {
       if payload.accounts.isEmpty {
         EmptyLine(
-          String(localized: "Create an account, then record a transaction or import your broker's CSV.")
+          String(localized: "Add an account, then record a transaction or import your broker's CSV.")
         ) {
           HStack(spacing: 12) {
-            Button("Create an account", action: newAccount).prominentButton().needsEditing()
+            Button("Add account…", action: newAccount).prominentButton().needsEditing()
             Button("Other ways to start…", action: welcome)
           }
         }

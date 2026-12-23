@@ -297,7 +297,7 @@ private struct IncomeTable: View {
         switch column {
         case .source: LedgerCell(String(localized: "Total"))
         case .trailing: LedgerCell(Format.money(sources.trailing, base, privacy: privacy))
-        case .share: LedgerCell((sources.trailing ?? 0) > 0 ? 100.formatted(.percent) : "—")
+        case .share: LedgerCell((sources.trailing ?? 0) > 0 ? (privacy ? Format.mask : 100.formatted(.percent)) : "—")
         case .total: LedgerCell(Format.money(sources.total, base, privacy: privacy))
         case .yield: EmptyView()
         }

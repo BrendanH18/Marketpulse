@@ -75,8 +75,8 @@ struct TransactionSheet: View {
     .onChange(of: draft.account) { _, _ in chooseTarget() }
     .onChange(of: draft.type) { _, _ in
       chooseTarget()
-      // The field being typed in may be gone.
-      if symbolFocused || focus != nil { goToFirstEmpty() }
+      // The field being typed in may be gone. The symbol stays, and typing in it isn't interrupted.
+      if focus != nil || (symbolFocused && !draft.entry.needsSymbol) { goToFirstEmpty() }
     }
   }
 

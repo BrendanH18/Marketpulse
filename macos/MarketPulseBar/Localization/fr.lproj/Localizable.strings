@@ -48,8 +48,7 @@
 "Search holdings" = "Rechercher";
 "Saving…" = "Enregistrement…";
 "Demo portfolio" = "Portefeuille de démonstration";
-"Create an account, then record a transaction or import your broker's CSV." = "Créez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
-"Create an account" = "Créer un compte";
+"Add an account, then record a transaction or import your broker's CSV." = "Ajoutez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
 "Other ways to start…" = "Autres façons de commencer…";
 "Net worth" = "Valeur nette";
 "History range" = "Période";
@@ -689,6 +688,7 @@
 "Split" = "Fractionnement";
 "ROC" = "Remb. cap.";
 "Valuation" = "Évaluation";
+"ACB increase" = "Hausse du PBR";
 "Cost base increase" = "Augmentation du PBR";
 "Reinvested dividend (DRIP)" = "Réinvestissement des dividendes";
 "Transfer in kind" = "Transfert en nature";
