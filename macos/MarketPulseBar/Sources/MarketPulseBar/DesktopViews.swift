@@ -138,7 +138,7 @@ struct PortfolioWindow: View {
       }
     ) { item in
       switch item {
-      case .transaction: TransactionSheet(model: model)
+      case .transaction: TransactionSheet(model: model, prefill: draft.prefill)
       case .editTransaction: TransactionSheet(model: model, editing: draft.editing)
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)
@@ -219,7 +219,7 @@ struct PortfolioWindow: View {
     groupGap
     ToolbarItem {
       Button {
-        draft.sheet = .transaction
+        draft.record()
       } label: {
         Label("Record", systemImage: "plus").labelStyle(.titleAndIcon)
       }
@@ -293,8 +293,8 @@ struct PortfolioWindow: View {
     case .overview:
       OverviewWorkspace(
         payload: p, draft: draft.overview, newAccount: { draft.sheet = .account },
-        newTransaction: { draft.sheet = .transaction }, welcome: { draft.sheet = .welcome },
-        show: { draft.section = $0 })
+        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome },
+        show: { draft.show(.workspace($0)) })
     case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
     case .holdings:
       HoldingsWorkspace(
@@ -464,7 +464,7 @@ private struct WindowRequests: ViewModifier {
       .onChange(of: model.transactionRequest, initial: true) { _, requested in
         guard requested else { return }
         model.transactionRequest = false
-        if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
+        if draft.sheet == nil && !model.showImport { draft.record() }
       }
       .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
         // A confirmation shown behind a sheet starts its countdown once the sheet has closed.

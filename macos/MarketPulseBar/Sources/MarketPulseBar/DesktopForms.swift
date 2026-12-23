@@ -5,6 +5,8 @@ struct TransactionSheet: View {
   @ObservedObject var model: StatusModel
   /// An existing entry to change with `marketpulse txn edit`, instead of recording a new one.
   var editing: DesktopTransaction? = nil
+  /// What a new entry starts with: typed in search, or taken from a holding.
+  var prefill: TransactionEntry? = nil
   @Environment(\.dismiss) private var dismiss
   @FocusState private var symbolFocused: Bool
   private var entry: TransactionEntry {
@@ -96,9 +98,9 @@ struct TransactionSheet: View {
         TextField("Note (optional)", text: $draft.note).disabled(priceOnly)
       }.ledgerForm().disabled(model.saving || draft.request != nil)
         .onAppear {
-          if let editing, !draft.loaded {
-            draft.load(editing)
-          } else if draft.account.isEmpty, let id = model.desktop?.settings?.defaultAccountId,
+          if let editing, !draft.loaded { draft.load(editing) }
+          if let prefill, !draft.loaded { draft.load(prefill) }
+          if draft.account.isEmpty, let id = model.desktop?.settings?.defaultAccountId,
             accounts.contains(where: { $0.id == id })
           {
             // Settings › Portfolio › Default account, when it's one of the accounts listed.
@@ -1310,6 +1312,24 @@ private final class TransactionSheetDraft: ObservableObject {
     fxRate = t.fxRate.map { NumberInput.editable($0) } ?? ""
     note = t.note
     date = LedgerDate.date(t.date) ?? date
+  }
+
+  func load(_ entry: TransactionEntry) {
+    loaded = true
+    type = entry.type
+    account = entry.account
+    target = entry.target
+    symbol = entry.symbol
+    quantity = entry.quantity
+    price = entry.price
+    amount = entry.amount
+    fees = entry.fees
+    currency = entry.currency
+    fxRate = entry.fxRate
+    note = entry.note
+    splitNew = entry.splitNew
+    splitOld = entry.splitOld
+    date = LedgerDate.date(entry.date) ?? date
   }
 }
 

@@ -1,6 +1,8 @@
 import SwiftUI
 
-final class AccountsDraft: ObservableObject {}
+final class AccountsDraft: ObservableObject {
+  @Published var selection: Int?
+}
 
 private enum AccountsColumn { case account, tracking, share, value, edit }
 

@@ -9,6 +9,19 @@ final class ActivityDraft: ObservableObject {
   @Published var sort = LedgerSort<ActivityColumn>.standard
   @Published var kind = ActivityKind.all
   @Published var deleting: DesktopTransaction?
+
+  func show(transaction id: Int) {
+    show(search: "")
+    selection = id
+  }
+
+  func show(search text: String) {
+    search = text
+    shownSearch = text
+    kind = .all
+    selection = nil
+  }
+
   var query: String { shownSearch.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   /// What the rows shown are made from.

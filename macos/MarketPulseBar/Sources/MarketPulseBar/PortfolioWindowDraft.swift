@@ -1,6 +1,18 @@
 import Combine
 import SwiftUI
 
+/// Somewhere in the portfolio window that a row, a search result or a menu can lead to.
+enum Place: Equatable {
+  case workspace(Workspace)
+  /// A security in Holdings, by symbol, with its details.
+  case holding(String)
+  case account(Int)
+  /// An entry in Activity.
+  case transaction(Int)
+  /// The entries in Activity that match a search.
+  case activity(String)
+}
+
 /// What the portfolio window is showing, kept for as long as it's open. Each workspace has an object of
 /// its own here, so coming back to one finds its selection, search and sort as they were left, and a
 /// change in one redraws that workspace alone.
@@ -26,6 +38,8 @@ final class PortfolioWindowDraft: ObservableObject {
 
   // MARK: What the open sheet is about
 
+  /// What the `.transaction` sheet starts filled in with, or nil for a blank form.
+  @Published var prefill: TransactionEntry?
   @Published var pendingRestore: (backup: BackupInfo, path: String)?
   /// The entry the `.editTransaction` sheet changes.
   @Published var editing: DesktopTransaction?
@@ -37,6 +51,37 @@ final class PortfolioWindowDraft: ObservableObject {
   @Published var assetSymbol = ""
   /// The symbol the `.alert` sheet starts with, from a watchlist row ("" for none).
   @Published var alertSymbol = ""
+
+  // MARK: Going somewhere
+
+  /// Opens `place` with what it names selected, and nothing filtered out of the way.
+  func show(_ place: Place) {
+    switch place {
+    case .workspace(let workspace):
+      section = workspace
+    case .holding(let symbol):
+      accountFilter = 0
+      holdings.show(symbol: symbol)
+      section = .holdings
+    case .account(let id):
+      accounts.selection = id
+      section = .accounts
+    case .transaction(let id):
+      accountFilter = 0
+      activity.show(transaction: id)
+      section = .activity
+    case .activity(let search):
+      accountFilter = 0
+      activity.show(search: search)
+      section = .activity
+    }
+  }
+
+  /// Opens the transaction form, filled in with `entry`. Nothing is saved until the form is.
+  func record(_ entry: TransactionEntry? = nil) {
+    prefill = entry
+    sheet = .transaction
+  }
 
   // MARK: Details
 

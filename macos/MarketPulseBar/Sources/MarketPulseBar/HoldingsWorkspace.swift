@@ -3,6 +3,13 @@ import SwiftUI
 final class HoldingsDraft: ObservableObject {
   @Published var selection: String?
   @Published var search = ""
+  /// A symbol to select once the workspace has its rows.
+  @Published var requested: String?
+
+  func show(symbol: String) {
+    search = ""
+    requested = symbol
+  }
 }
 
 /// A holding, or the account the ones under it are in.
@@ -113,6 +120,13 @@ struct HoldingsWorkspace: View {
       } else {
         table(positions)
       }
+    }
+    .onChange(of: draft.requested, initial: true) { _, symbol in
+      guard let symbol else { return }
+      draft.requested = nil
+      guard let position = payload.positions.first(where: { $0.symbol == symbol }) else { return }
+      draft.selection = position.id
+      openDetails()
     }
   }
 
