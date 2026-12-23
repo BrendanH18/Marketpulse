@@ -265,6 +265,7 @@ def test_reading_transactions_gives_what_their_constructor_would(store):
     assert [t.id for t in store.transactions(symbol="xeqt.to")] == [t.id for t in store.transactions() if t.symbol]
     # A ledger edited by hand can hold lower case, which the constructor puts right.
     store._exec("UPDATE transactions SET symbol = 'xeqt.to', currency = 'usd' WHERE id = 1")
+    assert [t.id for t in store.transactions(symbol="XEQT.TO")] == [t.id for t in store.transactions() if t.symbol]
     names = [f.name for f in fields(Transaction)]
     rows = store._query("SELECT * FROM transactions ORDER BY date, id")
     assert store.transactions() == [Transaction(**{name: row[name] for name in names}) for row in rows]

@@ -1352,7 +1352,7 @@ class Store:
             where.append("(account_id = ? OR target_account_id = ?)")
             params += [account_id, account_id]
         if symbol:
-            where.append("symbol = ?")
+            where.append("symbol = ? COLLATE NOCASE")  # a ledger edited by hand can hold lower case
             params.append(symbol.upper())
         return transactions_from(self.transaction_rows(" AND ".join(where), tuple(params)))
 

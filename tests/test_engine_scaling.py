@@ -370,3 +370,13 @@ def test_a_write_still_refuses_what_would_not_add_up_in_either_symbol(read_symbo
     with pytest.raises(AssertionError, match="AAA"):
         read_symbols("txn", "delete", next(t.saved_id for t in store.transactions(symbol="BBB")), first.saved_id, "-y")
     assert store.get_transaction(first.saved_id) == first
+
+
+def test_a_symbol_edited_by_hand_to_lower_case_is_still_the_same_one(read_symbols, store):
+    first, second, _ = store.transactions(symbol="AAA")
+    store._exec("UPDATE transactions SET symbol = 'aaa' WHERE id IN (?, ?)", (first.saved_id, second.saved_id))
+    add_txn(store, store.accounts()[0], TxnType.SELL, on(9), "AAA", 30, 25)
+    read_symbols("txn", "edit", first.saved_id, "--quantity", 11)
+    with pytest.raises(AssertionError, match="AAA"):
+        read_symbols("txn", "delete", second.saved_id, "--yes")
+    assert store.get_transaction(first.saved_id).quantity == 11 and store.get_transaction(second.saved_id)
