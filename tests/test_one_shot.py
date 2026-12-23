@@ -75,6 +75,19 @@ def test_a_write_is_folded_into_the_ledger_file(ledger):
         assert store.transactions()[-1].amount == 250
 
 
+@pytest.mark.parametrize(
+    ("args", "ends_at_once"),
+    [(["watch", "add", "XEQT.TO"], True), (["watch"], True), (["watch", "live"], False), (["tui"], False), ([], False)],
+)
+def test_only_a_command_that_ends_skips_the_cleanup(monkeypatch, args, ends_at_once):
+    ran = []
+    monkeypatch.setattr(one_shot.sys, "argv", ["marketpulse", *args])
+    monkeypatch.setattr(one_shot, "run_once", lambda: ran.append("once"))
+    monkeypatch.setattr(one_shot, "main", lambda **options: ran.append("ordinary"))
+    one_shot.run()
+    assert (ran[0] == "once") is ends_at_once
+
+
 def test_settings_that_cannot_be_used_are_reported_once():
     config_path().write_text("theme = [")
     result = run("accounts", "list")
@@ -103,12 +116,20 @@ def test_a_command_whose_output_is_closed_still_saves(ledger):
 
 
 @pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs /dev/full")
-@pytest.mark.parametrize("args", [["txn", "show", "7"], ["desktop", "snapshot", "--cached"]])
-def test_output_that_cannot_be_written_is_never_a_success(ledger, args):
+@pytest.mark.parametrize(
+    ("full", "args"),
+    [
+        ("stdout", ["txn", "show", "7"]),
+        ("stdout", ["desktop", "snapshot", "--cached"]),
+        ("stderr", ["txn", "show", "99999"]),
+    ],
+)
+def test_output_that_cannot_be_written_is_never_a_success(ledger, full, args):
     results = []
     for how in (("-m", "marketpulse"), ("-c", ORDINARY)):
-        with open("/dev/full", "w") as full:
-            result = subprocess.run([sys.executable, *how, *args], stdout=full, stderr=subprocess.PIPE, timeout=60)
-        results.append((result.returncode, result.stderr))
+        with open("/dev/full", "w") as unwritable:
+            streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, full: unwritable}
+            result = subprocess.run([sys.executable, *how, *args], timeout=60, **streams)
+        results.append((result.returncode, result.stdout, result.stderr))
     assert results[0] == results[1]
     assert results[0][0] != 0

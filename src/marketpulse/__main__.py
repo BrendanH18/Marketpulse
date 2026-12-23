@@ -16,8 +16,13 @@ ONE_SHOT = frozenset(
 )
 
 
+def is_one_shot(args: list[str]) -> bool:
+    # `watch live` goes on until it's stopped, so what each round allocates has to be collected.
+    return bool(args) and args[0] in ONE_SHOT and args[:2] != ["watch", "live"]
+
+
 def run() -> None:
-    if sys.argv[1:2] and sys.argv[1] in ONE_SHOT:
+    if is_one_shot(sys.argv[1:]):
         run_once()
     main(prog_name="marketpulse")
 
