@@ -2,11 +2,10 @@
  "schema_version": 1,
  "source": {
   "before": "24d1617",
-  "after": "the commit that added this file"
- },
- "run": {
-  "date": "2026-12-22",
-  "url": "https://github.com/BrendanH18/Marketpulse/actions/runs/51203487660"
+  "after": {
+   "model_code": "097674f",
+   "window": "229b47b"
+  }
  },
  "model_code": {
   "environment": "Swift 6.2 -O, Linux x86_64, 4 vCPU, Boat sandbox",
@@ -221,290 +220,309 @@
  "window": {
   "environment": "Swift -O, macos-26 GitHub runner, arm64, 5,000 fictional entries, a 1,024 x 680 point window",
   "each_value": "median processor time of the main thread over 5 to 7 samples in one run; runs alternate",
+  "run": {
+   "date": "2026-12-22",
+   "url": "https://github.com/BrendanH18/Marketpulse/actions/runs/51219368955"
+  },
   "runs": {
    "before": [
     {
      "overview": {
-      "same_payload_ms": 39.8,
-      "refresh_ms": 62.0,
-      "switch_ms": 10.4
+      "same_payload_ms": 50.8,
+      "refresh_ms": 63.9,
+      "switch_ms": 8.8
      },
      "holdings": {
-      "same_payload_ms": 68.7,
-      "refresh_ms": 212.8,
-      "switch_ms": 433.2
+      "same_payload_ms": 68.2,
+      "refresh_ms": 167.2,
+      "switch_ms": 366.9
      },
      "allocation": {
-      "same_payload_ms": 32.0,
-      "refresh_ms": 56.6,
-      "switch_ms": 97.2
+      "same_payload_ms": 21.2,
+      "refresh_ms": 43.6,
+      "switch_ms": 94.3
      },
      "activity": {
-      "same_payload_ms": 144.8,
-      "refresh_ms": 240.2,
-      "switch_ms": 470.4
+      "same_payload_ms": 103.7,
+      "refresh_ms": 207.9,
+      "switch_ms": 454.3
      },
      "accounts": {
-      "same_payload_ms": 15.3,
-      "refresh_ms": 45.3,
-      "switch_ms": 132.5
+      "same_payload_ms": 17.1,
+      "refresh_ms": 26.0,
+      "switch_ms": 125.3
      },
      "watchlist": {
-      "same_payload_ms": 29.1,
-      "refresh_ms": 74.8,
-      "switch_ms": 133.0
+      "same_payload_ms": 14.6,
+      "refresh_ms": 49.6,
+      "switch_ms": 83.9
      },
      "income": {
-      "same_payload_ms": 25.3,
-      "refresh_ms": 41.2,
-      "switch_ms": 59.3
+      "same_payload_ms": 17.0,
+      "refresh_ms": 29.6,
+      "switch_ms": 54.3
      },
      "tax": {
-      "same_payload_ms": 93.8,
-      "refresh_ms": 284.2,
-      "switch_ms": 512.8
+      "same_payload_ms": 115.3,
+      "refresh_ms": 292.4,
+      "switch_ms": 394.6
      },
      "automation": {
-      "same_payload_ms": 31.7,
-      "refresh_ms": 99.8,
-      "switch_ms": 189.2
+      "same_payload_ms": 28.9,
+      "refresh_ms": 115.5,
+      "switch_ms": 131.9
      }
     },
     {
      "overview": {
-      "same_payload_ms": 47.3,
-      "refresh_ms": 70.9,
-      "switch_ms": 12.0
+      "same_payload_ms": 33.5,
+      "refresh_ms": 51.6,
+      "switch_ms": 14.3
      },
      "holdings": {
-      "same_payload_ms": 58.3,
-      "refresh_ms": 135.8,
-      "switch_ms": 479.1
+      "same_payload_ms": 38.6,
+      "refresh_ms": 111.0,
+      "switch_ms": 225.2
      },
      "allocation": {
-      "same_payload_ms": 19.0,
-      "refresh_ms": 46.5,
-      "switch_ms": 67.8
+      "same_payload_ms": 15.2,
+      "refresh_ms": 37.6,
+      "switch_ms": 54.5
      },
      "activity": {
-      "same_payload_ms": 82.2,
-      "refresh_ms": 175.5,
-      "switch_ms": 329.3
+      "same_payload_ms": 108.6,
+      "refresh_ms": 154.9,
+      "switch_ms": 248.3
      },
      "accounts": {
-      "same_payload_ms": 11.0,
-      "refresh_ms": 40.0,
-      "switch_ms": 75.3
+      "same_payload_ms": 8.2,
+      "refresh_ms": 39.1,
+      "switch_ms": 67.7
      },
      "watchlist": {
-      "same_payload_ms": 15.3,
-      "refresh_ms": 59.1,
-      "switch_ms": 84.4
+      "same_payload_ms": 15.0,
+      "refresh_ms": 58.7,
+      "switch_ms": 78.0
      },
      "income": {
-      "same_payload_ms": 14.3,
-      "refresh_ms": 44.9,
+      "same_payload_ms": 13.3,
+      "refresh_ms": 38.0,
       "switch_ms": 37.9
      },
      "tax": {
-      "same_payload_ms": 81.3,
-      "refresh_ms": 202.8,
-      "switch_ms": 364.4
+      "same_payload_ms": 57.1,
+      "refresh_ms": 159.1,
+      "switch_ms": 221.0
      },
      "automation": {
-      "same_payload_ms": 20.7,
-      "refresh_ms": 79.4,
-      "switch_ms": 113.8
+      "same_payload_ms": 22.5,
+      "refresh_ms": 75.7,
+      "switch_ms": 94.4
      }
     },
     {
      "overview": {
-      "same_payload_ms": 34.1,
-      "refresh_ms": 63.7,
-      "switch_ms": 14.2
+      "same_payload_ms": 32.9,
+      "refresh_ms": 60.9,
+      "switch_ms": 16.8
      },
      "holdings": {
-      "same_payload_ms": 59.2,
-      "refresh_ms": 131.6,
-      "switch_ms": 339.6
+      "same_payload_ms": 36.3,
+      "refresh_ms": 107.0,
+      "switch_ms": 238.0
      },
      "allocation": {
-      "same_payload_ms": 17.5,
-      "refresh_ms": 44.4,
-      "switch_ms": 59.8
+      "same_payload_ms": 14.7,
+      "refresh_ms": 32.2,
+      "switch_ms": 43.8
      },
      "activity": {
-      "same_payload_ms": 90.7,
-      "refresh_ms": 183.7,
-      "switch_ms": 316.7
+      "same_payload_ms": 75.3,
+      "refresh_ms": 156.0,
+      "switch_ms": 264.0
      },
      "accounts": {
-      "same_payload_ms": 10.3,
-      "refresh_ms": 27.4,
-      "switch_ms": 76.8
+      "same_payload_ms": 9.3,
+      "refresh_ms": 39.7,
+      "switch_ms": 75.4
      },
      "watchlist": {
-      "same_payload_ms": 22.8,
-      "refresh_ms": 55.7,
-      "switch_ms": 88.8
+      "same_payload_ms": 17.4,
+      "refresh_ms": 54.0,
+      "switch_ms": 79.0
      },
      "income": {
-      "same_payload_ms": 13.6,
-      "refresh_ms": 32.7,
-      "switch_ms": 47.4
+      "same_payload_ms": 9.8,
+      "refresh_ms": 35.1,
+      "switch_ms": 43.4
      },
      "tax": {
-      "same_payload_ms": 73.0,
-      "refresh_ms": 191.0,
-      "switch_ms": 267.4
+      "same_payload_ms": 54.8,
+      "refresh_ms": 168.1,
+      "switch_ms": 200.1
      },
      "automation": {
-      "same_payload_ms": 25.4,
-      "refresh_ms": 76.5,
-      "switch_ms": 118.8
+      "same_payload_ms": 18.1,
+      "refresh_ms": 63.1,
+      "switch_ms": 82.8
      }
     }
    ],
    "after": [
     {
      "overview": {
-      "same_payload_ms": 6.7,
-      "refresh_ms": 15.4,
-      "switch_ms": 15.7
+      "same_payload_ms": 4.9,
+      "refresh_ms": 25.1,
+      "switch_ms": 11.3
+     },
+     "performance": {
+      "same_payload_ms": 4.7,
+      "refresh_ms": 18.4,
+      "switch_ms": 50.1
      },
      "holdings": {
-      "same_payload_ms": 6.7,
-      "refresh_ms": 19.3,
-      "switch_ms": 275.6
+      "same_payload_ms": 5.0,
+      "refresh_ms": 30.9,
+      "switch_ms": 270.4
      },
      "allocation": {
-      "same_payload_ms": 5.9,
-      "refresh_ms": 18.7,
-      "switch_ms": 65.8
+      "same_payload_ms": 4.5,
+      "refresh_ms": 22.2,
+      "switch_ms": 63.0
      },
      "activity": {
-      "same_payload_ms": 6.3,
-      "refresh_ms": 15.8,
-      "switch_ms": 230.6
+      "same_payload_ms": 4.6,
+      "refresh_ms": 30.0,
+      "switch_ms": 171.6
      },
      "accounts": {
-      "same_payload_ms": 5.7,
-      "refresh_ms": 18.3,
-      "switch_ms": 88.7
+      "same_payload_ms": 5.6,
+      "refresh_ms": 20.3,
+      "switch_ms": 85.2
      },
      "watchlist": {
-      "same_payload_ms": 5.3,
-      "refresh_ms": 18.1,
-      "switch_ms": 103.3
+      "same_payload_ms": 4.8,
+      "refresh_ms": 30.7,
+      "switch_ms": 104.6
      },
      "income": {
-      "same_payload_ms": 5.2,
-      "refresh_ms": 19.4,
-      "switch_ms": 43.0
-     },
-     "tax": {
-      "same_payload_ms": 7.5,
-      "refresh_ms": 20.2,
-      "switch_ms": 263.9
-     },
-     "automation": {
-      "same_payload_ms": 11.2,
-      "refresh_ms": 32.3,
-      "switch_ms": 110.5
-     }
-    },
-    {
-     "overview": {
-      "same_payload_ms": 5.5,
-      "refresh_ms": 17.3,
-      "switch_ms": 15.0
-     },
-     "holdings": {
-      "same_payload_ms": 6.4,
-      "refresh_ms": 20.1,
-      "switch_ms": 231.3
-     },
-     "allocation": {
-      "same_payload_ms": 5.3,
-      "refresh_ms": 18.3,
-      "switch_ms": 58.7
-     },
-     "activity": {
-      "same_payload_ms": 7.0,
-      "refresh_ms": 22.6,
-      "switch_ms": 209.5
-     },
-     "accounts": {
-      "same_payload_ms": 8.5,
-      "refresh_ms": 15.3,
-      "switch_ms": 92.4
-     },
-     "watchlist": {
-      "same_payload_ms": 6.7,
-      "refresh_ms": 18.7,
-      "switch_ms": 98.8
-     },
-     "income": {
-      "same_payload_ms": 8.1,
-      "refresh_ms": 20.6,
-      "switch_ms": 42.9
+      "same_payload_ms": 4.1,
+      "refresh_ms": 27.3,
+      "switch_ms": 53.8
      },
      "tax": {
       "same_payload_ms": 5.8,
-      "refresh_ms": 20.7,
-      "switch_ms": 263.9
+      "refresh_ms": 27.7,
+      "switch_ms": 208.5
      },
      "automation": {
-      "same_payload_ms": 10.6,
-      "refresh_ms": 35.3,
-      "switch_ms": 109.5
+      "same_payload_ms": 37.6,
+      "refresh_ms": 39.8,
+      "switch_ms": 93.8
      }
     },
     {
      "overview": {
-      "same_payload_ms": 5.5,
-      "refresh_ms": 18.2,
-      "switch_ms": 10.2
+      "same_payload_ms": 4.5,
+      "refresh_ms": 30.2,
+      "switch_ms": 26.5
+     },
+     "performance": {
+      "same_payload_ms": 4.4,
+      "refresh_ms": 29.1,
+      "switch_ms": 39.6
      },
      "holdings": {
-      "same_payload_ms": 6.6,
-      "refresh_ms": 21.9,
-      "switch_ms": 239.5
+      "same_payload_ms": 4.6,
+      "refresh_ms": 19.5,
+      "switch_ms": 245.5
      },
      "allocation": {
-      "same_payload_ms": 7.2,
-      "refresh_ms": 20.7,
-      "switch_ms": 59.5
+      "same_payload_ms": 4.4,
+      "refresh_ms": 30.9,
+      "switch_ms": 53.4
      },
      "activity": {
-      "same_payload_ms": 6.4,
-      "refresh_ms": 24.2,
-      "switch_ms": 242.1
+      "same_payload_ms": 4.6,
+      "refresh_ms": 31.1,
+      "switch_ms": 169.7
      },
      "accounts": {
-      "same_payload_ms": 5.4,
-      "refresh_ms": 18.5,
-      "switch_ms": 76.2
+      "same_payload_ms": 5.1,
+      "refresh_ms": 32.1,
+      "switch_ms": 86.6
      },
      "watchlist": {
-      "same_payload_ms": 7.6,
-      "refresh_ms": 17.4,
-      "switch_ms": 142.3
+      "same_payload_ms": 5.5,
+      "refresh_ms": 24.3,
+      "switch_ms": 100.3
      },
      "income": {
-      "same_payload_ms": 5.6,
-      "refresh_ms": 20.5,
-      "switch_ms": 47.1
+      "same_payload_ms": 4.5,
+      "refresh_ms": 28.1,
+      "switch_ms": 53.2
      },
      "tax": {
-      "same_payload_ms": 6.7,
-      "refresh_ms": 23.1,
-      "switch_ms": 318.3
+      "same_payload_ms": 5.9,
+      "refresh_ms": 36.6,
+      "switch_ms": 205.3
      },
      "automation": {
-      "same_payload_ms": 17.7,
-      "refresh_ms": 36.3,
-      "switch_ms": 117.8
+      "same_payload_ms": 45.4,
+      "refresh_ms": 37.5,
+      "switch_ms": 106.6
+     }
+    },
+    {
+     "overview": {
+      "same_payload_ms": 4.4,
+      "refresh_ms": 18.3,
+      "switch_ms": 23.0
+     },
+     "performance": {
+      "same_payload_ms": 4.4,
+      "refresh_ms": 29.4,
+      "switch_ms": 42.9
+     },
+     "holdings": {
+      "same_payload_ms": 5.7,
+      "refresh_ms": 20.9,
+      "switch_ms": 317.3
+     },
+     "allocation": {
+      "same_payload_ms": 4.2,
+      "refresh_ms": 27.2,
+      "switch_ms": 57.8
+     },
+     "activity": {
+      "same_payload_ms": 5.2,
+      "refresh_ms": 18.4,
+      "switch_ms": 163.1
+     },
+     "accounts": {
+      "same_payload_ms": 4.8,
+      "refresh_ms": 31.5,
+      "switch_ms": 75.9
+     },
+     "watchlist": {
+      "same_payload_ms": 5.0,
+      "refresh_ms": 32.7,
+      "switch_ms": 113.0
+     },
+     "income": {
+      "same_payload_ms": 4.4,
+      "refresh_ms": 26.6,
+      "switch_ms": 51.8
+     },
+     "tax": {
+      "same_payload_ms": 6.2,
+      "refresh_ms": 30.3,
+      "switch_ms": 208.7
+     },
+     "automation": {
+      "same_payload_ms": 38.4,
+      "refresh_ms": 42.8,
+      "switch_ms": 116.2
      }
     }
    ]
