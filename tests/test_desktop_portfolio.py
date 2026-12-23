@@ -76,6 +76,7 @@ def test_the_parts_add_up_to_the_portfolio(tracker, portfolio):
         old = by(status["accounts"], "name")[row["name"]]
         assert (row["value"], row["day_change"]) == (old["value"], old["day_change"])
         assert row["weight"] == pytest.approx(old["weight"], abs=0.005)
+        assert row["holdings"] + row["cash"] == pytest.approx(row["value"], abs=0.011)
 
 
 def test_a_security_covers_every_active_account_that_holds_it(tracker, portfolio):
@@ -172,6 +173,7 @@ def test_a_missing_exchange_rate_is_said_and_never_counted_as_zero(tracker, port
     assert row["yield_on_cost_pct"] is None  # some of its income is in another currency
     account = by(payload["accounts"], "id")[tfsa.saved_id]
     assert account["cash"] is None and account["value"] is None and account["gain"] is not None
+    assert account["holdings"] is not None  # what it holds is priced: only its cash isn't
     assert by(payload["cash"], "currency")["NOK"]["value"] is None
     assert payload["flows"] is None
 
@@ -200,7 +202,7 @@ def test_what_each_account_values_differently_has_its_average_price(tracker, por
 def test_an_account_without_holdings_is_worth_a_known_zero(tracker, portfolio, store):
     empty = store.add_account(Account(name="Fictional empty"))
     row = by(desktop.snapshot(tracker)["accounts"], "id")[empty.saved_id]
-    assert (row["value"], row["cash"], row["gain"], row["gain_pct"]) == (0.0, 0.0, 0.0, None)
+    assert (row["value"], row["holdings"], row["cash"], row["gain"], row["gain_pct"]) == (0.0, 0.0, 0.0, 0.0, None)
 
 
 def test_flows_are_the_ones_returns_use(tracker, portfolio, store):
