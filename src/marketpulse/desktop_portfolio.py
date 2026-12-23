@@ -160,7 +160,17 @@ def holding_figures(positions: Sequence[PositionView], trailing: dict[str, float
         "weight": percent(sum(p.weight for p in positions)) if priced else None,
         "stale": any(p.stale for p in positions),
         "yield_on_cost_pct": percent(sum(trailing.values()) / native_book * 100) if comparable else None,
+        **year_range(positions, currency),
     }
+
+
+def year_range(positions: Sequence[PositionView], currency: str | None) -> dict:
+    """The listing's lowest and highest price in 52 weeks, as its saved quote has them. None unless the
+    quote is in the currency the holding is recorded in: only then do they compare with its cost."""
+    quote = positions[0].quote if positions and positions[0].kind is AssetKind.MARKET else None
+    low, high = (quote.week52_low, quote.week52_high) if quote and quote.currency == currency else (None, None)
+    known = low is not None and high is not None and 0 < low <= high
+    return {"week52_low": rounded(low, 6) if known else None, "week52_high": rounded(high, 6) if known else None}
 
 
 def unit_price(positions: Sequence[PositionView]) -> float | None:
@@ -180,13 +190,15 @@ def income_other(sums: dict[str, Sums], fx: FxRates) -> list[dict]:
 
 
 def cash_rows(view: PortfolioView) -> list[dict]:
-    """The cash of each account that tracks it. `amount` is in `currency`, and negative when overdrawn."""
+    """The cash of each account that tracks it. `amount` is in `currency`, and negative when overdrawn;
+    `rate` is what one unit of it is worth in the base currency."""
     return [
         {
             "account_id": c.account.saved_id,
             "currency": c.currency,
             "amount": money(c.amount),
             "value": money(c.amount_base),
+            "rate": rounded(view.fx.rate(c.currency), 6),
         }
         for c in view.cash
     ]

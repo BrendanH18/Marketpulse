@@ -98,6 +98,31 @@ def test_a_security_covers_every_active_account_that_holds_it(tracker, portfolio
     assert usd["yield_on_cost_pct"] is None  # it paid nothing, which isn't a yield of zero
 
 
+def test_the_52_week_range_comes_from_the_saved_quote(tracker, portfolio, store, fake):
+    tfsa, *_ = portfolio
+    fake.set_quote("CROSS.L", 20.0, 20.0, "GBP")
+    add_txn(store, tfsa, TxnType.BUY, ago(30), "CROSS.L", 1, 30, ccy="CAD")
+    tracker.valuation()
+    asked = len(fake.calls)
+    rows = by(desktop.cached_snapshot(tracker)["securities"])
+    assert len(fake.calls) == asked  # no request of its own
+    aapl = rows["AAPL"]
+    assert (aapl["week52_low"], aapl["week52_high"]) == pytest.approx((aapl["price"] * 0.8, aapl["price"] * 1.2))
+    # Unknown when the quote's currency isn't the one it cost, when nothing quotes it, and once it's sold.
+    for symbol in ("CROSS.L", "GIC-1", "SHOP.TO"):
+        assert (rows[symbol]["week52_low"], rows[symbol]["week52_high"]) == (None, None)
+
+
+def test_a_range_that_says_nothing_is_unknown(tracker, portfolio, store):
+    tracker.valuation()
+    quote = store.cached_quotes(["AAPL"])["AAPL"]
+    for low, high in ((None, 240.0), (160.0, None), (240.0, 160.0), (0.0, 240.0)):
+        store.cache_quotes([replace(quote, week52_low=low, week52_high=high)])
+        tracker.market.clear_cache()
+        row = by(desktop.cached_snapshot(tracker)["securities"])["AAPL"]
+        assert (row["week52_low"], row["week52_high"]) == (None, None)
+
+
 def test_a_closed_security_keeps_its_name_and_what_it_made(tracker, portfolio, store):
     desktop.snapshot(tracker)
     tracker.market.quotes(["SHOP.TO"])  # looked up once, while it was held
@@ -172,7 +197,9 @@ def test_a_missing_exchange_rate_is_said_and_never_counted_as_zero(tracker, port
     assert row["yield_on_cost_pct"] is None  # some of its income is in another currency
     account = by(payload["accounts"], "id")[tfsa.saved_id]
     assert account["cash"] is None and account["value"] is None and account["gain"] is not None
-    assert by(payload["cash"], "currency")["NOK"]["value"] is None
+    krone = by(payload["cash"], "currency")["NOK"]
+    assert krone["value"] is None and krone["rate"] is None
+    assert by(payload["cash"], "currency")["CAD"]["rate"] == 1.0
     assert payload["flows"] is None
 
 

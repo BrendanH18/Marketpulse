@@ -737,21 +737,24 @@ class DemoMarket(MarketData):
 
     def quotes(self, symbols, *, use_cache=True):
         data = {
-            "XEQT.TO": (34.82, 34.58, "CAD", "iShares Core Equity ETF Portfolio", "ETF"),
-            "VFV.TO": (143.26, 142.20, "CAD", "Vanguard S&P 500 Index ETF", "ETF"),
-            "AAPL": (228.40, 226.80, "USD", "Apple Inc.", "EQUITY"),
-            "MSFT": (428.75, 425.60, "USD", "Microsoft Corporation", "EQUITY"),
-            "NVDA": (138.20, 140.10, "USD", "NVIDIA Corporation", "EQUITY"),
-            "USDCAD=X": (1.36, 1.36, "CAD", "USD/CAD", "CURRENCY"),
+            # price, previous close, 52-week low and high
+            "XEQT.TO": (34.82, 34.58, 28.15, 35.02, "CAD", "iShares Core Equity ETF Portfolio", "ETF"),
+            "VFV.TO": (143.26, 142.20, 117.40, 145.10, "CAD", "Vanguard S&P 500 Index ETF", "ETF"),
+            "AAPL": (228.40, 226.80, 169.20, 237.50, "USD", "Apple Inc.", "EQUITY"),
+            "MSFT": (428.75, 425.60, 366.50, 468.35, "USD", "Microsoft Corporation", "EQUITY"),
+            "NVDA": (138.20, 140.10, 98.60, 152.90, "USD", "NVIDIA Corporation", "EQUITY"),
+            "USDCAD=X": (1.36, 1.36, None, None, "CAD", "USD/CAD", "CURRENCY"),
         }
         out = {}
         for sym in symbols:
             if sym in data:
-                price, prev, ccy, name, kind = data[sym]
+                price, prev, low, high, ccy, name, kind = data[sym]
                 out[sym] = Quote(
                     symbol=sym,
                     price=price,
                     prev_close=prev,
+                    week52_low=low,
+                    week52_high=high,
                     currency=ccy,
                     name=name,
                     instrument_type=kind,
