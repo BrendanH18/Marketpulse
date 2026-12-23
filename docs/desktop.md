@@ -164,7 +164,27 @@ design](design.md) explains how the window is laid out.
     it most, in dollars, and what the others and exchange rates add up to. **Latest activity** is
     your last five transactions, and **Mix** your asset classes with their targets. Click an
     account, a holding or a transaction to open it in its own workspace.
-- **Performance:** what your holdings have gained or lost on their cost.
+- **Performance:** how you got here, and how fast.
+  - The figure is your **gain**: your net worth less the money you put in, over all of your history. The
+    green line is your net worth and the grey one the money you put in, so the space between them is what
+    you gained. Point at a day, or move to it with the arrow keys, for what you had and what you had put
+    in by then. A shorter range adds your time-weighted return over it. In an account that doesn't track
+    its cash, a purchase counts as money put in, and a sale or a dividend as money taken out.
+  - **How you got to** your net worth is a statement that adds up to it: the money you put in less what you
+    took out, the gain on what you still hold and on what you sold, dividends and interest, and account
+    fees. Past sales use today's exchange rate, so their gain isn't the one in Tax, which uses each
+    trade's own.
+  - **Returns and risk:** your *money-weighted* return is what your own money earned, counting when you
+    added it. Your *time-weighted* return ignores when you added it, as a fund's does, so it's the one to
+    compare with a fund. Both are per year once there's a full year, and since the start before that. Your
+    largest drop comes with its dates and whether it has been made up, and volatility is how far your
+    returns swing around their average.
+  - **Month by month** gives the time-weighted return of each month and year. A star marks one that's only
+    partly covered, and ≈ one with no value saved close to its start or its end.
+  - A figure that can't be worked out is a dash with its reason: too few saved values, a missing exchange
+    rate, or deposits in an account that doesn't track its cash. When the saved values don't match your
+    ledger, such as after an import, the time-weighted return starts later and says since when;
+    `marketpulse backfill` works them out again.
 - **Holdings:** what you own and the cash beside it, under the account it's in. Each account has its
   total, and the last row adds everything up to your net worth. A row gives the quantity and the price
   of one, the value and its share of your net worth, the gain on cost, and today's change in dollars
@@ -206,12 +226,23 @@ design](design.md) explains how the window is laid out.
   symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't), **Counts as foreign property**, or **Doesn't count**. A
   listing linked to another with `marketpulse tax link` shares its pool's setting, so the
   sheet saves it on the pool symbol and says so.
-- **Allocation:** each asset class against the targets you set with **Set targets…**
-  (`marketpulse allocation --target`): its share now, its target, the drift in
-  percentage points, and the amount to add or reduce to reach the target at today's
-  prices. Two bars, one over the other, compare the mix now with the mix you aim for. When a negative balance, such as overdrawn cash,
-  puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. These are suggestions only; MarketPulse never places trades. Targets can't add
-  up to more than 100%; saving replaces them all, and clearing every field removes them.
+- **Allocation:** how far you are from your targets, and where new money should go.
+  - Set a target percentage for each asset class with **Set targets…** (`marketpulse allocation --target`).
+    The sheet adds them up as you type. They can't come to more than 100%, saving replaces them all, and
+    **Clear all** removes them. Without targets, Allocation shows your mix alone.
+  - The figure is how many points of your portfolio are in the wrong class: at 15.0 points off, 15.0% of it
+    would have to move to another class to match your targets. Two bars, one over the other, compare the mix
+    now with the mix you aim for. The table gives each class's value, its share now, its target, how far off
+    it is in percentage points, and the amount to add or reduce to reach the target at today's prices.
+    Click a class to see its holdings.
+  - **Put new money to work:** type an amount, and see how much of it to put in each class to get closest to
+    your targets without selling anything, the shares you would end up with, and how many points off you
+    would then be. **From my cash** does the same with cash you already have. When your targets come to less
+    than 100%, the part without a class is on a row of its own. **Record a buy…** opens the transaction form
+    for you to fill in. Escape clears the amount. It's `marketpulse allocation --invest` in the app.
+  - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
+    cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. Privacy
+    mode hides all of it.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
   Capital letters and accents make no difference.
   Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
@@ -375,8 +406,8 @@ contain the original data. The portfolio window has light and dark palettes
 
 Advanced asset definitions, editing a transfer's accounts, symbol, quantity or date,
 editing DRIPs, splits, and returns of capital (the app records and deletes them), and historical backfills
-remain in the CLI/TUI. Portfolio charts show net worth,
-which includes contributions; they are not a time-weighted return chart.
+remain in the CLI/TUI. The lines on Overview and Performance show net worth,
+which includes the money you add; for returns that leave it out, see **Returns and risk** in Performance.
 
 ## Keyboard and accessibility
 

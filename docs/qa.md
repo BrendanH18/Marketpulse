@@ -85,7 +85,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
    up to today's change. **Latest activity** shows + / − signs. **Mix** names each class beside its
    colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
-   its own workspace. **Performance** shows the same gain on cost.
+   its own workspace.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
@@ -432,17 +432,27 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     Alternative, in Everyday TFSA. Right-click it: **Update value…** to 3,800; the
     row shows 3,800 and "valued <today>". Right-click AAPL: there's no
     **Update value…**, and **Change asset class…** to Fund moves AAPL under Fund in
-    **Allocation**. Open **Allocation**: with no targets, it offers **Set targets…**. Enter
-    ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
-    ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
-    target, the drift, and "Add …" or "Reduce by …", and the note says these are
-    suggestions only. Two bars compare the mix now with the targets, a colour to each class.
-    Privacy mode hides the table and the bars.
+    **Allocation**. Open **Allocation**: with no targets, it shows the mix, adding up to the net
+    worth, and offers **Set targets…**. Enter ETF 70 and Equity 40: the total reads 110%, the
+    sheet says they can't pass 100% and Save is disabled. Enter ETF 60, Fixed Income 30: the bar
+    and the total follow, and the sheet says the other 10% has no target. Save: the figure says how
+    many points off the portfolio is, two bars compare the mix now with the targets, a colour to each
+    class, and the table lists each class with its value, its share now, its target, how far off it is,
+    and "Add …" or "Reduce by …". Its last row adds up to the net worth. Clicking a class opens Holdings
+    with that class alone. A note says these are suggestions only.
+    **Put new money to work:** type 1,000. The rows show how much to put in each class, adding up to
+    1,000 with a "No target" row, and the share each would end up with; the sentence says how many
+    points off you'd be instead of now. Type another digit: the rows stay until the new ones replace
+    them, with no spinner. Switch to **From my cash**, and enter more than Cash Account holds: it says
+    how much there is. Letters get "Enter a number, like 12.5." Escape empties the field. **Record a
+    buy…** opens a blank form set to Buy; cancel it, and Activity has nothing new. Privacy mode hides
+    the whole workspace but **Change targets…**.
     Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
     disappear, a note says why, the numbers stay, and no account in
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
-    offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
-    fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
+    shows the mix alone and offers **Set targets…** again. In the demo, Allocation shows the demo's
+    targets with the fictional GIC under Fixed Income, the planner works, and **Add asset**, **Change
+    targets…** and **Record a buy…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and
     the **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In
@@ -471,7 +481,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 28. **French.** Quit the QA app, then run `"$TMPDIR/marketpulse-qa/launch.sh" -AppleLanguages
     '(fr)' -AppleLocale fr_CA` (or set the system language to Français). Walk through
-    items 2–11, 17–25, 27 and 29. Every label, button, menu, tooltip, sheet, alert and
+    items 2–11, 17–25, 27, 29 and 30. Every label, button, menu, tooltip, sheet, alert and
     VoiceOver name reads in French, with no English left and no text truncated or
     overlapping. Amounts read like `1 234,56 $`, percentages like `5,25 %`, and dates are
     French. Account types show as CELI, REER, CELIAPP. A Tax note and an archived-account
@@ -494,15 +504,29 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     two sections side by side, and each filter bar is one line. Hide the sidebar with the button
     beside the window's own, and bring it back.
 
+30. **Performance.** "Working out your returns…" shows once, the first time. The figure is a gain with
+    a sign, "Gain since <date>", with "on $… you put in" under it; the green line is the net worth and the
+    grey one, named "Money you put in", steps on days money came in. Point at a day: "Net worth on
+    <day>", its value, and "with $… put in by then". 1M adds the time-weighted return "over 1 month" when
+    it's known. A line under the chart says daily values aren't being saved because archived account Old
+    RRSP still holds something. **How you got to $…** adds up, to the cent, from the money put in to its
+    last row, "Value, with archived accounts". Under **Returns and risk**, the money-weighted return is
+    "Since <date>. It's shown per year after a full year."; the time-weighted return, the largest drop and
+    the volatility are dashes that say why. In the demo, all four are known, and **Month by month** has a
+    star on its first and last month, explained under the table, with the year at its end. Record a
+    deposit in Cash Account: the page keeps its figures until the new ones are in, then the money put in is
+    higher and the gain the same. In privacy mode there's no line, amounts are "••••", also in the tooltips,
+    and percentages stay.
+
 Quit the QA app with ⌘Q when done.
 
 ## Screenshots from CI
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the packaged
 app, light and dark, at 800×680, 1200×850 (the size the window opens at) and 1440×900, plus a few
-states (a holding's details, a day pointed at on Overview, privacy mode, the demo, the Record
-Transaction sheet), on a fictional offline ledger, then Overview on an empty ledger, a new one and
-one with problems (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the
+states (a holding's details, a day pointed at on Overview and on Performance, a plan for new money, the
+targets sheet, privacy mode, the demo, the Record Transaction sheet), on a fictional offline ledger, then
+Overview, Performance and Allocation on an empty ledger, a new one and one with problems (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the
 window actually got. Download them with `gh run download <run-id> -n app-screenshots -D <dir>`; on a
 Mac, run `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
 terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for French.
@@ -525,6 +549,6 @@ menu bar. Then:
 
 ## Reporting
 
-Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–29 for a release) with
+Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–30 for a release) with
 PASS / FAIL / UNVERIFIED and evidence, then any bugs with exact steps to reproduce.
 Clean up with `rm -rf "$TMPDIR/marketpulse-qa"`.

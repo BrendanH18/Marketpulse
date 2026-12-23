@@ -88,6 +88,8 @@ for a day pointed at. The comment at its top has an example.
   meet it. `scripts/check_native_value_line.swift` checks that they stay 14 points apart on every
   range, at every width.
 - The figures keep the room of the widest day in the range, so nothing moves while pointing.
+- With two lines, each is named beside it, and pointing reads the first. Performance rests the gain on
+  the space between net worth and the money put in, and names the net worth when a day is pointed at.
 - `ValueLineWords.swift` words a change. Use `ValueChange` for any change in net worth: it's what
   says how much was added. A change that's mostly a deposit or a withdrawal is ink, not green or
   red.
@@ -126,6 +128,11 @@ buttons to their label.
 | Automation | Is it all still running? |
 
 An empty state is one sentence and one button where the first row would be, without an illustration.
+
+A figure that can't be worked out is "—", with the reason on the row's second line or in its tooltip.
+What's typed is answered beside the field: `Studio.caution` when it can't be used. An answer worked out as
+the reader types waits a quarter of a second and leaves the last one on screen until it's ready, without a
+spinner (`InvestPlanner`).
 
 A details panel is on the content's background beside the table, or in a sheet over it in a narrow window.
 It starts with the name and one figure at 28 points, then facts, then sections. A `DetailsFooter` at the

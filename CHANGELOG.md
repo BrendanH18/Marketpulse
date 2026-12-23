@@ -23,7 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
   your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
   or transfers and adjustments.
-- A **Performance** workspace in the Mac app, for now with the gain on cost.
+- A **Performance** workspace in the Mac app: your gain in dollars, with your net worth drawn over the
+  money you put in, and point at any day for both. A statement shows how the money you put in, your
+  gains, your income and your fees add up to what you have today. Under it, your money-weighted and
+  time-weighted returns, your largest drop and your volatility, each explained in a line, then the
+  return of every month. A figure that can't be worked out says why.
 - The Mac app's Overview puts your net worth on its own line, drawn from edge to edge. Point at a
   day, or move to it with the arrow keys, and the figure becomes that day's, with its change and
   what you recorded. The change over the range says how much of it is money you added or took out.
@@ -31,9 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your mix beside its targets. Click an account, a holding or a transaction to open it.
 - Point at the Mac app's income chart for a month's amount. Income adds the 12-month total and
   monthly average, with the current month drawn lighter as month to date.
-- Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
-  the contribution room used against the room available, and each account's share of net
-  worth.
+- Allocation in the Mac app says how far your mix is from your targets, in one figure, two bars and a
+  table that adds up. Click an asset class to see its holdings.
+- **Put new money to work** in the Mac app's Allocation: type an amount, and it shows how much to put in
+  each asset class to get closest to your targets without selling, and how close that is. It does the
+  same for cash you already have. It only suggests: nothing is recorded or traded.
+- Accounts in the Mac app shows the contribution room used against the room available, and each
+  account's share of net worth.
 - The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
   last run failed or any price or exchange rate came from the offline cache.
 - Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
