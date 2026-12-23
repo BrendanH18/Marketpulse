@@ -33,14 +33,16 @@ struct AllocationWorkspace: View {
           if rows.fitBars { bars(rows) }
         }
         ClassTable(rows: rows, complete: s.netWorth != nil, base: s.base, width: width - 2 * Studio.margin, show: show)
-        InvestPlanner(
-          classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin, ledger: ledger, values: values,
-          model: model, draft: draft, record: record)
-        LedgerNote(
-          String(
-            localized:
-              "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings."
-          ))
+        VStack(alignment: .leading, spacing: 8) {
+          InvestPlanner(
+            classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin, ledger: ledger,
+            values: values, model: model, draft: draft, record: record)
+          LedgerNote(
+            String(
+              localized:
+                "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings."
+            ))
+        }
       }
     }
   }
@@ -55,21 +57,19 @@ struct AllocationWorkspace: View {
     let figure =
       rows.holdNothing
       ? "—" : off.isNone ? String(localized: "On target") : String(localized: "\(off.points) points off")
-    return HStack(alignment: .firstTextBaseline, spacing: 20) {
-      LedgerFigure(title: String(localized: "Against your targets"), value: figure) {
-        if rows.holdNothing {
-          Text("Nothing is held in any class yet.").foregroundStyle(Studio.muted)
-        } else if rows.targeted < 99.95 {
-          let (total, rest) = (percent(rows.targeted), percent(100 - rows.targeted))
-          Text("Your targets add up to \(total). The other \(rest) has none.").foregroundStyle(Studio.muted)
-        } else if !off.isNone {
-          Text("\(off.share) of your portfolio would have to move to another class to match them.")
-            .foregroundStyle(Studio.muted)
-        }
+    return LedgerFigure(title: String(localized: "Against your targets"), value: figure) {
+      if rows.holdNothing {
+        Text("Nothing is held in any class yet.").foregroundStyle(Studio.muted)
+      } else if rows.targeted < 99.95 {
+        let (total, rest) = (percent(rows.targeted), percent(100 - rows.targeted))
+        Text("Your targets add up to \(total). The other \(rest) has none.").foregroundStyle(Studio.muted)
+      } else if !off.isNone {
+        Text("\(off.share) of your portfolio would have to move to another class to match them.")
+          .foregroundStyle(Studio.muted)
       }
-      Spacer(minLength: 0)
-      changeTargets
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .overlay(alignment: .topTrailing) { changeTargets }
   }
 
   private func percent(_ value: Double) -> String {

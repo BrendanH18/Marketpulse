@@ -160,7 +160,7 @@ private func checkCalendar() throws {
         [\(period("2025-12", 1, partial: true)),\(period("2026-01", -3.04)),\(period("2026-04", 0.5, approximate: true))]
         """)
   ).calendar
-  precondition(calendar.years == [2026, 2025] && calendar.cells.count == 5)
+  precondition(calendar.years == [2026, 2025] && calendar.monthly.count == 3 && calendar.yearly.count == 2)
   precondition(calendar.month(12, of: 2025)?.shown == "+1.0%" && calendar.month(1, of: 2026)?.shown == "-3.0%")
   precondition(calendar.month(4, of: 2026)?.shown == "≈ +0.5%" && calendar.total(2025)?.period.partial == true)
   // February had no value. November 2025 is before the first one, and May 2026 is still to come.

@@ -158,7 +158,7 @@ extension PerformanceReport {
     if let annual = moneyWeighted?.annualPct {
       return ReturnMeasure(
         String(localized: "Money-weighted return, per year"), annual,
-        detail: String(localized: "What your own money earned: it counts when you added it"))
+        detail: String(localized: "What your money earned, counting when you added it"))
     }
     let name = String(localized: "Money-weighted return")
     if let moneyWeighted, let period = moneyWeighted.periodPct {
@@ -186,7 +186,7 @@ extension PerformanceReport {
     }
     return ReturnMeasure(
       String(localized: "Time-weighted return, per year"), annual,
-      detail: String(localized: "Leaves out when you added money, so you can compare it with a fund's"),
+      detail: String(localized: "Ignores when you added money, as a fund's does"),
       help: String(localized: "\(Format.pct(timeWeighted.totalPct)) in all since \(since)"))
   }
 
@@ -296,5 +296,6 @@ struct ReturnCalendar {
     return first < number && number < last
   }
 
-  var cells: [Cell] { Array(months.values) + Array(totals.values) }
+  var monthly: [Cell] { Array(months.values) }
+  var yearly: [Cell] { Array(totals.values) }
 }

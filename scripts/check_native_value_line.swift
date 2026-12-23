@@ -190,6 +190,11 @@ private func checkAxes() {
   let money = points.map { ValuePoint(date: $0.date, value: 70_000)! }
   let spots = ValueLineGeometry([points, money], shown: 0..<397, size: size, block: block)
   precondition(spots.nameSpots([points, money], shown: 0..<397).map { $0.firstIsOver && $0.over < $0.under } == true)
+  // One along the bottom has its name over it, clear of the dates.
+  let little = points.map { ValuePoint(date: $0.date, value: 1_000)! }
+  let low = ValueLineGeometry([points, little], shown: 0..<397, size: size, block: block)
+  let under = low.nameSpots([points, little], shown: 0..<397)!.under
+  precondition(under < low.y(1_000) && under < low.plot.maxY - 10, "\(under) in \(low.plot)")
   precondition(spots.nameSpots([points, points], shown: 0..<397) == nil)
   precondition(spots.nameSpots([points], shown: 0..<397) == nil)
 }

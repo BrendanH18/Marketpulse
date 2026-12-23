@@ -291,15 +291,16 @@ private struct MonthByMonth: View {
   let width: CGFloat
 
   var body: some View {
-    let cells = calendar.cells
-    let widest = (cells.map { Studio.width(of: $0.shown, size: 13, weight: .semibold) }.max() ?? 0) + 2
+    let cells = calendar.monthly + calendar.yearly
+    let year = widest(calendar.yearly, weight: .semibold)
     let label = Studio.width(of: "2026", size: 13) + 2
-    let gaps = 13 * LedgerColumns<Column>.gap
+    let month = (width - 13 * LedgerColumns<Column>.gap - label - year) / 12
     LedgerSection(String(localized: "Month by month")) {
-      if (width - gaps - label - widest) / 12 >= widest - 2 {
-        across(label: label, total: widest)
+      // A figure may shrink a little (`LedgerCell`), but hardly.
+      if month >= 0.95 * widest(calendar.monthly, weight: .regular) {
+        across(label: label, total: year)
       } else {
-        down(column: max(widest, 48))
+        down(column: max(widest(cells, weight: .semibold), 48))
       }
       if cells.contains(where: \.period.partial) {
         LedgerNote("* " + String(localized: "Covers only part of that month or year."))
@@ -312,13 +313,16 @@ private struct MonthByMonth: View {
     }
   }
 
+  private func widest(_ cells: [ReturnCalendar.Cell], weight: NSFont.Weight) -> CGFloat {
+    (cells.map { Studio.width(of: $0.shown, size: 13, weight: weight) }.max() ?? 0) + 2
+  }
+
   @ViewBuilder private func across(label: CGFloat, total: CGFloat) -> some View {
     let months = (1...12).map { month in
       LedgerColumn<Column>(id: .month(month), title: Self.short[month - 1], alignment: .trailing)
     }
     let columns = LedgerColumns<Column>(
-      [.text(.name, String(localized: "Year"), width: label)] + months
-        + [.figure(.total, String(localized: "Whole year"), width: total)])
+      [.text(.name, "", width: label)] + months + [.figure(.total, String(localized: "Year"), width: total)])
     LedgerHeader(columns).padding(.top, 8)
     ForEach(calendar.years, id: \.self) { year in
       LedgerRow(columns) { column in
@@ -347,7 +351,7 @@ private struct MonthByMonth: View {
         }
       }
       LedgerRow(columns, strong: true) { column in
-        if case .year(let year) = column { self.year(year) } else { LedgerCell(String(localized: "Whole year")) }
+        if case .year(let year) = column { self.year(year) } else { LedgerCell(String(localized: "Year")) }
       }
     }
   }

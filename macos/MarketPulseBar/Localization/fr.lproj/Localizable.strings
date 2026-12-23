@@ -985,10 +985,10 @@
 "Returns and risk" = "Rendements et risque";
 "Money-weighted return" = "Rendement pondéré en dollars";
 "Money-weighted return, per year" = "Rendement pondéré en dollars, par an";
-"What your own money earned: it counts when you added it" = "Ce que votre argent a rapporté, selon le moment de vos ajouts";
+"What your money earned, counting when you added it" = "Tient compte du moment de vos ajouts";
 "Time-weighted return" = "Rendement pondéré dans le temps";
 "Time-weighted return, per year" = "Rendement pondéré dans le temps, par an";
-"Leaves out when you added money, so you can compare it with a fund's" = "Sans l’effet de vos ajouts : il se compare à celui d’un fonds";
+"Ignores when you added money, as a fund's does" = "Ignore le moment de vos ajouts, comme pour un fonds";
 "%@ in all since %@" = "%@ en tout depuis le %@";
 "Since %@. It's shown per year after a full year." = "Depuis le %@. Il s’affiche par an après une année complète.";
 "It can't be worked out from what's recorded so far." = "Ce qui est inscrit jusqu’ici ne permet pas de le calculer.";
@@ -1001,14 +1001,13 @@
 "Today it's at its highest point." = "Aujourd’hui, il est à son sommet.";
 "Comes with the time-weighted return" = "Vient avec le rendement pondéré dans le temps";
 "Volatility, per year" = "Volatilité, par an";
-"How far your returns swing around their average" = "L’ampleur des écarts de vos rendements autour de leur moyenne";
+"How far your returns swing around their average" = "L’écart de vos rendements autour de leur moyenne";
 "Needs two months with a value saved nearly every day" = "Demande deux mois avec une valeur enregistrée presque chaque jour";
 "To work them out again, run %@ in Terminal." = "Pour les recalculer, lancez %@ dans Terminal.";
 "Month by month" = "Mois par mois";
 "Time-weighted" = "Pondéré dans le temps";
 "Year" = "Année";
 "Month" = "Mois";
-"Whole year" = "Année entière";
 "Covers only part of that month or year." = "Ne couvre qu’une partie de ce mois ou de cette année.";
 "No value was saved close to its start or its end." = "Aucune valeur n’a été enregistrée près de son début ou de sa fin.";
 "No value was saved that month." = "Aucune valeur n’a été enregistrée ce mois-là.";
@@ -1017,11 +1016,11 @@
 
 /* ==== AllocationWorkspace.swift, AllocationFigures.swift, InvestPlanner.swift ==== */
 "%@ points off" = "%@ pts d’écart";
-"%@ of your portfolio would have to move to another class to match them." = "Il faudrait changer %@ de votre portefeuille de catégorie pour les atteindre.";
+"%@ of your portfolio would have to move to another class to match them." = "%@ de votre portefeuille devrait changer de catégorie pour les atteindre.";
 "Your targets add up to %@. The other %@ has none." = "Vos cibles totalisent %@. Le reste, %@, n’en a pas.";
 "Nothing is held in any class yet." = "Vous ne détenez encore rien dans ces catégories.";
 "Off target" = "Écart";
-"Show in Holdings" = "Afficher dans Positions";
+"Show in Holdings" = "Afficher dans Placements";
 "What has no price or no exchange rate isn't counted here." = "Ce qui n’a ni cours ni taux de change n’est pas compté ici.";
 "Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
 "Put new money to work" = "Investir une nouvelle somme";

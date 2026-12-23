@@ -291,7 +291,11 @@ struct ValueLineGeometry: Equatable {
     }
     let firstIsOver = main[widest.index].value >= other[widest.index].value
     let (upper, lower) = (reach(firstIsOver ? main : other), reach(firstIsOver ? other : main))
+    // Under the lower line, or just over it when that's where the dates are.
+    let under = lower.bottom + 14
+    let raised = under > plot.maxY - 10 && lower.top - upper.bottom > 34
     return NameSpots(
-      x: x, over: upper.top - 14, under: min(lower.bottom + 14, plot.maxY - 4), firstIsOver: firstIsOver)
+      x: x, over: upper.top - 14, under: raised ? lower.top - 14 : min(under, plot.maxY - 4),
+      firstIsOver: firstIsOver)
   }
 }

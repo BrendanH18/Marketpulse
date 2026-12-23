@@ -81,7 +81,8 @@ struct InvestPlanner: View {
   private var amount: some View {
     HStack(spacing: 6) {
       TextField("Amount to invest", text: $draft.amount, prompt: Text("Amount"))
-        .textFieldStyle(.plain).monospacedDigit().labelsHidden().onExitCommand { draft.amount = "" }
+        .textFieldStyle(.plain).monospacedDigit().labelsHidden().accessibilityLabel("Amount to invest")
+        .onExitCommand { draft.amount = "" }
       Text(verbatim: base).foregroundStyle(Studio.muted).accessibilityHidden(true)
     }
     .font(Studio.body).padding(.horizontal, 8).padding(.vertical, 5).frame(width: 150)

@@ -904,7 +904,8 @@ struct TargetsSheet: View {
         case .target:
           HStack(spacing: 5) {
             TextField("Target for \(option.localizedLabel) (%)", text: binding(option.key), prompt: Text("None"))
-              .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).monospacedDigit()
+              .labelsHidden().accessibilityLabel("Target for \(option.localizedLabel) (%)")
+              .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).monospacedDigit()
             Text(verbatim: "%").foregroundStyle(Studio.muted).accessibilityHidden(true)
           }.font(Studio.body)
         }
@@ -921,7 +922,8 @@ struct TargetsSheet: View {
 
   /// What's wrong with the targets, or what they leave out. Its room is kept, so the sheet stays the same size.
   private func message(total: Double, valid: Bool) -> some View {
-    Group {
+    ZStack(alignment: .topLeading) {
+      Color.clear
       if !valid {
         Text("Each target is a percentage from 0 to 100, and together they can't pass 100%.")
           .foregroundStyle(Studio.caution)
@@ -929,8 +931,7 @@ struct TargetsSheet: View {
         Text("The other \(percent(100 - total)) of your portfolio has no target.").foregroundStyle(Studio.muted)
       }
     }
-    .font(Studio.note).fixedSize(horizontal: false, vertical: true)
-    .frame(maxWidth: .infinity, minHeight: 28, alignment: .topLeading).padding(.top, 10)
+    .font(Studio.note).frame(height: 28).padding(.top, 10)
   }
 
   private func percent(_ value: Double) -> String {
