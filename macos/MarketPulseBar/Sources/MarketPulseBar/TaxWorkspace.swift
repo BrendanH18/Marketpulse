@@ -195,7 +195,8 @@ struct TaxWorkspace: View {
       ForEach(tax.room) { room in
         LedgerLine {
           VStack(alignment: .leading, spacing: 3) {
-            LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: room.words(privacy: page.privacy, used: true))
+            LedgerLabel(
+              DesktopAccount.typeLabel(room.accountType), detail: room.words(privacy: page.privacy, used: true))
             ForEach(missing(room), id: \.self) {
               Text(verbatim: $0).font(Studio.detail).foregroundStyle(Studio.caution)
                 .fixedSize(horizontal: false, vertical: true)

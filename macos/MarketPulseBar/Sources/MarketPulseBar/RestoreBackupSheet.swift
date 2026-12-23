@@ -85,7 +85,7 @@ struct RestoreBackupSheet: View {
   }
 
   private func shownDate(_ raw: String?) -> String {
-    raw.map(shownDay) ?? String(localized: "None")
+    raw.map { shownDay($0) } ?? String(localized: "None")
   }
 }
 

@@ -481,7 +481,7 @@ final class StatusModel: ObservableObject {
 
   private nonisolated static func snapshot(_ options: [String], held: LedgerEntries?) async throws -> LedgerSnapshot {
     let data = try await CLI.run(["desktop", "snapshot"] + options + (held?.arguments ?? []))
-    let snapshot = try LedgerSnapshot(decoding: data, held: held, day: shownDay)
+    let snapshot = try LedgerSnapshot(decoding: data, held: held, day: { shownDay($0) })
     guard snapshot.payload.version == 2 else {
       throw CLIError.failed(String(localized: "Unsupported desktop bridge version. Reinstall the app."))
     }

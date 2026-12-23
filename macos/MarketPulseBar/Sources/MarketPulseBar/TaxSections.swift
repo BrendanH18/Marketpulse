@@ -380,7 +380,7 @@ struct TaxPlanSection: View {
       case .denied: page.deniedCell(s.denied)
       case .gain:
         LedgerCell(gain(s), tint: s.gain == nil ? Studio.caution : Studio.change(s.gain, privacy: page.privacy))
-      case .clear: LedgerCell(s.clearDate.map(shownDay) ?? "—", tint: Studio.muted)
+      case .clear: LedgerCell(s.clearDate.map { shownDay($0) } ?? "—", tint: Studio.muted)
       case .sales, .proceeds: EmptyView()
       }
     }

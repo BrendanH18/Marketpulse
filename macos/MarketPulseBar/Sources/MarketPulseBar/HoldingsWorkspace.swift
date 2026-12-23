@@ -29,7 +29,7 @@ final class HoldingsDraft: ObservableObject {
   func book(_ payload: DesktopPayload, index: ActivityIndex?, ledger: Int, values: Int) -> HoldingsBook {
     let key = HoldingsBook.Key(ledger: ledger, values: values, privacy: payload.status.privacy)
     if let kept, kept.key == key { return kept }
-    let book = HoldingsBook(payload, index: index, key: key, day: shownDay)
+    let book = HoldingsBook(payload, index: index, key: key, day: { shownDay($0) })
     kept = book
     return book
   }
