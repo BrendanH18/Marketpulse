@@ -366,6 +366,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
         "LedgerSnapshot",
         "LedgerDerived",
         "ActivityIndex",
+        "CommandPaletteSearch",
         "TableSorting",
         "Localization",
     )

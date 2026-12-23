@@ -81,6 +81,7 @@ WORKSPACES = [  # in the sidebar's order
 ]  # fmt: skip
 APPEARANCES = ["light", "dark"]
 SIZES = ["800x680", "1200x850", "1440x900"]
+SYSTEM_MENUS = {"File": "Fichier", "Edit": "Édition", "View": "Présentation", "Help": "Aide"}  # macOS's own French
 DAYS = 400  # of price history; the first trade is a little after its start
 NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
 PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these
@@ -115,9 +116,11 @@ class State:
     steps: list[str]
     back: list[str]
     sheet: bool = False  # shoot the open sheet rather than the window
+    popover: bool = False  # shoot the menu bar item's popover
     widths: tuple[int, ...] = ()  # the widest one when empty
 
 
+FIND = 'menu Edit "Find Anything…"'
 # A line here is all a new state needs.
 STATES = [
     State(
@@ -133,6 +136,10 @@ STATES = [
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
+    State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
+    State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,)),
+    State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
+    State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True),
 ]
 
 
@@ -398,8 +405,11 @@ class Shooter:
     def drive(self, *args: str, check: bool = True) -> str:
         if args[0] == "workspace":
             args = ("menu", "Workspace", *args[1:])
-        if args[0] != "key":
-            args = (args[0], *(self.words.get(arg, arg) for arg in args[1:]))
+        if args[0] not in ("key", "type"):
+            command, words = args[0], [self.words.get(arg, arg) for arg in args[1:]]
+            if command == "menu" and self.words:
+                words[0] = SYSTEM_MENUS.get(args[1], words[0])
+            args = (command, *words)
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
@@ -431,11 +441,11 @@ class Shooter:
 
 
 def french() -> dict[str, str]:
-    """The app's own translations, and the names of the system's menus."""
+    """The app's own translations."""
     strings = ROOT / "macos" / "MarketPulseBar" / "Localization" / "fr.lproj" / "Localizable.strings"
     text = r'"((?:[^"\\]|\\.)*)"'
     pairs = re.findall(f"^{text} = {text};", strings.read_text(encoding="utf-8"), re.MULTILINE)
-    return {"File": "Fichier", "Help": "Aide", **dict(pairs)}
+    return dict(pairs)
 
 
 def shoot(
@@ -540,7 +550,8 @@ def shoot(
                                 # The next ones may still work.
                                 shooter.missed(name, str(e), view=state.name, **meta)
                             else:
-                                shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
+                                target = "sheet" if state.sheet else "popover" if state.popover else ""
+                                shooter.capture(name, target, note, view=state.name, **meta)
                             for step in state.back:
                                 shooter.drive(*shlex.split(step), check=False)
                                 shooter.settle()

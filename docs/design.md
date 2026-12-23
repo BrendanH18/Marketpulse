@@ -33,6 +33,7 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 | --- | --- | --- | --- |
 | `background` | `#ffffff` | `#1e1e1f` | Content |
 | `raised` | `#f4f4f6` | `#29292b` | Hovered row, field, segmented track |
+| `panel` | `#ffffff` | `#2e2e31` | What lies over the window: the command palette |
 | `text` | `#1d1d1f` | `#f1f1f3` | Text and figures |
 | `muted` | `#5f5f66` | `#a9a9b0` | Second lines, headers, axes |
 | `gain` | `#127a56` | `#5fcba4` | Your line, the headline when up, the gained part of a bar |
@@ -40,6 +41,7 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 | `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
 | `fill` | `#157356` | `#157356` | The prominent button, under a white label |
 | `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
+| `panelLine` | `#dcdce0` | `#4a4a4e` | The same on a panel, and around it |
 | `rule` | `#8b8b91` | `#77777e` | Total rules, reference ticks |
 
 Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
@@ -78,6 +80,27 @@ The value line runs the full width of the content area and the net worth figure 
 - **VoiceOver:** one adjustable element that speaks the day, its value and what was recorded.
 - **Reduce Motion:** nothing animates. Figures never animate while pointing.
 - **Privacy mode** hides the line and every amount.
+
+## Over the window
+
+**The command palette** (⌘K, `CommandPalette.swift`) is the one thing with a shadow. It's 556 points
+wide, 112 from the window's top, and doesn't dim what's behind it. Rows are 36 points: an icon, what
+it is, a muted detail, and at the end an amount or a shortcut. The chosen row has the system's
+selection colour. What it can do is listed in `CommandPaletteItems.swift`, in the menus' words: a new
+command goes in both. It finds things from what the app already has, never from the network, and it
+never saves: an entry typed in it opens the form.
+
+**The menu bar's popover** (`MenuBarPopover.swift`) is a page 320 points wide: the figure at 28 points,
+the last 30 days as on Overview, then ruled tables with totals. Its colours are the terminal theme's
+(`Palette`), as Settings says, made readable where the theme's own are too faint. Opening it waits for
+nothing, and it still works when only `status --json` answers.
+
+## Menus
+
+File is for the ledger (record, import, export, back up), View for how the window shows it (sidebar,
+details, amounts, refresh), Workspace for the ten workspaces, and Edit has **Find Anything…**. A command
+is in one menu, with its shortcut. Menu bar installs show no menus, so the toolbar's and the popover's
+**…** repeat the few they need.
 
 ## Layout
 

@@ -60,7 +60,8 @@ struct ActivityIndex: Sendable {
     return found
   }
 
-  private static func folded(_ text: String) -> [UInt8] {
+  /// Letters without case or accents, so that what's typed finds what's shown.
+  static func folded(_ text: String) -> [UInt8] {
     // Most entries are plain ASCII, where folding is only a matter of letter case.
     if text.utf8.allSatisfy({ $0 < 0x80 }) {
       return text.utf8.map { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) ? $0 | 0x20 : $0 }

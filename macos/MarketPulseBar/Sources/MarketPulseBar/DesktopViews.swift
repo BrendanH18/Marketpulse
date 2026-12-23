@@ -124,6 +124,7 @@ struct PortfolioWindow: View {
     }
     // Every workspace lays out in a 560-point detail column: 800 less the widest sidebar.
     .frame(minWidth: 800, minHeight: 680)
+    .overlay { CommandPalette(model: model, window: draft, palette: draft.palette, catalog: paletteCatalog) }
     .onGeometryChange(for: Bool.self) {
       $0.size.width >= Self.wide
     } action: { wide in
@@ -177,7 +178,12 @@ struct PortfolioWindow: View {
           })
       }
     }
-    .modifier(WindowRequests(model: model, draft: draft, presentWelcome: presentWelcome))
+    .modifier(
+      WindowRequests(
+        model: model, draft: draft, presentWelcome: presentWelcome, openPalette: openPalette,
+        toggleDetails: toggleDetails)
+    )
+    .onChange(of: detailsShowing, initial: true) { _, showing in model.menu.show(details: showing) }
   }
 
   /// Shows a requested welcome, or leaves the request pending until the open sheet closes:
@@ -194,22 +200,36 @@ struct PortfolioWindow: View {
     draft.sheet = .welcome
   }
 
+  // MARK: Command palette
+
+  /// Nothing opens over a sheet, and ⌘K again closes it.
+  private func openPalette() {
+    if draft.palette.isOpen {
+      draft.palette.close()
+    } else if draft.sheet == nil && !model.showImport {
+      draft.palette.open(paletteCatalog())
+    }
+  }
+
+  private func paletteCatalog() -> PaletteCatalog {
+    PaletteCatalog(model, details: detailsShowing, toggleDetails: toggleDetails)
+  }
+
+  // MARK: Toolbar
+
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    ToolbarItem { SearchButton(wide: draft.wide, action: openPalette) }
+    groupGap
     ToolbarItemGroup {
       PrivacyButton(model: model, menu: model.menu)
-      Button {
-        model.refresh()
-      } label: {
-        Image(systemName: "arrow.clockwise")
-      }
-      // Not disabled while one runs: the button would flicker on every timed refresh.
-      .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio")
+      RefreshButton(model: model)
       // Menu bar installs have no File menu, so the window offers the same commands.
       Menu {
         Button("Import CSV…") { model.chooseImport() }.needsEditing(model.menu)
         Button("Export Ledger…") { model.exportLedger() }.needsEditing(model.menu)
-        TerminalButton(model: model, menu: model.menu)
+        Button("Back Up Now") { model.backUp() }.needsEditing(model.menu)
         Divider()
+        TerminalButton(model: model, menu: model.menu)
         Button("Settings…") { model.showSettingsWindow() }
       } label: {
         Label("More", systemImage: "ellipsis")
@@ -235,7 +255,7 @@ struct PortfolioWindow: View {
           detailsShown.wrappedValue
             ? String(localized: "Hide details (⌥⌘I)") : String(localized: "Show details (⌥⌘I)")
         )
-        .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!selected)
+        .disabled(!selected)
       }
     }
   }
@@ -257,6 +277,11 @@ struct PortfolioWindow: View {
       get: { draft.wide && draft.hasDetails == true && showsDetails },
       // False when the panel is dragged shut, but also when it closes because nothing is selected.
       set: { if draft.wide && draft.hasDetails == true { showsDetails = $0 } })
+  }
+
+  /// For the View menu and the palette: nil while there's nothing to show the details of.
+  private var detailsShowing: Bool? {
+    draft.hasDetails == true ? (draft.wide ? showsDetails : draft.sheet == .details) : nil
   }
 
   private func toggleDetails() {
@@ -448,6 +473,8 @@ private struct WindowRequests: ViewModifier {
   @ObservedObject var model: StatusModel
   @ObservedObject var draft: PortfolioWindowDraft
   let presentWelcome: () -> Void
+  let openPalette: () -> Void
+  let toggleDetails: () -> Void
 
   func body(content: Content) -> some View {
     content
@@ -458,15 +485,23 @@ private struct WindowRequests: ViewModifier {
       }
       .onChange(of: model.workspaceRequest, initial: true) { _, request in
         guard let request else { return }
+        draft.palette.close()
         draft.section = request
         model.workspaceRequest = nil
       }
-      .onChange(of: model.transactionRequest, initial: true) { _, requested in
-        guard requested else { return }
-        model.transactionRequest = false
-        if draft.sheet == nil && !model.showImport { draft.record() }
+      .onChange(of: model.windowRequest, initial: true) { _, request in
+        guard let request else { return }
+        model.windowRequest = nil
+        // Never over a form the user is filling in.
+        let free = draft.sheet == nil && !model.showImport
+        switch request {
+        case .transaction: if free { draft.record() }
+        case .palette: openPalette()
+        case .details: if (free || draft.sheet == .details) && draft.hasDetails == true { toggleDetails() }
+        }
       }
       .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
+        if covered { draft.palette.close() }
         // A confirmation shown behind a sheet starts its countdown once the sheet has closed.
         model.holdMessage(.sheet, covered)
       }
@@ -476,6 +511,47 @@ private struct WindowRequests: ViewModifier {
           model.closeImport()
           presentWelcome()
         }, content: { ImportSheet(model: model) })
+  }
+}
+
+/// Looks like a field where there's room, as it opens one.
+private struct SearchButton: View {
+  let wide: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      if wide {
+        HStack(spacing: 6) {
+          Image(systemName: "magnifyingglass")
+          Text("Search")
+          Spacer(minLength: 0)
+          Text(verbatim: "⌘K").foregroundStyle(Studio.muted)
+        }
+        .frame(width: 164).padding(.horizontal, 4)
+      } else {
+        Image(systemName: "magnifyingglass")
+      }
+    }
+    .help("Find anything (⌘K)").accessibilityLabel("Find anything")
+  }
+}
+
+/// The arrow gives its place to a spinner while a refresh runs, so nothing beside it moves. Never disabled:
+/// it would flicker with every timed refresh.
+private struct RefreshButton: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    Button {
+      model.refresh()
+    } label: {
+      Image(systemName: "arrow.clockwise").opacity(model.loading ? 0 : 1)
+        .overlay { if model.loading { ProgressView().controlSize(.small) } }
+    }
+    .help(model.loading ? String(localized: "Refreshing…") : String(localized: "Refresh portfolio (⌘R)"))
+    .accessibilityLabel("Refresh portfolio")
+    .accessibilityValue(model.loading ? String(localized: "Refreshing…") : "")
   }
 }
 
@@ -490,7 +566,7 @@ private struct PrivacyButton: View {
     } label: {
       Image(systemName: privacy ? "eye.slash" : "eye")
     }
-    .help("Toggle privacy mode")
+    .help(privacy ? String(localized: "Show amounts (⇧⌘H)") : String(localized: "Hide amounts (⇧⌘H)"))
     .accessibilityLabel(privacy ? String(localized: "Show amounts") : String(localized: "Hide amounts"))
     .needsEditing(menu)
   }

@@ -84,7 +84,43 @@ struct ThemeInfo: Decodable, Hashable {
   let muted: String
 }
 
-/// Omarchy palette resolved to SwiftUI colors (Tokyo Night until the first payload arrives).
+extension ThemeInfo {
+  /// `hex`, or the nearest colour to it that can be read as small text on the theme's background (4.5:1):
+  /// many terminal themes have a muted or a red too faint for that.
+  func readable(_ hex: String) -> String {
+    let (ink, paper) = (Self.channels(hex), Self.channels(background))
+    let end = Self.contrast([1, 1, 1], paper) > Self.contrast([0, 0, 0], paper) ? 1.0 : 0
+    for step in 0..<20 {
+      let share = Double(step) / 20
+      let mixed = ink.map { $0 + (end - $0) * share }
+      if Self.contrast(mixed, paper) >= 4.5 {
+        return "#" + mixed.map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+      }
+    }
+    return end == 1 ? "#ffffff" : "#000000"
+  }
+
+  /// WCAG 2's contrast between two colours, from 1 to 21.
+  static func contrast(_ a: String, _ b: String) -> Double { contrast(channels(a), channels(b)) }
+
+  private static func contrast(_ a: [Double], _ b: [Double]) -> Double {
+    func luminance(_ colour: [Double]) -> Double {
+      let linear = colour.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+      return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+    let (x, y) = (luminance(a), luminance(b))
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+  }
+
+  /// Red, green and blue from 0 to 1, of a colour such as "#7aa2f7".
+  private static func channels(_ hex: String) -> [Double] {
+    let value = UInt32(hex.drop { $0 == "#" }, radix: 16) ?? 0
+    return [16, 8, 0].map { Double((value >> $0) & 0xff) / 255 }
+  }
+}
+
+/// The colours of the menu bar's popover: the terminal theme's (Tokyo Night until the first payload
+/// arrives), as Settings › Appearance and docs/desktop.md say. Everything else in the app has `Studio`'s.
 struct Palette {
   let dark: Bool
   let accent: Color
@@ -93,22 +129,32 @@ struct Palette {
   let background: Color
   let foreground: Color
   let muted: Color
-  let border: Color
+  /// Between rows.
+  let line: Color
+  /// Around a total.
+  let rule: Color
 
   init(_ info: ThemeInfo?) {
-    dark = info?.dark ?? true
-    accent = Color(hex: info?.accent ?? "#7aa2f7")
-    up = Color(hex: info?.up ?? "#9ece6a")
-    down = Color(hex: info?.down ?? "#f7768e")
-    background = Color(hex: info?.background ?? "#1a1b26")
-    foreground = Color(hex: info?.foreground ?? "#a9b1d6")
-    muted = Color(hex: info?.muted ?? "#565f89")
-    border = muted.opacity(0.3)
+    let theme =
+      info
+      ?? ThemeInfo(
+        name: "tokyo-night", dark: true, accent: "#7aa2f7", up: "#9ece6a", down: "#f7768e", background: "#1a1b26",
+        foreground: "#a9b1d6", muted: "#565f89")
+    dark = theme.dark
+    background = Color(hex: theme.background)
+    foreground = Color(hex: theme.readable(theme.foreground))
+    accent = Color(hex: theme.readable(theme.accent))
+    up = Color(hex: theme.readable(theme.up))
+    down = Color(hex: theme.readable(theme.down))
+    muted = Color(hex: theme.readable(theme.muted))
+    line = foreground.opacity(0.14)
+    rule = foreground.opacity(0.5)
   }
 
-  func trend(_ value: Double?) -> Color {
-    guard let value, value != 0 else { return muted }
-    return value > 0 ? up : down
+  /// A change's colour in a row, as `Studio.change`: ink when it's up, red when it's down.
+  func change(_ value: Double?, privacy: Bool) -> Color {
+    guard let value else { return muted }
+    return value < 0 && !privacy ? down : foreground
   }
 }
 
