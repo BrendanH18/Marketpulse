@@ -171,12 +171,6 @@ struct TransactionEntry {
 
   func isValid(locale: Locale = .current) -> Bool { problems(locale: locale).isEmpty }
 
-  /// What has to change first, or nil.
-  func validationMessage(locale: Locale = .current) -> String? {
-    let found = problems(locale: locale)
-    return Field.allCases.lazy.compactMap { found[$0] }.first
-  }
-
   /// What has to change before the entry can be saved, by the field it's about.
   func problems(locale: Locale = .current) -> [Field: String] {
     func positive(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? 0) > 0 }

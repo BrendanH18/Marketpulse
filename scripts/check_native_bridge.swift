@@ -464,7 +464,7 @@ struct NativeBridgeCheck {
     edited.currency = "EUR"
     let changed = EngineMessage.fxRateCurrencyChanged(from: "USD", to: "EUR")
     precondition(
-      edited.validationMessage(locale: us) == changed && changed.hasPrefix("This entry has an exchange rate"))
+      edited.problems(locale: us)[.fxRate] == changed && changed.hasPrefix("This entry has an exchange rate"))
     edited.fxRate = "1.47"
     precondition(edited.isValid(locale: us))
     var unrated = TransactionEntry(

@@ -32,8 +32,8 @@ just fetched before each launch. The app itself must not reach the network eithe
 
 macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
 windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
-Recording permissions. It takes about six minutes, or twelve with --all, and puts back the app's own defaults
-(dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
+Recording permissions. It takes about six minutes, or 12 to 15 with --all, and puts back the app's own
+defaults (dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
 `app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
 new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
 MARKETPULSE_CONFIG=DIR/config.toml.
