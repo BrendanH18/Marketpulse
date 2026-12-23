@@ -307,7 +307,7 @@ private func checkMessages() throws {
   for (output, shown) in [
     (
       "Error: Cannot sell 1,234.5 XEQT.TO — only 20 held in this account on 2026-10-01.\n",
-      "Can’t sell 1,234.5 XEQT.TO: only 20 held in this account on \(shownDay("2026-10-01", locale: locale))."
+      "Can't sell 1,234.5 XEQT.TO: only 20 held in this account on \(shownDay("2026-10-01", locale: locale))."
     ),
     ("Error: An account named 'Bob's TFSA' already exists.", "An account named “Bob's TFSA” already exists."),
     ("Error: Something the app doesn't know.\n", "Something the app doesn't know."), ("  No prefix ", "No prefix"),
@@ -1360,7 +1360,7 @@ private func checkForms(_ data: Data) throws {
   let mixed = reading(draft)
   let dollars = Recorded(mixed.entry.arguments())
   precondition(dollars.currency == "USD" && dollars.options["--fx-rate"] == "1.3612")
-  precondition(shown(mixed.summary) == dollars.said(names) && mixed.mixes?.contains("isn’t converted") == true)
+  precondition(shown(mixed.summary) == dollars.said(names) && mixed.mixes?.contains("isn't converted") == true)
   // Its field stays while the code in it is replaced.
   draft.fxRate = ""
   draft.symbol = "XEQT.TO"

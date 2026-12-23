@@ -240,7 +240,7 @@ private struct SecurityDetails: View {
 
   private var byAccount: some View {
     let columns = LedgerColumns<AccountColumn>([
-      .text(.name, String(localized: "Account")), .figure(.value, String(localized: "Value"), width: 88),
+      .text(.name, String(localized: "Account")), .figure(.value, String(localized: "Value"), width: 82),
     ])
     return LedgerSection(String(localized: "By account"), columns: columns) {
       ForEach(subject.positions) { p in

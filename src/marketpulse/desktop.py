@@ -34,8 +34,8 @@ from .desktop_portfolio import (
     income_other,
     late_rows,
     money,
+    per_unit,
     percent,
-    rounded,
     securities,
     with_todays,
 )
@@ -192,7 +192,7 @@ def _payload(
                 "asset_class": p.asset_class.label,
                 "kind": p.kind.value,
                 "quantity": p.quantity,
-                "average_cost": rounded(p.avg_cost, 6),  # per unit, in `currency`
+                "average_cost": per_unit(p.avg_cost),  # per unit, in `currency`
                 "price": p.price,
                 "currency": p.currency,
                 "value": money(p.value_base),

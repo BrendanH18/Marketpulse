@@ -341,9 +341,9 @@
 "To account" = "Vers le compte";
 "Currency of the price" = "Devise du prix";
 "Automatic" = "Automatique";
-"Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it’s the account’s." = "Laissez vide pour utiliser la devise dans laquelle le compte détient le titre, ou sinon sa devise de cotation. Sans titre, c’est celle du compte.";
+"Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it's the account's." = "Laissez vide pour utiliser la devise dans laquelle le compte détient le titre, ou sinon sa devise de cotation. Sans titre, c’est celle du compte.";
 "%@ holds %@ in %@." = "%1$@ détient %2$@ en %3$@.";
-"%@ holds %@ in %@. An entry in %@ isn’t converted, so its gain would be wrong." = "%1$@ détient %2$@ en %3$@. Une opération en %4$@ n’est pas convertie : le gain serait faux.";
+"%@ holds %@ in %@. An entry in %@ isn't converted, so its gain would be wrong." = "%1$@ détient %2$@ en %3$@. Une opération en %4$@ n’est pas convertie : le gain serait faux.";
 "Its currency is looked up when you save." = "Sa devise est déterminée à l’enregistrement.";
 "Save transaction" = "Enregistrer l’opération";
 "Transaction updated" = "Opération mise à jour";
@@ -790,7 +790,7 @@
 /* Ledger and tax issues (EngineMessage.issue) */
 "Sell of %@ %@ exceeds %@ held" = "La vente de %@ %@ dépasse les %@ détenus";
 "Transfer of %@ %@ exceeds %@ held" = "Le transfert de %@ %@ dépasse les %@ détenus";
-"Can’t sell %@ %@: only %@ held in this account on %@." = "Vente de %1$@ %2$@ impossible : ce compte n’en détenait que %3$@ le %4$@.";
+"Can't sell %@ %@: only %@ held in this account on %@." = "Vente de %1$@ %2$@ impossible : ce compte n’en détenait que %3$@ le %4$@.";
 "An account named “%@” already exists." = "Un compte nommé « %@ » existe déjà.";
 "transaction #%@ on %@ would no longer add up (%@)" = "l’opération nº %@ du %@ ne serait plus cohérente (%@)";
 "line %@ on %@ would no longer add up (%@)" = "la ligne %@, datée du %@, ne serait plus cohérente (%@)";
@@ -949,7 +949,7 @@
 "Your targets add up to %@. The other %@ has none." = "Vos cibles totalisent %@. Le reste, %@, n’en a pas.";
 "Nothing is held in any class yet." = "Vous ne détenez encore rien dans ces catégories.";
 "Off target" = "Écart";
-"Show in Holdings" = "Afficher dans Placements";
+"Show in Holdings" = "Voir dans Placements";
 "What has no price or no exchange rate isn't counted here." = "Ce qui n’a pas de cours ou de taux de change n’est pas compté ici.";
 "Some prices are out of date, so these amounts may be too." = "Certains cours ne sont pas à jour, et ces montants ne le sont peut-être pas non plus.";
 "Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
@@ -1062,7 +1062,7 @@
 "%lld results" = "%lld résultats";
 "Nothing matches “%@”." = "Aucun résultat pour « %@ ».";
 "Try a symbol, an account or what you want to do." = "Essayez un symbole, un compte ou ce que vous voulez faire.";
-"That isn’t a whole transaction yet." = "Cette opération est encore incomplète.";
+"That isn't a whole transaction yet." = "Cette opération est encore incomplète.";
 "Try “buy 10 xeqt 35.10” or “deposit 500 in tfsa”." = "Essayez « acheter 10 xeqt 35,10 » ou « dépôt 500 dans celi ».";
 "Recent" = "Récents";
 "Go to" = "Aller à";
@@ -1257,13 +1257,13 @@
 "Update value…" = "Mettre la valeur à jour…";
 "Record deposit…" = "Nouveau dépôt…";
 "Show account" = "Voir le compte";
-"Show in Activity" = "Afficher dans Activité";
+"Show in Activity" = "Voir dans Activité";
 "%@, in %lld accounts" = "%@, dans %lld comptes";
 "In %@" = "Dans %@";
 "In %lld accounts" = "Dans %lld comptes";
 "You no longer hold this." = "Vous ne détenez plus ce titre.";
 "No change today" = "Aucune variation aujourd’hui";
-"Your cost %@" = "Votre coût : %@";
+"Your cost %@" = "Coût : %@";
 "52-week range, in %@" = "52 semaines, en %@";
 "Now %@ %@, between %@ and %@ in 52 weeks" = "Maintenant %@ %@, entre %@ et %@ sur 52 semaines";
 "Average cost per unit" = "Coût moyen par unité";

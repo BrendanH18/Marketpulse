@@ -223,7 +223,7 @@ private struct PalettePanel: View {
     return VStack(alignment: .leading, spacing: 4) {
       Text(
         entry
-          ? String(localized: "That isn’t a whole transaction yet.")
+          ? String(localized: "That isn't a whole transaction yet.")
           : String(localized: "Nothing matches “\(palette.typed.trimmingCharacters(in: .whitespaces))”.")
       )
       .font(Studio.body)

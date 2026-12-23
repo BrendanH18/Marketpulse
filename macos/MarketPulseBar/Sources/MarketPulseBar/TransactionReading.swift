@@ -87,7 +87,7 @@ struct TransactionReading {
       if let code, code != currency, ["BUY", "SELL", "DRIP", "ROC"].contains(entry.type) {
         mixes = String(
           localized:
-            "\(name) holds \(symbol) in \(currency). An entry in \(code) isn’t converted, so its gain would be wrong.")
+            "\(name) holds \(symbol) in \(currency). An entry in \(code) isn't converted, so its gain would be wrong.")
       }
     }
     (self.heldIn, self.mixes) = (heldIn, mixes)

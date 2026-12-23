@@ -40,6 +40,11 @@ def percent(value: float | None) -> float | None:
     return rounded(value, 4)
 
 
+def per_unit(value: float | None) -> float | None:
+    """A price or an exchange rate. One coin can cost less than a millionth of a dollar."""
+    return rounded(value, 12)
+
+
 def total(values: Iterable[float | None]) -> float | None:
     """The sum, or None if any part is unknown: a partial sum would look complete."""
     known = 0.0
@@ -159,7 +164,7 @@ def holding_figures(positions: Sequence[PositionView], paid: dict[str, float]) -
     return {
         "currency": currency,
         "quantity": rounded(quantity, 8),
-        "average_cost": rounded(native_book / quantity, 6) if currency else None,
+        "average_cost": per_unit(native_book / quantity) if currency else None,
         "price": unit_price(positions) if currency else None,
         "value": money(value),
         "book": money(book),
@@ -182,7 +187,7 @@ def year_range(positions: Sequence[PositionView], currency: str | None) -> dict:
     quote = positions[0].quote if positions and positions[0].kind is AssetKind.MARKET else None
     low, high = (quote.week52_low, quote.week52_high) if quote and quote.currency == currency else (None, None)
     known = low is not None and high is not None and 0 < low <= high
-    return {"week52_low": rounded(low, 6) if known else None, "week52_high": rounded(high, 6) if known else None}
+    return {"week52_low": per_unit(low) if known else None, "week52_high": per_unit(high) if known else None}
 
 
 def unit_price(positions: Sequence[PositionView]) -> float | None:
@@ -210,7 +215,7 @@ def cash_rows(view: PortfolioView) -> list[dict]:
             "currency": c.currency,
             "amount": money(c.amount),
             "value": money(c.amount_base),
-            "rate": rounded(view.fx.rate(c.currency), 6),
+            "rate": per_unit(view.fx.rate(c.currency)),
         }
         for c in view.cash
     ]

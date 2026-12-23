@@ -127,6 +127,16 @@ def test_a_range_that_says_nothing_is_unknown(tracker, portfolio, store):
         assert (row["week52_low"], row["week52_high"]) == (None, None)
 
 
+def test_a_price_under_a_millionth_of_a_dollar_keeps_its_digits(tracker, portfolio, store, fake):
+    tfsa, *_ = portfolio
+    fake.set_quote("COIN-CAD", 0.0000001832, 0.0000001833, "CAD")
+    add_txn(store, tfsa, TxnType.BUY, ago(30), "COIN-CAD", 5_000_000, 0.0000001958)
+    payload = desktop.snapshot(tracker)
+    row = by(payload["securities"])["COIN-CAD"]
+    assert row["average_cost"] == by(payload["positions"])["COIN-CAD"]["average_cost"] == 0.0000001958
+    assert (row["week52_low"], row["week52_high"]) == pytest.approx((0.00000014656, 0.00000021984))
+
+
 def test_a_closed_security_keeps_its_name_and_what_it_made(tracker, portfolio, store):
     desktop.snapshot(tracker)
     tracker.market.quotes(["SHOP.TO"])  # looked up once, while it was held

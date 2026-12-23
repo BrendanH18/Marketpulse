@@ -1886,7 +1886,7 @@ enum EngineMessage {
         } ?? String(text)
       }
       let (sold, held, day) = (units(sale.1), units(sale.3), shownDay(String(sale.4), locale: locale))
-      return String(localized: "Can’t sell \(sold) \(String(sale.2)): only \(held) held in this account on \(day).")
+      return String(localized: "Can't sell \(sold) \(String(sale.2)): only \(held) held in this account on \(day).")
     }
     if let account = message.wholeMatch(of: #/An account named '(.+)' already exists\./#) {
       return String(localized: "An account named “\(String(account.1))” already exists.")
