@@ -128,7 +128,10 @@ struct ImportSheet: View {
       switch column {
       case .line: LedgerCell(line.formatted(.number.grouping(.never)), spoken: String(localized: "Line \(line)"))
       case .reason:
-        Text(verbatim: reason.startingALine).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        // The engine ends some of its reasons with a period and not others.
+        Text(verbatim: reason.startingALine + (reason.hasSuffix(".") ? "" : ".")).fixedSize(
+          horizontal: false, vertical: true
+        ).textSelection(.enabled)
       case .value: LedgerCell(value ?? "—", tint: Studio.muted).help(value ?? "")
       }
     }

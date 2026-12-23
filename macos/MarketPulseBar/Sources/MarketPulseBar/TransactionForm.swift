@@ -374,6 +374,13 @@ struct TransactionSheet: View {
 private struct TransactionTypePicker: View {
   @Binding var type: String
 
+  /// The type chosen in the menu, by its short name when the full one would push the others off the sheet.
+  private var chosen: String? {
+    guard !TransactionEntry.usualTypes.contains(type) else { return nil }
+    let title = TransactionEntry.title(type)
+    return title.count > 20 ? TransactionEntry.label(type) : title
+  }
+
   var body: some View {
     let usual = TransactionEntry.usualTypes
     let others = TransactionEntry.types.filter { !usual.contains($0) }
@@ -386,7 +393,7 @@ private struct TransactionTypePicker: View {
           ForEach(others, id: \.self) { Text(verbatim: TransactionEntry.title($0)).tag($0) }
         }.pickerStyle(.inline).labelsHidden()
       } label: {
-        Text(verbatim: usual.contains(type) ? String(localized: "More") : TransactionEntry.title(type))
+        Text(verbatim: chosen ?? String(localized: "More"))
       }
       .fixedSize().help("Other types of transaction").accessibilityLabel("Other types of transaction")
       .accessibilityValue(usual.contains(type) ? "" : TransactionEntry.title(type))

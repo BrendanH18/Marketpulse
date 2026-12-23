@@ -327,7 +327,7 @@
 "new shares for every" = "actions pour";
 "Old shares" = "Anciennes actions";
 "held" = "détenues";
-"For a 2-for-1 split, enter 2 and 1; for a 1-for-10 consolidation, 1 and 10." = "Pour un fractionnement de 2 pour 1, entrez 2 et 1; pour un regroupement de 1 pour 10, 1 et 10.";
+"For a 2-for-1 split, enter 2 and 1; for a 1-for-10 consolidation, 1 and 10." = "Pour un fractionnement de 2 pour 1, saisissez 2 et 1; pour un regroupement de 1 pour 10, 1 et 10.";
 "%@ %@ become %@, at the same total cost base." = "%@ %@ deviennent %@, au même PBR total.";
 "For tax, this counts as selling at the market price that day, and a loss is denied." = "Pour l’impôt, c’est une vente au cours du jour, et une perte est refusée.";
 "For tax, the new cost base is the market price that day." = "Pour l’impôt, le nouveau PBR est le cours du jour.";
@@ -375,7 +375,7 @@
 
 /* Contribution room sheet */
 "It's in CRA My Account and on your notice of assessment." = "Le montant figure dans Mon dossier de l’ARC et sur votre avis de cotisation.";
-"Enter the amount from CRA. It can be zero or less." = "Entrez le montant de l’ARC. Il peut être nul ou négatif.";
+"Enter the amount from CRA. It can be zero or less." = "Saisissez le montant de l’ARC. Il peut être nul ou négatif.";
 "On January 1," = "Au 1er janvier";
 "Room in CAD" = "Droits en CAD";
 "Replaces the room you entered before: %@ on January 1, %@." = "Remplace les droits entrés auparavant : %@ au 1er janvier %@.";
@@ -384,9 +384,9 @@
 "FHSA contribution room saved" = "Droits de cotisation CELIAPP enregistrés";
 "RRSP contribution room saved" = "Droits de cotisation REER enregistrés";
 "Contribution room saved" = "Droits de cotisation enregistrés";
-"Each new year's limit is added for you, and withdrawals are added back the following January. Deposits to your TFSA accounts are subtracted. Enter a negative amount if you've over-contributed." = "Le plafond de chaque nouvelle année est ajouté pour vous, et les retraits sont rajoutés en janvier suivant. Les dépôts dans vos comptes CELI sont soustraits. Entrez un montant négatif en cas de cotisation excédentaire.";
+"Each new year's limit is added for you, and withdrawals are added back the following January. Deposits to your TFSA accounts are subtracted. Enter a negative amount if you've over-contributed." = "Le plafond de chaque nouvelle année est ajouté pour vous, et les retraits sont rajoutés en janvier suivant. Les dépôts dans vos comptes CELI sont soustraits. Saisissez un montant négatif en cas de cotisation excédentaire.";
 "Each year's $8,000 is added for you, with up to $8,000 of unused room carried forward and the $40,000 lifetime limit applied. Deposits to your FHSA accounts are subtracted." = "Les 8 000 $ de chaque année sont ajoutés pour vous, avec un report d’au plus 8 000 $ de droits inutilisés et le plafond à vie de 40 000 $. Les dépôts dans vos comptes CELIAPP sont soustraits.";
-"RRSP room doesn't grow on its own here: enter the new figure from each year's notice of assessment. Deposits to your RRSP accounts are subtracted." = "Ici, les droits REER n’augmentent pas d’eux-mêmes : entrez le nouveau montant de chaque avis de cotisation. Les dépôts dans vos comptes REER sont soustraits.";
+"RRSP room doesn't grow on its own here: enter the new figure from each year's notice of assessment. Deposits to your RRSP accounts are subtracted." = "Ici, les droits REER n’augmentent pas d’eux-mêmes : saisissez le nouveau montant de chaque avis de cotisation. Les dépôts dans vos comptes REER sont soustraits.";
 
 /* Price alert sheet */
 "Tell me at" = "M’avertir à";
@@ -404,8 +404,8 @@
 "The principal is recorded as a purchase on this day." = "Le capital est inscrit comme un achat à cette date.";
 "It earns interest until then." = "Il rapporte des intérêts jusque-là.";
 "What it was worth when you acquired it. You can record a new value whenever you like." = "Ce qu’il valait à l’acquisition. Vous pourrez inscrire une nouvelle valeur quand vous voudrez.";
-"Enter an amount of zero or more." = "Entrez un montant de zéro ou plus.";
-"Enter a rate of zero or more." = "Entrez un taux de zéro ou plus.";
+"Enter an amount of zero or more." = "Saisissez un montant de zéro ou plus.";
+"Enter a rate of zero or more." = "Saisissez un taux de zéro ou plus.";
 "Choose an account." = "Choisissez un compte.";
 "Enter a symbol for it." = "Donnez-lui un symbole.";
 "Value of %@" = "Valeur de %@";
@@ -746,7 +746,7 @@
 
 /* Import (ImportProfile), number entry (NumberInput.hint) */
 "Auto-detect" = "Détection automatique";
-"Enter a number, like %@." = "Entrez un nombre, par exemple %@.";
+"Enter a number, like %@." = "Saisissez un nombre, par exemple %@.";
 "Reads as %@" = "Lu comme %@";
 
 /* Snapshot warnings (DesktopWarning): a dated ledger issue, then the codes. The first is also what an import read. */

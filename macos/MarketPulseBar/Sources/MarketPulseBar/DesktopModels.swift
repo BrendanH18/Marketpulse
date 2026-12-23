@@ -1445,9 +1445,8 @@ struct ImportRowIssue: Decodable, Identifiable, Equatable {
   let line: Int
   /// The import field at fault (date, type, symbol, quantity, …); empty when no single one is.
   let field: String
-  /// `field` as the import sheet's columns name it, in the user's language.
+  /// `field` as the app names it.
   var localizedField: String {
-    if Loc.english { return field }  // the engine's name, as `marketpulse import` shows it
     switch field {
     case "date": return String(localized: "Date")
     case "account": return String(localized: "Account")
