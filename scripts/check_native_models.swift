@@ -595,4 +595,5 @@ func checkModels(demo: Data, full: Data) throws {
   try checkDerived(full)
   try checkTypedEntries(full)
   checkDates()
+  checkValueLine()
 }
