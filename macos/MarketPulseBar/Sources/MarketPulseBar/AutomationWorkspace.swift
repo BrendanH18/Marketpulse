@@ -7,7 +7,10 @@ final class AutomationDraft: ObservableObject {
   @Published var backupFolderExists = false
 }
 
+/// What MarketPulse does by itself and how that's going, then the backups. A state is a sentence with at
+/// most one button; what only a script needs comes last.
 struct AutomationWorkspace: View {
+  @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
   let refreshSeconds: Int
   /// Not observed: for actions only.
@@ -17,125 +20,218 @@ struct AutomationWorkspace: View {
   @StateObject private var opened = AutomationOpened()
 
   var body: some View {
+    let page = width - 2 * Studio.margin
     LedgerPage {
       problems
-      LedgerSection(String(localized: "Your portfolio, kept current")) {
-        row(
-          "arrow.clockwise", String(localized: "Quote refresh"),
-          String(localized: "Every \(refreshSeconds) seconds. Cached quotes remain available offline.")
-        ) {
-          RefreshNowButton(model: model)
-        }
-        row(
-          "chart.xyaxis.line", String(localized: "Daily snapshots"),
-          String(localized: "Fresh, complete valuations are saved automatically. Latest: \(latestSnapshot).")
-        ) { EmptyView() }
-        row(
-          "bell", String(localized: "Price alerts"),
-          String(
-            localized:
-              "Checked each refresh, including symbols outside your watchlist. Alerts re-arm when the condition clears."
-          )
-        ) { EmptyView() }
-        row(
-          "externaldrive.badge.checkmark", String(localized: "Daily safety backup"),
-          payload.automation.backup
-            ?? String(localized: "A backup is created once your ledger contains transactions.")
-        ) {
-          Button("Back up now") {
-            Task {
-              await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
-            }
-          }.needsEditing()
-        }
-        LedgerNote(
-          String(
-            localized:
-              "Closing the portfolio window keeps the menu bar and automation running. Quitting the app stops them. For unattended runs, use marketpulse automation run --once with launchd or cron."
-          ))
-      } trailing: {
-        Text("While MarketPulse is running")
-      }
-      LedgerSection(String(localized: "Recent runs")) {
-        AutomationHistoryList(history: payload.automationHistory, draft: draft)
-      } trailing: {
-        Text("Newest first")
-      }
-      QuoteProvidersPanel(
-        demo: payload.demo, providers: payload.providers ?? [], automation: payload.automation,
-        offersFallback: payload.settings?.quoteProvidersAvailable?.isEmpty == false, model: model)
-      BackupsPanel(demo: payload.demo, storage: payload.storage, draft: draft, previewRestore: previewRestore)
-      LedgerSection(String(localized: "Backup check")) {
-        BackupVerificationPanel(demo: payload.demo, verifier: model.backupVerifier)
-      } trailing: {
-        Text("Read-only")
-      }
-      LedgerSection(String(localized: "Preferences")) {
-        row(
-          "gearshape", String(localized: "Refresh interval, launch at login, and more"),
-          String(
-            localized:
-              "Change how often quotes refresh, whether MarketPulse opens when you log in, its appearance, and your portfolio's defaults in Settings."
-          )
-        ) {
-          Button("Open Settings…") { model.showSettingsWindow() }
+      if width < Studio.twoColumns {
+        states
+        sources
+      } else {
+        HStack(alignment: .top, spacing: Studio.gap) {
+          states
+          sources.frame(width: ((page - Studio.gap) * 0.46).rounded())
         }
       }
-      LedgerSection(String(localized: "About MarketPulse")) {
-        LedgerFact(name: String(localized: "App"), value: appVersion)
-        LedgerFact(
-          name: String(localized: "Backend"),
-          value: payload.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
-            ?? String(localized: "Version unavailable until the first refresh"))
-        LedgerFact(name: String(localized: "Runs"), value: opened.engine.source.label)
-        Text(opened.engine.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
-          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      AutomationRuns(history: payload.automationHistory, width: page, draft: draft)
+      BackupsPanel(
+        demo: payload.demo, storage: payload.storage, width: page, draft: draft, verifier: model.backupVerifier,
+        previewRestore: previewRestore)
+      if width < Studio.twoColumns {
+        scripts
+        about
+      } else {
+        HStack(alignment: .top, spacing: Studio.gap) {
+          scripts
+          about.frame(width: ((page - Studio.gap) * 0.46).rounded())
+        }
       }
     }
   }
 
-  /// What went wrong, first: it's why the sidebar sends the reader here.
+  // MARK: What went wrong
+
+  /// First: it's why the sidebar sends the reader here.
   @ViewBuilder private var problems: some View {
     let errors = payload.automation.errors
     if !errors.isEmpty {
-      problem(String(localized: "Needs attention"), errors, tint: Studio.loss)
+      problem(String(localized: "Needs attention"), errors.map { (nil, $0, $0) }, tint: Studio.loss)
     }
-    let unquoted = payload.automation.quoteErrors
+    let unquoted = QuoteProblem.grouped(payload.automation.quoteErrors)
     if !unquoted.isEmpty {
-      problem(String(localized: "Quotes unavailable"), unquoted, tint: Studio.caution)
+      problem(
+        String(localized: "Quotes unavailable"),
+        unquoted.map { ($0.symbols.isEmpty ? nil : $0.symbols.formatted(.list(type: .and)), $0.words, $0.technical) },
+        tint: Studio.caution)
     }
     let warnings = payload.localizedWarnings
     if !warnings.isEmpty {
-      problem(String(localized: "Ledger checks"), warnings, tint: Studio.caution)
+      problem(String(localized: "Ledger checks"), warnings.map { (nil, $0, "") }, tint: Studio.caution)
     }
   }
 
-  private func problem(_ title: String, _ lines: [String], tint: Color) -> some View {
+  /// `about` is what it's about, when the words don't say; `technical` is what the engine said, for a help tag.
+  private func problem(
+    _ title: String, _ lines: [(about: String?, words: String, technical: String)], tint: Color
+  ) -> some View {
     LedgerSection(title) {
-      ForEach(lines, id: \.self) { line in
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
         LedgerLine {
-          Image(systemName: "exclamationmark.triangle").foregroundStyle(tint).accessibilityHidden(true)
-          Text(line).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+          VStack(alignment: .leading, spacing: 3) {
+            if let about = line.about { Text(verbatim: about) }
+            Text(verbatim: line.words).font(line.about == nil ? Studio.body : Studio.detail).foregroundStyle(tint)
+          }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }.help(line.technical == line.words ? "" : line.technical)
+      }
+    }
+  }
+
+  // MARK: States
+
+  private var states: some View {
+    LedgerSection(String(localized: "While MarketPulse is open")) {
+      // The time since the last check goes on by itself.
+      TimelineView(.everyMinute) { _ in
+        state(prices, checked) { RefreshNowButton(model: model) }
+      }
+      state(valueSaved, String(localized: "One is saved each day for your charts, once every price is current.")) {
+        EmptyView()
+      }
+      state(
+        alerts,
+        String(
+          localized: "Checked at each refresh. One that went off is ready again once its condition is no longer met.")
+      ) {
+        Button("Show Alerts") { model.showWorkspace(.watchlist) }
+      }
+      state(
+        backedUp,
+        payload.storage?.backups?.isEmpty == false || payload.demo
+          ? String(localized: "One is made each day, and before every import and restore.")
+          : String(localized: "A backup is created once your ledger contains transactions.")
+      ) {
+        Button("Back up now") {
+          Task {
+            await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
+          }
+        }.needsEditing()
+      }
+      LedgerNote(
+        String(localized: "Closing the window keeps all of this going in the menu bar. Quitting MarketPulse stops it."))
+    } trailing: {
+      Button("Open Settings…") { model.showSettingsWindow() }.linkButton()
+        .help("How often prices refresh, launch at login, alerts and more")
+    }
+  }
+
+  private func state(_ words: String, _ detail: String, @ViewBuilder control: () -> some View) -> some View {
+    LedgerLine {
+      LedgerLabel(words, detail: detail)
+      Spacer(minLength: 0)
+      control()
+    }
+  }
+
+  private var prices: String {
+    let automation = payload.automation
+    if payload.demo { return String(localized: "The demo's prices are fictional") }
+    if automation.lastRun.isEmpty { return String(localized: "Prices haven't been checked yet") }
+    if automation.stale { return String(localized: "Some prices are cached") }
+    if !automation.quoteErrors.isEmpty { return String(localized: "Some prices are missing") }
+    return String(localized: "Prices are current")
+  }
+
+  /// "Checked 2 minutes ago. Refreshes every 5 minutes.", after how old the cached ones are.
+  private var checked: String {
+    let automation = payload.automation
+    if payload.demo { return String(localized: "Nothing is looked up online.") }
+    var parts: [String] = []
+    if automation.stale { parts.append(cached(automation.staleCount ?? 0, since: automation.staleSinceDate)) }
+    if let date = BridgeDate.parse(automation.lastRun) {
+      parts.append(String(localized: "Checked \(BridgeDate.relative(date))."))
+    }
+    // One sentence per interval, so each language can word (and pluralize) its own.
+    switch refreshSeconds {
+    case ..<60: parts.append(String(localized: "Refreshes every \(refreshSeconds) seconds."))
+    case 60: parts.append(String(localized: "Refreshes every minute."))
+    default: parts.append(String(localized: "Refreshes every \(refreshSeconds / 60) minutes."))
+    }
+    return parts.joined(separator: " ")
+  }
+
+  private func cached(_ count: Int, since: Date?) -> String {
+    // Only an exchange rate or a watchlist price.
+    if count == 0 { return String(localized: "Some prices or exchange rates are from the offline cache.") }
+    guard let since else {
+      return count == 1
+        ? String(localized: "1 price is from the offline cache.")
+        : String(localized: "\(count) prices are from the offline cache.")
+    }
+    let when = BridgeDate.relative(since)
+    return count == 1
+      ? String(localized: "1 price is from the offline cache; it's from \(when).")
+      : String(localized: "\(count) prices are from the offline cache; the oldest is from \(when).")
+  }
+
+  private var valueSaved: String {
+    guard let day = payload.automation.snapshotDate else { return String(localized: "No value saved yet") }
+    return day == LedgerDate.string(.now)
+      ? String(localized: "Today's value is saved") : String(localized: "Last value saved on \(shownDay(day))")
+  }
+
+  private var alerts: String {
+    switch payload.alerts.filter(\.active).count {
+    case 0: String(localized: "No price alerts are on")
+    case 1: String(localized: "1 price alert is on")
+    case let count: String(localized: "\(count) price alerts are on")
+    }
+  }
+
+  private var backedUp: String {
+    if payload.demo { return String(localized: "The demo isn't backed up") }
+    return payload.storage?.backups?.first?.date.map(ShellStatus.backedUp) ?? String(localized: "No backup yet")
+  }
+
+  private var sources: some View {
+    PriceSources(
+      demo: payload.demo, providers: payload.providers ?? [],
+      offersFallback: payload.settings?.quoteProvidersAvailable?.isEmpty == false, model: model)
+  }
+
+  // MARK: What only a script or a bug report needs
+
+  private var scripts: some View {
+    LedgerSection(String(localized: "For scripts")) {
+      LedgerLine {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("With the app closed, launchd or cron can do one round of all this with:")
+            .fixedSize(horizontal: false, vertical: true)
+          code("marketpulse automation run --once")
+        }
+      }
+      LedgerLine {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("The engine this app runs: \(opened.engine.source.label)").fixedSize(horizontal: false, vertical: true)
+          code(opened.engine.path)
         }
       }
     }
   }
 
-  private var appVersion: String {
-    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-      ?? String(localized: "Development build")
+  private func code(_ text: String) -> some View {
+    Text(verbatim: text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
+      .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
   }
-  private var latestSnapshot: String {
-    payload.automation.snapshotDate.map(shownDay) ?? String(localized: "No snapshot yet")
-  }
-  private func row(
-    _ icon: String, _ title: String, _ detail: String, @ViewBuilder action: () -> some View
-  ) -> some View {
-    LedgerLine {
-      Image(systemName: icon).foregroundStyle(Studio.muted).frame(width: 20).accessibilityHidden(true)
-      LedgerLabel(title, detail: detail)
-      Spacer(minLength: 0)
-      action()
+
+  private var about: some View {
+    LedgerSection(String(localized: "About MarketPulse")) {
+      LedgerFact(
+        name: String(localized: "App"),
+        value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+          ?? String(localized: "Development build"))
+      LedgerFact(
+        name: String(localized: "Engine"),
+        value: payload.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
+          ?? String(localized: "Version unavailable until the first refresh"))
     }
   }
 }
@@ -155,18 +251,49 @@ private struct RefreshNowButton: View {
   }
 }
 
-/// Where quotes come from and how the last refresh went, plus how old any cached prices are.
-private struct QuoteProvidersPanel: View {
+/// Prices the last refresh couldn't get, by reason: offline, every symbol has the same one.
+struct QuoteProblem {
+  private(set) var symbols: [String]
+  let words: String
+  /// The engine's own words.
+  let technical: String
+
+  /// The engine writes each as "XEQT.TO: symbol not found".
+  static func grouped(_ errors: [String]) -> [QuoteProblem] {
+    var problems: [QuoteProblem] = []
+    for error in errors {
+      let parts = error.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+      let (symbol, reason) = parts.count == 2 ? (parts[0], parts[1]) : ("", error)
+      let words = said(reason)
+      if let index = problems.firstIndex(where: { $0.words == words }) {
+        if !symbol.isEmpty { problems[index].symbols.append(symbol) }
+      } else {
+        problems.append(QuoteProblem(symbols: symbol.isEmpty ? [] : [symbol], words: words, technical: error))
+      }
+    }
+    return problems
+  }
+
+  /// The usual reasons as a person would say them; the engine's English for the rest.
+  static func said(_ reason: String) -> String {
+    if reason.contains("network error") { return String(localized: "Couldn't be reached. Check your connection.") }
+    if reason.contains("HTTP 429") { return String(localized: "Too many requests for now. It's tried again later.") }
+    if reason.contains("symbol not found") { return String(localized: "No price found for this symbol.") }
+    return reason
+  }
+}
+
+/// Where prices come from, and how each source did in the last refresh.
+private struct PriceSources: View {
   let demo: Bool
   let providers: [QuoteProvider]
-  let automation: AutomationReport
   /// The engine has a second provider that could be set up.
   let offersFallback: Bool
   /// Not observed: for actions only.
   let model: StatusModel
 
   var body: some View {
-    LedgerSection(String(localized: "Quote providers")) {
+    LedgerSection(String(localized: "Where prices come from")) {
       if providers.isEmpty {
         EmptyLine(
           demo
@@ -174,180 +301,51 @@ private struct QuoteProvidersPanel: View {
             : String(localized: "Provider status appears here after the next refresh."))
       }
       ForEach(providers) { row($0) }
-      if let count = automation.staleCount, count > 0 {
-        cached(staleText(count, since: automation.staleSinceDate))
-      } else if automation.stale {  // only an exchange rate or watchlist price is cached
-        cached(String(localized: "Some prices or exchange rates are from the offline cache."))
-      }
       if offersFallback && !providers.contains(where: { !$0.primary }) {
         LedgerLine {
           LedgerLabel(
-            String(localized: "No fallback provider is set up."),
-            detail: String(
-              localized: "Add one in Settings to keep prices current when the primary can't be reached."))
+            String(localized: "No fallback provider is set up"),
+            detail: String(localized: "One keeps prices current when the first can't be reached."))
           Spacer(minLength: 0)
           Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(demo)
         }
       }
-    } trailing: {
-      Text("Prices and exchange rates")
     }
-  }
-
-  private func cached(_ text: String) -> some View {
-    LedgerLine {
-      Image(systemName: "wifi.exclamationmark").frame(width: 20).accessibilityHidden(true)
-      Text(text).fixedSize(horizontal: false, vertical: true)
-    }.foregroundStyle(Studio.caution)
-  }
-
-  private func staleText(_ count: Int, since: Date?) -> String {
-    guard let since else {
-      return count == 1
-        ? String(localized: "1 price is from the offline cache.")
-        : String(localized: "\(count) prices are from the offline cache.")
-    }
-    let when = BridgeDate.relative(since)
-    return count == 1
-      ? String(localized: "1 price is from the offline cache; it's from \(when).")
-      : String(localized: "\(count) prices are from the offline cache; the oldest is from \(when).")
   }
 
   private func row(_ p: QuoteProvider) -> some View {
-    LedgerLine {
-      Image(systemName: symbol(p.health)).foregroundStyle(color(p.health)).frame(width: 20)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
-        LedgerLabel(
-          p.primary
-            ? String(localized: "\(p.label), primary") : String(localized: "\(p.label), fallback"),
-          detail: detail(p))
-        if let error = p.lastError, !error.isEmpty, p.health != .ok {
-          Text(error).font(Studio.detail).foregroundStyle(Studio.loss).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
+    let error = p.health == .failing ? p.lastError.flatMap { $0.isEmpty ? nil : $0 } : nil
+    let lines = [error.map(QuoteProblem.said), detail(p)].compactMap { $0 }
+    return LedgerLine {
+      LedgerLabel(
+        state(p), detail: lines.joined(separator: " "), tint: p.health == .failing ? Studio.loss : Studio.text)
       Spacer(minLength: 0)
-      // The word, not just the colour, carries the status.
-      Text(p.health.label).font(Studio.detail).foregroundStyle(color(p.health))
+      if p.health == .notConfigured { Button("Set Up…") { model.showSettingsWindow(tab: 0) } }
     }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(spoken(p))
+    .help(error ?? "")
+    .accessibilityElement(children: .contain)
+  }
+
+  private func state(_ p: QuoteProvider) -> String {
+    switch p.health {
+    case .ok: String(localized: "\(p.label) is working")
+    case .failing: String(localized: "\(p.label) isn't working")
+    case .notTried: String(localized: "\(p.label) is ready")
+    case .notConfigured: String(localized: "\(p.label) needs an API key")
+    }
   }
 
   private func detail(_ p: QuoteProvider) -> String {
-    let success =
-      p.lastSuccessDate.map { String(localized: "Last success \(BridgeDate.relative($0))") }
-      ?? (p.health == .notTried || p.health == .notConfigured
-        ? String(localized: "Not used yet") : String(localized: "No successful refresh yet"))
-    let served =
-      p.quotes == 1
-      ? String(localized: "1 quote in the last refresh") : String(localized: "\(p.quotes) quotes in the last refresh")
-    return "\(success) · \(served)"
-  }
-
-  private func spoken(_ p: QuoteProvider) -> String {
-    let health = p.health.label
-    var parts = [
-      p.primary
-        ? String(localized: "\(p.label), primary provider: \(health)")
-        : String(localized: "\(p.label), fallback provider: \(health)"),
-      detail(p),
-    ]
-    if let error = p.lastError, !error.isEmpty, p.health != .ok {
-      parts.append(String(localized: "Last error: \(error)"))
+    var parts: [String] = []
+    if p.health == .ok {
+      parts.append(
+        p.quotes == 1
+          ? String(localized: "1 price in the last refresh.")
+          : String(localized: "\(p.quotes) prices in the last refresh."))
+    } else if let success = p.lastSuccessDate {
+      parts.append(String(localized: "Last worked \(BridgeDate.relative(success))."))
     }
-    return parts.joined(separator: ". ")
-  }
-
-  private func symbol(_ health: QuoteProvider.Health) -> String {
-    switch health {
-    case .ok: return "checkmark.circle.fill"
-    case .failing: return "exclamationmark.triangle.fill"
-    case .notTried, .notConfigured: return "circle.dashed"
-    }
-  }
-
-  private func color(_ health: QuoteProvider.Health) -> Color {
-    switch health {
-    case .ok, .notTried, .notConfigured: return Studio.muted
-    case .failing: return Studio.loss
-    }
-  }
-}
-
-/// The backups folder, with a restore preview for each backup.
-private struct BackupsPanel: View {
-  let demo: Bool
-  let storage: StorageInfo?
-  @ObservedObject var draft: AutomationDraft
-  let previewRestore: (BackupInfo, String) -> Void
-  private static let collapsedCount = 6
-
-  var body: some View {
-    let backups = storage?.backups ?? []
-    let folder = storage?.backupDir
-    LedgerSection(String(localized: "Backups")) {
-      if demo {
-        EmptyLine(String(localized: "The demo has no backups. Your own portfolio's backups appear here."))
-      } else if backups.isEmpty {
-        EmptyLine(
-          folder == nil
-            ? String(localized: "Backups appear here after the next refresh.")
-            : String(
-              localized:
-                "No backups yet. One is made each day once your portfolio has transactions, and before every import."
-            ))
-      }
-      ForEach(draft.showsAllBackups ? backups : Array(backups.prefix(Self.collapsedCount))) { backup in
-        let when = backup.when
-        LedgerLine {
-          LedgerLabel(
-            when,
-            detail:
-              "\(backup.reasonLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))"
-          )
-          Spacer(minLength: 0)
-          Button {
-            if let folder { reveal(URL(fileURLWithPath: folder).appendingPathComponent(backup.name)) }
-          } label: {
-            Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
-          }.buttonStyle(.plain).help("Show \(backup.name) in Finder")
-            .accessibilityLabel("Show the backup from \(when) in Finder")
-          Button("Restore…") {
-            guard let folder else { return }
-            previewRestore(backup, URL(fileURLWithPath: folder).appendingPathComponent(backup.name).path)
-          }.disabled(folder == nil).needsEditing()
-            .accessibilityLabel("Restore the backup from \(when)")
-        }
-      }
-      HStack(spacing: 12) {
-        if backups.count > Self.collapsedCount {
-          Button(
-            draft.showsAllBackups ? String(localized: "Show fewer") : String(localized: "Show all \(backups.count)")
-          ) {
-            draft.showsAllBackups.toggle()
-          }
-        }
-        Button("Show in Finder") {
-          if let folder { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
-        }.disabled(!draft.backupFolderExists)
-      }.padding(.top, 8)
-      LedgerNote(
-        String(
-          localized:
-            "Restoring replaces your portfolio with the backup. Your current portfolio is backed up first, so a restore can be undone by restoring that backup. Settings aren't part of a backup and don't change."
-        ))
-    } trailing: {
-      Text("Kept on this Mac")
-    }
-    // Read from disk, so only when the list may have changed.
-    .onChange(of: [folder ?? ""] + backups.map(\.name), initial: true) { _, _ in
-      draft.backupFolderExists = folder.map { FileManager.default.fileExists(atPath: $0) } ?? false
-    }
-  }
-
-  private func reveal(_ url: URL) {
-    NSWorkspace.shared.activateFileViewerSelecting([url])
+    if !p.primary { parts.append(String(localized: "Asked only when the first can't be reached.")) }
+    return parts.joined(separator: " ")
   }
 }

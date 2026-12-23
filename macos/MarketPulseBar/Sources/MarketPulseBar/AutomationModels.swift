@@ -39,10 +39,21 @@ struct AutomationRunRow: Decodable, Identifiable {
 
   var outcomeLabel: String { failed ? String(localized: "Failed") : String(localized: "Succeeded") }
 
-  /// "App refresh · Backup taken · 2 alerts triggered": what the run did besides refreshing.
+  /// "App refresh · Backup taken · 2 alerts triggered": what started the run, and what it did.
   var detail: String {
+    // Of a plain refresh, what started it says enough.
+    [triggerLabel, triggerLabel != nil && results.isEmpty ? nil : did].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// "Backup taken · 2 alerts triggered": what the run did, or that it only refreshed.
+  var did: String {
+    if !results.isEmpty { return results.joined(separator: " · ") }
+    // An older run records none of these; a failed one may have stopped before refreshing.
+    return failed ? String(localized: "No details") : String(localized: "Prices refreshed")
+  }
+
+  private var results: [String] {
     var parts: [String] = []
-    if let triggerLabel { parts.append(triggerLabel) }
     if backupTaken != nil { parts.append(String(localized: "Backup taken")) }
     switch fired.count {
     case 0: break
@@ -54,9 +65,7 @@ struct AutomationRunRow: Decodable, Identifiable {
     case 1: parts.append(String(localized: "1 quote unavailable"))
     default: parts.append(String(localized: "\(quoteErrorCount) quotes unavailable"))
     }
-    if !parts.isEmpty { return parts.joined(separator: " · ") }
-    // An older run records none of these; a failed one may have stopped before refreshing.
-    return failed ? String(localized: "No details") : String(localized: "Prices refreshed")
+    return parts
   }
 }
 

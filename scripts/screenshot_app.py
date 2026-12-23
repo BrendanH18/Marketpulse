@@ -118,11 +118,14 @@ class State:
     back: list[str]
     sheet: bool = False  # shoot the open sheet rather than the window
     popover: bool = False  # shoot the menu bar item's popover
+    window: str = ""  # shoot the window with this title, such as Settings with one of its tabs
     widths: tuple[int, ...] = ()  # the widest one when empty
     once: bool = False  # in the first appearance alone, when the other shows nothing new
 
 
 FIND = 'menu Edit "Find Anything…"'
+RECORD = 'menu File "Record Transaction…"'
+BROKER_CSV = "broker.csv"  # a step can name it; `write_csv` puts one there
 # A line here is all a new state needs.
 STATES = [
     State(
@@ -255,7 +258,75 @@ STATES = [
     ),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
-    State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
+    State("record-transaction", [RECORD], ["press Cancel"], sheet=True),
+    State(
+        "record-buy",
+        [RECORD, "focus Symbol", "type xeqt.to", "focus Quantity", "type 10", "focus Price", "type 35", "focus Fees"]
+        + ["type 9.99"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-sell",
+        [RECORD, 'choose Account "US Investing"', "press Sell", "focus Symbol", "type nvda", "focus Quantity"]
+        + ["type 50", 'press "Save transaction"'],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-transfer",
+        [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" Transfer']
+        + ['choose "To account" "Retirement RRSP"', "focus Symbol", "type voo", "focus Quantity", "type 5"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-split",
+        [RECORD, 'choose "Other types of transaction" Split', "focus Symbol", "type vfv.to", "focus Note"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-edit",
+        ["workspace Activity", "select INTC", "press Edit…"],
+        ["press Cancel", "deselect INTC"],
+        sheet=True,
+        once=True,
+    ),
+    State("account-new", ["workspace Accounts", "press Add account…"], ["press Cancel"], sheet=True, once=True),
+    State("room", ["workspace Accounts", 'press "Update TFSA room"'], ["press Cancel"], sheet=True, once=True),
+    State(
+        "asset-gic",
+        ["workspace Holdings", 'choose "Add asset" "GIC or bond…"', "focus Symbol", "type gic-2", "press Add asset"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "import",
+        ['menu File "Import CSV…"', f"choose-file {BROKER_CSV}", 'wait-text "New transactions"'],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "restore",
+        ["workspace Automation", 'press-prefix "Restore the backup from"', "wait-enabled Restore"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "tax-sales", ["workspace Tax", 'press-prefix "NVDA, 1 sale"'], ['press-prefix "NVDA, 1 sale"'], widths=(1200,)
+    ),
+    State("settings-general", ['menu MarketPulse "Settings…"'], [], window="General"),
+    State("settings-appearance", ["press Appearance"], [], window="Appearance", once=True),
+    State("settings-portfolio", ["press Portfolio"], [], window="Portfolio", once=True),
+    State("settings-data", ["press Data"], ["press General", "menu File Close"], window="Data", once=True),
     State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
     State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,)),
     State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
@@ -264,6 +335,7 @@ STATES = [
 # The same on other ledgers (`seed_other`), each in a launch of its own.
 OTHER_LEDGERS = {
     "empty": [
+        State("welcome", [], [], sheet=True),
         State("first-run", ['press "Not now"'], []),
         *(State(f"empty-{name.lower()}", [f"workspace {name}"], []) for name in ("Activity", "Accounts", "Income")),
         State("empty-watchlist", ["workspace Watchlist"], []),
@@ -272,6 +344,8 @@ OTHER_LEDGERS = {
     "problems": [
         State("problems", ["workspace Overview"], []),
         State("problems-accounts", ["workspace Accounts"], []),
+        State("problems-tax", ["workspace Tax"], [], widths=(800, 1200)),
+        State("problems-automation", ["workspace Automation", 'press "Verify backups"'], [], widths=(800, 1200)),
     ],
     "entries": [
         State("entries", ["workspace Activity"], [], widths=(800, 1200)),
@@ -282,6 +356,13 @@ OTHER_LEDGERS = {
             widths=(1200,),
         ),
         State("entries-accounts", ["workspace Accounts"], [], widths=(1200,)),
+        State(
+            "entries-value",
+            ["workspace Holdings", "select CABIN", "press Update value…"],
+            ["press Cancel", "deselect CABIN"],
+            sheet=True,
+            widths=(1200,),
+        ),
         State("entries-watchlist", ["workspace Watchlist"], [], widths=(800, 1200)),
     ],
 }
@@ -492,6 +573,28 @@ def seed(data: Path, config_path: Path) -> None:
         store.close()
 
 
+def write_csv(path: Path) -> None:
+    """A broker's export for the import sheet: new transactions, two that `seed` recorded and two lines that
+    can't be read."""
+
+    def day(ago: int) -> str:
+        d = date.today() - timedelta(days=ago)
+        return (d - timedelta(days=max(0, d.weekday() - 4))).isoformat()
+
+    path.write_text(
+        "Date,Account,Type,Symbol,Quantity,Price,Amount,Currency\n"
+        f"{day(395)},Everyday TFSA,Deposit,,,,7000,CAD\n"
+        f"{day(345)},Everyday TFSA,Deposit,,,,7000,CAD\n"
+        f"{day(35)},Everyday TFSA,Deposit,,,,1200,CAD\n"
+        f"{day(34)},Everyday TFSA,Buy,XEQT.TO,30,34.62,,CAD\n"
+        f"{day(33)},Everyday TFSA,Buy,ZAG.TO,,13.90,,CAD\n"
+        f"{day(20)},Everyday TFSA,Dividend,VFV.TO,,,20.80,CAD\n"
+        f"{day(12)},Everyday TFSA,Journal,,,,41.15,CAD\n"
+        f"{day(9)},Spousal RRSP,Deposit,,,,2500,CAD\n",
+        encoding="utf-8",
+    )
+
+
 def seed_entries(store: Store, today: date, history: dict[str, dict[str, float]]) -> None:
     """Every type of entry, an asset valued by hand, a symbol without a price, long names and an archived
     account."""
@@ -575,14 +678,23 @@ def seed_other(name: str, data: Path, config_path: Path) -> None:
             Transaction(tfsa, TxnType.BUY, start, "XEQT.TO", 190, price),
         ]
         if name == "problems":
+
+            def day(ago: int) -> str:
+                return (today - timedelta(days=ago)).isoformat()
+
             # Overdrawn, over its room, a sale of more than is held, and deposits to an account whose cash
-            # isn't tracked, so what was put in isn't known.
+            # isn't tracked, so what was put in isn't known. For Tax, a loss denied in part because of a
+            # purchase just after it, and a move into the TFSA without the market price it needs.
             other = store.add_account(Account(name="Fictional Margin", type=AccountType.MARGIN)).saved_id
             entries += [
                 Transaction(tfsa, TxnType.BUY, start, "VFV.TO", 12, 130),
                 Transaction(other, TxnType.DEPOSIT, start, amount=2500),
                 Transaction(other, TxnType.BUY, start, "RY.TO", 10, 170),
-                Transaction(other, TxnType.SELL, (today - timedelta(days=20)).isoformat(), "ENB.TO", 5, 60),
+                Transaction(other, TxnType.BUY, start, "SHOP.TO", 10, 131.4),
+                Transaction(other, TxnType.SELL, day(20), "ENB.TO", 5, 60),
+                Transaction(other, TxnType.SELL, day(18), "RY.TO", 5, 158.1),
+                Transaction(other, TxnType.TRANSFER, day(12), "SHOP.TO", 10, target_account_id=tfsa),
+                Transaction(other, TxnType.BUY, day(8), "RY.TO", 2, 159.3),
             ]
             store.set_room("TFSA", today.year, 5000)
             store.add_alert(Alert(symbol="RY.TO", condition="above", threshold=100))
@@ -722,6 +834,7 @@ def shoot(
         data, config = scratch / "data", scratch / "config.toml"
         started = time.monotonic()
         seed(data, config)
+        write_csv(scratch / BROKER_CSV)
         # Which appearance, ledger, sizes, workspaces and states each launch is for.
         runs = [(appearance, data, sizes, WORKSPACES, STATES) for appearance in appearances]
         for name, states in OTHER_LEDGERS.items():
@@ -809,13 +922,15 @@ def shoot(
                             name = f"{appearance}-{width}-{state.name}"
                             try:
                                 for step in state.steps:
-                                    shooter.drive(*shlex.split(step))
+                                    shooter.drive(*shlex.split(step.replace(BROKER_CSV, str(scratch / BROKER_CSV))))
                                     note = shooter.settle()
                             except RuntimeError as e:
                                 # The next ones may still work.
                                 shooter.missed(name, str(e), view=state.name, **meta)
                             else:
-                                target = "sheet" if state.sheet else "popover" if state.popover else ""
+                                target = state.window or (
+                                    "sheet" if state.sheet else "popover" if state.popover else ""
+                                )
                                 shooter.capture(name, target, note, view=state.name, **meta)
                             for step in state.back:
                                 shooter.drive(*shlex.split(step), check=False)

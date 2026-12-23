@@ -64,10 +64,12 @@ private struct TransactionSaveStatus: Decodable {
 
 /// The transaction form's fields as typed, and the CLI command they become.
 struct TransactionEntry {
-  /// Every type the form records.
+  /// Every type the form records. The first four are the ones people record most, so the form shows them and
+  /// keeps the others in a menu.
   static let types = [
-    "BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
+    "BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
   ]
+  static let usualTypes = Array(types.prefix(4))
   /// The ones it can also edit; the others can be deleted and recorded again. Of a transfer, only
   /// its market price, the price's currency and the FX rate (`editArguments`).
   static let editableTypes = ["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "TRANSFER"]
@@ -159,39 +161,48 @@ struct TransactionEntry {
     return new / old
   }
 
-  func isValid(locale: Locale = .current) -> Bool {
-    validationMessage(locale: locale) == nil
+  /// A part of the form, in the order they're filled in.
+  enum Field: CaseIterable { case account, target, symbol, quantity, price, fees, ratio, amount, currency, fxRate }
+
+  func isValid(locale: Locale = .current) -> Bool { problems(locale: locale).isEmpty }
+
+  /// What has to change first, or nil.
+  func validationMessage(locale: Locale = .current) -> String? {
+    let found = problems(locale: locale)
+    return Field.allCases.lazy.compactMap { found[$0] }.first
   }
 
-  func validationMessage(locale: Locale = .current) -> String? {
+  /// What has to change before the entry can be saved, by the field it's about.
+  func problems(locale: Locale = .current) -> [Field: String] {
     func positive(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? 0) > 0 }
     func nonnegative(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? -1) >= 0 }
-    if account.isEmpty { return String(localized: "Choose an account for this transaction.") }
+    var problems: [Field: String] = [:]
+    if account.isEmpty { problems[.account] = String(localized: "Choose an account for this transaction.") }
     if type == "TRANSFER" && (target.isEmpty || target == account) {
-      return String(localized: "Choose a different account to receive the shares.")
+      problems[.target] = String(localized: "Choose a different account to receive the shares.")
     }
-    if needsSymbol && symbolCode.isEmpty { return String(localized: "Enter the asset symbol.") }
+    if needsSymbol && symbolCode.isEmpty { problems[.symbol] = String(localized: "Enter the asset symbol.") }
     if usesCurrency && !currencyCode.isEmpty && !CurrencyInput.isValid(currencyCode) {
-      return String(localized: "Enter a three-letter currency code or leave it blank.")
+      problems[.currency] = String(localized: "Enter a three-letter currency code or leave it blank.")
     }
-    if let message = fxRateMessage(locale: locale) { return message }
+    problems[.fxRate] = fxRateMessage(locale: locale)
     switch type {
     case "BUY", "SELL", "DRIP", "TRANSFER":
-      if !positive(quantity) { return String(localized: "Enter a quantity greater than zero.") }
+      if !positive(quantity) { problems[.quantity] = String(localized: "Enter a quantity greater than zero.") }
       if type == "TRANSFER" && priceRequired {
-        if !positive(price) { return String(localized: "Enter a market price greater than zero.") }
+        if !positive(price) { problems[.price] = String(localized: "Enter a market price greater than zero.") }
       } else if !(type == "TRANSFER" && price.trimmingCharacters(in: .whitespaces).isEmpty) && !nonnegative(price) {
-        return String(localized: "Enter a price of zero or more.")
+        problems[.price] = String(localized: "Enter a price of zero or more.")
       }
-      if trade && !nonnegative(fees) { return String(localized: "Enter fees of zero or more.") }
+      if trade && !nonnegative(fees) { problems[.fees] = String(localized: "Enter fees of zero or more.") }
     case "SPLIT":
-      guard let ratio = ratio(locale: locale), ratio != 1 else {
-        return String(localized: "Enter two different, positive share counts.")
+      if (ratio(locale: locale) ?? 1) == 1 {
+        problems[.ratio] = String(localized: "Enter two different, positive share counts.")
       }
     default:
-      if !positive(amount) { return String(localized: "Enter an amount greater than zero.") }
+      if !positive(amount) { problems[.amount] = String(localized: "Enter an amount greater than zero.") }
     }
-    return nil
+    return problems
   }
 
   /// Why the FX rate can't be saved as typed, as the engine would refuse it, or nil.
@@ -642,6 +653,17 @@ enum BridgeDate {
     if abs(date.timeIntervalSince(now)) < 60 { return String(localized: "just now") }
     return min(date, now).formatted(.relative(presentation: .named, unitsStyle: .wide))
   }
+
+  /// "Today at 7:56 PM", or "Dec 20, 2026 at 7:56 PM", for a table's rows.
+  static func shown(_ date: Date) -> String { shownFormatter.string(from: date) }
+
+  private static let shownFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    formatter.doesRelativeDateFormatting = true
+    return formatter
+  }()
 }
 
 /// The engine that produced the payload.

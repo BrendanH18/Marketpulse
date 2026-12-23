@@ -148,7 +148,10 @@ struct PortfolioWindow: View {
       }
     ) { item in
       switch item {
-      case .transaction: TransactionSheet(model: model, prefill: draft.prefill)
+      case .transaction:
+        TransactionSheet(
+          model: model, prefill: draft.prefill,
+          accountFilter: section == .holdings || section == .activity ? draft.accountFilter : 0)
       case .editTransaction: TransactionSheet(model: model, editing: draft.editing)
       case .account: AccountSheet(model: model)
       case .editAccount: AccountSheet(model: model, editing: draft.editingAccount)

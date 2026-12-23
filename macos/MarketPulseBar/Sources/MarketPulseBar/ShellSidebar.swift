@@ -120,7 +120,8 @@ struct ShellStatus {
     return nil
   }
 
-  private static func backedUp(_ date: Date) -> String {
+  /// "Backed up today". Automation says it too.
+  static func backedUp(_ date: Date) -> String {
     if Calendar.current.isDateInToday(date) { return String(localized: "Backed up today") }
     if Calendar.current.isDateInYesterday(date) { return String(localized: "Backed up yesterday") }
     return String(localized: "Backed up on \(day(date))")
