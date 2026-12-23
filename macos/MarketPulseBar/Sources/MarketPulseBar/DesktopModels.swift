@@ -947,12 +947,10 @@ struct DesktopAsset: Decodable, Identifiable, Hashable {
   let name: String
   /// An `AssetClassOption` key, or nil for the class the market reports.
   let assetClass: String?
-  let assetClassLabel: String?
   let currency: String
-  /// Fixed income: annual percent, compounding, and `yyyy-MM-dd` term.
+  /// Fixed income: annual percent, compounding, and the `yyyy-MM-dd` it matures.
   let rate: Double
   let compounding: String
-  let startDate: String
   let maturityDate: String
   /// Manual: the date of the valuation (or purchase) its value rests on.
   let valuedOn: String?
@@ -961,8 +959,6 @@ struct DesktopAsset: Decodable, Identifiable, Hashable {
 
   var fixedIncome: Bool { kind == "fixed_income" }
   var manual: Bool { kind == "manual" }
-  /// `assetClassLabel` (the engine's English asset class) in the user's language.
-  var localizedAssetClassLabel: String? { assetClassLabel.map(Loc.backend) }
 }
 
 /// Room CRA works out in Canadian dollars, whatever currency totals are shown in.

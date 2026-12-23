@@ -178,14 +178,3 @@ struct ValueLine: Shape {
     return path
   }
 }
-
-struct Sparkline: View {
-  let values: [Double]
-  let color: Color
-
-  var body: some View {
-    ValueLine(values: values).stroke(color, style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
-      // The change next to it says the same in words.
-      .accessibilityHidden(true)
-  }
-}

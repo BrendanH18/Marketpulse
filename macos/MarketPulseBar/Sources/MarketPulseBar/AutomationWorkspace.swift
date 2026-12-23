@@ -107,11 +107,7 @@ struct AutomationWorkspace: View {
             ? String(localized: "A backup is made each day, and before every import and restore.")
             : String(localized: "A backup is created once your ledger contains transactions.")
       ) {
-        Button("Back up now") {
-          Task {
-            await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
-          }
-        }.needsEditing()
+        Button("Back up now") { model.backUp() }.needsEditing()
       }
       LedgerNote(
         String(localized: "Closing the window keeps all of this going in the menu bar. Quitting MarketPulse stops it."))

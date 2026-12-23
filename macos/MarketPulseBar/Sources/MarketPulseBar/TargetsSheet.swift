@@ -30,16 +30,12 @@ struct TargetsSheet: View {
             draft.weights[target.bucket] = NumberInput.editable(target.weight)
           }
         }
-      HStack {
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.saving)
+    } buttons: {
+      FormButtons(String(localized: "Save targets"), model: model, enabled: entry.isValid()) {
+        let success = String(localized: "Allocation targets saved")
+        Task { if await model.perform(entry.arguments(), success: success) { dismiss() } }
+      } others: {
         Button("Clear all") { draft.weights = [:] }.disabled(model.saving || draft.weights.values.allSatisfy(\.isEmpty))
-        Spacer()
-        if model.saving { ProgressView().controlSize(.small) }
-        Button("Save targets") {
-          let success = String(localized: "Allocation targets saved")
-          Task { if await model.perform(entry.arguments(), success: success) { dismiss() } }
-        }.prominentButton().keyboardShortcut(.defaultAction)
-          .disabled(!model.canEdit || !entry.isValid())
       }
     }
   }

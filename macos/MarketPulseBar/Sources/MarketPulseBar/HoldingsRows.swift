@@ -194,7 +194,6 @@ final class HoldingsBook {
 
   func accountName(_ id: Int) -> String { accounts[id] ?? String(localized: "Account #\(id)") }
   func asset(_ symbol: String) -> DesktopAsset? { assets[symbol] }
-  func isHeld(_ symbol: String) -> Bool { positions[symbol] != nil }
 
   // MARK: The table
 

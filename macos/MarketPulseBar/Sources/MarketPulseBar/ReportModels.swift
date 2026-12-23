@@ -45,7 +45,6 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   let week52High: Double?
   /// Gains on past sales, at average cost per account. Not the tax figure, which pools accounts.
   let realized: Double
-  let realizedYtd: Double
   /// Its first and latest entries.
   let firstDate: String?
   let lastDate: String?
@@ -301,9 +300,6 @@ struct PerformanceReport: VersionedReport {
       let days: Int
     }
     let snapshots: Int
-    /// Values saved in a base currency used before.
-    let otherCurrency: Int
-    let missingDays: Int
     let longestGap: Gap?
   }
 
@@ -440,8 +436,6 @@ struct InvestPlan: Decodable {
     let invest: Double
     let valueAfter: Double
     let weightAfter: Double
-    /// `weightAfter - target`: new money alone may not reach the targets.
-    let driftAfter: Double
     var localizedLabel: String { AssetClassOption.localizedLabel(bucket, engine: label) }
   }
 

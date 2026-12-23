@@ -70,24 +70,6 @@ struct LedgerPage<Line: View, Content: View>: View {
   }
 }
 
-/// A signed amount or percentage, already formatted: ink when it's up, red when it's down, muted when it
-/// isn't known. In a table, use `LedgerCell.change`.
-struct ChangeText: View {
-  let value: Double?
-  let shown: String
-  var privacy = false
-
-  init(_ value: Double?, _ shown: String, privacy: Bool = false) {
-    self.value = value
-    self.shown = shown
-    self.privacy = privacy
-  }
-
-  var body: some View {
-    Text(verbatim: shown).monospacedDigit().ink(Studio.change(value, privacy: privacy))
-  }
-}
-
 /// An empty state: one sentence, and the one thing to do about it, where the first row would be.
 struct EmptyLine<Action: View>: View {
   let text: String
@@ -161,9 +143,6 @@ extension View {
 
   /// A button that reads as a link, in a line of muted text or on its own.
   func linkButton() -> some View { modifier(LinkButton()) }
-
-  /// A sheet's fields, on the sheet's own background: a grouped form's is a slab of another white.
-  func ledgerForm() -> some View { formStyle(.grouped).scrollContentBackground(.hidden) }
 
   /// A text's colour in a row that can be selected: the selection's own colour while it is, since red
   /// or ink can't be read on the accent colour.
@@ -246,17 +225,6 @@ func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
     return unitCount(t.quantity, t.quantity.formatted(.number.precision(.fractionLength(0...4))), privacy: privacy)
   }
   return Format.money(t.signedValue, t.currency, privacy: privacy, sign: t.direction != 0)
-}
-
-struct AccountFilter: View {
-  let accounts: [DesktopAccount]
-  @Binding var selected: Int
-  var body: some View {
-    Picker("Account", selection: $selected) {
-      Text("All accounts").tag(0)
-      ForEach(accounts) { Text($0.name).tag($0.id) }
-    }.labelsHidden().fixedSize()
-  }
 }
 
 /// Something that narrows a table, reading as what it's set to: "All accounts", with a chevron. Quieter than a

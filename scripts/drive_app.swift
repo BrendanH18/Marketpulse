@@ -15,8 +15,8 @@ import ApplicationServices
 //   drive_app <pid> deselect <text>           take the selection off that row
 //   drive_app <pid> choose <control> <item>   open this control's menu and choose an item from it
 //   drive_app <pid> choose-file <path>        choose this file in the open panel that's showing
-//   drive_app <pid> key <name>                type a key into the app: down, up, left, right, home, end, tab,
-//                                             space, return, escape, delete, find (⌘F) or extend (⇧↓)
+//   drive_app <pid> key <name>                type a key into the app: down, up, left, space, return, escape,
+//                                             find (⌘F) or extend (⇧↓)
 //   drive_app <pid> focus <label>             put the keyboard's focus on the control that starts with <label>
 //   drive_app <pid> type <text>               type text into what has the keyboard's focus
 //   drive_app <pid> adjust <label> up|down    do what VoiceOver's up or down does to a control
@@ -25,7 +25,6 @@ import ApplicationServices
 //   drive_app <pid> click <x> <y>             ... and click there
 //   drive_app <pid> drag <label> <label>      drag one control onto another
 //   drive_app <pid> menu-bar-item             click the app's item in the menu bar, which opens or closes its popover
-//   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
 //   drive_app <pid> wait-gone <label>         wait until no control has this label
@@ -302,11 +301,10 @@ let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
 let keys: [String: CGKeyCode] = [
-  "down": 125, "up": 126, "left": 123, "right": 124, "home": 115, "end": 119, "tab": 48, "space": 49, "return": 36,
-  "escape": 53, "delete": 51, "find": 3, "extend": 125,
+  "down": 125, "up": 126, "left": 123, "space": 49, "return": 36, "escape": 53, "find": 3, "extend": 125,
 ]
 let counts = [
-  "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2,
+  "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2,
   "screen": 0..<1, "display": 2..<3, "hover": 2..<3, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
   "menu-bar-item": 0..<1,
 ]
@@ -437,9 +435,6 @@ case "menu-bar-item":
     attribute(app, kAXExtrasMenuBarAttribute).map { $0 as! AXUIElement }.flatMap { children($0).first }
   }
   press(app, item, "the menu bar item")
-case "selected":
-  let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
-  print(selected.map(spoken).joined(separator: "\n"))
 case "wait-enabled":
   _ = waitFor(app, "\"\(argument)\" to be enabled") {
     controls(app, matching: { $0 == argument }).first(where: isEnabled)

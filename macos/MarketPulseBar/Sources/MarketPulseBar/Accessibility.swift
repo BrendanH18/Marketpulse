@@ -26,8 +26,7 @@ enum Spoken {
   }
 
   /// The value history: where it started and ended, the change, and the range.
-  /// With `amounts` off (the menu bar's privacy mode) only the direction and percentage are spoken.
-  static func history(_ points: [HistoryPoint], base: String, amounts: Bool = true) -> String {
+  static func history(_ points: [HistoryPoint], base: String) -> String {
     guard let first = points.first, let last = points.last, points.count > 1 else {
       return String(localized: "Not enough history yet")
     }
@@ -38,7 +37,6 @@ enum Spoken {
       first.value != 0
       ? change(delta / abs(first.value) * 100)
       : delta > 0 ? String(localized: "up") : delta < 0 ? String(localized: "down") : String(localized: "unchanged")
-    guard amounts else { return String(localized: "\(start) to \(end), \(direction)") }
     func money(_ v: Double) -> String { Format.money(v, base, privacy: false, decimals: 0) }
     let values = points.map(\.value)
     let (from, to) = (money(first.value), money(last.value))

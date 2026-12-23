@@ -262,7 +262,6 @@
 "Backup" = "Sauvegarde";
 "Transactions" = "Opérations";
 "Latest transaction date" = "Date de la dernière opération";
-"%@, %@, %@" = "%@, %@, %@";
 "Couldn't read the restore preview." = "Impossible de lire l’aperçu de la restauration.";
 
 /* ==== AutomationViews.swift, AutomationModels.swift (run history, backup check) ==== */
@@ -296,8 +295,7 @@
 "Unsupported backup check version. Reinstall the app." = "Version de vérification des sauvegardes non prise en charge. Réinstallez l’app.";
 "Couldn't read the backup check. Update MarketPulse and reinstall the app." = "Impossible de lire la vérification des sauvegardes. Mettez MarketPulse à jour et réinstallez l’app.";
 
-
-/* ==== DesktopForms.swift, SettingsWindow.swift ==== */
+/* ==== The sheets (*Form.swift, *Forms.swift, *Sheet.swift) and SettingsWindow.swift ==== */
 /* Shared form words */
 "Save" = "Enregistrer";
 "Save changes" = "Enregistrer";
@@ -578,7 +576,6 @@
 "Archived accounts are hidden everywhere else and left out of your totals. Their transactions are kept. Unarchive one to bring it back." = "Les comptes archivés sont masqués partout ailleurs et exclus de vos totaux. Leurs opérations sont conservées. Désarchivez-en un pour le rétablir.";
 "Not available" = "Non disponible";
 
-
 /* ==== Views.swift, StatusModel.swift, PortfolioWindowController.swift, Studio.swift, Accessibility.swift, Models.swift, Services.swift, UpdateCheck.swift ==== */
 /* Views.swift, MenuBarPopover.swift */
 "Settings…" = "Réglages…";
@@ -655,13 +652,11 @@
 "up" = "en hausse";
 "down" = "en baisse";
 "Not enough history yet" = "Pas encore assez d’historique";
-"%@ to %@, %@" = "Du %@ au %@, %@";
 "%@ on %@ to %@ on %@, %@." = "De %@ le %@ à %@ le %@, %@.";
 "Low %@, high %@." = "Minimum %@, maximum %@.";
 "No income recorded in these months" = "Aucun revenu durant ces mois";
 "%@ over %lld months." = "%@ sur %lld mois.";
 "Highest: %@ in %@." = "Meilleur mois : %@ en %@.";
-
 
 /* ==== DesktopModels.swift, Localization.swift ==== */
 "Ledger warning details are hidden in privacy mode." = "Le mode confidentialité masque le détail des avertissements du registre.";
@@ -726,7 +721,6 @@
 "Cash" = "Espèces";
 "Other" = "Autre";
 
-
 /* Tax (TaxDisposition, TaxExportResult.message) */
 "Archived account" = "Compte archivé";
 "Return of capital above ACB" = "Remboursement de capital supérieur au PBR";
@@ -738,8 +732,6 @@
 "1 issue may leave sales out of it. Details are hidden in privacy mode." = "Un problème pourrait en exclure des ventes. Les détails sont masqués en mode confidentialité.";
 "1 issue may leave sales out of it: %@ %@" = "Un problème pourrait en exclure des ventes : %@ %@";
 "%lld issues, listed under Needs attention, may leave sales out of it." = "%lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
-
-/* Alerts (DesktopAlert.localizedDescription) */
 
 /* Import (ImportProfile), number entry (NumberInput.hint) */
 "Auto-detect" = "Détection automatique";
@@ -972,7 +964,7 @@
 
 "Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio." = "Les barres sont omises tant qu’un solde négatif, comme une encaisse à découvert, rend la part d’une catégorie négative ou supérieure au portefeuille entier.";
 
-/* ==== FormSummary.swift, FormSymbolField.swift, DesktopForms.swift ==== */
+/* ==== FormSummary.swift, FormSymbolField.swift, TargetsSheet.swift ==== */
 "Not complete yet" = "Pas encore complet";
 "Buy %@ %@ at %@" = "Achat de %@ %@ à %@";
 "Buy %@ %@ at %@ + %@ fee" = "Achat de %@ %@ à %@ + %@ de frais";
@@ -1231,8 +1223,6 @@
 "Edit price alert" = "Modifier l’alerte de cours";
 "Get a notification when a price, or its change in a day, reaches a level you choose." = "Recevez une notification quand un cours, ou sa variation en un jour, atteint le niveau que vous choisissez.";
 "Checked at each refresh, while MarketPulse or its scheduled run is active." = "Vérifiées à chaque actualisation, tant que MarketPulse ou l’automatisation est active.";
-
-/* ==== end ==== */
 
 /* ==== HoldingsRows.swift, HoldingsWorkspace.swift, HoldingDetails.swift ==== */
 "All classes" = "Toutes les catégories";

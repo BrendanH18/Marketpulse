@@ -1106,7 +1106,7 @@ final class StatusModel: ObservableObject {
     Task { await perform(["export", url.path], success: String(localized: "Ledger exported")) }
   }
 
-  /// A safety copy of the ledger, from the File menu and the palette. The window says whether it was made.
+  /// A safety copy of the ledger. The window says whether it was made, wherever it was asked for.
   func backUp() {
     guard canEdit else { return }
     showPortfolio()
