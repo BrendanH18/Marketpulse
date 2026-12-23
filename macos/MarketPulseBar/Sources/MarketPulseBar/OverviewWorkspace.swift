@@ -129,14 +129,16 @@ struct OverviewWorkspace: View {
     let total = AccountColumnTotals(
       today: money(s.dayChange, sign: true), gain: money(s.unrealized, sign: true),
       share: s.privacy ? Format.mask : 1.0.formatted(.percent.precision(.fractionLength(0))), value: money(s.netWorth))
-    let columns = LedgerColumns<AccountColumn>(
-      [
-        .text(.name, String(localized: "Account")),
-        .figure(.today, String(localized: "Today"), fitting: lines.map(\.today) + [total.today]),
-        .figure(.gain, String(localized: "Gain on cost"), fitting: lines.map(\.gain) + [total.gain]),
-        .figure(.share, String(localized: "Share"), fitting: lines.map(\.share) + [total.share]),
-        .figure(.value, String(localized: "Value"), fitting: lines.map(\.worth) + [total.value]),
-      ], in: width, text: 190, dropping: [.share, .gain, .today])
+    var all: [LedgerColumn<AccountColumn>] = [
+      .text(.name, String(localized: "Account")),
+      .figure(.today, String(localized: "Today"), fitting: lines.map(\.today) + [total.today]),
+      .figure(.gain, String(localized: "Gain on cost"), fitting: lines.map(\.gain) + [total.gain]),
+      .figure(.share, String(localized: "Share"), fitting: lines.map(\.share) + [total.share]),
+      .figure(.value, String(localized: "Value"), fitting: lines.map(\.worth) + [total.value]),
+    ]
+    // One account is all of it.
+    if lines.count < 2 { all.removeAll { $0.id == .share } }
+    let columns = LedgerColumns(all, in: width, text: 190, dropping: [.share, .gain, .today])
     return LedgerSection(String(localized: "Accounts"), columns: columns) {
       ForEach(lines) { line in
         LedgerLink(String(localized: "Show this account in Accounts")) {
