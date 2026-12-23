@@ -150,7 +150,8 @@ struct PortfolioWindow: View {
         draft.pendingRestore = nil
         draft.editingAlert = nil
         presentWelcome()
-        if draft.opensPalette { openPalette() }
+        // Once the sheet has given the keyboard back to the window, for the palette to do the same.
+        if draft.opensPalette { DispatchQueue.main.async { openPalette() } }
       }
     ) { item in
       let account = section == .holdings || section == .activity ? draft.accountFilter : 0

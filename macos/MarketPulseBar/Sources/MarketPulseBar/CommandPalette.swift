@@ -199,10 +199,11 @@ private struct PalettePanel: View {
         .onKeyPress(.tab) { .handled }
         .onSubmit { if let item = palette.selected { run(item) } }
         .onExitCommand { palette.close() }
-        .modifier(FieldHeight(23))
+        // On the field itself, which can be made again before it has the focus.
+        .task { await $focused.take() }
+        .modifier(FieldHeight(23, focused: $focused))
     }
     .padding(.horizontal, 22).frame(height: Self.fieldHeight)
-    .onAppear { DispatchQueue.main.async { focused = true } }
     // Return, and a click on the panel, take the focus off the field.
     .onChange(of: focused) { _, now in
       if !now { DispatchQueue.main.async { focused = palette.isOpen } }

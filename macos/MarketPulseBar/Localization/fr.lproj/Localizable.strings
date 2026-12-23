@@ -1332,7 +1332,7 @@
 "Some prices are missing" = "Certains cours manquent";
 "The demo's prices are fictional" = "Les cours de la démo sont fictifs";
 "Nothing is looked up online." = "Rien n’est consulté en ligne.";
-"Checked %@." = "Dernière vérification %@.";
+"Checked %@." = "Vérification %@.";
 "Refreshes every %lld seconds." = "Actualisation toutes les %lld secondes.";
 "Refreshes every minute." = "Actualisation chaque minute.";
 "Refreshes every %lld minutes." = "Actualisation toutes les %lld minutes.";

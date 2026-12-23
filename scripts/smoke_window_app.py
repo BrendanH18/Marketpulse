@@ -11,7 +11,8 @@ this launches the app itself, drives it through the Accessibility API (scripts/d
 3. it opens long after the portfolio has loaded, from the menu bar app, with the workspace's name for a title;
 4. the details panel closes with the selection, however quickly that goes, and when the selected entry is deleted by
    something else or belongs to another portfolio;
-5. in a narrow window, going to another workspace, recording an entry and the palette make the details' sheet close;
+5. in a narrow window, going to another workspace, recording an entry and the palette make the details' sheet close,
+   and the palette gives the keyboard back to the list;
 6. Return says why an entry can't be edited, in its details;
 7. VoiceOver can open a month of the Income chart;
 8. an engine older than the app is named as the problem.
@@ -289,13 +290,18 @@ def explains_uneditable(drive: Command, engine: Command) -> None:
 
 
 def sheet_makes_way_for_palette(drive: Command, engine: Command) -> None:
-    """the palette opened in place of the details' sheet"""
+    """the palette opened in place of the details' sheet, and gave the keyboard back to the list"""
     drive("resize", *NARROW)
     details_sheet(drive)
     drive("menu", "Edit", "Find Anything…")
     drive("settle")
     drive("type", "zzqq")
     drive("wait-text", "Nothing matches")
+    drive("key", "escape")
+    drive("wait-no-text", "Nothing matches")
+    drive("settle")
+    drive("key", "space")
+    drive("wait-enabled", "Done")
 
 
 # What the window does, in one launch. Each says what it showed.

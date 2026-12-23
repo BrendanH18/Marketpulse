@@ -369,16 +369,23 @@ struct FilterBar<Filters: View, Trailing: View>: View {
 
 /// Makes a plain text field again when it isn't about as high as its font needs. On macOS 26, SwiftUI gives one
 /// in every hundred or so the height of another in the window, such as the palette's: its text was cut off, or
-/// it pushed down what's under it.
+/// it pushed down what's under it. That can happen as someone starts typing, so the new field takes over the
+/// keyboard's focus.
 struct FieldHeight: ViewModifier {
   private final class Field: ObservableObject {
     @Published var attempts = 0
     var wrong = false
+    /// The field before this one had the focus.
+    var takesFocus = false
   }
   @StateObject private var field = Field()
   let height: CGFloat
+  let focused: FocusState<Bool>.Binding
 
-  init(_ height: CGFloat) { self.height = height }
+  init(_ height: CGFloat, focused: FocusState<Bool>.Binding) {
+    self.height = height
+    self.focused = focused
+  }
 
   func body(content: Content) -> some View {
     content
@@ -390,12 +397,40 @@ struct FieldHeight: ViewModifier {
         if wrong && field.attempts < 5 { makeAgain() }
       }
       .id(field.attempts)
+      .onChange(of: focused.wrappedValue) { _, now in
+        guard field.takesFocus else { return }
+        if now {
+          field.takesFocus = false
+          typeOn()
+        } else {
+          Task { await focused.take() }
+        }
+      }
   }
 
   /// Waits longer each time: made again at once, a field can get the same wrong height.
   private func makeAgain() {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(field.attempts)) {
-      if field.wrong { field.attempts += 1 }
+      guard field.wrong else { return }
+      if focused.wrappedValue { field.takesFocus = true }
+      field.attempts += 1
+    }
+  }
+
+  /// A field that gets the focus selects its text, and the next letter typed would replace it.
+  private func typeOn() {
+    guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+    editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+  }
+}
+
+extension FocusState.Binding where Value == Bool {
+  /// Asks for the focus until it's there: a request made while one field takes another's place can be lost.
+  @MainActor func take() async {
+    for _ in 0..<20 {
+      if Task.isCancelled || wrappedValue { return }
+      wrappedValue = true
+      try? await Task.sleep(for: .milliseconds(50))
     }
   }
 }
@@ -417,7 +452,7 @@ struct LedgerSearchField: View {
         .onExitCommand {
           if text.isEmpty { focused = false } else { text = "" }
         }
-        .modifier(FieldHeight(16))
+        .modifier(FieldHeight(16, focused: $focused))
       if !text.isEmpty {
         Button {
           text = ""
