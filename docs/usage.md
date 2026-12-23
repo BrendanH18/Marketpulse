@@ -611,7 +611,8 @@ its `args` and an English `text`. In `desktop performance`:
   says where that starts. An entry made after its date, a stock split in a history rebuilt by
   `backfill`, or a change of base currency makes the values on either side impossible to
   compare, so the return starts after it. `marketpulse perf` uses the whole history and can be
-  wrong in those cases.
+  wrong in those cases. `marketpulse backfill` rebuilds the saved values from the ledger as it is
+  now, after which the return reaches back to the start, or to the latest split.
 - `statement` adds up to the portfolio's value: `contributed - withdrawn + held_gain +
   sold_gain + income + fees + other`.
 

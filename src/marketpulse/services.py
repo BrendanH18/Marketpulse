@@ -374,7 +374,7 @@ class Tracker:
         )
 
     @staticmethod
-    def _currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
+    def currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
         """Every currency a valuation converts."""
         state = ledger.state
         currencies = {h.currency for h in state.open_holdings()} | {q.currency for q in quotes}
@@ -387,7 +387,7 @@ class Tracker:
         exchange rates, the watchlist and active alerts. A listing in a currency the ledger doesn't
         use adds its exchange rate once the listing's quote is in."""
         base = self.base
-        currencies = sorted({c.upper() for c in self._currencies(ledger) if c and c.upper() != base})
+        currencies = sorted({c.upper() for c in self.currencies(ledger) if c and c.upper() != base})
         return [
             *market_symbols(ledger.state.symbols(), self.store.assets()),
             *(f"{c}{base}=X" for c in currencies),
@@ -411,7 +411,7 @@ class Tracker:
         assets = self.store.assets()
         symbols = market_symbols(state.symbols(), assets)
         quotes, errors = self.market.quotes(symbols, use_cache=use_cache) if symbols else ({}, {})
-        currencies = self._currencies(ledger, quotes.values())
+        currencies = self.currencies(ledger, quotes.values())
         fx, fx_errors = self.market.fx_rates(currencies, self.base)
         errors.update({f"FX {k}": v for k, v in fx_errors.items()})
         view = build_view(state, accounts, assets, quotes, fx, errors=errors, account_id=account_id)
@@ -448,7 +448,14 @@ class Tracker:
     def record_snapshot(
         self, view: PortfolioView, fx: FxRates, flows: list[tuple[str, float, str]] | None = None
     ) -> None:
-        """Upsert today's snapshot.
+        """Upsert today's snapshot, unless a rate it needs is missing."""
+        if snapshot := self.todays_snapshot(view, fx, flows):
+            self.store.upsert_snapshot(snapshot)
+
+    def todays_snapshot(
+        self, view: PortfolioView, fx: FxRates, flows: list[tuple[str, float, str]] | None = None
+    ) -> Snapshot | None:
+        """What `record_snapshot` saves for `view`.
 
         `contributions` is cumulative money in, each flow converted at the FX rate of
         its own day, so consecutive snapshots differ only by that day's real flows
@@ -465,7 +472,7 @@ class Tracker:
             newer = [(a, c) for d, a, c in flows if d > prev.date]
             converted = [fx.convert(a, c) for a, c in newer]
             if any(v is None for v in converted):
-                return  # a rate is missing: don't write a snapshot we know is wrong
+                return None  # a rate is missing: don't write a snapshot we know is wrong
             # (the `is not None` filter is a no-op after the check above; it tells the type checker)
             contributions = prev.contributions + sum(v for v in converted if v is not None)
         else:
@@ -474,16 +481,7 @@ class Tracker:
             "accounts": {b.label: round(b.value, 2) for b in view.by_account},
             "classes": {b.key: round(b.value, 2) for b in view.by_class},
         }
-        self.store.upsert_snapshot(
-            Snapshot(
-                date.today().isoformat(),
-                view.net_worth,
-                view.invested + view.cash_total,
-                contributions,
-                view.base,
-                detail,
-            )
-        )
+        return Snapshot(today, view.net_worth, view.invested + view.cash_total, contributions, view.base, detail)
 
     def performance(self, view: PortfolioView) -> Performance:
         snaps = [(s.date, s.net_worth, s.contributions) for s in self.store.snapshots() if s.currency == view.base]
@@ -789,7 +787,6 @@ class Tracker:
         pool = tax.pool_symbol(purchase.symbol, identical)
         symbols = {purchase.symbol, pool, *(symbol for symbol, linked in identical.items() if linked == pool)}
         same = [t for symbol in symbols for t in self.store.transactions(symbol=symbol)]
-        same.sort(key=lambda t: (t.date, t.saved_id))
         rates = cache(lambda: self._tax_fx(same, accounts, self.base, budget=LOSS_CHECK_FX_BUDGET))
         return taxplan.losses_cancelled(
             same,

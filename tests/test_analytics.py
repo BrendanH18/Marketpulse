@@ -12,12 +12,13 @@ from marketpulse.analytics import (
     period_return,
     period_returns,
     rebalance,
+    statement,
     twr_index,
     volatility,
     xirr,
 )
 from marketpulse.ledger import replay
-from marketpulse.models import Account, Transaction, TxnType
+from marketpulse.models import Account, FxRates, Transaction, TxnType
 from marketpulse.valuation import Breakdown
 
 
@@ -108,6 +109,21 @@ def test_returns_by_month_and_year():
 def test_a_whole_year_is_neither_partial_nor_approximate(year):
     index = [(f"{year - 1}-12-31", 1.0), (f"{year}-12-31", 1.1), (f"{year + 1}-01-02", 1.1)]
     assert period_returns(index, "year")[0] == PeriodReturn(str(year), pytest.approx(10), False, False)
+
+
+def test_what_rounding_leaves_is_no_other_change():
+    accounts = {1: Account("Fictional", track_cash=True, id=1)}
+    entries = [(TxnType.DEPOSIT, 70.43), (TxnType.INTEREST, 75.74), (TxnType.FEE, 20.78), (TxnType.WITHDRAWAL, 6.86)]
+    txns = [
+        Transaction(1, kind, f"2025-01-0{n}", amount=amount, currency="USD", id=n)
+        for n, (kind, amount) in enumerate(entries, start=1)
+    ]
+    value = (70.43 + 75.74 - 20.78 - 6.86) * 1.3333
+    fx = FxRates("CAD", {"USD": 1.3333})
+    result = statement(replay(txns, accounts), txns, accounts, external_flows(txns, accounts), value, fx)
+    # Each figure is rounded, and together they're 2 cents away from the rounded value.
+    assert (result.contributed, result.withdrawn, result.income, result.fees) == (93.9, 9.15, 100.98, -27.71)
+    assert result.value == 158.04 and (result.held_gain, result.other) == (0.02, 0.0)
 
 
 def test_rebalance_suggests_trades():

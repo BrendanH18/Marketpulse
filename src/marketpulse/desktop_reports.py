@@ -66,14 +66,14 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
     today = date.today()
-    everything = tracker.store.snapshots()
+    everything = history(tracker, ledger, view, today)
     saved = [s for s in everything if s.currency == view.base]
     notes = Notes()
 
-    unrated = sorted({c for _, _, c in ledger.flows if view.fx.rate(c) is None})
+    unrated = {c for c in tracker.currencies(ledger) if view.fx.rate(c) is None}
     untracked = untracked_deposits(ledger)
-    flows = None if unrated or untracked else flows_by_day(ledger.flows, view.fx.convert)
-    for currency in unrated:
+    flows = None if untracked else flows_by_day(ledger.flows, view.fx.convert)
+    for currency in sorted(unrated):
         text = f"No {currency} exchange rate is available, so returns can't be worked out."
         notes.add("flows_without_rate", text, currency=currency)
     if untracked:
@@ -94,7 +94,7 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
         text = f"Daily history is paused because archived account {name} still holds investments or cash."
         notes.add("snapshots_paused", text, account=name)
 
-    index = time_weighted_index(everything, ledger, view.fx, notes, today)
+    index = [] if unrated else time_weighted_index(everything, ledger, view.fx, notes, today)
     levels = dict(index)
     contributed = running_total(flows, saved)
     return {
@@ -120,6 +120,15 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
         "coverage": coverage(saved, len(everything) - len(saved)),
         "notes": notes.rows,
     }
+
+
+def history(tracker: Tracker, ledger: LedgerRead, view: PortfolioView, today: date) -> list[Snapshot]:
+    """The value saved each day. Today's is worked out again (and not saved): one from before an entry
+    made since would disagree with the ledger, and hide the return until the next refresh saves another."""
+    saved = tracker.store.snapshots()
+    if saved and saved[-1].date == today.isoformat() and not view.excluded and not view.archived_with_value:
+        saved[-1] = tracker.todays_snapshot(view, view.fx, ledger.flows) or saved[-1]
+    return saved
 
 
 def running_total(flows: list[tuple[str, float]] | None, saved: list[Snapshot]) -> list[float | None]:
@@ -165,10 +174,8 @@ def time_weighted_index(
     everything: list[Snapshot], ledger: LedgerRead, fx: FxRates, notes: Notes, today: date
 ) -> list[tuple[str, float]]:
     """Growth of 1 over the part of the saved history that agrees with the ledger; empty when that's
-    too short to tell anything."""
+    too short to tell anything. `fx` has a rate for every currency in the ledger."""
     costs = cost_by_day(ledger.transactions, ledger.accounts, [s.date for s in everything])
-    if any(fx.rate(c) is None for c in {c for _, _, c in ledger.flows} | {c for cost in costs for c in cost}):
-        return []  # nothing in that currency can be checked
     nothing_held = {issue.txn_id for issue in ledger.state.issues}
     splits = [(t.date, t.ratio) for t in ledger.transactions if t.type is TxnType.SPLIT and t.id not in nothing_held]
     untracked = untracked_deposits(ledger)

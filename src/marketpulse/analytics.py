@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -272,14 +272,14 @@ def agreed_since(
         converted = {c: amount * (fx.rate(c) or 0.0) for c, amount in amounts.items()}
         return sum(converted.values()), sum(abs(v) for c, v in converted.items() if c and c != fx.base)
 
-    start, reason = 0, ""
+    starts = {0: ""}  # the values a new history has to start from, and why
+    late: dict[int, float] = {}  # money that reached a value and not its contributions, by its index
     waiting = False  # for the saved cost to be the ledger's again, once a flow was missing or extra
     quiet: list[float] = []  # what the ledger's entries since each value did to its cost without moving money
     flow_days = [day for day, _, _ in flows]
-    split_steps = _split_steps(saved, splits)
     for i, new in enumerate(saved):
         if new.currency != fx.base:
-            start, reason, waiting = i + 1, CURRENCY_CHANGED, False
+            starts[i + 1], waiting = CURRENCY_CHANGED, False
             continue
         # The first value saved in a currency counts every flow until then; each later one, those since.
         old = saved[i - 1] if i and saved[i - 1].currency == fx.base else None
@@ -293,12 +293,10 @@ def agreed_since(
         if abs(change - expected) > HALF_CENT + RATE_BAND * foreign:
             waiting = True
         if old:
-            if i in split_steps:
-                start, reason = i, SPLIT
             if abs(change) > old.net_worth:
-                start, reason = i, LARGE_FLOW
+                starts[i] = LARGE_FLOW
             if bisect_right(unverified, old.date) < bisect_right(unverified, new.date):
-                start, reason = i, FLOWS_DIFFER
+                starts[i] = FLOWS_DIFFER
             # An entry made or removed since the last value, but dated before it, changes the saved cost though
             # the ledger has nothing on these days to explain it.
             before, after = costs[i - 1], costs[i]
@@ -313,28 +311,34 @@ def agreed_since(
                 known = any(abs(cost - size) <= HALF_CENT + slack for size in sizes)
                 value = new.net_worth - old.net_worth - change
                 if not known or (slack and value / cost >= 0.5):  # with slack, the size may be a coincidence
-                    start, reason = i, FLOWS_DIFFER
+                    starts[i], late[i] = FLOWS_DIFFER, new.book - old.book - change
             quiet.append(traded[0] - expected)
         if waiting:
-            start, reason = i, FLOWS_DIFFER
+            starts[i] = FLOWS_DIFFER
             held, foreign = today(costs[i])
             waiting = abs(new.book - held) > HALF_CENT + RATE_BAND * foreign
-    return (len(saved) if waiting else start), reason
+    for i in _split_steps(saved, splits, late):
+        starts.setdefault(i, SPLIT)
+    start = max(starts)
+    return (len(saved) if waiting else start), starts[start]
 
 
-def _split_steps(saved: Sequence[Snapshot], splits: Sequence[tuple[str, float]]) -> set[int]:
+def _split_steps(saved: Sequence[Snapshot], splits: Sequence[tuple[str, float]], late: Mapping[int, float]) -> set[int]:
     """The values that a recorded split makes incomparable with the one before.
 
     Yahoo divides the closes from before a split by its ratio. History rebuilt from them (`backfill`)
     multiplies them by the units held then, so it's too low until the split. A value saved on the day
-    is right only if the split was recorded in time: until it is, the value drops with the price,
-    and then jumps back."""
-    moves = [0.0]  # each value's change since the one before that isn't money in or out, as a part of it
-    for old, new in pairwise(saved):
-        comparable = old.net_worth > EPSILON and old.currency == new.currency
-        gain = new.net_worth - old.net_worth - (new.contributions - old.contributions)
-        moves.append(gain / old.net_worth if comparable else 0.0)
+    is right only if the split was recorded in time: until it is, the value drops with the price, and
+    then jumps back. Each account's split is an entry of its own, so it may come back in several jumps."""
+    # Each value's growth since the one before, money in and out aside, `late` included. As logarithms,
+    # a fall and the rises that make up for it add up to nothing, whatever the ratio.
+    moves = [0.0]
+    for i, (old, new) in enumerate(pairwise(saved), start=1):
+        kept = new.net_worth - (new.contributions - old.contributions) - late.get(i, 0.0)
+        comparable = min(old.net_worth, kept) > EPSILON and old.currency == new.currency
+        moves.append(math.log(kept / old.net_worth) if comparable else 0.0)
     dates, steps = [s.date for s in saved], set()
+    drops: Counter[tuple[int, int]] = Counter()  # splits by the value that dropped, and which way
     for day, ratio in splits:
         on = bisect_right(dates, (date.fromisoformat(day) - timedelta(days=1)).isoformat())
         if 0 < on < len(saved) and saved[on - 1].detail.get("backfilled"):
@@ -345,10 +349,16 @@ def _split_steps(saved: Sequence[Snapshot], splits: Sequence[tuple[str, float]])
         down = -1 if ratio > 1 else 1  # which way the value goes until the split is recorded
         dropped = max(near, key=lambda i: down * moves[i], default=0)
         if down * moves[dropped] >= SPLIT_MOVE:
-            steps.add(dropped)
-            back = max(range(dropped + 1, len(saved)), key=lambda i: -down * moves[i], default=0)
-            if -down * moves[back] >= down * moves[dropped] / 2:
-                steps.add(back)
+            drops[dropped, down] += 1
+    for (dropped, down), entries in drops.items():
+        steps.add(dropped)
+        missing = down * moves[dropped]
+        least = min(missing / 2, SPLIT_MOVE)
+        for back in sorted(range(dropped + 1, len(saved)), key=lambda i: down * moves[i])[:entries]:
+            if missing < SPLIT_MOVE or -down * moves[back] < least:
+                break
+            steps.add(back)
+            missing += down * moves[back]
     return steps
 
 

@@ -164,6 +164,7 @@ def test_the_report_makes_no_request_and_records_nothing(tracker, store, fake, d
     changes = store._conn.total_changes
     report = performance_report(tracker)
     assert report["as_of"] == days.on(41) and shown(report) == (0.0, days.on(0))
+    assert report["time_weighted"]["through"] == report["points"][-1]["date"] == days.on(40)  # nothing saved today
     assert not fake.calls and store._conn.total_changes == changes
 
 
@@ -202,6 +203,70 @@ def test_a_split_recorded_when_the_owner_notices_it(tracker, store, days, accoun
     assert notes(report).get("time_weighted_starts_later", {}).get("reason") == ("split" if late else None)
 
 
+@pytest.mark.parametrize("ratio", [2, 0.1])
+@pytest.mark.parametrize("days_late", [(0, 3), (1, 1), (2, 5), (30, 2)])
+@pytest.mark.parametrize("units", [(10, 10, 0), (17, 3, 20)])
+def test_a_split_recorded_one_account_at_a_time(tracker, store, days, account, ratio, days_late, units):
+    """The value comes back in as many steps as there were days when it was entered."""
+    other = store.add_account(Account(name="Cedar RRSP", type=AccountType.RRSP))
+    held = (account, other)
+    for owner, quantity in zip(held, units, strict=False):
+        add_txn(store, owner, TxnType.BUY, days.on(0), "ETF", quantity, 80)
+    if units[2]:
+        add_txn(store, other, TxnType.BUY, days.on(0), "XIU", units[2], 40)
+    days.save(0, 19, ETF=80.0, XIU=40.0)
+    days.price("ETF", 80 / ratio)
+    for day in range(20, 90):
+        for owner, late in zip(held, days_late, strict=True):
+            if day == 20 + late:
+                add_txn(store, owner, TxnType.SPLIT, days.on(20), "ETF", ratio=ratio)
+        days.save(day)
+    report = performance_report(tracker)
+    assert shown(report) == (0.0, days.on(20 + max(days_late)))
+    assert report["time_weighted"]["drawdown"]["max_pct"] == 0
+
+
+@pytest.mark.parametrize("fall", [38.0, 40.0])
+def test_a_split_comes_back_once_for_each_entry_and_no_more(tracker, store, days, account, fall):
+    """Neither a market that fell on the same day, nor both accounts' splits entered at once, is a
+    reason to take a later good day for a split."""
+    owners = [account] if fall < 40 else [account, store.add_account(Account(name="Cedar RRSP"))]
+    for owner in owners:
+        add_txn(store, owner, TxnType.BUY, days.on(0), "ETF", 10, 80)
+    days.save(0, 19, ETF=80.0)
+    days.save(20, 21, ETF=fall)
+    for owner in owners:
+        add_txn(store, owner, TxnType.SPLIT, days.on(20), "ETF", ratio=2)
+    days.save(22, 40)
+    days.save(41, 80, ETF=fall * 1.045)
+    assert shown(performance_report(tracker)) == (4.5, days.on(22))
+
+
+def test_a_split_of_something_not_held_changes_nothing(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    days.save(0, 19)
+    add_txn(store, account, TxnType.SPLIT, days.on(20), "XIU", ratio=2)
+    days.save(20, 30, ETF=36.0)  # an ordinary fall and recovery
+    days.save(31, 60, ETF=40.0)
+    report = performance_report(tracker)
+    assert shown(report) == (0.0, days.on(0)) and report["notes"] == []
+
+
+def test_a_late_purchase_is_not_taken_for_a_split_coming_back(tracker, store, days, account):
+    other = store.add_account(Account(name="Cedar RRSP", type=AccountType.RRSP))
+    for owner in (account, other):
+        add_txn(store, owner, TxnType.BUY, days.on(0), "ETF", 10, 80)
+    days.save(0, 19, ETF=80.0)
+    days.save(20, 21, ETF=40.0)
+    add_txn(store, account, TxnType.SPLIT, days.on(20), "ETF", ratio=2)
+    days.save(22, 29)
+    add_txn(store, account, TxnType.BUY, days.on(24), "ETF", 25, 40)  # a larger jump than either split's
+    days.save(30, 34)
+    add_txn(store, other, TxnType.SPLIT, days.on(20), "ETF", ratio=2)
+    days.save(35, 80)
+    assert shown(performance_report(tracker)) == (0.0, days.on(35))
+
+
 # ── F2a: entries dated before the day they're made ────────────────────────────
 
 
@@ -219,12 +284,66 @@ def test_a_purchase_entered_late_counts_from_the_day_it_was_entered(tracker, sto
     assert report["points"][-1]["contributions"] == 6000.0 == report["money_weighted"]["net_contributions"]
 
 
-def test_a_purchase_entered_the_same_day_as_the_value_was_saved_counts_too(tracker, store, days, account):
+@pytest.mark.parametrize("quantity", [50, 0.5])  # either way, that day's value doesn't have it
+def test_a_purchase_entered_the_same_day_as_the_value_was_saved_counts_too(tracker, store, days, account, quantity):
     add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
     days.save(0, 10)
-    add_txn(store, account, TxnType.BUY, days.on(10), "ETF", 50, 40)  # and the app isn't opened again that day
+    add_txn(store, account, TxnType.BUY, days.on(10), "ETF", quantity, 40)  # and the app isn't opened again that day
     days.save(11, 60)
     assert shown(performance_report(tracker)) == (0.0, days.on(11))
+
+
+def test_a_small_correction_never_shortens_the_history(tracker, store, days):
+    account = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=4000)
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
+    days.save(0, 9)
+    dividend = add_txn(store, account, TxnType.DIVIDEND, days.on(10), "ETF", amount=42)
+    days.save(10, 29)
+    store.update_transaction(replace(dividend, amount=24))
+    days.save(30, 60)
+    assert shown(performance_report(tracker)) == (0.6, days.on(0))
+
+
+def test_a_late_purchase_about_as_large_as_an_earlier_dividend(tracker, store, days, account):
+    """With US shares, the size of an entry is only roughly known. What it did to the value tells them apart."""
+    savings = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
+    add_txn(store, account, TxnType.BUY, days.on(0), "AAPL", 500, 200, ccy="USD")
+    add_txn(store, savings, TxnType.DEPOSIT, days.on(0), amount=20_000)
+    days.save(0, 4, AAPL=200.0, USDCAD=1.35)
+    add_txn(store, savings, TxnType.DIVIDEND, days.on(5), "ETF", amount=3000)
+    days.save(5, 19)
+    add_txn(store, account, TxnType.BUY, days.on(-30), "ETF", 100, 40)
+    days.save(20, 60)
+    assert shown(performance_report(tracker)) == (0.0, days.on(20))
+
+
+@pytest.mark.parametrize("kind", [TxnType.DEPOSIT, TxnType.BUY])
+def test_an_entry_made_since_todays_value_was_saved_hides_nothing(tracker, store, days, account, kind):
+    """The app asks for this right after a save, and the refresh that follows is still under way."""
+    savings = store.add_account(Account(name="Birch Savings", type=AccountType.CASH, track_cash=True))
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
+    add_txn(store, savings, TxnType.DEPOSIT, days.on(0), amount=1000)
+    days.save(0, 39)
+    days.save(40, ETF=44.0)
+    before = performance_report(tracker)
+    saved = store.snapshots()
+    if kind is TxnType.DEPOSIT:
+        add_txn(store, savings, kind, days.on(40), amount=500)
+    else:
+        add_txn(store, account, kind, days.on(40), "ETF", 10, 44)
+    report = performance_report(tracker)
+    assert shown(report) == shown(before) == (8.0, days.on(0)) and report["notes"] == []
+    added = 500 if kind is TxnType.DEPOSIT else 440
+    assert report["points"][-1] == {
+        "date": days.on(40),
+        "value": 5400.0 + added,
+        "contributions": 5000.0 + added,
+        "index": 1.08,
+    }
+    assert store.snapshots() == saved
+    days.save(40)
+    assert performance_report(tracker) == report  # as it is once the refresh has saved the value
 
 
 @pytest.mark.parametrize("change", ["deleted", "edited"])
@@ -342,6 +461,41 @@ def test_money_in_a_currency_without_a_rate_leaves_returns_out(tracker, store, f
     assert shown(report) == (0.0, days.on(0))
 
 
+def test_a_holding_in_a_currency_without_a_rate_is_the_reason_given(tracker, store, fake, days):
+    account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=5000)
+    add_txn(store, account, TxnType.BUY, days.on(0), "AAPL", 10, 100, ccy="USD")
+    days.save(0, 40, AAPL=100.0, USDCAD=1.35)
+    assert shown(performance_report(tracker)) == (0.0, days.on(0))
+    del fake.quotes["USDCAD=X"]
+    store._exec("DELETE FROM quote_cache WHERE symbol = 'USDCAD=X'")
+    report = performance_report(tracker)
+    assert report["time_weighted"] is None and notes(report)["flows_without_rate"] == {"currency": "USD"}
+
+
+def test_a_gain_in_a_currency_without_a_rate_leaves_the_statement_out(tracker, store, fake, days):
+    del fake.quotes["USDCAD=X"]
+    account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(-9), amount=5000)
+    add_txn(store, account, TxnType.BUY, days.on(-9), "AAPL", 10, 100, ccy="USD")
+    add_txn(store, account, TxnType.SELL, days.on(-8), "AAPL", 10, 101, ccy="USD")
+    add_txn(store, account, TxnType.FEE, days.on(-8), amount=10, ccy="USD")  # no US cash is left
+    add_txn(store, account, TxnType.BUY, days.on(-7), "ETF", 100, 40)
+    days.save(0, 40)
+    report = performance_report(tracker)
+    assert report["statement"] is None and notes(report) == {"flows_without_rate": {"currency": "USD"}}
+    assert report["money_weighted"]["value"] == 5000.0
+
+
+def test_an_entry_made_today_in_a_currency_without_a_rate(tracker, store, fake, days, account):
+    del fake.quotes["USDCAD=X"]
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
+    days.save(0, 40)
+    add_txn(store, account, TxnType.DIVIDEND, days.on(40), "ETF", amount=5, ccy="USD")
+    report = performance_report(tracker)
+    assert report["points"][-1]["value"] == 4000.0 and notes(report)["flows_without_rate"] == {"currency": "USD"}
+
+
 # ── F3: more money in than there was ──────────────────────────────────────────
 
 
@@ -413,6 +567,16 @@ def test_a_deposit_whose_cash_is_not_tracked_counts_for_nothing(tracker, store, 
     assert hidden["args"] == {"accounts": "", "archived": 1} and "Zebra" not in hidden["text"]
 
 
+def test_a_transfer_to_an_account_whose_deposits_cannot_be_followed(tracker, store, days, account):
+    margin = store.add_account(Account(name="Cedar Margin", type=AccountType.MARGIN))
+    add_txn(store, margin, TxnType.BUY, days.on(0), "ETF", 250, 40)
+    add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=100)
+    days.save(0, 9)
+    add_txn(store, margin, TxnType.TRANSFER, days.on(10), "ETF", 50, 40, target_account_id=account.saved_id)
+    days.save(10, 60)
+    assert shown(performance_report(tracker)) == (0.0, days.on(10))
+
+
 # ── what isn't known ──────────────────────────────────────────────────────────
 
 
@@ -466,7 +630,18 @@ def test_a_holding_without_a_price_leaves_money_weighted_unknown(tracker, store,
     money = report["money_weighted"]
     assert (money["value"], money["gain"], money["annual_pct"], money["period_pct"]) == (None, None, None, None)
     assert money["net_contributions"] == 410.0 and report["statement"] is None
+    assert report["time_weighted"] is None and report["points"][-1]["value"] == 400.0  # not a value without it
     assert notes(report)["holdings_excluded"] == {"count": 1}
+
+
+def test_a_price_lost_since_todays_value_was_saved(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    add_txn(store, account, TxnType.BUY, days.on(0), "XIU", 10, 40)
+    days.save(0, 35, XIU=40.0)
+    store._exec("DELETE FROM quote_cache WHERE symbol = 'XIU'")
+    report = performance_report(tracker)
+    assert notes(report) == {"holdings_excluded": {"count": 1}}
+    assert shown(report) == (0.0, days.on(0)) and report["points"][-1]["value"] == 800.0
 
 
 def test_an_archived_account_that_still_holds_something(tracker, store, days, account):
@@ -476,7 +651,8 @@ def test_an_archived_account_that_still_holds_something(tracker, store, days, ac
     days.save(0, 35)
     store.update_account(replace(old, archived=True))
     report = performance_report(tracker)
-    assert notes(report)["snapshots_paused"] == {"account": "Fictional old"}
+    assert notes(report) == {"snapshots_paused": {"account": "Fictional old"}}
+    assert shown(report) == (0.0, days.on(0)) and report["points"][-1]["value"] == 600.0  # saved before
     assert report["money_weighted"]["value"] == 600.0 and report["money_weighted"]["gain"] == 0.0
     assert report["statement"]["value"] == 600.0
 
