@@ -1365,7 +1365,7 @@
 "One keeps prices current when the first can't be reached." = "Il garde les cours à jour quand le premier est injoignable.";
 "Couldn't be reached. Check your connection." = "Injoignable. Vérifiez votre connexion.";
 "Too many requests for now. It's tried again later." = "Trop de requêtes pour l’instant. Nouvel essai plus tard.";
-"Some prices haven't been saved yet." = "Certains cours n’ont pas encore été enregistrés.";
+"Some prices or exchange rates haven't been saved yet." = "Certains cours ou taux de change n’ont pas encore été enregistrés.";
 "No price found for this symbol." = "Aucun cours trouvé pour ce symbole.";
 "No runs yet. Each refresh is listed here, and so is each run a script starts." = "Aucune exécution pour l’instant. Chaque actualisation figure ici, tout comme chaque exécution lancée par un script.";
 "When" = "Quand";

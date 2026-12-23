@@ -108,9 +108,16 @@ private struct Glance: View {
     }.padding(.vertical, 14)
   }
 
-  /// What went wrong, in Automation's words, each once: `status --json` doesn't say for which symbols.
+  /// What went wrong, in Automation's words. The last refresh says for which symbols, and `status --json` doesn't.
   private var problems: [String] {
-    status.errors.map(QuoteProblem.said).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    let unquoted = QuoteProblem.grouped(desktop?.automation.quoteErrors ?? [])
+    guard unquoted.isEmpty else {
+      return unquoted.map { problem in
+        let symbols = problem.symbols.formatted(.list(type: .and))
+        return symbols.isEmpty ? problem.words : String(localized: "\(symbols): \(problem.words)")
+      }
+    }
+    return status.errors.map(QuoteProblem.said).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
   }
 
   private func money(_ value: Double?, sign: Bool = false) -> String {
