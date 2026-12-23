@@ -420,7 +420,7 @@
 "New value" = "Nouvelle valeur";
 "Add a GIC or bond" = "Ajouter un CPG ou une obligation";
 "Add an asset you value yourself" = "Ajouter un actif évalué par vous";
-"Record a valuation" = "Inscrire une évaluation";
+"Update value" = "Mettre la valeur à jour";
 "Current value" = "Valeur actuelle";
 "Valued on" = "Évalué le";
 "GIC-2027" = "CPG-2027";
@@ -442,8 +442,8 @@
 "Simple" = "Simple";
 "Asset class" = "Catégorie d’actif";
 "Acquired on" = "Acquis le";
-"Save valuation" = "Enregistrer l’évaluation";
-"Valuation recorded" = "Évaluation inscrite";
+"Save value" = "Enregistrer la valeur";
+"Value updated" = "Valeur mise à jour";
 "%@ added" = "%@ ajouté";
 "Change asset class" = "Changer la catégorie d’actif";
 "%@ counts as %@" = "%@ est classé comme %@";

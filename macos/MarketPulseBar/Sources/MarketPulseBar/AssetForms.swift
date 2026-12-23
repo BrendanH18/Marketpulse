@@ -43,7 +43,7 @@ struct AssetSheet: View {
     switch kind {
     case "FIXED": return String(localized: "Add a GIC or bond")
     case "MANUAL": return String(localized: "Add an asset you value yourself")
-    default: return String(localized: "Record a valuation")
+    default: return String(localized: "Update value")
     }
   }
 
@@ -76,7 +76,7 @@ struct AssetSheet: View {
       FormButtons(
         draft.request != nil
           ? String(localized: "Retry save")
-          : kind == "VALUE" ? String(localized: "Save valuation") : String(localized: "Add asset"),
+          : kind == "VALUE" ? String(localized: "Save value") : String(localized: "Add asset"),
         model: model, pending: draft.request != nil, save: save)
     }
     .interactiveDismissDisabled(locked)
@@ -258,7 +258,7 @@ struct AssetSheet: View {
       draft.request ?? TransactionSaveRequest(arguments: entry.arguments(), commandWords: AssetEntry.commandWords)
     draft.request = attempt
     let success =
-      kind == "VALUE" ? String(localized: "Valuation recorded") : String(localized: "\(entry.symbolCode) added")
+      kind == "VALUE" ? String(localized: "Value updated") : String(localized: "\(entry.symbolCode) added")
     Task {
       switch await model.recordTransaction(attempt, success: success) {
       case .recorded, .recovered: dismiss()
