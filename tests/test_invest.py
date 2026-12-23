@@ -11,6 +11,7 @@ from conftest import add_txn
 
 from marketpulse.analytics import invest_plan
 from marketpulse.cli import main
+from marketpulse.config import config_path
 from marketpulse.db import Store
 from marketpulse.models import Account, AccountType, AssetClass, TxnType
 from marketpulse.services import Tracker
@@ -130,7 +131,7 @@ def test_cash_already_held_is_not_counted_twice():
     assert result.value_after == 1000 and cash.weight_after == 10
 
 
-@pytest.mark.parametrize("amount", [0, -5, 0.004, float("nan"), float("inf")])
+@pytest.mark.parametrize("amount", [0, -5, 0.004, float("nan"), float("inf"), 1e307])
 def test_an_amount_that_cannot_be_invested(amount):
     with pytest.raises(ValueError, match="^Enter an amount above zero.$"):
         plan({"etf": 100}, {"etf": 100}, amount)
@@ -217,7 +218,27 @@ def test_desktop_invest_from_cash(portfolio):
     assert "You have 1,000.00 CAD in cash. Enter an amount up to that." in result.stderr
 
 
-@pytest.mark.parametrize("amount", ["0", "-5", "nan", "inf", "1,000", "a lot", ""])
+def test_all_of_the_cash_can_be_invested():
+    with closing(Store()) as store:
+        account = store.add_account(Account(name="Birch Savings", type=AccountType.CASH, track_cash=True))
+        for amount in (0.7, 0.1):  # 0.7999999999999999 to a computer
+            add_txn(store, account, TxnType.DEPOSIT, "2025-01-06", amount=amount)
+        store.set_targets({"etf": 100})
+    assert desktop_invest("--from-cash", "--", "0.80")["rows"][0]["invest"] == 0.8
+
+
+def test_privacy_mode_never_says_how_much_cash_there_is(portfolio):
+    config_path().write_text("privacy = true\n")
+    for command in (
+        ["desktop", "invest", "--from-cash", "--", "1000.01"],
+        ["allocation", "--invest", "1000.01", "--from-cash"],
+    ):
+        result = run(*command)
+        assert (result.exit_code, result.stdout) == (1, "") and "1,000.00" not in result.stderr
+        assert "You have •••• CAD in cash. Enter an amount up to that." in result.stderr
+
+
+@pytest.mark.parametrize("amount", ["0", "-5", "nan", "inf", "1e307", "1,000", "a lot", ""])
 def test_desktop_invest_refuses_what_is_not_an_amount(portfolio, amount):
     result = run("desktop", "invest", "--", amount)
     assert (result.exit_code, result.stdout) == (1, "") and "Enter an amount above zero." in result.stderr

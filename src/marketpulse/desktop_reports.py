@@ -29,6 +29,7 @@ from .analytics import (
 )
 from .db import Snapshot
 from .desktop_portfolio import money, percent, rounded, untracked_deposits
+from .fmt import MASK
 from .models import FxRates, TxnType
 from .services import LedgerRead, Tracker
 from .valuation import PortfolioView
@@ -242,13 +243,18 @@ def coverage(saved: list[Snapshot], other_currency: int) -> dict:
 def invest_report(tracker: Tracker, amount: float, *, from_cash: bool = False, demo: bool = False) -> dict:
     """How to divide `amount` over the asset classes to get nearest the targets without selling, for
     `marketpulse desktop invest`. A suggestion: MarketPulse never trades."""
-    view = tracker.offline().valuation(record=False)
-    return {"version": 1, "demo": demo, **invest_payload(view, tracker.store.targets(), amount, from_cash=from_cash)}
+    view, targets = tracker.offline().valuation(record=False), tracker.store.targets()
+    plan = invest_payload(view, targets, amount, from_cash=from_cash, privacy=tracker.config.privacy)
+    return {"version": 1, "demo": demo, **plan}
 
 
-def invest_payload(view: PortfolioView, targets: dict[str, float], amount: float, *, from_cash: bool) -> dict:
+def invest_payload(
+    view: PortfolioView, targets: dict[str, float], amount: float, *, from_cash: bool, privacy: bool
+) -> dict:
+    """The plan for one valuation. In `privacy` mode an error doesn't say how much cash there is."""
     if from_cash and amount > round(view.cash_total, 2):
-        raise ValueError(f"You have {max(view.cash_total, 0.0):,.2f} {view.base} in cash. Enter an amount up to that.")
+        held = MASK if privacy else f"{max(view.cash_total, 0.0):,.2f}"
+        raise ValueError(f"You have {held} {view.base} in cash. Enter an amount up to that.")
     plan = invest_plan(view.by_class, targets, view.net_worth, amount, from_cash=from_cash)
     return {
         "base_currency": view.base,

@@ -315,7 +315,7 @@ def allocation(
         from ..desktop_reports import invest_payload
 
         try:
-            plan = invest_payload(view, current_targets, invest, from_cash=from_cash)
+            plan = invest_payload(view, current_targets, invest, from_cash=from_cash, privacy=app.privacy)
         except ValueError as e:
             fail(str(e))
         if not as_json:

@@ -556,7 +556,7 @@ def invest_plan(
     """Divide `amount` of new money, or of the cash already held, so that each class ends as near its
     target as it can without selling: the classes furthest short of theirs, in money, are filled first,
     down to a level they share. `invest` and `unassigned` add up to `amount` to the cent."""
-    amount = round(amount, 2) if math.isfinite(amount) else 0.0
+    amount = round(amount, 2) if math.isfinite(amount * 100) else 0.0  # it's shared out in cents
     if amount <= 0:
         raise ValueError("Enter an amount above zero.")
     if not any(weight > 0 for weight in targets.values()):
@@ -609,7 +609,7 @@ def _fill(short: dict[str, float], amount: float) -> dict[str, float]:
             if n == len(gaps) or level >= gaps[n]:
                 break
     exact = {key: max(gap - level, 0.0) * 100 for key, gap in short.items()}
-    cents = {key: math.floor(share + 1e-6) for key, share in exact.items()}
+    cents = {key: math.floor(share) for key, share in exact.items()}
     left = round(min(needed, amount) * 100) - sum(cents.values())
     for key in sorted(exact, key=lambda k: (cents[k] - exact[k], k))[: max(left, 0)]:  # the largest remainders
         cents[key] += 1
