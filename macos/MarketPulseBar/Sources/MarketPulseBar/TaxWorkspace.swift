@@ -11,21 +11,22 @@ private enum TaxColumn { case name, sales, proceeds, cost, gain, denied, clear }
 /// Capital gains per tax year from `marketpulse desktop tax`: the same figures as `marketpulse tax`.
 struct TaxWorkspace: View {
   @Environment(\.detailWidth) private var width
-  /// Not observed: the window redraws this workspace when the ledger or the report changes.
-  let model: StatusModel
   /// The snapshot, whose activity has the transactions an excluded sale can be fixed in.
   let payload: DesktopPayload
+  let report: OnDemandReport<TaxPayload>
+  /// Not observed: for actions only.
+  let model: StatusModel
   @ObservedObject var draft: TaxDraft
   let edit: (DesktopTransaction) -> Void
-  private var privacy: Bool { model.status?.privacy ?? false }
+  private var privacy: Bool { payload.status.privacy }
   /// Too narrow for every figure's column: they go on the name's second line.
   private var folded: Bool { width - 2 * Studio.margin < 660 }
 
   var body: some View {
     LedgerPage {
-      if let tax = model.tax {
-        report(tax)
-      } else if let error = model.taxError {
+      if let tax = report.value {
+        figures(tax)
+      } else if let error = report.error {
         VStack(alignment: .leading, spacing: 0) {
           Text("Couldn't work out your capital gains").font(Studio.sectionTitle)
           EmptyLine(error) {
@@ -40,7 +41,7 @@ struct TaxWorkspace: View {
     .onChange(of: model.ledgerKey) { _, _ in model.loadTax() }
   }
 
-  @ViewBuilder private func report(_ tax: TaxPayload) -> some View {
+  @ViewBuilder private func figures(_ tax: TaxPayload) -> some View {
     let foreignProperty = tax.foreignProperty ?? []
     let years = Set(tax.years.map(\.year) + foreignProperty.map(\.year)).sorted(by: >)
     let selectedYear = years.first { $0 == draft.year } ?? tax.years.first?.year ?? years.first
@@ -110,19 +111,19 @@ struct TaxWorkspace: View {
         }.fixedSize()
       }
       Spacer()
-      if model.taxLoading { ProgressView().controlSize(.small) }
-      if let error = model.taxError {
+      if report.loading { ProgressView().controlSize(.small) }
+      if let error = report.error {
         Label("Not updated", systemImage: "exclamationmark.triangle").foregroundStyle(Studio.caution)
           .help(error)
       }
       Button("Recalculate", systemImage: "arrow.clockwise") { model.loadTax(force: true) }
-        .disabled(model.taxLoading)
+        .disabled(report.loading)
         .help("Work the figures out again, with fresh exchange rates")
       if let year {
         Button("Export CSV…", systemImage: "square.and.arrow.up") { model.exportTax(year: year.year) }
-          .disabled(model.demo || model.desktop == nil)
+          .disabled(payload.demo)
           .help(
-            model.demo
+            payload.demo
               ? String(localized: "Export is available for your own portfolio.")
               : String(localized: "Save \(String(year.year))'s sales as a spreadsheet for your accountant"))
       }
@@ -348,7 +349,7 @@ struct TaxWorkspace: View {
     }
     return sources.map { source in
       let entry = source.transactionId.flatMap { entries[$0] }
-      let editable = entry.flatMap { !model.demo && TransactionEntry.editableTypes.contains($0.type) ? $0 : nil }
+      let editable = entry.flatMap { !payload.demo && TransactionEntry.editableTypes.contains($0.type) ? $0 : nil }
       return (source.line(day: shownDay(source.date), base: base), editable)
     }
   }
@@ -395,7 +396,7 @@ struct TaxWorkspace: View {
     if r.quantity > 0 {
       parts.append(unitCount(r.quantity, units(r.quantity), privacy: privacy))
     }
-    if r.currency != model.tax?.baseCurrency {
+    if r.currency != report.value?.baseCurrency {
       parts.append(
         r.fx.map {
           String(localized: "\(r.currency) at \($0.formatted(.number.grouping(.never).precision(.fractionLength(4))))")

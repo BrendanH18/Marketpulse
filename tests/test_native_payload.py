@@ -1,4 +1,5 @@
-"""The Mac app and the engine agree on the coded messages and on the fields of the snapshot.
+"""The Mac app and the engine agree on the coded messages and on the fields of the snapshot, and the
+app's views show only what they're redrawn for.
 
 `scripts/check_native_bridge.py` checks the rest in Swift, on a Mac. All data here is fictional."""
 
@@ -10,7 +11,8 @@ from marketpulse import desktop_portfolio, desktop_reports
 from marketpulse.desktop import demo_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELS = ROOT / "macos/MarketPulseBar/Sources/MarketPulseBar/ReportModels.swift"
+APP = ROOT / "macos/MarketPulseBar/Sources/MarketPulseBar"
+MODELS = APP / "ReportModels.swift"
 FIXTURE = ROOT / "tests/fixtures/desktop_payload.json"
 
 ATTENTION = {
@@ -74,3 +76,22 @@ def test_the_full_payload_has_every_field():
     """The bridge check changes each field of this payload in turn, and expects the app to notice: a field
     that's missing or null there goes unchecked."""
     assert missing(demo_snapshot(), json.loads(FIXTURE.read_text(encoding="utf-8"))) == []
+
+
+def test_views_that_dont_observe_the_model_show_nothing_of_it():
+    """SwiftUI skips a view whose inputs are all the same, and the model always is: what such a view reads
+    from it stays on screen as it was, a report still loading for one. It has to be given the values."""
+    published = set(re.findall(r"@Published [^\n]*?var (\w+)", (APP / "StatusModel.swift").read_text(encoding="utf-8")))
+    assert {"desktop", "status", "taxReport", "performanceReport"} <= published
+    checked, stale = set(), []
+    for source in sorted(APP.glob("*.swift")):
+        for name, body in re.findall(
+            r"^(?:private )?struct (\w+)[^\n]*\{\n(.*?)^\}", source.read_text("utf-8"), re.M | re.S
+        ):
+            # The window reads them only to give them to a workspace, each time the workspace's key changes.
+            if name == "PortfolioWindow" or "\n  let model: StatusModel\n" not in f"\n{body}":
+                continue
+            checked.add(name)
+            stale += [f"{name}: model.{read}" for read in re.findall(r"\bmodel\.(\w+)", body) if read in published]
+    assert {"ActivityWorkspace", "AutomationWorkspace", "TaxWorkspace", "WatchlistWorkspace"} <= checked
+    assert stale == []

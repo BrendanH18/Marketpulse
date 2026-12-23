@@ -309,7 +309,8 @@ struct PortfolioWindow: View {
         showHoldings: { draft.section = .holdings })
     case .watchlist:
       WatchlistWorkspace(
-        model: model, draft: draft.watchlist,
+        payload: p, quotes: model.status?.watchlist ?? [], awaitsPrices: model.awaitsWatchlistPrices, model: model,
+        draft: draft.watchlist,
         addAlert: { symbol in
           draft.alertSymbol = symbol
           draft.sheet = .alert
@@ -336,13 +337,15 @@ struct PortfolioWindow: View {
     case .income: IncomeWorkspace(payload: p, draft: draft.income)
     case .tax:
       TaxWorkspace(
-        model: model, payload: p, draft: draft.tax,
+        payload: p, report: model.taxReport, model: model, draft: draft.tax,
         edit: { t in
           draft.editing = t
           draft.sheet = .editTransaction
         })
     case .automation:
-      AutomationWorkspace(model: model, draft: draft.automation) { backup, path in
+      AutomationWorkspace(
+        payload: p, refreshSeconds: model.refreshSeconds, model: model, draft: draft.automation
+      ) { backup, path in
         draft.pendingRestore = (backup, path)
         draft.sheet = .restoreBackup
       }
@@ -393,9 +396,9 @@ private struct PortfolioPart<Content: View, Missing: View>: View {
   /// The model's versions of what each workspace shows, so none redraws for what only another does.
   private var versions: [Int] {
     switch section {
-    case .performance: [model.ledgerVersion, model.valuesVersion, model.performanceVersion]
+    case .performance: [model.ledgerVersion, model.valuesVersion, model.performanceReport.version]
     case .activity: [model.ledgerVersion]
-    case .tax: [model.ledgerVersion, model.taxVersion]
+    case .tax: [model.ledgerVersion, model.taxReport.version]
     case .watchlist: [model.ledgerVersion, model.valuesVersion, model.awaitsWatchlistPrices ? 1 : 0]
     // Its run list, provider attempts and backups are new with every refresh.
     case .automation: [model.revision, model.refreshSeconds]

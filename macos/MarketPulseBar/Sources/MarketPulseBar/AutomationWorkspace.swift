@@ -8,7 +8,9 @@ final class AutomationDraft: ObservableObject {
 }
 
 struct AutomationWorkspace: View {
-  /// Not observed: the window redraws this workspace after each refresh.
+  let payload: DesktopPayload
+  let refreshSeconds: Int
+  /// Not observed: for actions only.
   let model: StatusModel
   @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
@@ -20,7 +22,7 @@ struct AutomationWorkspace: View {
       LedgerSection(String(localized: "Your portfolio, kept current")) {
         row(
           "arrow.clockwise", String(localized: "Quote refresh"),
-          String(localized: "Every \(model.refreshSeconds) seconds. Cached quotes remain available offline.")
+          String(localized: "Every \(refreshSeconds) seconds. Cached quotes remain available offline.")
         ) {
           RefreshNowButton(model: model)
         }
@@ -37,7 +39,7 @@ struct AutomationWorkspace: View {
         ) { EmptyView() }
         row(
           "externaldrive.badge.checkmark", String(localized: "Daily safety backup"),
-          model.desktop?.automation.backup
+          payload.automation.backup
             ?? String(localized: "A backup is created once your ledger contains transactions.")
         ) {
           Button("Back up now") {
@@ -55,14 +57,14 @@ struct AutomationWorkspace: View {
         Text("While MarketPulse is running")
       }
       LedgerSection(String(localized: "Recent runs")) {
-        AutomationHistoryList(history: model.desktop?.automationHistory, draft: draft)
+        AutomationHistoryList(history: payload.automationHistory, draft: draft)
       } trailing: {
         Text("Newest first")
       }
-      QuoteProvidersPanel(model: model)
-      BackupsPanel(model: model, draft: draft, previewRestore: previewRestore)
+      QuoteProvidersPanel(payload: payload, model: model)
+      BackupsPanel(payload: payload, draft: draft, previewRestore: previewRestore)
       LedgerSection(String(localized: "Backup check")) {
-        BackupVerificationPanel(demo: model.demo, verifier: model.backupVerifier)
+        BackupVerificationPanel(demo: payload.demo, verifier: model.backupVerifier)
       } trailing: {
         Text("Read-only")
       }
@@ -81,7 +83,7 @@ struct AutomationWorkspace: View {
         LedgerFact(name: String(localized: "App"), value: appVersion)
         LedgerFact(
           name: String(localized: "Backend"),
-          value: model.desktop?.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
+          value: payload.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
             ?? String(localized: "Version unavailable until the first refresh"))
         LedgerFact(name: String(localized: "Runs"), value: opened.engine.source.label)
         Text(opened.engine.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
@@ -92,13 +94,16 @@ struct AutomationWorkspace: View {
 
   /// What went wrong, first: it's why the sidebar sends the reader here.
   @ViewBuilder private var problems: some View {
-    if let errors = model.desktop?.automation.errors, !errors.isEmpty {
+    let errors = payload.automation.errors
+    if !errors.isEmpty {
       problem(String(localized: "Needs attention"), errors, tint: Studio.loss)
     }
-    if let errors = model.desktop?.automation.quoteErrors, !errors.isEmpty {
-      problem(String(localized: "Quotes unavailable"), errors, tint: Studio.caution)
+    let unquoted = payload.automation.quoteErrors
+    if !unquoted.isEmpty {
+      problem(String(localized: "Quotes unavailable"), unquoted, tint: Studio.caution)
     }
-    if let warnings = model.desktop?.localizedWarnings, !warnings.isEmpty {
+    let warnings = payload.localizedWarnings
+    if !warnings.isEmpty {
       problem(String(localized: "Ledger checks"), warnings, tint: Studio.caution)
     }
   }
@@ -119,7 +124,7 @@ struct AutomationWorkspace: View {
       ?? String(localized: "Development build")
   }
   private var latestSnapshot: String {
-    model.desktop?.automation.snapshotDate.map(shownDay) ?? String(localized: "No snapshot yet")
+    payload.automation.snapshotDate.map(shownDay) ?? String(localized: "No snapshot yet")
   }
   private func row(
     _ icon: String, _ title: String, _ detail: String, @ViewBuilder action: () -> some View
@@ -150,25 +155,26 @@ private struct RefreshNowButton: View {
 
 /// Where quotes come from and how the last refresh went, plus how old any cached prices are.
 private struct QuoteProvidersPanel: View {
+  let payload: DesktopPayload
+  /// Not observed: for actions only.
   let model: StatusModel
 
   var body: some View {
-    let payload = model.desktop
-    let providers = payload?.providers ?? []
+    let providers = payload.providers ?? []
     LedgerSection(String(localized: "Quote providers")) {
       if providers.isEmpty {
         EmptyLine(
-          payload?.demo == true
+          payload.demo
             ? String(localized: "The demo uses fictional prices, so no quote provider is contacted.")
             : String(localized: "Provider status appears here after the next refresh."))
       }
       ForEach(providers) { row($0) }
-      if let automation = payload?.automation, let count = automation.staleCount, count > 0 {
-        cached(staleText(count, since: automation.staleSinceDate))
-      } else if payload?.automation.stale == true {  // only an exchange rate or watchlist price is cached
+      if let count = payload.automation.staleCount, count > 0 {
+        cached(staleText(count, since: payload.automation.staleSinceDate))
+      } else if payload.automation.stale {  // only an exchange rate or watchlist price is cached
         cached(String(localized: "Some prices or exchange rates are from the offline cache."))
       }
-      if payload?.settings?.quoteProvidersAvailable?.isEmpty == false
+      if payload.settings?.quoteProvidersAvailable?.isEmpty == false
         && !providers.contains(where: { !$0.primary })
       {
         LedgerLine {
@@ -177,7 +183,7 @@ private struct QuoteProvidersPanel: View {
             detail: String(
               localized: "Add one in Settings to keep prices current when the primary can't be reached."))
           Spacer(minLength: 0)
-          Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(model.demo)
+          Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(payload.demo)
         }
       }
     } trailing: {
@@ -269,16 +275,16 @@ private struct QuoteProvidersPanel: View {
 
 /// The backups folder, with a restore preview for each backup.
 private struct BackupsPanel: View {
-  let model: StatusModel
+  let payload: DesktopPayload
   @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
   private static let collapsedCount = 6
 
   var body: some View {
-    let backups = model.desktop?.storage?.backups ?? []
-    let folder = model.desktop?.storage?.backupDir
+    let backups = payload.storage?.backups ?? []
+    let folder = payload.storage?.backupDir
     LedgerSection(String(localized: "Backups")) {
-      if model.demo {
+      if payload.demo {
         EmptyLine(String(localized: "The demo has no backups. Your own portfolio's backups appear here."))
       } else if backups.isEmpty {
         EmptyLine(

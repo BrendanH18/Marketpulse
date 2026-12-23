@@ -9,7 +9,11 @@ private enum WatchlistColumn { case symbol, line, price, today, remove }
 
 struct WatchlistWorkspace: View {
   @Environment(\.detailWidth) private var width
-  /// Not observed: the window redraws this workspace when what it shows changes.
+  let payload: DesktopPayload
+  let quotes: [WatchRow]
+  /// The refresh that may bring a watched symbol's first price is running.
+  let awaitsPrices: Bool
+  /// Not observed: for actions only.
   let model: StatusModel
   @ObservedObject var draft: WatchlistDraft
   /// Opens the alert sheet, with this symbol filled in ("" for none).
@@ -34,9 +38,8 @@ struct WatchlistWorkspace: View {
   /// Every watched symbol: those with a quote, then those with no price yet (just added, or ones no
   /// quote has been found for).
   private var entries: [WatchlistEntry] {
-    let quotes = model.status?.watchlist ?? []
     let priced = Set(quotes.map(\.symbol))
-    let unpriced = (model.desktop?.watchlistSymbols ?? []).filter { !priced.contains($0) }
+    let unpriced = (payload.watchlistSymbols ?? []).filter { !priced.contains($0) }
     return quotes.map { WatchlistEntry(symbol: $0.symbol, quote: $0) }
       + unpriced.map { WatchlistEntry(symbol: $0, quote: nil) }
   }
@@ -66,7 +69,7 @@ struct WatchlistWorkspace: View {
         symbols
       }
       LedgerSection(String(localized: "Price alerts")) {
-        let alerts = model.desktop?.alerts ?? []
+        let alerts = payload.alerts
         if alerts.isEmpty {
           EmptyLine(
             String(localized: "Create an alert to get notified when a price or daily change meets your threshold."))
@@ -106,7 +109,7 @@ struct WatchlistWorkspace: View {
       LedgerCell(
         entry.symbol,
         detail: quote?.name
-          ?? (model.awaitsWatchlistPrices
+          ?? (awaitsPrices
             ? String(localized: "Getting its price…") : String(localized: "No price yet")))
     case .line:
       if let quote { Sparkline(values: quote.spark, color: Studio.text).frame(height: 22) }

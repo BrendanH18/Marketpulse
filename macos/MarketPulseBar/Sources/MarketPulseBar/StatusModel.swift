@@ -134,18 +134,9 @@ final class StatusModel: ObservableObject {
   @Published var transactionRequest = false
   /// The Tax workspace's report. Loaded when the workspace opens, not on every refresh: it
   /// needs historical FX rates.
-  @Published private var taxReport = OnDemandReport<TaxPayload>()
-  var tax: TaxPayload? { taxReport.value }
-  var taxLoading: Bool { taxReport.loading }
-  var taxError: String? { taxReport.error }
-  /// Goes up with each change to the report, its loading or its error.
-  var taxVersion: Int { taxReport.version }
+  @Published private(set) var taxReport = OnDemandReport<TaxPayload>()
   /// The Performance workspace's report. Loaded when the workspace opens: its history is long.
-  @Published private var performanceReport = OnDemandReport<PerformanceReport>()
-  var performance: PerformanceReport? { performanceReport.value }
-  var performanceLoading: Bool { performanceReport.loading }
-  var performanceError: String? { performanceReport.error }
-  var performanceVersion: Int { performanceReport.version }
+  @Published private(set) var performanceReport = OnDemandReport<PerformanceReport>()
   /// Verify Backups in the Automation workspace (AutomationViews.swift).
   private(set) lazy var backupVerifier = BackupVerifier()
   private var portfolioController: PortfolioWindowController?
@@ -1067,7 +1058,7 @@ final class StatusModel: ObservableObject {
         operationError = nil
         confirmation = .taxExport(result, year: year, file: url.lastPathComponent)
         // The export found other issues than the shown report: it's out of date.
-        if result.issues != tax?.issues { loadTax(force: true) }
+        if result.issues != taxReport.value?.issues { loadTax(force: true) }
       } catch {
         operationError = error.localizedDescription
       }
