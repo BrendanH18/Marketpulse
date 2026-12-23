@@ -132,7 +132,7 @@ struct InvestPlanner: View {
         case .after: LedgerCell(shownPercent(row.weightAfter))
         case .target:
           row.target > 0
-            ? LedgerCell(shownPercent(row.target)) : LedgerCell(String(localized: "None"), tint: Studio.muted)
+            ? LedgerCell(shownPercent(row.target)) : LedgerCell(AssetClassOption.noTarget, tint: Studio.muted)
         case .record:
           // Cash isn't bought.
           if row.invest > 0 && row.bucket != "cash" {

@@ -214,7 +214,10 @@ struct TransactionSheet: View {
       Text("new shares for every")
       FormText(String(localized: "Old shares"), text: $draft.splitOld).multilineTextAlignment(.trailing)
         .monospacedDigit().frame(width: 56)
-      Text("held")
+      // French counts them: "1 détenue", "2 détenues".
+      Text(
+        verbatim: NumberInput.parse(draft.splitOld) == 1
+          ? String(localized: "held (1 share)", defaultValue: "held") : String(localized: "held"))
     }
   }
 

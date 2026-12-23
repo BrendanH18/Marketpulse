@@ -377,6 +377,8 @@ struct AssetClassOption: Identifiable, Equatable {
   let label: String
   /// `label` in the user's language.
   var localizedLabel: String { Loc.backend(label) }
+  /// In place of a target. Its own key: French agrees with what there's none of.
+  static var noTarget: String { String(localized: "None (target)", defaultValue: "None") }
   /// Python's `AssetClass`, in its order; scripts/check_native_bridge.py checks they match.
   static let all = [
     AssetClassOption(key: "equity", label: "Equity"),

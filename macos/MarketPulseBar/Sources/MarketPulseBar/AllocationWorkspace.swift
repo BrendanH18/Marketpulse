@@ -187,7 +187,7 @@ private struct ClassTable: View {
             case .now: LedgerCell(shownPercent(row.weight))
             case .target:
               row.target > 0
-                ? LedgerCell(shownPercent(row.target)) : LedgerCell(String(localized: "None"), tint: Studio.muted)
+                ? LedgerCell(shownPercent(row.target)) : LedgerCell(AssetClassOption.noTarget, tint: Studio.muted)
             case .drift: LedgerCell(OffTarget.signed(row.drift))
             case .suggestion: LedgerCell(Self.suggestion(row, base: base))
             }

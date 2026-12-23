@@ -64,7 +64,7 @@
 "Settings" = "Réglages";
 "Show %lld more" = "Afficher %lld de plus";
 "Show this account in Accounts" = "Afficher ce compte dans Comptes";
-"Not known: a price or an exchange rate is missing." = "Inconnu : il manque un cours ou un taux de change.";
+"Not known: a price or an exchange rate is missing." = "Inconnu : il manque un cours ou un taux de change.";
 "Your holding" = "Votre position";
 "Nothing you hold has moved today." = "Rien de ce que vous détenez n’a bougé aujourd’hui.";
 "Prices are from the last refresh that worked, so today's changes aren't known yet." = "Les cours datent de la dernière actualisation réussie; les variations du jour ne sont donc pas encore connues.";
@@ -79,7 +79,7 @@
 "target %@" = "cible %@";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
 "Record a transaction" = "Inscrire une opération";
-"Account #%lld" = "Compte n° %lld";
+"Account #%lld" = "Compte nº %lld";
 "%@ units" = "%@ unités";
 "%@ unit" = "%@ unité";
 "Account" = "Compte";
@@ -128,7 +128,7 @@
 "Edit %@" = "Modifier %@";
 "Contribution room" = "Droits de cotisation";
 "Some exchange rates are missing." = "Des taux de change manquent.";
-"Exchange rates are missing: %@." = "Taux de change manquants : %@.";
+"Exchange rates are missing: %@." = "Taux de change manquants : %@.";
 "Not set yet" = "Pas encore défini";
 "Set…" = "Définir…";
 "Update…" = "Mettre à jour…";
@@ -189,9 +189,9 @@
 "gain %@" = "gain %@";
 "loss %@" = "perte %@";
 "%@ at %@" = "%@ à %@";
-"%@: needs a transfer price (%@ per unit)" = "%1$@ : il manque le prix du transfert (%2$@ par unité)";
-"%@: needs a %@/%@ exchange rate" = "%1$@ : il manque le taux de change %2$@/%3$@";
-"%@: needs a transfer price (%@ per unit) and a %@/%@ exchange rate" = "%1$@ : il manque le prix du transfert (%2$@ par unité) et le taux de change %3$@/%4$@";
+"%@: needs a transfer price (%@ per unit)" = "%1$@ : il manque le prix du transfert (%2$@ par unité)";
+"%@: needs a %@/%@ exchange rate" = "%1$@ : il manque le taux de change %2$@/%3$@";
+"%@: needs a transfer price (%@ per unit) and a %@/%@ exchange rate" = "%1$@ : il manque le prix du transfert (%2$@ par unité) et le taux de change %3$@/%4$@";
 "Edit transaction #%lld" = "Modifier l’opération #%lld";
 "an archived account" = "un compte archivé";
 "A loss on moving shares from %@ into a registered account is never allowed." = "Une perte sur un transfert de %@ vers un compte enregistré n’est jamais admise.";
@@ -207,11 +207,11 @@
 "Confirm the figures against CRA My Account before contributing." = "Vérifiez les montants dans Mon dossier de l’ARC avant de cotiser.";
 "Before year end" = "Avant la fin de l’année";
 "Couldn't work out what selling today would do. It needs today's prices; Recalculate to try again." = "Impossible d’estimer l’effet d’une vente aujourd’hui, qui exige les cours du jour. Recalculez pour réessayer.";
-"Last day to sell for %@: %@" = "Dernier jour de vente pour %@ : %@";
+"Last day to sell for %@: %@" = "Dernier jour de vente pour %@ : %@";
 "To keep a loss you take today, don't buy the same shares in any account before %@." = "Pour conserver une perte subie aujourd’hui, n’achetez pas les mêmes actions, dans aucun compte, avant le %@.";
-"%@ so far: net gain %@" = "%@ jusqu’ici : gain net de %@";
+"%@ so far: net gain %@" = "%@ jusqu’ici : gain net de %@";
 "No market-priced holdings in taxable accounts." = "Aucun placement coté en bourse dans un compte imposable.";
-"Denied: the part you can't claim, because you bought the same shares in the last 30 days." = "Refusé : la partie que vous ne pouvez pas déduire, parce que vous avez acheté les mêmes actions dans les 30 derniers jours.";
+"Denied: the part you can't claim, because you bought the same shares in the last 30 days." = "Refusé : la partie que vous ne pouvez pas déduire, parce que vous avez acheté les mêmes actions dans les 30 derniers jours.";
 "Some prices are cached, so these gains may be out of date." = "Certains cours sont en cache, alors ces gains peuvent être périmés.";
 "Worked out from prices when this report loaded; Recalculate for fresh ones. Nothing is sold or recorded." = "Calculé selon les cours au chargement de ce rapport; recalculez pour les mettre à jour. Rien n’est vendu ni inscrit.";
 "cached price" = "cours en cache";
@@ -301,7 +301,9 @@
 "Value" = "Valeur";
 "Total" = "Total";
 "None" = "Aucun";
-"The save outcome is unknown. Retry the same entry before changing or closing it." = "On ignore si l’enregistrement a réussi. Réessayez la même écriture avant de la modifier ou de fermer.";
+/* An asset class without a target: "cible" is feminine */
+"None (target)" = "Aucune";
+"The save outcome is unknown. Retry the same entry before changing or closing it." = "On ignore si l’enregistrement a réussi. Réessayez la même opération avant de la modifier ou de fermer.";
 
 /* Account types (the codes stay as the CLI takes them) */
 "TFSA" = "CELI";
@@ -314,7 +316,7 @@
 /* Transaction sheet */
 "Save and add another" = "Enregistrer et ajouter";
 "Save and add another (⇧⌘Return)" = "Enregistrer et en ajouter une autre (⇧⌘Retour)";
-"Saved: %@" = "Enregistré : %@";
+"Saved: %@" = "Enregistré : %@";
 "Other types of transaction" = "Autres types d’opération";
 "Different currency or rate" = "Autre devise ou autre taux";
 "What your broker charged in CAD for 1 %@." = "Ce que votre courtier a facturé en CAD pour 1 %@.";
@@ -327,13 +329,15 @@
 "new shares for every" = "actions pour";
 "Old shares" = "Anciennes actions";
 "held" = "détenues";
+/* After "1": "actions pour 1 détenue" */
+"held (1 share)" = "détenue";
 "For a 2-for-1 split, enter 2 and 1; for a 1-for-10 consolidation, 1 and 10." = "Pour un fractionnement de 2 pour 1, saisissez 2 et 1; pour un regroupement de 1 pour 10, 1 et 10.";
 "%@ %@ become %@, at the same total cost base." = "%@ %@ deviennent %@, au même PBR total.";
 "For tax, this counts as selling at the market price that day, and a loss is denied." = "Pour l’impôt, c’est une vente au cours du jour, et une perte est refusée.";
 "For tax, the new cost base is the market price that day." = "Pour l’impôt, le nouveau PBR est le cours du jour.";
 "Edit transaction" = "Modifier l’opération";
 "Only the market price, its currency and the exchange rate can change. To change anything else, delete this transfer and record a new one." = "Seuls le cours, sa devise et le taux de change peuvent changer. Pour modifier autre chose, supprimez ce transfert et inscrivez-en un nouveau.";
-"To change the type, delete this entry and record a new one." = "Pour changer le type, supprimez cette écriture et inscrivez-en une nouvelle.";
+"To change the type, delete this entry and record a new one." = "Pour changer le type, supprimez cette opération et inscrivez-en une nouvelle.";
 "From account" = "Du compte";
 "To account" = "Vers le compte";
 "Currency of the price" = "Devise du prix";
@@ -359,12 +363,12 @@
 "Enter a name for the account." = "Donnez un nom au compte.";
 "Institution" = "Institution";
 "Optional" = "Facultatif";
-"Record deposits and withdrawals too: they change the balance, like buys and sells." = "Inscrivez aussi les dépôts et les retraits : ils modifient le solde, comme les achats et les ventes.";
+"Record deposits and withdrawals too: they change the balance, like buys and sells." = "Inscrivez aussi les dépôts et les retraits : ils modifient le solde, comme les achats et les ventes.";
 "Without it, only the account's holdings count." = "Sans cela, seuls les placements du compte sont comptés.";
 "Edit account" = "Modifier le compte";
 "My TFSA" = "Mon CELI";
 "The type decides whether gains in this account are taxable and which contribution room it counts against. Both are worked out again." = "Le type détermine si les gains de ce compte sont imposables et sur quels droits de cotisation il compte. Les deux sont recalculés.";
-"Entries saved without a currency of their own are read in the account's currency, so changing it can change what they're worth." = "Les écritures sans devise propre sont lues dans la devise du compte; la changer peut donc modifier leur valeur.";
+"Entries saved without a currency of their own are read in the account's currency, so changing it can change what they're worth." = "Les opérations sans devise propre sont lues dans la devise du compte; la changer peut donc modifier leur valeur.";
 "Track cash balance" = "Suivre le solde en espèces";
 "Archive…" = "Archiver…";
 "Hide this account everywhere and leave it out of your totals" = "Masquer ce compte partout et l’exclure de vos totaux";
@@ -455,7 +459,7 @@
 "Doesn't count" = "Ne compte pas";
 "%@ counts as foreign property" = "%@ compte comme bien étranger";
 "%@ doesn't count as foreign property" = "%@ ne compte pas comme bien étranger";
-"%@ shares %@'s cost base, so this setting is saved on %@ and applies to both." = "%@ partage le prix de base rajusté de %@ : ce réglage est donc enregistré sur %@ et s’applique aux deux.";
+"%@ shares %@'s cost base, so this setting is saved on %@ and applies to both." = "%@ partage le prix de base rajusté de %@ : ce réglage est donc enregistré sur %@ et s’applique aux deux.";
 "%@ follows the default rule again" = "%@ suit de nouveau la règle par défaut";
 
 /* Allocation targets sheet */
@@ -509,7 +513,7 @@
 "Go back to your own portfolio." = "Retournez à votre propre portefeuille.";
 "Explore a demo portfolio" = "Explorer un portefeuille de démonstration";
 "Show totals in" = "Afficher les totaux en";
-"Each account keeps its own currency. Totals are converted to this one." = "Chaque compte garde sa propre devise. Les totaux sont convertis dans celle-ci.";
+"Each account keeps its own currency. Totals are converted to this one." = "Chaque compte garde sa propre devise. Les totaux sont convertis dans la devise choisie ici.";
 "a MarketPulse folder in your home folder" = "un dossier MarketPulse dans votre dossier de départ";
 "Not now" = "Plus tard";
 
@@ -559,7 +563,7 @@
 "Remove the fallback provider key" = "Supprimer la clé du fournisseur de secours";
 "Optional. Used only when Yahoo can't be reached. Your key stays in your config file on this Mac." = "Facultatif. Utilisé seulement si Yahoo est injoignable. Votre clé reste dans votre fichier de configuration sur ce Mac.";
 "System follows your Mac's Light or Dark setting. The menu bar panel keeps the colours of your MarketPulse terminal theme." = "Système suit le réglage Clair ou Sombre de votre Mac. Le panneau de la barre des menus garde les couleurs de votre thème de terminal MarketPulse.";
-"Each account keeps its own currency. Totals and charts are converted to this one." = "Chaque compte garde sa propre devise. Les totaux et graphiques sont convertis dans celle-ci.";
+"Each account keeps its own currency. Totals and charts are converted to this one." = "Chaque compte garde sa propre devise. Les totaux et graphiques sont convertis dans la devise choisie ici.";
 "Default account" = "Compte par défaut";
 "“%@” doesn't match an active account." = "« %@ » ne correspond à aucun compte actif.";
 "Chosen first when you record a transaction." = "Choisi d’office quand vous inscrivez une opération.";
@@ -601,8 +605,8 @@
 
 /* StatusModel.swift */
 "Demo %@" = "Démo %@";
-"Unsupported desktop bridge version. Reinstall the app." = "Version du pont de bureau non prise en charge. Réinstallez l’application.";
-"Unexpected portfolio data (%@). Update MarketPulse and reinstall the app." = "Données de portefeuille inattendues (%@). Mettez MarketPulse à jour et réinstallez l’application.";
+"Unsupported desktop bridge version. Reinstall the app." = "Version du pont de bureau non prise en charge. Réinstallez l’app.";
+"Unexpected portfolio data (%@). Update MarketPulse and reinstall the app." = "Données de portefeuille inattendues (%@). Mettez MarketPulse à jour et réinstallez l’app.";
 "The portfolio window couldn't refresh: %@" = "La fenêtre du portefeuille n’a pas pu s’actualiser : %@";
 "Couldn't reach GitHub. Check your connection and try again later." = "Impossible de joindre GitHub. Vérifiez votre connexion et réessayez plus tard.";
 "MarketPulse is up to date." = "MarketPulse est à jour.";
@@ -619,13 +623,13 @@
 "Couldn't read %@: %@" = "Impossible de lire %@ : %@";
 "Imported 1 entry. A safety backup was created first." = "1 opération importée. Une sauvegarde de sécurité a d’abord été créée.";
 "Imported %lld entries. A safety backup was created first." = "%lld opérations importées. Une sauvegarde de sécurité a d’abord été créée.";
-"Unsupported tax report version. Reinstall the app." = "Version du rapport fiscal non prise en charge. Réinstallez l’application.";
-"Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
-"Unsupported performance report version. Reinstall the app." = "Version du rapport de rendement non prise en charge. Réinstallez l’application.";
-"Unexpected performance report (%@). Update MarketPulse and reinstall the app." = "Rapport de rendement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
-"Unsupported investment plan version. Reinstall the app." = "Version du plan de placement non prise en charge. Réinstallez l’application.";
+"Unsupported tax report version. Reinstall the app." = "Version du rapport fiscal non prise en charge. Réinstallez l’app.";
+"Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’app.";
+"Unsupported performance report version. Reinstall the app." = "Version du rapport de rendement non prise en charge. Réinstallez l’app.";
+"Unexpected performance report (%@). Update MarketPulse and reinstall the app." = "Rapport de rendement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’app.";
+"Unsupported investment plan version. Reinstall the app." = "Version du plan de placement non prise en charge. Réinstallez l’app.";
 "This version of the engine is too old for this. Update MarketPulse." = "Cette version du moteur est trop ancienne pour cela. Mettez MarketPulse à jour.";
-"Unexpected investment plan (%@). Update MarketPulse and reinstall the app." = "Plan de placement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
+"Unexpected investment plan (%@). Update MarketPulse and reinstall the app." = "Plan de placement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’app.";
 "Ledger exported" = "Registre exporté";
 "Couldn't open the terminal app: %@" = "Impossible d’ouvrir l’app de terminal : %@";
 "it didn't answer within 2 minutes." = "elle n’a pas répondu en 2 minutes.";
@@ -639,7 +643,7 @@
 /* Services.swift */
 "Couldn't run marketpulse: %@" = "Impossible d’exécuter marketpulse : %@";
 "MARKETPULSE_CLI override" = "Remplacement MARKETPULSE_CLI";
-"Bundled with the app" = "Fourni avec l’application";
+"Bundled with the app" = "Fourni avec l’app";
 "Installed CLI" = "CLI installé";
 "marketpulse on PATH" = "marketpulse dans le PATH";
 "MarketPulse exited with status %lld." = "MarketPulse s’est arrêté avec le code %lld.";
@@ -663,17 +667,17 @@
 "Find (⌘F)" = "Rechercher (⌘F)";
 "Find" = "Rechercher";
 "Choose an account for this transaction." = "Choisissez un compte pour cette opération.";
-"Choose a different account to receive the shares." = "Choisissez un autre compte pour recevoir les parts.";
+"Choose a different account to receive the shares." = "Choisissez un autre compte pour recevoir les actions.";
 "Enter the asset symbol." = "Saisissez le symbole de l’actif.";
 "Enter a three-letter currency code or leave it blank." = "Saisissez un code de devise à trois lettres ou laissez le champ vide.";
 "Enter a quantity greater than zero." = "Saisissez une quantité supérieure à zéro.";
 "Enter a price of zero or more." = "Saisissez un prix supérieur ou égal à zéro.";
 "Enter fees of zero or more." = "Saisissez des frais supérieurs ou égaux à zéro.";
-"Enter two different, positive share counts." = "Saisissez deux nombres de parts positifs et différents.";
+"Enter two different, positive share counts." = "Saisissez deux nombres d’actions positifs et différents.";
 "Enter an amount greater than zero." = "Saisissez un montant supérieur à zéro.";
 "Enter the currency this exchange rate converts, or clear the rate." = "Saisissez la devise que ce taux de change convertit, ou effacez le taux.";
 "%@ CAD per %@" = "%1$@ CAD par %2$@";
-"This entry has an exchange rate for %@, and this edit changes its currency to %@. Enter a new rate, or remove it." = "Cette écriture a un taux de change pour le %1$@, et cette modification change sa devise en %2$@. Saisissez un nouveau taux ou supprimez-le.";
+"This entry has an exchange rate for %@, and this edit changes its currency to %@. Enter a new rate, or remove it." = "Cette opération a un taux de change pour le %1$@, et cette modification change sa devise en %2$@. Saisissez un nouveau taux ou supprimez-le.";
 "Run the checkout installer again to refresh the saved CLI path." = "Relancez l’installation depuis le dépôt pour actualiser le chemin de l’interface en ligne de commande.";
 "Check the executable path in MARKETPULSE_CLI." = "Vérifiez le chemin de l’exécutable dans MARKETPULSE_CLI.";
 "Split ratio" = "Ratio de fractionnement";
@@ -731,8 +735,8 @@
 "Saved 1 sale from %@ to %@" = "1 vente de %@ enregistrée dans %@";
 "Saved %lld sales from %@ to %@" = "%lld ventes de %@ enregistrées dans %@";
 "1 issue may leave sales out of it. Details are hidden in privacy mode." = "Un problème pourrait en exclure des ventes. Les détails sont masqués en mode confidentialité.";
-"1 issue may leave sales out of it: %@ %@" = "Un problème pourrait en exclure des ventes : %@ %@";
-"%lld issues, listed under Needs attention, may leave sales out of it." = "%lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
+"1 issue may leave sales out of it: %@ %@" = "Un problème pourrait en exclure des ventes : %@ %@";
+"%lld issues, listed under Needs attention, may leave sales out of it." = "%lld problèmes, listés sous « À vérifier », pourraient en exclure des ventes.";
 
 /* Import (ImportProfile), number entry (NumberInput.hint) */
 "Auto-detect" = "Détection automatique";
@@ -767,7 +771,7 @@
 "%lld asset classes are off target. The furthest, %@, is %@ points above its target." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points au-dessus de sa cible.";
 
 /* Performance report notes (PerformanceNote) and investment plan (InvestPlan) */
-"Your time-weighted return appears once MarketPulse has saved enough daily values: %lld of %lld so far." = "Votre rendement pondéré dans le temps s’affichera quand MarketPulse aura enregistré assez de valeurs quotidiennes : %lld sur %lld jusqu’ici.";
+"Your time-weighted return appears once MarketPulse has saved enough daily values: %lld of %lld so far." = "Votre rendement pondéré dans le temps s’affichera quand MarketPulse aura enregistré assez de valeurs quotidiennes : %lld sur %lld jusqu’ici.";
 "Your time-weighted return needs %lld days of saved values that match your ledger." = "Votre rendement pondéré dans le temps demande %lld jours de valeurs enregistrées qui correspondent à votre registre.";
 "Your money-weighted return appears %lld days after your first entry." = "Votre rendement pondéré en dollars s’affichera %lld jours après votre première opération.";
 "There's no exchange rate for %@, so your returns can't be worked out." = "Il n’y a pas de taux de change pour %@, donc vos rendements ne peuvent pas être calculés.";
@@ -776,10 +780,10 @@
 "Deposits or withdrawals are recorded in %@, but the cash there isn't tracked. Turn on cash tracking, or delete them, to see your money-weighted return." = "Des dépôts ou des retraits sont inscrits dans %@, mais les espèces n’y sont pas suivies. Activez le suivi du solde en espèces, ou supprimez ces opérations, pour voir votre rendement pondéré en dollars.";
 "Daily values aren't being saved, because archived account %@ still holds investments or cash." = "Les valeurs quotidiennes ne sont plus enregistrées, car le compte archivé %@ détient encore des placements ou des espèces.";
 "Time-weighted returns start on %@." = "Les rendements pondérés dans le temps commencent le %@.";
-"Time-weighted returns start on %@: the values saved before then don't match the deposits and withdrawals in your ledger." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date ne correspondent pas aux dépôts et retraits de votre registre.";
-"Time-weighted returns start on %@: the values saved before then are in another currency." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date sont dans une autre devise.";
+"Time-weighted returns start on %@: the values saved before then don't match the deposits and withdrawals in your ledger." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date ne correspondent pas aux dépôts et retraits de votre registre.";
+"Time-weighted returns start on %@: the values saved before then are in another currency." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date sont dans une autre devise.";
 "Time-weighted returns start on %@, when more money was added or taken out than the portfolio was worth." = "Les rendements pondérés dans le temps commencent le %@, jour où les sommes ajoutées ou retirées ont dépassé la valeur du portefeuille.";
-"Time-weighted returns start on %@: a stock split makes the values saved before then unreliable." = "Les rendements pondérés dans le temps commencent le %@ : un fractionnement d’actions fausse les valeurs enregistrées avant cette date.";
+"Time-weighted returns start on %@: a stock split makes the values saved before then unreliable." = "Les rendements pondérés dans le temps commencent le %@ : un fractionnement d’actions fausse les valeurs enregistrées avant cette date.";
 "Deposits or withdrawals are recorded in an archived account that doesn't track its cash, so your money-weighted return can't be worked out." = "Des dépôts ou des retraits sont inscrits dans un compte archivé dont les espèces ne sont pas suivies, donc votre rendement pondéré en dollars ne peut pas être calculé.";
 "That's more than your cash." = "C’est plus que votre solde en espèces.";
 "You have %@ in cash. Enter an amount up to that." = "Vous avez %@ en espèces. Saisissez un montant égal ou inférieur.";
@@ -822,7 +826,7 @@
 "expected a number like 1234.56" = "nombre attendu, comme 1234.56";
 "Exchange rate must be a positive number." = "Le taux de change doit être un nombre positif.";
 "%@ doesn't use an exchange rate." = "%@ n’utilise pas de taux de change.";
-"An exchange rate only applies to an entry in a currency other than CAD." = "Un taux de change ne s’applique qu’à une écriture dans une devise autre que le CAD.";
+"An exchange rate only applies to an entry in a currency other than CAD." = "Un taux de change ne s’applique qu’à une opération dans une devise autre que le CAD.";
 "Questrade activity type '%@' isn't supported" = "type d’activité Questrade « %@ » non pris en charge";
 "Questrade trade action '%@' isn't a buy or sell" = "l’action Questrade « %@ » n’est ni un achat ni une vente";
 "Wealthsimple transaction code '%@' isn't supported" = "code d’opération Wealthsimple « %@ » non pris en charge";
@@ -851,7 +855,7 @@
 "that day" = "ce jour-là";
 "%@, with %@ added" = "%@, avec %@ ajoutés";
 "%@, with %@ taken out" = "%@, avec %@ retirés";
-"Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash." = "Les variations comprennent l’argent que vous avez ajouté ou retiré. Il est impossible d’en calculer le montant ici : il manque un taux de change, ou un compte qui a des dépôts ne suit pas ses espèces.";
+"Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash." = "Les variations comprennent l’argent que vous avez ajouté ou retiré. Il est impossible d’en calculer le montant ici : il manque un taux de change, ou un compte qui a des dépôts ne suit pas ses espèces.";
 "Copy %@" = "Copier %@";
 /* What was recorded on a day, after its date: "Sep 22: bought 10 VFV.TO at $132.96" */
 "bought %@ %@ at %@" = "achat de %@ %@ à %@";
@@ -884,15 +888,15 @@
 "on %@ you put in" = "sur les %@ que vous avez investis";
 "after taking out %@ more than you put in" = "après avoir retiré %@ de plus que vos mises";
 "%@, time-weighted" = "%@, pondéré dans le temps";
-"Net worth on %@" = "%@ : valeur nette";
+"Net worth on %@" = "%@ : valeur nette";
 "with %@ put in by then" = "avec %@ investis jusque-là";
 "Your net worth less the money you put in, at today's prices and exchange rates" = "Votre valeur nette moins l’argent investi, aux cours et aux taux de change d’aujourd’hui";
-"Your gain isn't known: there's no exchange rate for %@" = "Gain inconnu : aucun taux de change pour %@";
-"Your gain isn't known: cash isn't tracked in %@" = "Gain inconnu : espèces non suivies dans %@";
-"Your gain isn't known: cash isn't tracked in an archived account" = "Gain inconnu : espèces non suivies dans un compte archivé";
-"Your gain isn't known: a holding has no price" = "Gain inconnu : une position n’a pas de cours";
-"Your gain isn't known: no money put in is recorded" = "Gain inconnu : aucune mise de fonds n’est inscrite";
-"No value was saved between %@ and %@, so the line is straight there." = "Aucune valeur n’a été enregistrée entre le %@ et le %@ : la ligne y est droite.";
+"Your gain isn't known: there's no exchange rate for %@" = "Gain inconnu : aucun taux de change pour %@";
+"Your gain isn't known: cash isn't tracked in %@" = "Gain inconnu : espèces non suivies dans %@";
+"Your gain isn't known: cash isn't tracked in an archived account" = "Gain inconnu : espèces non suivies dans un compte archivé";
+"Your gain isn't known: a holding has no price" = "Gain inconnu : une position n’a pas de cours";
+"Your gain isn't known: no money put in is recorded" = "Gain inconnu : aucune mise de fonds n’est inscrite";
+"No value was saved between %@ and %@, so the line is straight there." = "Aucune valeur n’a été enregistrée entre le %@ et le %@ : la ligne y est droite.";
 "How you got to %@" = "D’où viennent vos %@";
 "Money you put in" = "Argent investi";
 "Money you put in, less what you took out" = "Argent investi, moins les retraits";
@@ -900,7 +904,7 @@
 "In an account that doesn't track its cash, a purchase counts as money put in, and a sale or a dividend as money taken out." = "Dans un compte dont les espèces ne sont pas suivies, un achat compte comme de l’argent investi, et une vente ou un dividende comme un retrait.";
 "Gain on what you still hold" = "Gain sur ce que vous détenez encore";
 "Gain on what you sold" = "Gain sur ce que vous avez vendu";
-"Your sales at today's exchange rate, on each account's own average cost. Tax uses each trade's own rate, so its figure can differ." = "Vos ventes au taux de change d’aujourd’hui, selon le coût moyen de chaque compte. Impôt utilise le taux de chaque opération : son chiffre peut différer.";
+"Your sales at today's exchange rate, on each account's own average cost. Tax uses each trade's own rate, so its figure can differ." = "Vos ventes au taux de change d’aujourd’hui, selon le coût moyen de chaque compte. Impôt utilise le taux de chaque opération : son chiffre peut différer.";
 "Dividends and interest" = "Dividendes et intérêts";
 "Account fees" = "Frais de compte";
 "The fee on a purchase or a sale is already in its gain." = "Les frais d’un achat ou d’une vente sont déjà compris dans son gain.";
@@ -947,7 +951,7 @@
 "Off target" = "Écart";
 "Show in Holdings" = "Afficher dans Placements";
 "What has no price or no exchange rate isn't counted here." = "Ce qui n’a ni cours ni taux de change n’est pas compté ici.";
-"Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
+"Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
 "Put new money to work" = "Investir une nouvelle somme";
 "Amount to invest" = "Montant à investir";
 "Where the money comes from" = "Provenance de l’argent";
@@ -961,8 +965,8 @@
 "After" = "Après";
 "No target" = "Sans cible";
 "Stays in cash" = "Reste en espèces";
-"Your targets add up to %@, so %@ has no class to go to." = "Vos cibles totalisent %@ : %@ restent sans catégorie.";
-"Your targets add up to %@, so %@ stays in your cash." = "Vos cibles totalisent %@ : %@ restent dans vos espèces.";
+"Your targets add up to %@, so %@ has no class to go to." = "Vos cibles totalisent %@ : %@ restent sans catégorie.";
+"Your targets add up to %@, so %@ stays in your cash." = "Vos cibles totalisent %@ : %@ restent dans vos espèces.";
 "The other %@ of your portfolio has no target." = "Le reste de votre portefeuille, %@, n’a pas de cible.";
 
 "Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio." = "Les barres sont omises tant qu’un solde négatif, comme une encaisse à découvert, rend la part d’une catégorie négative ou supérieure au portefeuille entier.";
@@ -1168,9 +1172,9 @@
 "On cash, not from a holding" = "Sur les espèces, sans position";
 "No longer held" = "Position vendue";
 "Dividends, reinvested dividends and interest, at today's exchange rates." = "Dividendes, dividendes réinvestis et intérêts, aux taux de change du jour.";
-"There's no exchange rate for %@, so income in it isn't counted above." = "Il manque un taux de change pour %@ : ces revenus ne sont pas comptés ci-dessus.";
+"There's no exchange rate for %@, so income in it isn't counted above." = "Il manque un taux de change pour %@ : ces revenus ne sont pas comptés ci-dessus.";
 "Some of it is in a currency without an exchange rate." = "Une partie est dans une devise sans taux de change.";
-"Add an account for each place you invest: a TFSA, an RRSP, a brokerage account." = "Ajoutez un compte pour chaque endroit où vous investissez : un CELI, un REER, un compte de courtage.";
+"Add an account for each place you invest: a TFSA, an RRSP, a brokerage account." = "Ajoutez un compte pour chaque endroit où vous investissez : un CELI, un REER, un compte de courtage.";
 "Add account…" = "Ajouter un compte…";
 "1 archived account" = "1 compte archivé";
 "%lld archived accounts" = "%lld comptes archivés";
@@ -1236,7 +1240,7 @@
 "What it's worth now, and its share of your net worth." = "Ce que la position vaut maintenant, et sa part de votre valeur nette.";
 "What it's worth over what you paid, at today's exchange rate." = "Ce que la position vaut de plus que ce que vous avez payé, au taux de change du jour.";
 "%@, %@ of net worth" = "%@, %@ de la valeur nette";
-"%@, matures %@" = "%@, échéance : %@";
+"%@, matures %@" = "%@, échéance : %@";
 "valued %@" = "évalué le %@";
 "Canadian dollars" = "Dollars canadiens";
 "US dollars" = "Dollars américains";
@@ -1257,7 +1261,7 @@
 "In %lld accounts" = "Dans %lld comptes";
 "You no longer hold this." = "Vous ne détenez plus ce titre.";
 "No change today" = "Aucune variation aujourd’hui";
-"Your cost %@" = "Votre coût : %@";
+"Your cost %@" = "Votre coût : %@";
 "52-week range, in %@" = "52 semaines, en %@";
 "Now %@ %@, between %@ and %@ in 52 weeks" = "Maintenant %@ %@, entre %@ et %@ sur 52 semaines";
 "Average cost per unit" = "Coût moyen par unité";
@@ -1301,7 +1305,7 @@
 "1 sale, less its fees" = "1 vente, moins ses frais";
 "%lld sales, less their fees" = "%lld ventes, moins leurs frais";
 "What the units sold had cost you" = "Ce que les titres vendus vous avaient coûté";
-"Added back: they don't reduce this year's gains" = "Rajoutées : elles ne réduisent pas les gains de l’année";
+"Added back: they don't reduce this year's gains" = "Rajoutées : elles ne réduisent pas les gains de l’année";
 "Net capital loss" = "Perte en capital nette";
 "Leaves out 1 sale" = "Sans compter 1 vente";
 "Leaves out %lld sales" = "Sans compter %lld ventes";
@@ -1326,7 +1330,7 @@
 "Some prices are missing" = "Certains cours manquent";
 "The demo's prices are fictional" = "Les cours de la démo sont fictifs";
 "Nothing is looked up online." = "Rien n’est consulté en ligne.";
-"Checked %@." = "Vérifié %@.";
+"Checked %@." = "Dernière vérification %@.";
 "Refreshes every %lld seconds." = "Actualisation toutes les %lld secondes.";
 "Refreshes every minute." = "Actualisation chaque minute.";
 "Refreshes every %lld minutes." = "Actualisation toutes les %lld minutes.";
@@ -1350,7 +1354,7 @@
 "%@ is working" = "%@ fonctionne";
 "%@ isn't working" = "%@ ne fonctionne pas";
 "%@ is ready" = "%@ est prêt";
-"%@ needs an API key" = "%@ a besoin d’une clé API";
+"%@ needs an API key" = "%@ a besoin d’une clé d’API";
 "1 price in the last refresh." = "1 cours à la dernière actualisation.";
 "%lld prices in the last refresh." = "%lld cours à la dernière actualisation.";
 "Last worked %@." = "Fonctionnait %@.";
@@ -1370,6 +1374,6 @@
 "Size" = "Taille";
 "Check" = "Vérification";
 "For scripts" = "Pour les scripts";
-"With the app closed, launchd or cron can do one round of all this with:" = "Quand l’app est fermée, launchd ou cron peut faire un tour complet avec :";
-"The engine this app runs: %@" = "Le moteur que cette app utilise : %@";
+"With the app closed, launchd or cron can do one round of all this with:" = "Quand l’app est fermée, launchd ou cron peut faire un tour complet avec :";
+"The engine this app runs: %@" = "Le moteur que cette app utilise : %@";
 "Engine" = "Moteur";
