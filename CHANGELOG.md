@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already has and refreshes them in the background, and a form closes as soon as its entry is
   saved. Amounts hide the moment you ask. Charts, tables and search do much less work on
   each redraw.
+- The Mac app does less while it runs. A refresh that finds nothing new leaves the workspace alone,
+  entries already on screen aren't read again, and searching Activity keeps up with your typing
+  in a ledger of thousands of entries. The search ignores accents: "epargne" finds "Épargne".
 - Simpler menus in the Mac app. The sidebar is just the workspaces, in three groups; import,
   export, the terminal and Settings moved to a **…** menu in the toolbar. The menu bar popover
   is narrower and unboxed, lists an alert only once it has triggered, and keeps the terminal,

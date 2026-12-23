@@ -2,8 +2,10 @@ import AppKit
 import SwiftUI
 
 struct AutomationWorkspace: View {
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace after each refresh.
+  let model: StatusModel
   let previewRestore: (BackupInfo, String) -> Void
+  @StateObject private var draft = AutomationWorkspaceDraft()
 
   var body: some View {
     ScrollView {
@@ -29,21 +31,21 @@ struct AutomationWorkspace: View {
             model.desktop?.automation.backup
               ?? String(localized: "A backup is created once your ledger contains transactions."))
           HStack {
-            Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+            RefreshNowButton(model: model)
             Button("Back up now") {
               Task {
                 await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
               }
-            }.disabled(!model.canEdit)
+            }.needsEditing()
           }
         }
         Surface(String(localized: "Recent runs"), trailing: String(localized: "NEWEST FIRST")) {
-          AutomationHistoryList(model: model)
+          AutomationHistoryList(history: model.desktop?.automationHistory)
         }
         QuoteProvidersPanel(model: model)
         BackupsPanel(model: model, previewRestore: previewRestore)
         Surface(String(localized: "Backup check"), trailing: String(localized: "READ-ONLY")) {
-          BackupVerificationPanel(model: model, verifier: model.backupVerifier)
+          BackupVerificationPanel(demo: model.demo, verifier: model.backupVerifier)
         }
         Surface(String(localized: "Preferences")) {
           automationRow(
@@ -65,8 +67,8 @@ struct AutomationWorkspace: View {
             String(localized: "Backend"),
             model.desktop?.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
               ?? String(localized: "Version unavailable until the first refresh"))
-          aboutRow(String(localized: "Runs"), CLI.resolved.source.label)
-          Text(CLI.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
+          aboutRow(String(localized: "Runs"), draft.engine.source.label)
+          Text(draft.engine.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         if let errors = model.desktop?.automation.errors, !errors.isEmpty {
@@ -120,9 +122,23 @@ struct AutomationWorkspace: View {
   }
 }
 
+private final class AutomationWorkspaceDraft: ObservableObject {
+  /// Looked for on disk, so once for each time the workspace opens.
+  let engine = CLI.resolved
+}
+
+/// Follows the model by itself: a refresh changes this button twice, and nothing else here until it ends.
+private struct RefreshNowButton: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+  }
+}
+
 /// Where quotes come from and how the last refresh went, plus how old any cached prices are.
 private struct QuoteProvidersPanel: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
 
   var body: some View {
     let payload = model.desktop
@@ -242,7 +258,7 @@ private struct QuoteProvidersPanel: View {
 
 /// The backups folder, with a restore preview for each backup.
 private struct BackupsPanel: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
   let previewRestore: (BackupInfo, String) -> Void
   @StateObject private var draft = BackupsPanelDraft()
   private static let collapsedCount = 6
@@ -265,11 +281,12 @@ private struct BackupsPanel: View {
         ).foregroundStyle(Studio.muted)
       }
       ForEach(draft.showAll ? backups : Array(backups.prefix(Self.collapsedCount))) { backup in
+        let when = backup.when
         HStack(spacing: 14) {
           Image(systemName: "externaldrive").foregroundStyle(Studio.mint).frame(width: 24)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 4) {
-            Text(backup.when).font(.system(size: 13, weight: .medium))
+            Text(when).font(.system(size: 13, weight: .medium))
             Text(
               "\(backup.reasonLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))"
             ).font(.system(size: 11)).foregroundStyle(Studio.muted)
@@ -280,12 +297,12 @@ private struct BackupsPanel: View {
           } label: {
             Image(systemName: "magnifyingglass")
           }.buttonStyle(.plain).help("Show \(backup.name) in Finder")
-            .accessibilityLabel("Show the backup from \(backup.when) in Finder")
+            .accessibilityLabel("Show the backup from \(when) in Finder")
           Button("Restore…") {
             guard let folder else { return }
             previewRestore(backup, URL(fileURLWithPath: folder).appendingPathComponent(backup.name).path)
-          }.disabled(!model.canEdit || folder == nil)
-            .accessibilityLabel("Restore the backup from \(backup.when)")
+          }.disabled(folder == nil).needsEditing()
+            .accessibilityLabel("Restore the backup from \(when)")
         }
       }
       HStack {
@@ -296,12 +313,16 @@ private struct BackupsPanel: View {
         }
         Button("Show in Finder") {
           if let folder { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
-        }.disabled(folder.map { !FileManager.default.fileExists(atPath: $0) } ?? true)
+        }.disabled(!draft.folderExists)
       }
       Text(
         "Restoring replaces your portfolio with the backup. Your current portfolio is backed up first, so a restore can be undone by restoring that backup. Settings aren't part of a backup and don't change."
       ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(
         horizontal: false, vertical: true)
+    }
+    // Read from disk, so only when the list may have changed.
+    .onChange(of: [folder ?? ""] + backups.map(\.name), initial: true) { _, _ in
+      draft.folderExists = folder.map { FileManager.default.fileExists(atPath: $0) } ?? false
     }
   }
 
@@ -312,4 +333,5 @@ private struct BackupsPanel: View {
 
 private final class BackupsPanelDraft: ObservableObject {
   @Published var showAll = false
+  @Published var folderExists = false
 }

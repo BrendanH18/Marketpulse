@@ -2,9 +2,9 @@ import Foundation
 import SwiftUI
 
 /// Mirrors `marketpulse status --json` (decoded with convertFromSnakeCase).
-struct StatusPayload: Decodable {
+struct StatusPayload: Decodable, Hashable {
   let version: Int
-  let generatedAt: String
+  var generatedAt: String
   var title: String  // masked locally by StatusModel.applyPrivacy until the next refresh
   let base: String
   var privacy: Bool  // kept in step with the desktop payload by StatusModel.applyPrivacy
@@ -26,7 +26,7 @@ struct StatusPayload: Decodable {
   let errors: [String]
 }
 
-struct AccountRow: Decodable, Identifiable {
+struct AccountRow: Decodable, Identifiable, Hashable {
   var id: String { name }
   let name: String
   let type: String
@@ -36,7 +36,7 @@ struct AccountRow: Decodable, Identifiable {
   let weight: Double
 }
 
-struct Mover: Decodable, Identifiable {
+struct Mover: Decodable, Identifiable, Hashable {
   var id: String { symbol }
   let symbol: String
   let name: String
@@ -45,7 +45,7 @@ struct Mover: Decodable, Identifiable {
   let currency: String
 }
 
-struct WatchRow: Decodable, Identifiable {
+struct WatchRow: Decodable, Identifiable, Hashable {
   var id: String { symbol }
   let symbol: String
   let name: String
@@ -55,13 +55,13 @@ struct WatchRow: Decodable, Identifiable {
   let spark: [Double]
 }
 
-struct HistoryPoint: Decodable, Identifiable {
+struct HistoryPoint: Decodable, Identifiable, Hashable {
   var id: String { date }
   let date: String
   let value: Double
 }
 
-struct AlertRow: Decodable, Identifiable {
+struct AlertRow: Decodable, Identifiable, Hashable {
   var id: String { symbol + summary }
   let symbol: String
   let summary: String
@@ -73,7 +73,7 @@ struct AlertRow: Decodable, Identifiable {
   }
 }
 
-struct ThemeInfo: Decodable {
+struct ThemeInfo: Decodable, Hashable {
   let name: String
   let dark: Bool
   let accent: String

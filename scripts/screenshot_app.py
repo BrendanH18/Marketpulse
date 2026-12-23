@@ -405,8 +405,9 @@ def shoot(
         wrapper.write_text(
             "#!/bin/sh\n"
             "# The app's refresh reads the prices saved on this computer; every other command runs as is.\n"
-            'if [ $# -eq 3 ] && [ "$1 $2 $3" = "desktop snapshot --fresh" ]; then\n'
-            "  set -- desktop snapshot --cached\n"
+            'if [ "$1 $2 $3" = "desktop snapshot --fresh" ]; then\n'
+            "  shift 3\n"
+            '  set -- desktop snapshot --cached "$@"\n'
             "fi\n"
             f'exec {shlex.quote(str(cli))} "$@"\n'
         )

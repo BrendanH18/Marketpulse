@@ -5,7 +5,6 @@ struct OverviewWorkspace: View {
   let newAccount: () -> Void
   let newTransaction: () -> Void
   let welcome: () -> Void
-  let canEdit: Bool
   private var s: StatusPayload { payload.status }
   var body: some View {
     ScrollView {
@@ -17,7 +16,7 @@ struct OverviewWorkspace: View {
             Text("Create an account, then record a transaction or import your broker's CSV.")
           } actions: {
             Button("Create an account", action: newAccount).buttonStyle(.borderedProminent).tint(Studio.fill)
-              .disabled(!canEdit)
+              .needsEditing()
             Button("Other ways to start…", action: welcome)
           }
         }
@@ -51,7 +50,7 @@ struct OverviewWorkspace: View {
           }
           Surface(String(localized: "Your accounts"), trailing: String(localized: "\(payload.accounts.count) TOTAL")) {
             if payload.accounts.isEmpty {
-              Button("Add your first account", action: newAccount).disabled(!canEdit)
+              Button("Add your first account", action: newAccount).needsEditing()
             }
             ForEach(payload.accounts) { account in
               let value = s.accounts.first(where: { $0.name == account.name })?.value ?? 0
@@ -79,8 +78,7 @@ struct OverviewWorkspace: View {
         }
         Surface(String(localized: "Recent activity"), trailing: String(localized: "YOUR RECORDED TRANSACTIONS")) {
           if payload.activity.isEmpty {
-            Button("Record a transaction", action: newTransaction).disabled(
-              !canEdit || payload.accounts.isEmpty)
+            Button("Record a transaction", action: newTransaction).disabled(payload.accounts.isEmpty).needsEditing()
           }
           ForEach(payload.activity.prefix(4)) { t in
             // In a narrow window the account name gives way first, then the symbol; the type, date

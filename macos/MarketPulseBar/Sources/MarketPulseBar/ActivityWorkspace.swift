@@ -2,36 +2,31 @@ import SwiftUI
 
 struct ActivityWorkspace: View {
   let payload: DesktopPayload
-  /// Not observed: the window redraws this workspace when the portfolio or `canEdit` changes.
+  /// Not observed: the window redraws this workspace when the ledger changes.
   let model: StatusModel
-  let canEdit: Bool
   @Binding var search: String
   @Binding var accountFilter: Int
   let edit: (DesktopTransaction) -> Void
   @StateObject private var draft = ActivityWorkspaceDraft()
-  private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var query: String { (draft.search ?? search).trimmingCharacters(in: .whitespacesAndNewlines) }
   private var filtered: Bool { !query.isEmpty || accountFilter != 0 || draft.kind != .all }
-  /// Goes through the whole ledger, so `body` asks once and passes the result around.
+  /// The rows to show. Kept until the ledger, the search, a filter or the order changes, so that
+  /// selecting a row doesn't go through the whole ledger again.
   private func matching(_ query: String) -> [DesktopTransaction] {
-    let searchText = query.isEmpty ? [:] : draft.searchText(payload, ledger: model.taxKey)
     let kind = draft.kind
-    let rows = payload.activity.filter {
-      (accountFilter == 0 || $0.accountId == accountFilter) && kind.includes($0.type)
-        && (query.isEmpty || searchText[$0.id]?.localizedCaseInsensitiveContains(query) == true)
+    let key = ActivityWorkspaceDraft.RowsKey(
+      ledger: model.ledgerVersion, query: query, account: accountFilter, kind: kind, order: draft.order)
+    return draft.rows(key) {
+      let found =
+        query.isEmpty ? payload.activity : model.activityIndex?.matches(query, in: payload.activity) ?? []
+      let rows = found.filter { (accountFilter == 0 || $0.accountId == accountFilter) && kind.includes($0.type) }
+      return draft.order.sorted(rows, accounts: payload.accounts)
     }
-    return draft.order.sorted(rows, accounts: payload.accounts)
-  }
-
-  /// The account and type filters, and Edit for the selected entry.
-  @ViewBuilder private func filters(_ selected: DesktopTransaction?) -> some View {
-    AccountFilter(accounts: payload.accounts, selected: $accountFilter)
-    typeFilter
-    editButton(selected)
   }
 
   @ViewBuilder private func editButton(_ selected: DesktopTransaction?) -> some View {
     if let t = selected {
-      Button("Edit…") { edit(t) }.disabled(!editable(t))
+      Button("Edit…") { edit(t) }.disabled(!editable(t)).needsEditing()
     } else {
       // Keeps the button's room, so selecting a row never rewraps the bar.
       Button("Edit…") {}.hidden().accessibilityHidden(true)
@@ -57,36 +52,27 @@ struct ActivityWorkspace: View {
     VStack(alignment: .leading, spacing: 16) {
       // On one line where it fits; in a narrow window the filters wrap and the count goes under them.
       // The count wraps without `fixedSize`, for the reason given in `ShellBanner`.
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          filters(selected)
-          Spacer(minLength: 16)
-          count.lineLimit(1)
-        }
-        VStack(alignment: .leading, spacing: 8) {
-          HStack { filters(selected) }
-          count
-        }
-        VStack(alignment: .leading, spacing: 8) {
+      SideBySide(gap: 16) {
+        SideBySide {
           AccountFilter(accounts: payload.accounts, selected: $accountFilter)
           HStack {
             typeFilter
             editButton(selected)
           }
-          count
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        count
       }.padding(.horizontal, 30)
       table(rows).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopTransaction.ID.self) { ids in
           if let t = only(ids, in: rows) {
-            Button("Edit…") { edit(t) }.disabled(!editable(t))
-            Button("Delete…", role: .destructive) { draft.deleting = t }.disabled(!canEdit)
+            Button("Edit…") { edit(t) }.disabled(!editable(t)).needsEditing(model.menu)
+            Button("Delete…", role: .destructive) { draft.deleting = t }.needsEditing(model.menu)
           }
         } primaryAction: { ids in
-          if let t = only(ids, in: rows), editable(t) { edit(t) }
+          if let t = only(ids, in: rows), model.canEdit, editable(t) { edit(t) }
         }
         .onDeleteCommand {
-          if canEdit, let id = draft.selection, let t = only([id], in: rows) { draft.deleting = t }
+          if model.canEdit, let id = draft.selection, let t = only([id], in: rows) { draft.deleting = t }
         }
         .overlay {
           if rows.isEmpty {
@@ -130,6 +116,14 @@ struct ActivityWorkspace: View {
       )
     }
     .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
+    .task(id: search) {
+      // Filling the table is slow in a long ledger, so it waits for a pause in the typing. The first search,
+      // left from the last visit, and a cleared one show at once.
+      if draft.search != nil && !search.isEmpty {
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      }
+      if draft.search != search { draft.search = search }
+    }
   }
 
   /// Below this width the full table's columns don't all fit, so the compact one takes its place.
@@ -200,7 +194,7 @@ struct ActivityWorkspace: View {
   }
   /// DRIPs, splits and returns of capital can be deleted and recorded again, not edited; a transfer, only its price.
   private func editable(_ t: DesktopTransaction) -> Bool {
-    canEdit && TransactionEntry.editableTypes.contains(t.type)
+    TransactionEntry.editableTypes.contains(t.type)
   }
   private func describe(_ t: DesktopTransaction) -> String {
     [
@@ -211,6 +205,17 @@ struct ActivityWorkspace: View {
 }
 
 private final class ActivityWorkspaceDraft: ObservableObject {
+  /// What the rows shown are made from.
+  struct RowsKey: Equatable {
+    let ledger: Int
+    let query: String
+    let account: Int
+    let kind: ActivityKind
+    let order: ActivityOrder
+  }
+
+  /// The search the rows show: the field's, once the typing pauses. nil until the workspace has opened.
+  @Published var search: String?
   @Published var selection: Int?
   /// Newest first until a column header is clicked. The table keeps only the column clicked last.
   @Published var order = ActivityOrder.standard
@@ -222,26 +227,12 @@ private final class ActivityWorkspaceDraft: ObservableObject {
     set { order = newValue.first ?? .standard }
   }
   @Published var deleting: DesktopTransaction?
-  private var searchText: (ledger: Int?, byEntry: [Int: String]) = (nil, [:])
+  private var kept: (key: RowsKey, rows: [DesktopTransaction])?
 
-  /// What a search looks through in each entry: everything its row shows, dates as shown included.
-  /// Kept until the ledger changes, since writing out thousands of dates on every keystroke is slow.
-  func searchText(_ payload: DesktopPayload, ledger: Int?) -> [Int: String] {
-    if let ledger, ledger == searchText.ledger { return searchText.byEntry }
-    let accounts = Dictionary(payload.accounts.map { ($0.id, $0.name) }) { first, _ in first }
-    var days: [String: String] = [:]
-    var byEntry: [Int: String] = [:]
-    byEntry.reserveCapacity(payload.activity.count)
-    for t in payload.activity {
-      let day = days[t.date] ?? shownDay(t.date)
-      days[t.date] = day
-      // On separate lines, so a search never matches the end of one and the start of the next.
-      byEntry[t.id] = [
-        "\(t.date) \(t.symbol) \(t.type) \(TransactionEntry.label(t.type)) \(t.note)",
-        accounts[t.accountId] ?? accountName(t.accountId, payload), t.targetAccount, day,
-      ].joined(separator: "\n")
-    }
-    searchText = (ledger, byEntry)
-    return byEntry
+  func rows(_ key: RowsKey, made: () -> [DesktopTransaction]) -> [DesktopTransaction] {
+    if let kept, kept.key == key { return kept.rows }
+    let rows = made()
+    kept = (key, rows)
+    return rows
   }
 }

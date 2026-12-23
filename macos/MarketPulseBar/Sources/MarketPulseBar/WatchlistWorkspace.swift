@@ -2,7 +2,8 @@ import SwiftUI
 
 struct WatchlistWorkspace: View {
   @StateObject private var draft = WatchlistWorkspaceDraft()
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace when what it shows changes.
+  let model: StatusModel
   /// Opens the alert sheet, with this symbol filled in ("" for none).
   let addAlert: (String) -> Void
   private func watch() {
@@ -40,9 +41,9 @@ struct WatchlistWorkspace: View {
             .frame(minWidth: 150, idealWidth: 240, maxWidth: 240)
             .onSubmit(watch)
           Button("Watch", systemImage: "plus", action: watch)
-            .disabled(!model.canEdit || draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).needsEditing()
           Spacer()
-          Button("Create alert", systemImage: "bell") { addAlert("") }.disabled(!model.canEdit)
+          Button("Create alert", systemImage: "bell") { addAlert("") }.needsEditing()
         }
         if entries.isEmpty {
           ContentUnavailableView(
@@ -57,8 +58,9 @@ struct WatchlistWorkspace: View {
                 if index > 0 { Divider().overlay(Studio.line).padding(.horizontal, 10) }
                 WatchlistRow(
                   entry: entry,
-                  status: model.loading ? String(localized: "Getting its price…") : String(localized: "No price yet"),
-                  canEdit: model.canEdit, remove: { remove(entry.symbol) }, createAlert: { addAlert(entry.symbol) })
+                  status: model.awaitsWatchlistPrices
+                    ? String(localized: "Getting its price…") : String(localized: "No price yet"),
+                  remove: { remove(entry.symbol) }, createAlert: { addAlert(entry.symbol) })
               }
             }
             // The rows' hover highlight reaches a little into the panel's margin; their text lines up
@@ -93,7 +95,7 @@ struct WatchlistWorkspace: View {
                 }
               } label: {
                 Image(systemName: "trash")
-              }.buttonStyle(.plain).disabled(!model.canEdit).help("Delete alert")
+              }.buttonStyle(.plain).needsEditing().help("Delete alert")
                 .accessibilityLabel("Delete alert: \(a.localizedDescription)")
             }
           }
@@ -118,9 +120,9 @@ private struct WatchlistEntry: Identifiable {
 /// yet, `status` takes the name's place.
 private struct WatchlistRow: View {
   @StateObject private var hover = WatchlistRowHover()
+  @Environment(\.canEdit) private var canEdit
   let entry: WatchlistEntry
   let status: String
-  let canEdit: Bool
   let remove: () -> Void
   let createAlert: () -> Void
 

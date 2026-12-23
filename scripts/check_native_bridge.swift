@@ -646,9 +646,20 @@ struct NativeBridgeCheck {
       from: Data(
         #"{"version":1,"checked_at":"2026-03-01T04:00:00","backup_dir":"/tmp/backups","ok":true,"backups":[]}"#.utf8))
     precondition(noBackups.ok && noBackups.summary == "There are no backups to verify yet.")
+    try checkModels(demo: data, full: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[24])))
+    // The engine's own answers, once it has these (check_native_bridge.py): the entries left out for an app
+    // that holds them, and the reports loaded on demand.
+    if let unchanged = try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[25])) {
+      try checkUnchanged(
+        saved: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[23])), unchanged: unchanged)
+    }
+    if let performance = try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[26])) {
+      try checkPerformance(performance)
+    }
+    if let plan = try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[27])) { try checkPlan(plan) }
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs, which field redraws what, kept entries, activity search, performance and investment reports, attention, derived figures, typed entries"
     )
   }
 }

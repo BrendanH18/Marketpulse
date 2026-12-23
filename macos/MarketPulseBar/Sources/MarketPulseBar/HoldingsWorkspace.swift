@@ -3,9 +3,9 @@ import SwiftUI
 struct HoldingsWorkspace: View {
   @StateObject private var draft = HoldingsWorkspaceDraft()
   let payload: DesktopPayload
+  let menu: MenuState
   @Binding var search: String
   @Binding var accountFilter: Int
-  let canEdit: Bool
   /// Opens an asset sheet, for the given symbol where it needs one.
   let showSheet: (DesktopSheet, String) -> Void
   /// The column headers' sort, kept across launches. Value, largest first, until one is clicked.
@@ -53,12 +53,12 @@ struct HoldingsWorkspace: View {
 
   @ViewBuilder private func positionActions(_ p: DesktopPosition) -> some View {
     if asset(p.symbol)?.manual == true {
-      Button("Record a valuation…") { showSheet(.valuation, p.symbol) }.disabled(!canEdit)
+      Button("Record a valuation…") { showSheet(.valuation, p.symbol) }.needsEditing(menu)
     }
     Button("Change asset class…") { showSheet(.assetClass, p.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
+      .disabled(payload.assets == nil).needsEditing(menu)
     Button("Foreign property (T1135)…") { showSheet(.foreignProperty, p.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
+      .disabled(payload.assets == nil).needsEditing(menu)
   }
 
   /// The rows' count, value and gain in the base currency, and, under a filter, their share of
@@ -125,7 +125,7 @@ struct HoldingsWorkspace: View {
       Button("Property or other asset…") { showSheet(.manualAsset, "") }
     } label: {
       Label("Add asset", systemImage: "plus")
-    }.fixedSize().disabled(!canEdit || payload.accounts.isEmpty || payload.assets == nil)
+    }.fixedSize().disabled(payload.accounts.isEmpty || payload.assets == nil).needsEditing()
       .help(
         "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself."
       )
@@ -140,15 +140,9 @@ struct HoldingsWorkspace: View {
     VStack(alignment: .leading, spacing: 16) {
       // On one line where it fits, the totals under the controls in a narrow window. They wrap
       // without `fixedSize`, for the reason given in `ShellBanner`.
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          controls(selected)
-          totals.foregroundStyle(Studio.muted).lineLimit(1)
-        }
-        VStack(alignment: .leading, spacing: 8) {
-          HStack { controls(selected) }
-          totals.foregroundStyle(Studio.muted)
-        }
+      SideBySide {
+        HStack { controls(selected) }
+        totals.foregroundStyle(Studio.muted)
       }.font(.system(size: 11)).padding(.horizontal, 30)
       table(rows, weighted: weighted).scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: DesktopPosition.ID.self) { ids in

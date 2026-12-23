@@ -53,12 +53,12 @@ final class BackupVerifier: ObservableObject {
 
 /// The newest automation runs, each with what started it and what it did.
 struct AutomationHistoryList: View {
-  @ObservedObject var model: StatusModel
+  /// nil until the first refresh.
+  let history: AutomationHistory?
   @StateObject private var draft = AutomationHistoryDraft()
   private static let collapsedCount = 5
 
   var body: some View {
-    let history = model.desktop?.automationHistory
     let runs = history?.runs ?? []
     VStack(alignment: .leading, spacing: 14) {
       if let summary = history?.summary, summary.runs > 0 {
@@ -122,7 +122,7 @@ private final class AutomationHistoryDraft: ObservableObject {
 
 /// Verify Backups: checks every backup in the folder and lists the result for each.
 struct BackupVerificationPanel: View {
-  @ObservedObject var model: StatusModel
+  let demo: Bool
   @ObservedObject var verifier: BackupVerifier
 
   var body: some View {
@@ -130,11 +130,11 @@ struct BackupVerificationPanel: View {
       Text(
         "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
       ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-      if model.demo {
+      if demo {
         Text("The demo has no backups to verify.").foregroundStyle(Studio.muted)
       }
       HStack(spacing: 10) {
-        Button("Verify backups") { verifier.verify() }.disabled(model.demo || verifier.running)
+        Button("Verify backups") { verifier.verify() }.disabled(demo || verifier.running)
         if verifier.running {
           ProgressView().controlSize(.small)
           Text("Verifying backups…").font(.system(size: 11)).foregroundStyle(Studio.muted)
@@ -144,7 +144,7 @@ struct BackupVerificationPanel: View {
         Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true)
       }
-      if let result = verifier.result, !model.demo {
+      if let result = verifier.result, !demo {
         overall(result)
         ForEach(result.backups) { row($0) }
       }

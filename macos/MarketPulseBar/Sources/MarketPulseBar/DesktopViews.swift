@@ -111,7 +111,7 @@ struct PortfolioWindow: View {
               text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
               tint: Studio.warn)
           }
-          Gate(key: workspaceKey) { workspace(payload) }.equatable()
+          Gate(key: workspaceKey(payload)) { workspace(payload) }.equatable().environment(\.canEdit, model.canEdit)
         } else if model.loading {
           Spacer()
           ProgressView("Opening your portfolio…")
@@ -312,18 +312,31 @@ struct PortfolioWindow: View {
 
   private var section: Workspace { draft.section ?? .overview }
 
-  /// Everything a workspace shows that isn't its own state, or the model's where it observes that.
+  /// Everything a workspace shows that isn't its own state. `canEdit` is in the environment instead.
   private struct WorkspaceKey: Equatable, Sendable {
     let section: Workspace
-    let revision: Int
-    let canEdit: Bool
+    let versions: [Int]
+    /// Switched before the engine has saved it, so no version covers it.
+    let privacy: Bool
     let search: String
     let account: Int
   }
 
-  private var workspaceKey: WorkspaceKey {
+  /// The model's versions of what each workspace shows, so none redraws for what only another does.
+  private var versions: [Int] {
+    switch section {
+    case .activity: [model.ledgerVersion]
+    case .tax: [model.ledgerVersion, model.taxVersion]
+    case .watchlist: [model.ledgerVersion, model.valuesVersion, model.awaitsWatchlistPrices ? 1 : 0]
+    // Its run list, provider attempts and backups are new with every refresh.
+    case .automation: [model.revision, model.refreshSeconds]
+    default: [model.ledgerVersion, model.valuesVersion]
+    }
+  }
+
+  private func workspaceKey(_ payload: DesktopPayload) -> WorkspaceKey {
     WorkspaceKey(
-      section: section, revision: model.revision, canEdit: model.canEdit,
+      section: section, versions: versions, privacy: payload.status.privacy,
       search: section == .activity ? draft.activitySearch : section == .holdings ? draft.holdingsSearch : "",
       account: draft.accountFilter)
   }
@@ -333,22 +346,21 @@ struct PortfolioWindow: View {
     case .overview:
       OverviewWorkspace(
         payload: p, newAccount: { draft.sheet = .account },
-        newTransaction: { draft.sheet = .transaction }, welcome: { draft.sheet = .welcome },
-        canEdit: model.canEdit)
+        newTransaction: { draft.sheet = .transaction }, welcome: { draft.sheet = .welcome })
     case .holdings:
       HoldingsWorkspace(
-        payload: p, search: $draft.holdingsSearch, accountFilter: $draft.accountFilter, canEdit: model.canEdit,
+        payload: p, menu: model.menu, search: $draft.holdingsSearch, accountFilter: $draft.accountFilter,
         showSheet: { sheet, symbol in
           draft.assetSymbol = symbol
           draft.sheet = sheet
         })
     case .allocation:
       AllocationWorkspace(
-        payload: p, canEdit: model.canEdit, setTargets: { draft.sheet = .targets },
+        payload: p, setTargets: { draft.sheet = .targets },
         showHoldings: { draft.section = .holdings })
     case .activity:
       ActivityWorkspace(
-        payload: p, model: model, canEdit: model.canEdit, search: $draft.activitySearch,
+        payload: p, model: model, search: $draft.activitySearch,
         accountFilter: $draft.accountFilter,
         edit: { t in
           draft.editing = t
@@ -356,7 +368,7 @@ struct PortfolioWindow: View {
         })
     case .accounts:
       AccountsWorkspace(
-        payload: p, canEdit: model.canEdit, add: { draft.sheet = .account },
+        payload: p, add: { draft.sheet = .account },
         edit: { account in
           draft.editingAccount = account
           draft.sheet = .editAccount

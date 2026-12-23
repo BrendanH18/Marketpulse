@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from marketpulse.brokers import PROFILE_NAMES
+from marketpulse.cli.native import desktop as desktop_commands
 from marketpulse.config import Config
 from marketpulse.db import Store
 from marketpulse.desktop import (
@@ -28,6 +29,13 @@ from marketpulse.desktop import (
 )
 from marketpulse.models import Account, AccountType, Alert, AssetClass, Transaction, TxnType
 from marketpulse.services import Tracker
+
+
+def engine_has(command: str, option: str = "") -> bool:
+    """Whether this engine has `desktop COMMAND`, or that option of it. The app also works with one that doesn't."""
+    found = desktop_commands.commands.get(command)
+    return found is not None and (not option or any(option in p.opts for p in found.params))
+
 
 root = Path(__file__).resolve().parents[1]
 sources = root / "macos/MarketPulseBar/Sources/MarketPulseBar"
@@ -262,6 +270,11 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
     # What the app shows first, at launch and after a change: the same ledger, with saved prices.
     saved_snapshot = Path(tmp) / "saved-snapshot.json"
     saved_snapshot.write_text(json.dumps(cached_snapshot(coded_tracker), allow_nan=False))
+    # The same ledger again, for an app that holds its entries.
+    unchanged = Path(tmp) / "unchanged-snapshot.json"
+    if engine_has("snapshot", "--known-revision"):
+        held = json.loads(saved_snapshot.read_text())["ledger_revision"]
+        unchanged.write_text(json.dumps(cached_snapshot(coded_tracker, known_revision=held), allow_nan=False))
     coded_tax = Path(tmp) / "coded-tax.json"
     coded_tax.write_text(json.dumps(tax_report(coded_tracker), allow_nan=False))
     coded.close()
@@ -345,13 +358,32 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             ]
         )
     )
+    # The reports the app loads on demand, on the demo's ledger.
+    performance = Path(tmp) / "performance.json"
+    invest = Path(tmp) / "invest.json"
+    for command, arguments, report in (("performance", [], performance), ("invest", ["--", "500"], invest)):
+        if engine_has(command):
+            report.write_bytes(
+                subprocess.run(
+                    cli + ["desktop", command, "--demo", *arguments], env=env, capture_output=True, check=True
+                ).stdout
+            )
+    models = (
+        "Models",
+        "DesktopModels",
+        "AutomationModels",
+        "ReportModels",
+        "LedgerSnapshot",
+        "LedgerDerived",
+        "ActivityIndex",
+        "TableSorting",
+        "Localization",
+    )
     subprocess.run(
         [
             "swiftc",
-            str(sources / "Models.swift"),
-            str(sources / "DesktopModels.swift"),
-            str(sources / "AutomationModels.swift"),
-            str(sources / "Localization.swift"),
+            *(str(sources / f"{name}.swift") for name in models),
+            str(root / "scripts/check_native_models.swift"),
             str(root / "scripts/check_native_bridge.swift"),
             "-o",
             str(binary),
@@ -384,6 +416,11 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             str(verification),
             str(missing_tax),
             str(saved_snapshot),
+            str(root / "tests/fixtures/desktop_payload.json"),
+            # Skipped when this engine didn't write them.
+            str(unchanged),
+            str(performance),
+            str(invest),
             # Foundation reads these: the expectations are English, whatever this Mac's region.
             "-AppleLanguages",
             "(en)",

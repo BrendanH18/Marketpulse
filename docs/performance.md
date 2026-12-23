@@ -329,3 +329,54 @@ case ([before](benchmarks/desktop-overhaul-before-linux-x64.json),
 | Edit + saved prices | 271 (249–299) | 260 (233–352) | 286 (255–312) | 278 (244–350) |
 
 These are engine and CLI times on Linux. The Mac app and the terminal app weren't timed.
+
+## The Mac app's own work
+
+Measured 2026-12-22. After each refresh, the app decoded the whole ledger again and redrew the window,
+and each letter typed in Activity's search went through every entry with Foundation's text search. It
+now keeps the entries for as long as the ledger's revision is the same, redraws only what changed, and
+searches one block of folded text.
+
+Each refresh used the main thread for this long when it found nothing new, with the app open on a
+fictional ledger of 5,000 entries. Before (`24d1617`) and after ran in turn on one GitHub `macos-26` runner,
+three times each, taking the median of five refreshes a run. The table shows the median of the three runs in
+milliseconds of processor time (observed min–max), drawing included.
+
+| Workspace showing | Before | After |
+| --- | ---: | ---: |
+| Overview | 64 (62–71) | 17 (15–18) |
+| Holdings | 136 (132–213) | 20 (19–22) |
+| Allocation | 47 (44–57) | 19 (18–21) |
+| Activity | 184 (176–240) | 23 (16–24) |
+| Accounts | 40 (27–45) | 18 (15–19) |
+| Watchlist | 59 (56–75) | 18 (17–19) |
+| Income | 41 (33–45) | 21 (19–21) |
+| Tax | 203 (191–284) | 21 (20–23) |
+| Automation | 79 (77–100) | 35 (32–36) |
+
+What's left is the window's own frame, which still redraws twice per refresh: when it starts and when it ends.
+Opening Holdings, Activity or Tax still takes about a quarter of a second at this size. Most of the saving
+in Holdings and Activity came from `SideBySide`: SwiftUI measured each arrangement of the bar above
+the table again with every redraw of the window.
+
+The second table is the work behind that. Reading a refresh happens off the main thread; searching and
+writing out Tax don't. Both versions of the app's model files were compiled with Swift 6.2 `-O` and ran
+on the same 4-vCPU x86_64 Linux sandbox, alternating, five times each on fictional ledgers. Each run
+took the median of 11 samples. The table shows the median of the five runs in milliseconds (observed min–max).
+
+| Work | Entries | Before | After |
+| --- | ---: | ---: | ---: |
+| Read a refresh, ledger unchanged | 5,000 | 75 (70–97) | 13 (11–14) |
+| The same, entries left out by the engine (`--known-revision`) | 5,000 | 75 (70–97) | 5.9 (5.1–7.3) |
+| Read a refresh, ledger unchanged | 20,000 | 292 (273–327) | 32 (31–40) |
+| The same, entries left out by the engine | 20,000 | 292 (273–327) | 5.3 (5.2–5.7) |
+| Read the ledger the first time, or once it changed | 5,000 | 75 (70–80) | 87 (77–88) |
+| The same | 20,000 | 286 (266–311) | 326 (311–343) |
+| Search Activity, per letter | 5,000 | 7.1 (6.7–7.5) | 0.05 (0.05–0.08) |
+| Search Activity, per letter | 20,000 | 36 (28–44) | 0.21 (0.21–0.24) |
+| Write out a year's 292 sales in Tax | 20,000 | 12 (10–16) | 2.7 (2.7–4.5) |
+
+Reading a changed ledger takes longer because it now prepares the search as well, off the main
+thread; the first letter typed used to wait 14 ms (5,000 entries) or 52 ms (20,000) for that. Linux uses another
+build of Foundation than the Mac, so this table compares the two versions and doesn't say how long a Mac
+takes. Every run of both tables is in [mac-app-work.json](benchmarks/mac-app-work.json).

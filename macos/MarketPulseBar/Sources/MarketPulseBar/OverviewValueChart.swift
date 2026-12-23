@@ -101,7 +101,7 @@ private struct Shown {
       start = Format.noon(since)
     }
     let last = shown.count - 1
-    let step = max(1, shown.count / 400)
+    let step = max(1, (shown.count + 399) / 400)
     points = shown
     // Counted back from the end and keeping the first, so the line always spans the whole range.
     drawn = shown.enumerated().compactMap { index, point -> Point? in

@@ -362,6 +362,11 @@ struct AssetClassOption: Identifiable, Equatable {
     AssetClassOption(key: "alternative", label: "Alternative"),
     AssetClassOption(key: "other", label: "Other"),
   ]
+
+  /// A class in the user's language. `engine` is the English to translate for a key the app doesn't know.
+  static func localizedLabel(_ key: String, engine: String? = nil) -> String {
+    all.first { $0.key == key }?.localizedLabel ?? Loc.backend(engine ?? key)
+  }
 }
 
 /// The targets form: a percentage per asset class as typed, blank for none.
@@ -398,7 +403,7 @@ struct TargetsEntry {
 /// Versioned `marketpulse desktop snapshot`; separate from the stable status API.
 /// A listing that shares another's ACB pool (`marketpulse tax link`). Tax reads its settings,
 /// such as whether it's T1135 foreign property, from the pool symbol.
-struct IdenticalLink: Decodable, Equatable {
+struct IdenticalLink: Decodable, Hashable {
   let symbol: String
   let pool: String
   /// The symbol whose tax settings apply to `symbol`: its pool when it's linked, else itself.
@@ -420,7 +425,23 @@ struct DesktopPayload: Decodable {
   /// Only Settings › Data lists these, to unarchive them. Absent from older engines.
   let archivedAccounts: [ArchivedAccount]?
   let positions: [DesktopPosition]
-  let activity: [DesktopTransaction]
+  /// Every symbol recorded in an active account, held ones first. Absent from older engines, like the
+  /// five after it.
+  let securities: [DesktopSecurity]?
+  /// Income that belongs to no symbol in `securities`.
+  let incomeOther: [DesktopIncomeOther]?
+  /// Each cash balance, by account and currency.
+  let cash: [DesktopCash]?
+  /// What the user should look at, worst first.
+  let attention: [AttentionItem]?
+  /// Money put in and taken out, per day. nil too when it can't be trusted: a flow has no exchange
+  /// rate, or an account whose cash isn't tracked has deposits or withdrawals.
+  let flows: [LedgerFlow]?
+  /// Newest first. Entries the app already holds aren't decoded again (LedgerSnapshot.swift).
+  @KnownActivity var activity: [DesktopTransaction]
+  /// The engine left `activity` out, because the ledger is still at the `--known-revision` it was
+  /// given. Absent from engines older than that option.
+  let activityUnchanged: Bool?
   let allocation: [AllocationBucket]
   /// Asset-class targets, and how far the portfolio is from them (empty without targets).
   /// Absent from older engines.
@@ -450,7 +471,6 @@ struct DesktopPayload: Decodable {
   /// Absent from older engines.
   let ledgerRevision: String?
   let warnings: [String]
-
   /// `warnings` with a code for each, in the same order. Absent from older engines.
   let warningItems: [DesktopWarning]?
 
@@ -553,7 +573,7 @@ struct QuoteProvider: Decodable, Identifiable {
 }
 
 /// A fallback quote provider the engine can use once the user gives it an API key.
-struct QuoteProviderOption: Decodable, Identifiable, Equatable {
+struct QuoteProviderOption: Decodable, Identifiable, Hashable {
   var id: String { name }
   let name: String
   let label: String
@@ -569,46 +589,43 @@ struct QuoteProviderOption: Decodable, Identifiable, Equatable {
 /// Times the engine writes: local ISO times without a zone ("2026-11-05T14:02:11"), with or
 /// without fractional seconds, or full ISO 8601 with an offset.
 enum BridgeDate {
-  /// Making a formatter takes far longer than using one, and Automation reads the time of every
-  /// run and backup each time it redraws, so they're kept.
-  private static let lock = NSLock()
+  static func parse(_ raw: String) -> Date? {
+    let text = raw.trimmingCharacters(in: .whitespaces)
+    // The engine writes its own times without a zone, and Automation shows one per run and backup:
+    // reading the numbers takes a fraction of what a date formatter does.
+    if let date = local(text) { return date }
+    guard !text.isEmpty else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    return isoFormatters.lazy.compactMap { $0.date(from: text) }.first
+  }
+
+  /// For the times with a zone. Making a formatter takes far longer than using one.
   private static let isoFormatters: [ISO8601DateFormatter] = {
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions.insert(.withFractionalSeconds)
     return [ISO8601DateFormatter(), fractional]
   }()
-  /// For times without a zone, with the time zone they were made for.
-  private static var localFormatters: (zone: TimeZone, formatters: [DateFormatter])?
+  private static let lock = NSLock()
 
-  static func parse(_ raw: String) -> Date? {
-    let text = raw.trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty else { return nil }
-    lock.lock()
-    defer { lock.unlock() }
-    for formatter in isoFormatters {
-      if let date = formatter.date(from: text) { return date }
+  /// "2026-11-05T14:02:11", with or without a fraction of a second, or with a space for the T.
+  private static func local(_ text: String) -> Date? {
+    let characters = Array(text.utf8)
+    guard characters.count >= 19, characters[10] == UInt8(ascii: "T") || characters[10] == UInt8(ascii: " "),
+      characters[13] == UInt8(ascii: ":"), characters[16] == UInt8(ascii: ":"),
+      let hour = LedgerDate.number(characters[11..<13]), hour < 24,
+      let minute = LedgerDate.number(characters[14..<16]), minute < 60,
+      let second = LedgerDate.number(characters[17..<19]), second < 60,
+      var parts = LedgerDate.components(characters[..<10])
+    else { return nil }
+    if characters.count > 19 {
+      let fraction = characters[20...]
+      guard characters[19] == UInt8(ascii: "."), fraction.count <= 9, let digits = LedgerDate.number(fraction)
+      else { return nil }
+      parts.nanosecond = (fraction.count..<9).reduce(digits) { value, _ in value * 10 }
     }
-    for formatter in formatters(in: .current) {
-      if let date = formatter.date(from: text) { return date }
-    }
-    return nil
-  }
-
-  private static func formatters(in zone: TimeZone) -> [DateFormatter] {
-    if let saved = localFormatters, saved.zone == zone { return saved.formatters }
-    let formats = [
-      "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss",
-    ]
-    let made = formats.map { format -> DateFormatter in
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "en_US_POSIX")
-      formatter.calendar = Calendar(identifier: .gregorian)
-      formatter.timeZone = zone
-      formatter.dateFormat = format
-      return formatter
-    }
-    localFormatters = (zone, made)
-    return made
+    (parts.hour, parts.minute, parts.second) = (hour, minute, second)
+    return LedgerDate.calendar.date(from: parts)
   }
 
   /// "5 minutes ago", for labels VoiceOver reads too.
@@ -639,9 +656,9 @@ struct StorageInfo: Decodable {
 }
 
 /// The engine configuration the Settings window edits with `marketpulse config set`.
-struct SettingsInfo: Decodable {
+struct SettingsInfo: Decodable, Hashable {
   let baseCurrency: String
-  let privacy: Bool
+  var privacy: Bool
   /// As written in the config: a name, id or account type. Empty for none.
   let defaultAccount: String
   /// The active account `defaultAccount` picks, if any.
@@ -713,7 +730,7 @@ struct RestorePreview: Decodable {
   }
 }
 
-struct DesktopAccount: Decodable, Identifiable {
+struct DesktopAccount: Decodable, Identifiable, Hashable {
   /// Every type `marketpulse accounts add --type` accepts.
   static let types = [
     "TFSA", "RRSP", "FHSA", "RESP", "LIRA", "RRIF", "NONREG", "MARGIN", "CRYPTO", "CASH", "OTHER",
@@ -747,12 +764,20 @@ struct DesktopAccount: Decodable, Identifiable {
   /// Sent back with an edit or archive, which the engine refuses if the account changed since.
   /// Absent from older engines.
   let revision: String?
+  /// Today's change, the unrealized gain and the cash, in the base currency. nil when a price or an
+  /// exchange rate is missing, and from older engines.
+  let dayChange: Double?
+  let gain: Double?
+  let gainPct: Double?
+  let cash: Double?
+  /// Percent of net worth.
+  let weight: Double?
   /// `accounts edit` options that make the change apply only to the account as shown.
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
 /// An archived account: hidden everywhere, left out of totals, history kept.
-struct ArchivedAccount: Decodable, Identifiable {
+struct ArchivedAccount: Decodable, Identifiable, Hashable {
   let id: Int
   let name: String
   let type: String
@@ -761,7 +786,7 @@ struct ArchivedAccount: Decodable, Identifiable {
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
-struct DesktopPosition: Decodable, Identifiable {
+struct DesktopPosition: Decodable, Identifiable, Hashable {
   let id: String
   let accountId: Int
   let account: String
@@ -782,12 +807,20 @@ struct DesktopPosition: Decodable, Identifiable {
   /// Absent from older engines.
   let quoteSource: String?
   /// How old the quote was when the snapshot was built. Absent from older engines.
-  let quoteAgeSeconds: Double?
+  var quoteAgeSeconds: Double?
+  /// Per unit, in `currency`. Absent from older engines, like the three after it.
+  let averageCost: Double?
+  /// In the base currency.
+  let dayChange: Double?
+  /// The day the current holding began.
+  let firstDate: String?
+  /// market, fixed_income, manual or cash.
+  let kind: String?
   /// `assetClass` (the engine's English label) in the user's language.
   var localizedAssetClass: String { Loc.backend(assetClass) }
 }
 
-struct DesktopTransaction: Decodable, Identifiable {
+struct DesktopTransaction: Decodable, Identifiable, Hashable {
   let id: Int
   let accountId: Int
   let date: String
@@ -824,7 +857,7 @@ struct DesktopTransaction: Decodable, Identifiable {
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
-struct AllocationBucket: Decodable, Identifiable {
+struct AllocationBucket: Decodable, Identifiable, Hashable {
   var id: String { key }
   let key: String
   let label: String
@@ -834,7 +867,7 @@ struct AllocationBucket: Decodable, Identifiable {
   var localizedLabel: String { Loc.backend(label) }
 }
 
-struct AllocationTarget: Decodable, Identifiable {
+struct AllocationTarget: Decodable, Identifiable, Hashable {
   var id: String { bucket }
   /// An `AssetClassOption` key.
   let bucket: String
@@ -843,7 +876,7 @@ struct AllocationTarget: Decodable, Identifiable {
 }
 
 /// One asset class against its target, as `marketpulse allocation` shows it.
-struct RebalanceRow: Decodable, Identifiable {
+struct RebalanceRow: Decodable, Identifiable, Hashable {
   var id: String { bucket }
   let bucket: String
   let label: String
@@ -858,13 +891,11 @@ struct RebalanceRow: Decodable, Identifiable {
   let delta: Double
   /// `label` (the engine's English asset class) in the user's language. Found by `bucket`,
   /// since the engine titles a target class it holds nothing of from its key ("Etf").
-  var localizedLabel: String {
-    AssetClassOption.all.first { $0.key == bucket }?.localizedLabel ?? Loc.backend(label)
-  }
+  var localizedLabel: String { AssetClassOption.localizedLabel(bucket, engine: label) }
 }
 
 /// A symbol's saved details (`marketpulse asset list`).
-struct DesktopAsset: Decodable, Identifiable {
+struct DesktopAsset: Decodable, Identifiable, Hashable {
   var id: String { symbol }
   let symbol: String
   /// fixed_income (valued by accrual), manual (valued by hand), market (a class override), or cash.
@@ -903,8 +934,8 @@ struct DesktopAsset: Decodable, Identifiable {
 }
 
 /// Room CRA works out in Canadian dollars, whatever currency totals are shown in.
-struct ContributionRoom: Decodable, Identifiable {
-  struct MissingRate: Decodable {
+struct ContributionRoom: Decodable, Identifiable, Hashable {
+  struct MissingRate: Decodable, Hashable {
     let date: String
     let currency: String
   }
@@ -1293,7 +1324,7 @@ struct TaxIssue: Decodable, Identifiable, Equatable {
   }
 }
 
-struct DesktopAlert: Decodable, Identifiable {
+struct DesktopAlert: Decodable, Identifiable, Hashable {
   let id: Int
   let symbol: String
   let condition: String
@@ -1483,31 +1514,64 @@ enum NumberInput {
   /// A stored number as the user would type it, with the fewest decimals that read back as
   /// exactly the same value, so saving an edit never rounds a field the user didn't touch.
   static func editable(_ value: Double, locale: Locale = .current) -> String {
-    func text(_ digits: Int) -> String {
-      value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...digits)))
+    for digits in 0...20 {
+      let text = value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...digits)))
+      if parse(text, locale: locale) == value { return text }
     }
-    // Then Swift's shortest exact form ("1e-21"), for values no plain decimal reaches.
-    let candidates = (0...20).lazy.map(text) + [String(value)]
-    return candidates.first { parse($0, locale: locale) == value } ?? String(value)
+    // Swift's shortest exact form ("1e-21"), for values no plain decimal reaches.
+    return String(value)
   }
 }
 
 /// Ledger dates are plain `yyyy-MM-dd` days, read and written in the user's own time zone.
 enum LedgerDate {
-  private static func formatter(_ format: String) -> DateFormatter {
-    let f = DateFormatter()
-    f.dateFormat = format
-    f.locale = Locale(identifier: "en_US_POSIX")
-    return f
-  }
+  /// Follows the Mac's time zone, and counts years as the ledger does whatever calendar the Mac uses.
+  static let calendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .autoupdatingCurrent
+    return calendar
+  }()
 
   static func string(_ date: Date) -> String { Format.isoDay(date) }
   /// Noon on that day: midnight doesn't exist on some daylight-saving days.
-  static func date(_ string: String) -> Date? { formatter("yyyy-MM-dd HH:mm").date(from: string + " 12:00") }
+  static func date(_ string: String) -> Date? {
+    guard var parts = components(Array(string.utf8)[...]) else { return nil }
+    parts.hour = 12
+    return calendar.date(from: parts)
+  }
+
+  /// "Nov 5, 2026": a day inside a sentence, in the user's format.
+  static func shown(_ string: String, locale: Locale = .current) -> String {
+    date(string)?.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale)) ?? string
+  }
+
+  /// The year, month and day of "2026-11-05", or nil for anything else, a day that doesn't exist included.
+  static func components(_ text: ArraySlice<UInt8>) -> DateComponents? {
+    let start = text.startIndex
+    guard text.count == 10, text[start + 4] == UInt8(ascii: "-"), text[start + 7] == UInt8(ascii: "-"),
+      let year = number(text[start..<start + 4]), year > 0, let month = number(text[start + 5..<start + 7]),
+      let day = number(text[start + 8..<start + 10]), day > 0
+    else { return nil }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    guard (1...12).contains(month), day <= days[month - 1] else { return nil }
+    return DateComponents(year: year, month: month, day: day)
+  }
+
+  /// The value of ASCII digits, or nil when there are none or anything else is among them.
+  static func number(_ digits: ArraySlice<UInt8>) -> Int? {
+    guard !digits.isEmpty else { return nil }
+    var value = 0
+    for digit in digits {
+      guard digit >= UInt8(ascii: "0"), digit <= UInt8(ascii: "9") else { return nil }
+      value = value * 10 + Int(digit - UInt8(ascii: "0"))
+    }
+    return value
+  }
 }
 
-/// A value filling in an engine message: text (a symbol, an account) or a number (a quantity).
-enum MessageArg: Decodable, Equatable {
+/// A value filling in an engine message: text (a symbol, an account, a list of them) or a number (a quantity).
+enum MessageArg: Decodable, Hashable {
   case text(String)
   case number(Double)
 
@@ -1515,6 +1579,8 @@ enum MessageArg: Decodable, Equatable {
     let c = try decoder.singleValueContainer()
     if let text = try? c.decode(String.self) {
       self = .text(text)
+    } else if let names = try? c.decode([String].self) {
+      self = .text(names.formatted(.list(type: .and)))
     } else {
       self = .number(try c.decode(Double.self))
     }
@@ -1531,7 +1597,7 @@ enum MessageArg: Decodable, Equatable {
 }
 
 /// One of the snapshot's `warnings`, with the code the app words it from.
-struct DesktopWarning: Decodable, Equatable {
+struct DesktopWarning: Decodable, Hashable {
   /// "" for a warning without a code: the app shows `text`.
   let code: String
   let args: [String: MessageArg]

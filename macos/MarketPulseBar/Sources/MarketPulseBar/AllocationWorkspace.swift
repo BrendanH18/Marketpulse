@@ -3,7 +3,6 @@ import SwiftUI
 /// The asset-class mix against the user's targets (`marketpulse allocation`). Suggestions only.
 struct AllocationWorkspace: View {
   let payload: DesktopPayload
-  let canEdit: Bool
   let setTargets: () -> Void
   let showHoldings: () -> Void
   private var s: StatusPayload { payload.status }
@@ -24,7 +23,7 @@ struct AllocationWorkspace: View {
             )
           } actions: {
             Button("Set targets…", action: setTargets).buttonStyle(.borderedProminent).tint(Studio.fill)
-              .disabled(!canEdit)
+              .needsEditing()
           }
         } else {
           Surface(
@@ -34,7 +33,7 @@ struct AllocationWorkspace: View {
               Text("Allocated: \(percent(payload.targets?.map(\.weight).reduce(0, +) ?? 0))")
                 .font(.system(size: 12)).foregroundStyle(Studio.muted)
               Spacer()
-              Button("Change targets…", action: setTargets).disabled(!canEdit)
+              Button("Change targets…", action: setTargets).needsEditing()
             }
             if s.privacy {
               ContentUnavailableView("Allocation hidden in privacy mode", systemImage: "eye.slash").frame(

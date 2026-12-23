@@ -1241,8 +1241,9 @@ private struct SheetLayout<Content: View>: View {
           ).textSelection(.enabled)
         }
         content
-      }.padding(28).frame(width: 520)
+      }.padding(28).frame(maxWidth: .infinity)
     }
+    .frame(width: 520)
     .interactiveDismissDisabled(model.saving)
     .onAppear { model.operationError = nil }
     .onDisappear { model.operationError = nil }

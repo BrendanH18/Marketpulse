@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Capital gains per tax year from `marketpulse desktop tax`: the same figures as `marketpulse tax`.
 struct TaxWorkspace: View {
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace when the ledger or the report changes.
+  let model: StatusModel
   /// The snapshot, whose activity has the transactions an excluded sale can be fixed in.
   let payload: DesktopPayload
   let edit: (DesktopTransaction) -> Void
@@ -33,7 +34,7 @@ struct TaxWorkspace: View {
     }
     .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.compactBelow }, action: { draft.compact = $0 })
     .onAppear { model.loadTax() }
-    .onChange(of: model.taxKey) { _, _ in model.loadTax() }
+    .onChange(of: model.ledgerKey) { _, _ in model.loadTax() }
   }
 
   @ViewBuilder private func report(_ tax: TaxPayload) -> some View {
@@ -184,6 +185,8 @@ struct TaxWorkspace: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     let sales = Dictionary(grouping: year.rows, by: \.symbol)
+    let sources = Set(year.rows.flatMap { $0.missingSources ?? [] }.compactMap(\.transactionId))
+    let entries = payload.activity.withIDs(sources)
     Surface(
       String(localized: "Realized gains by security"),
       trailing: String(localized: "\(String(year.year)) · \(base) · POOLED COST BASE")
@@ -197,9 +200,10 @@ struct TaxWorkspace: View {
               if open { draft.expanded.insert(security.symbol) } else { draft.expanded.remove(security.symbol) }
             })
         ) {
-          VStack(spacing: 8) {
+          // Lazy: an active trader's security has hundreds of sales in a year.
+          LazyVStack(spacing: 8) {
             ForEach(sales[security.symbol] ?? []) { row in
-              dispositionRow(row, base)
+              dispositionRow(row, base, entries)
             }
           }.padding(.top, 6)
         } label: {
@@ -299,8 +303,9 @@ struct TaxWorkspace: View {
     }
   }
 
-  private func dispositionRow(_ r: TaxDisposition, _ base: String) -> some View {
-    let missing = r.complete ? [] : missingLines(r, base)
+  /// `entries` are the transactions the year's excluded sales can be fixed in, by id.
+  private func dispositionRow(_ r: TaxDisposition, _ base: String, _ entries: [Int: DesktopTransaction]) -> some View {
+    let missing = r.complete ? [] : missingLines(r, base, entries)
     return VStack(alignment: .leading, spacing: 3) {
       dispositionAmounts(r, base, missing: missing.map(\.text))
       ForEach(Array(missing.enumerated()), id: \.offset) { _, line in
@@ -308,7 +313,7 @@ struct TaxWorkspace: View {
           Text(line.text).foregroundStyle(Studio.warn).fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)  // the row's label reads it
           if let t = line.transaction {
-            Button("Edit…") { edit(t) }.controlSize(.mini)
+            Button("Edit…") { edit(t) }.controlSize(.mini).needsEditing()
               .accessibilityLabel(String(localized: "Edit transaction #\(t.id)"))
           }
         }.font(.system(size: 10)).padding(.leading, 20)
@@ -318,14 +323,16 @@ struct TaxWorkspace: View {
 
   /// What an excluded sale lacks: each transaction to fix, with the entry to edit when the app can
   /// edit it (none in an archived account). Privacy mode shows only what's missing.
-  private func missingLines(_ r: TaxDisposition, _ base: String) -> [(text: String, transaction: DesktopTransaction?)] {
+  private func missingLines(
+    _ r: TaxDisposition, _ base: String, _ entries: [Int: DesktopTransaction]
+  ) -> [(text: String, transaction: DesktopTransaction?)] {
     let sources = r.missingSources ?? []
     if privacy || sources.isEmpty {
       return r.missingRate == nil && r.missingPrice == nil ? [] : [(r.missing.title, nil)]
     }
     return sources.map { source in
-      let entry = source.transactionId.flatMap { id in payload.activity.first { $0.id == id } }
-      let editable = entry.flatMap { model.canEdit && TransactionEntry.editableTypes.contains($0.type) ? $0 : nil }
+      let entry = source.transactionId.flatMap { entries[$0] }
+      let editable = entry.flatMap { !model.demo && TransactionEntry.editableTypes.contains($0.type) ? $0 : nil }
       return (source.line(day: shownDay(source.date), base: base), editable)
     }
   }

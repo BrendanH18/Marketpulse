@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AccountsWorkspace: View {
   let payload: DesktopPayload
-  let canEdit: Bool
   let add: () -> Void
   let edit: (DesktopAccount) -> Void
   let setRoom: (String) -> Void
@@ -35,7 +34,7 @@ struct AccountsWorkspace: View {
             .buttonStyle(.link).help("Archived accounts are listed in Settings › Data, to unarchive them")
           }
           Spacer()
-          Button("Add account", systemImage: "plus", action: add).disabled(!canEdit)
+          Button("Add account", systemImage: "plus", action: add).needsEditing()
         }
         LazyVGrid(columns: cardColumns, spacing: 18) {
           ForEach(payload.accounts) { a in
@@ -63,7 +62,7 @@ struct AccountsWorkspace: View {
                   RoomRemaining(room: room, privacy: privacy)
                 }
                 Button(room == nil ? String(localized: "Set…") : String(localized: "Update…")) { setRoom(type) }
-                  .disabled(!canEdit).controlSize(.small)
+                  .needsEditing().controlSize(.small)
                   .accessibilityLabel(
                     room == nil
                       ? String(localized: "Set \(DesktopAccount.typeLabel(type)) room")
@@ -108,7 +107,7 @@ struct AccountsWorkspace: View {
               ? String(localized: "Holdings and cash are tracked · \(a.currency)")
               : String(localized: "Holdings are tracked; cash is excluded · \(a.currency)")
           ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-          Button("Edit account…") { edit(a) }.disabled(!canEdit).controlSize(.small)
+          Button("Edit account…") { edit(a) }.needsEditing().controlSize(.small)
             .accessibilityLabel("Edit \(a.name)")
         }
         Spacer(minLength: 0)
@@ -122,9 +121,7 @@ struct AccountsWorkspace: View {
           }
         }.layoutPriority(1)
       }
-    }.contextMenu {
-      Button("Edit Account…") { edit(a) }.disabled(!canEdit)
-    }
+    }.modifier(AccountMenu { edit(a) })
   }
 
   /// The account's share of net worth ("23.4%"), when there's more than one account to share a
@@ -136,6 +133,18 @@ struct AccountsWorkspace: View {
       payload.status.accounts.allSatisfy({ (-0.05...100.05).contains($0.weight) })
     else { return nil }
     return shownPercent(row.weight)
+  }
+}
+
+/// Reads `canEdit` itself: a menu takes what's disabled in it from the view it's attached to.
+private struct AccountMenu: ViewModifier {
+  @Environment(\.canEdit) private var canEdit
+  let edit: () -> Void
+
+  init(edit: @escaping () -> Void) { self.edit = edit }
+
+  func body(content: Content) -> some View {
+    content.contextMenu { Button("Edit Account…", action: edit).disabled(!canEdit) }
   }
 }
 
