@@ -69,7 +69,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    that refresh. The sidebar has three groups (Overview to Watchlist; Activity to Tax, under
    "Records"; Automation), and at the bottom "Updated at …" and "Backed up …". The open
    workspace's name is white on the accent colour while the sidebar has the focus, and dark on
-   grey otherwise.
+   grey otherwise. The sidebar has it as soon as the window opens, in both modes: ↓ goes to
+   Performance.
 2. **Overview.** The net worth rests on its line, which runs from the sidebar to a dot at the last
    day and touches the figures on no range. Under it, today's change and the range's: "Up …" or
    "Down …" with "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest
@@ -442,9 +443,9 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     every form sheet, Return saves (when allowed) and Esc cancels; in Import, Return previews, then
     imports. With VoiceOver on (⌘F5): the toolbar's eye, refresh and **…** buttons, the same three
     in the menu bar popover, the watchlist's remove button, an alert's delete button, and a backup's
-    magnifying glass each speak a name, not "button" or an icon name. The Overview line is one
-    adjustable element: "Net worth", its value and both changes, then a day at a time, with what was
-    recorded. The Income chart speaks its total and highest month. A Holdings row (each figure after
+    magnifying glass each speak a name, not "button" or an icon name. The Overview line is a
+    slider: "Net worth", its value and both changes, then a day at a time, with what was recorded.
+    The Income chart speaks its total and highest month. A Holdings row (each figure after
     its column's name), an Overview account or recent-activity row, and a Tax security row each read
     as one line, with "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open
     Developer Tool) reports no errors on any workspace.
