@@ -258,8 +258,13 @@ case "select", "deselect":
   print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
 case "key":
   guard let code = keys[argument] else { usage() }
+  _ = waitFor(app, "the app to come to the front") { () -> Bool? in
+    (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
+  }
   for down in [true, false] {
     CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.postToPid(pid)
+    // An event can be lost when the process that posted it ends right away.
+    Thread.sleep(forTimeInterval: 0.1)
   }
   print("Typed \(argument)")
 case "selected":
