@@ -61,8 +61,7 @@ enum Workspace: String, CaseIterable, Identifiable {
       return p.accounts.count == 1
         ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
     case .performance:
-      return p.status.history.first.flatMap { Format.noon($0.date) }
-        .map { String(localized: "Since \(ChartDay.short($0))") } ?? ""
+      return p.status.history.first.map { String(localized: "Since \(shownDay($0.date))") } ?? ""
     case .holdings:
       return p.positions.count == 1
         ? String(localized: "1 holding, in \(base)") : String(localized: "\(p.positions.count) holdings, in \(base)")
@@ -292,9 +291,9 @@ struct PortfolioWindow: View {
     switch section {
     case .overview:
       OverviewWorkspace(
-        payload: p, draft: draft.overview, newAccount: { draft.sheet = .account },
-        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome },
-        show: { draft.show(.workspace($0)) })
+        payload: p, ledger: model.ledgerVersion, draft: draft.overview, newAccount: { draft.sheet = .account },
+        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome }, show: draft.show,
+        showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
     case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
     case .holdings:
       HoldingsWorkspace(

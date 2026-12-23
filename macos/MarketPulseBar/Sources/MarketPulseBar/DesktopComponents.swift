@@ -44,16 +44,28 @@ extension View {
   func needsEditing(_ menu: MenuState) -> some View { modifier(NeedsEditingFromMenu(menu: menu)) }
 }
 
-/// A workspace that scrolls: sections one under the other, inside the page's margins.
-struct LedgerPage<Content: View>: View {
-  @ViewBuilder let content: Content
+/// A workspace that scrolls: sections one under the other, inside the page's margins. `line` goes above them
+/// from edge to edge: a `ValueLineChart`.
+struct LedgerPage<Line: View, Content: View>: View {
+  private let line: Line
+  private let content: Content
+
+  init(@ViewBuilder line: () -> Line, @ViewBuilder content: () -> Content) {
+    (self.line, self.content) = (line(), content())
+  }
+
+  init(@ViewBuilder content: () -> Content) where Line == EmptyView {
+    self.init(line: { EmptyView() }, content: content)
+  }
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 36) { content }
-        .font(Studio.body)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      VStack(alignment: .leading, spacing: 0) {
+        line
+        VStack(alignment: .leading, spacing: 36) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      }.font(Studio.body)
     }
   }
 }
@@ -174,14 +186,6 @@ struct ClassSwatch: View {
   }
 }
 
-private let ledgerDayParser = Date.ParseStrategy(
-  format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)", timeZone: .autoupdatingCurrent)
-
-/// A ledger day ("2026-11-05") in the user's date format, or as sent when it doesn't parse.
-func shownDay(_ raw: String) -> String {
-  guard let date = try? Date(raw, strategy: ledgerDayParser) else { return raw }
-  return date.formatted(date: .numeric, time: .omitted)
-}
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
   (value / 100).formatted(.percent.precision(.fractionLength(1)))
