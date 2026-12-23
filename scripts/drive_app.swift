@@ -209,12 +209,18 @@ func fail(_ app: AXUIElement, _ message: String) -> Never {
 
 /// Polls `condition` until it returns a value or the timeout passes.
 func waitFor<T>(_ app: AXUIElement, _ what: String, _ condition: () -> T?) -> T {
-  let deadline = Date().addingTimeInterval(timeout)
+  if let value = soon(within: timeout, condition) { return value }
+  fail(app, "Timed out after \(Int(timeout)) s waiting for \(what).")
+}
+
+/// What `condition` comes to within so many seconds, or nil.
+func soon<T>(within seconds: TimeInterval, _ condition: () -> T?) -> T? {
+  let deadline = Date().addingTimeInterval(seconds)
   while Date() < deadline {
     if let value = condition() { return value }
     Thread.sleep(forTimeInterval: 0.1)
   }
-  fail(app, "Timed out after \(Int(timeout)) s waiting for \(what).")
+  return nil
 }
 
 /// Sets a window's position or size, given as an AXValue of a CGPoint or CGSize.
@@ -411,34 +417,41 @@ case "drag":
 case "choose":
   let menus = [kAXMenuButtonRole, kAXPopUpButtonRole]
   func isMenu(_ element: AXUIElement) -> Bool { menus.contains(text(element, kAXRoleAttribute) ?? "") }
-  let control = waitFor(app, "an enabled \"\(argument)\" menu") {
-    // The label can be on a group around the button.
-    controls(app, matching: { $0 == argument }).filter(isEnabled).lazy
-      .compactMap { everything(under: $0).first(where: isMenu) }.first
+  func chosen() -> Bool? {
+    controls(app, matching: { $0 == argument }).flatMap { everything(under: $0) }.flatMap(labels).contains(rest[1])
+      ? true : nil
   }
-  guard let bounds = frame(control) else { fail(app, "\"\(argument)\" isn't anywhere on the screen.") }
   // As a person does it, since an open menu isn't in the accessibility tree: a click opens it, the first
   // word of an item selects that one (a space would choose it), and Return chooses it. Typed any earlier,
   // the word goes to the text field that has the keyboard's focus.
-  let place = CGPoint(x: bounds.midX, y: bounds.midY)
-  _ = waitFor(app, "the last menu to close") { menuIsOpen(pid) ? nil : true }
-  mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
-  _ = waitFor(app, "the \"\(argument)\" menu to open") { menuIsOpen(pid) ? true : nil }
-  for character in rest[1].prefix(while: { $0 != " " }) { type(app, pid, character) }
-  strike(app, pid, keys["return"]!)
-  // Out of the way, or the control's tooltip shows.
-  let screen = NSScreen.screens.first?.frame.size ?? .zero
-  mouse([(.mouseMoved, CGPoint(x: screen.width - 2, y: screen.height - 2))])
+  func choose() {
+    let control = waitFor(app, "an enabled \"\(argument)\" menu") {
+      // The label can be on a group around the button.
+      controls(app, matching: { $0 == argument }).filter(isEnabled).lazy
+        .compactMap { everything(under: $0).first(where: isMenu) }.first
+    }
+    guard let bounds = frame(control) else { fail(app, "\"\(argument)\" isn't anywhere on the screen.") }
+    let place = CGPoint(x: bounds.midX, y: bounds.midY)
+    _ = waitFor(app, "the last menu to close") { menuIsOpen(pid) ? nil : true }
+    mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
+    _ = waitFor(app, "the \"\(argument)\" menu to open") { menuIsOpen(pid) ? true : nil }
+    for character in rest[1].prefix(while: { $0 != " " }) { type(app, pid, character) }
+    strike(app, pid, keys["return"]!)
+    // Out of the way, or the control's tooltip shows.
+    let screen = NSScreen.screens.first?.frame.size ?? .zero
+    mouse([(.mouseMoved, CGPoint(x: screen.width - 2, y: screen.height - 2))])
+  }
+  choose()
   // This one opens something, so the control doesn't change to it.
   if rest[1].hasSuffix("…") {
     delivered()
-    print("Chose \(argument) › \(rest[1])")
-    break
-  }
-  _ = waitFor(app, "\(argument) to be \(rest[1])") {
-    controls(app, matching: { $0 == argument }).flatMap { everything(under: $0) }.flatMap(labels).first {
-      $0 == rest[1]
+  } else {
+    // An open menu can still miss what's typed, for a moment.
+    for _ in 1...2 where soon(within: 5, chosen) == nil {
+      if menuIsOpen(pid) { strike(app, pid, keys["escape"]!) }
+      choose()
     }
+    _ = waitFor(app, "\(argument) to be \(rest[1])", chosen)
   }
   print("Chose \(argument) › \(rest[1])")
 case "choose-file":
