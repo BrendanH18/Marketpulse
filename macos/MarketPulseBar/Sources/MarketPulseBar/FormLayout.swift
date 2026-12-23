@@ -167,7 +167,29 @@ struct FormText: View {
 
   var body: some View {
     // Without a prompt of its own, a field that's empty shows its name again.
-    TextField(name, text: $text, prompt: Text(verbatim: prompt)).accessibilityLabel(name)
+    TextField(name, text: $text, prompt: Text(verbatim: prompt)).fieldEdge().accessibilityLabel(name)
+  }
+}
+
+extension View {
+  /// The edge of what's typed in: the system's own is too faint to find on the window's background.
+  func fieldEdge() -> some View {
+    overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Studio.rule).allowsHitTesting(false) }
+  }
+
+  /// A date picker as a field like the others, with its own stepper beside it, a day at a time.
+  func dayField(_ day: Binding<Date>, through last: Date = .distantFuture) -> some View {
+    func moved(_ days: Int) -> (() -> Void)? {
+      guard let date = Calendar.current.date(byAdding: .day, value: days, to: day.wrappedValue), date <= last else {
+        return nil
+      }
+      return { day.wrappedValue = date }
+    }
+    return HStack(spacing: 6) {
+      labelsHidden().datePickerStyle(.field).padding(.horizontal, 4).frame(height: 24).fieldEdge()
+      // The arrow keys do the same in the field.
+      Stepper("", onIncrement: moved(1), onDecrement: moved(-1)).labelsHidden().accessibilityHidden(true)
+    }
   }
 }
 

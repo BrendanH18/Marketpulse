@@ -104,7 +104,8 @@ struct AssetSheet: View {
         named(String(localized: "New value")), text: $draft.value, focus: $focus, field: .value,
         problem: draft.attempted ? problems[.value] : nil)
       FormRow(String(localized: "Valued on")) {
-        DatePicker("Valued on", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+        DatePicker("Valued on", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+          .dayField($draft.date, through: .now)
       }
     }
   }
@@ -114,7 +115,7 @@ struct AssetSheet: View {
       Picker("Account", selection: $draft.account) {
         if draft.account.isEmpty { Text("Choose account").tag("") }
         ForEach(accounts) { Text(verbatim: $0.name).tag(String($0.id)) }
-      }.labelsHidden()
+      }.labelsHidden().focused($focus, equals: .account)
     }
     FormRow(
       String(localized: "Symbol"),
@@ -151,13 +152,15 @@ struct AssetSheet: View {
       String(localized: "Start date"),
       about: String(localized: "The principal is recorded as a purchase on this day.")
     ) {
-      DatePicker("Start date", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+      DatePicker("Start date", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        .dayField($draft.date, through: .now)
     }
     FormRow(
       String(localized: "Matures on"), about: String(localized: "It earns interest until then."),
       note: problems[.maturity].map(FormNote.problem)
     ) {
-      DatePicker("Matures on", selection: $draft.maturity, displayedComponents: .date).labelsHidden()
+      DatePicker("Matures on", selection: $draft.maturity, displayedComponents: .date)
+        .focused($focus, equals: .maturity).dayField($draft.maturity)
     }
   }
 
@@ -172,7 +175,8 @@ struct AssetSheet: View {
       }.labelsHidden()
     }
     FormRow(String(localized: "Acquired on")) {
-      DatePicker("Acquired on", selection: $draft.date, in: ...Date.now, displayedComponents: .date).labelsHidden()
+      DatePicker("Acquired on", selection: $draft.date, in: ...Date.now, displayedComponents: .date)
+        .dayField($draft.date, through: .now)
     }
   }
 

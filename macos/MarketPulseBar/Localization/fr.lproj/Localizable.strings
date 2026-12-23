@@ -527,6 +527,7 @@
 "%lld seconds" = "%lld secondes";
 "1 minute" = "1 minute";
 "%lld minutes" = "%lld minutes";
+"Startup" = "Démarrage";
 "Launch at login" = "Ouvrir à la connexion";
 "Refreshes, daily snapshots, backups and alerts run while MarketPulse is open, even with the window closed." = "Les actualisations, instantanés quotidiens, sauvegardes et alertes s’exécutent tant que MarketPulse est ouvert, même fenêtre fermée.";
 "Check for updates automatically" = "Rechercher les mises à jour automatiquement";
@@ -539,7 +540,6 @@
 "Not checked yet" = "Pas encore vérifié";
 "Last checked %@" = "Dernière vérification : %@";
 "Set" = "Définir";
-"Terminal" = "Terminal";
 "Open the terminal app in" = "Ouvrir l’app de terminal dans";
 "⌥⌘M opens the terminal app from anywhere" = "⌥⌘M ouvre l’app de terminal de partout";
 "Available after the next refresh." = "Disponible après la prochaine actualisation.";

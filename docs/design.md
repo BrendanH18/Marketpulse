@@ -188,7 +188,8 @@ sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `
 - The title says what the form does. There's no sentence under it unless a person has to know something before
   they start.
 - The fields' names stand in one muted column and the fields in another. Figures are typed on the right, so
-  they line up over the total.
+  they line up over the total. Every field has the same edge (`fieldEdge`), dark enough to find: the system's own is
+  barely there on a sheet.
 - Only the fields the entry uses are there. One with a usual answer, such as an account, starts with it. What
   the app knows, such as the latest price or how many are held, is offered beside the field as a link: a person takes
   it, and nothing is filled in behind their back.
@@ -198,7 +199,7 @@ sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `
 - Save is never greyed out because something is missing: it says what, and puts the cursor there.
 - `FormTotal` says what will be saved, ruled off as a total. It doesn't change height, so the buttons stay put.
 - `FormButtons` has Cancel and the action, named, on the right. Return saves and Escape cancels. Anything else
-  is on the left.
+  is on the left. An action that replaces everything, such as Restore, is red and has no key.
 - The first empty field has the focus. An edit leaves it alone, since any field could be the one.
 
 Settings uses the same rows, with a wider column of names (`\.formNames`) and a hairline between groups.

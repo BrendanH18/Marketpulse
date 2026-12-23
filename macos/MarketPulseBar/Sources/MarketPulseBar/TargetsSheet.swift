@@ -56,7 +56,7 @@ struct TargetsSheet: View {
           HStack(spacing: 5) {
             TextField("Target for \(option.localizedLabel) (%)", text: binding(option.key), prompt: Text("None"))
               .labelsHidden().accessibilityLabel("Target for \(option.localizedLabel) (%)")
-              .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).monospacedDigit()
+              .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).monospacedDigit().fieldEdge()
             Text(verbatim: "%").foregroundStyle(Studio.muted).accessibilityHidden(true)
           }.font(Studio.body)
         }

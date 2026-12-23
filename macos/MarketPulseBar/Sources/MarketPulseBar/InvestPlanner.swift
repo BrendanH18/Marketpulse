@@ -89,7 +89,7 @@ struct InvestPlanner: View {
       Text(verbatim: base).foregroundStyle(Studio.muted).accessibilityHidden(true)
     }
     .font(Studio.body).padding(.horizontal, 8).padding(.vertical, 5).frame(width: 150)
-    .background(Studio.raised, in: RoundedRectangle(cornerRadius: 6))
+    .fieldEdge()
   }
 
   @ViewBuilder private var message: some View {
