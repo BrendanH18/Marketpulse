@@ -786,4 +786,5 @@ func checkModels(demo: Data, full: Data) throws {
   try checkHoldings(full)
   try checkTypedEntries(full)
   checkDates()
+  checkValueLine()
 }

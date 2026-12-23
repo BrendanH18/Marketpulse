@@ -56,15 +56,33 @@
 "Other ways to start…" = "Autres façons de commencer…";
 "Net worth" = "Valeur nette";
 "Unrealized gain" = "Gain non réalisé";
-"Values hidden" = "Valeurs masquées";
 "History range" = "Période";
 "1M" = "1M";
 "3M" = "3M";
 "6M" = "6M";
 "1Y" = "1A";
 "Chart hidden in privacy mode" = "Graphique masqué en mode confidentiel";
-"MarketPulse saves a snapshot of your portfolio each day it runs with fresh prices. Your chart fills in from there." = "MarketPulse enregistre un instantané de votre portefeuille chaque jour où il s’exécute avec des cours à jour. Votre graphique se remplit à partir de là.";
-"Portfolio value chart" = "Graphique de la valeur du portefeuille";
+"The line starts tomorrow. MarketPulse saves a value each day it runs." = "La ligne commence demain. MarketPulse enregistre une valeur chaque jour où il s’exécute.";
+"Worth a look" = "À regarder";
+"Warning" = "Avertissement";
+"Open %@" = "Ouvrir %@";
+"Settings" = "Réglages";
+"Show %lld more" = "Afficher %lld de plus";
+"Show this account in Accounts" = "Afficher ce compte dans Comptes";
+"Not known: a price or an exchange rate is missing." = "Inconnu : il manque un cours ou un taux de change.";
+"What moved today" = "Mouvements du jour";
+"Your holding" = "Votre position";
+"Nothing you hold has moved today." = "Rien de ce que vous détenez n’a bougé aujourd’hui.";
+"Prices are from the last refresh that worked, so today's changes aren't known yet." = "Les cours datent de la dernière actualisation réussie; les variations du jour ne sont donc pas encore connues.";
+"1 other" = "1 autre";
+"%lld others" = "%lld autres";
+"Exchange rates and cash" = "Taux de change et espèces";
+"Rounding" = "Arrondi";
+"The rest of today's change, with exchange rates and interest." = "Le reste de la variation du jour, y compris les taux de change et les intérêts.";
+"Total today" = "Total du jour";
+"Since the markets' last close. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";
+"Show this transaction in Activity" = "Afficher cette opération dans Activité";
+"target %@" = "cible %@";
 "Allocation values hidden" = "Valeurs de la répartition masquées";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
 "Record a transaction" = "Inscrire une opération";
@@ -897,7 +915,7 @@
 "Cost base %@" = "PBR %@";
 "Full loss from %@" = "Perte entière dès le %@";
 
-/* ==== OverviewValueChart.swift, OverviewAllocation.swift, ChartCallout.swift, IncomeWorkspace.swift ==== */
+/* ==== ValueLineChart.swift, ValueLineWords.swift, OverviewValueChart.swift, IncomeWorkspace.swift ==== */
 "Up %@" = "En hausse de %@";
 "Down %@" = "En baisse de %@";
 "Up %@ (%@)" = "En hausse de %@ (%@)";
@@ -908,7 +926,22 @@
 "over 1 year" = "sur 1 an";
 "since %@" = "depuis le %@";
 "from %@ to %@" = "du %@ au %@";
-"Start of the range" = "Début de la période";
+"that day" = "ce jour-là";
+"%@, with %@ added" = "%@, avec %@ ajoutés";
+"%@, with %@ taken out" = "%@, avec %@ retirés";
+"Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash." = "Les variations comprennent l’argent que vous avez ajouté ou retiré. Il est impossible d’en calculer le montant ici : il manque un taux de change, ou un compte qui a des dépôts ne suit pas ses espèces.";
+"Copy %@" = "Copier %@";
+/* What was recorded on a day, after its date: "Sep 22: bought 10 VFV.TO at $132.96" */
+"bought %@ %@ at %@" = "achat de %@ %@ à %@";
+"sold %@ %@ at %@" = "vente de %@ %@ à %@";
+"deposited %@" = "dépôt de %@";
+"withdrew %@" = "retrait de %@";
+"%@ dividend from %@" = "dividende de %@ de %@";
+"%@ in interest" = "%@ d’intérêts";
+"%@ in fees" = "%@ de frais";
+"reinvested a dividend in %@ %@" = "dividende réinvesti dans %@ %@";
+"transferred %@ %@" = "transfert de %@ %@";
+"%@ split %@ for 1" = "fractionnement de %@, %@ pour 1";
 "%lld-month total" = "Total sur %lld mois";
 "Monthly average" = "Moyenne mensuelle";
 "Month to date" = "Depuis le début du mois";
@@ -955,6 +988,7 @@
 /* ==== The window (DesktopViews.swift, ShellSidebar.swift) ==== */
 "Performance" = "Rendement";
 "Records" = "Registre";
+"No accounts yet" = "Aucun compte pour l’instant";
 "1 account, in %@" = "1 compte, en %@";
 "%lld accounts, in %@" = "%lld comptes, en %@";
 "1 account" = "1 compte";

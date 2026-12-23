@@ -62,6 +62,13 @@ enum Studio {
   /// Sentences of small print: help under a field, a note under a table.
   static let note = Font.system(size: 11)
 
+  /// How wide a line of text gets, with tabular digits: for what needs its size before it's drawn, such as
+  /// a column as wide as its longest figure.
+  static func width(of text: String, size: CGFloat, weight: NSFont.Weight = .regular) -> CGFloat {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+    return NSAttributedString(string: text, attributes: [.font: font]).size().width.rounded(.up)
+  }
+
   // MARK: Space
 
   /// The page's left and right margin.

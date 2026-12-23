@@ -65,23 +65,27 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 1. **Launch.** Desktop mode: the portfolio window opens by itself and the app has
    its Dock icon (dark teal square, mint heartbeat line). Menu bar mode: no window
    at launch. On a second launch the portfolio appears in under a second, while the
-   bottom of the sidebar still says "Refreshing…", with no cached-quotes warning during
+   bottom of the sidebar still says "Refreshing…", with no "Cached prices in use" during
    that refresh. The sidebar has three groups (Overview to Watchlist; Activity to Tax, under
    "Records"; Automation), and at the bottom "Updated at …" and "Backed up …". The open
    workspace's name is white on the accent colour while the sidebar has the focus, and dark on
-   grey otherwise.
-2. **Overview.** The net worth and both changes under it show values. **Accounts** lists only
-   Everyday TFSA and Cash Account, and its last row, ruled off, gives their total. **Latest
-   activity** shows + / − signs. A warning says "Archived account
-   Old RRSP still holds investments or cash…". Charts or their empty states render
-   without clipping. Above the value chart, "Up …" or "Down …" with a percentage and
-   "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest snapshot
-   is days old), in green or red. Moving the pointer across the chart
-   shows a line, a dot and a callout with that day's date and value that stays inside the
-   chart at both ends, and the line above changes to "… from <date> to <date>"; moving off
-   clears it. With the pointer resting on the chart, changing the range with the keyboard
-   hides the line, dot and callout until the pointer moves. **Mix** names each class beside
-   its colour, with its share. **Performance** shows the same gain on cost.
+   grey otherwise. The sidebar has it as soon as the window opens, in both modes: ↓ goes to
+   Performance.
+2. **Overview.** The net worth rests on its line, which runs from the sidebar to a dot at the last
+   day and touches the figures on no range. Under it, today's change and the range's: "Up …" or
+   "Down …" with "over 6 months" (or "since <date>", or "from <date> to <date>" when the newest
+   saved value is days old). With money added or taken out, it says "with $… added" and gives no
+   percentage. Moving the pointer along the line turns the figures into that day's: its date, its
+   value, its change "that day" and since the range began. A dot and a thin line mark it, the line
+   after it pales, and a label on the rule names the day, with what was recorded on a day with a
+   tick. Nothing else moves, and leaving brings today back. Click the line: ← and → move a day, ⇧ a
+   week, Home and End to the ends, Esc back to today. Changing the range moves the line once, or not
+   at all with Reduce Motion. **Worth a look** says "Archived account Old RRSP still holds
+   investments or cash…", and clicking it opens Settings › Data. **Accounts** lists only Everyday
+   TFSA and Cash Account, and its last row, ruled off, is the net worth. **What moved today** adds
+   up to today's change. **Latest activity** shows + / − signs. **Mix** names each class beside its
+   colour, with its share. Clicking an account, a holding or a transaction opens it, selected, in
+   its own workspace. **Performance** shows the same gain on cost.
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
@@ -162,8 +166,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       Wealthsimple", 7 new, 2 skipped (lines 6 NRT and 9 LOAN). Import, then check
       Activity shows BUY XEQT.TO and BUY AAPL in CAD.
     - With privacy on, the Value column and duplicate summaries are masked.
-11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
-    back restores them.
+11. **Privacy.** The eye button masks amounts as "••••" and hides charts, on Overview the line, its
+    ticks and the range picker; toggling back restores them.
 12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
     line, accounts (no Old RRSP), top movers and the watchlist. It lists an alert only once
     it has triggered. **Open Portfolio** brings the window forward. The eye, refresh and **…**
@@ -177,7 +181,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     unreadable contrast. Note anything that looks unfinished. Confirmations such as
     "Transaction recorded" close by themselves after about 5 seconds, but not while the
     pointer is over them; errors stay until you close them. Every banner (error,
-    confirmation, update, demo, cached quotes, ledger warning) lines up with the page under it. The
+    confirmation, update, demo) lines up with the page under it. The
     bottom of the sidebar gives the time of the last update, with its date and seconds in the
     tooltip.
 15. **Failed transaction save.** With a QA-only CLI wrapper, let a transaction
@@ -440,16 +444,17 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     offers **Set targets…** again. In the demo, Allocation shows the demo's targets with the
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
-26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
-    **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
-    saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
-    refresh and **…** buttons, the same three in the menu bar popover, the watchlist's remove button, an alert's delete button, and a
-    backup's magnifying glass each speak a name, not "button" or an icon name. The
-    Overview chart speaks a summary such as "… to … , up 4.20%. Low …, high …", and the
-    Income chart its total and highest month. A Holdings row (each figure after its
-    column's name), an Overview account or recent-activity row, and a Tax security row each read as one line, with
-    "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open Developer Tool)
-    reports no errors on any workspace.
+26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and
+    the **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In
+    every form sheet, Return saves (when allowed) and Esc cancels; in Import, Return previews, then
+    imports. With VoiceOver on (⌘F5): the toolbar's eye, refresh and **…** buttons, the same three
+    in the menu bar popover, the watchlist's remove button, an alert's delete button, and a backup's
+    magnifying glass each speak a name, not "button" or an icon name. The Overview line is a
+    slider: "Net worth", its value and both changes, then a day at a time, with what was recorded.
+    The Income chart speaks its total and highest month. A Holdings row (each figure after
+    its column's name), an Overview account or recent-activity row, and a Tax security row each read
+    as one line, with "gain" or "loss" spoken. Accessibility Inspector's audit (Xcode › Open
+    Developer Tool) reports no errors on any workspace.
 
 27. **Quote providers and stale prices.** **Automation › Quote providers** lists Yahoo
     Finance as Primary, with a status word (OK or Failing, not only a colour), when it
@@ -493,17 +498,17 @@ Quit the QA app with ⌘Q when done.
 
 ## Screenshots from CI
 
-CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
-packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (a holding's details, privacy mode, the demo, the Record
-Transaction sheet), on a fictional offline ledger (`scripts/screenshot_app.py`). Its `index.md` lists each shot with
-the size the window actually got. Download them with
-`gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
-`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
-terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
-French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
-it and back, each a command of `scripts/drive_app.swift`, and the window widths to take it at.
-They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
+CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the packaged
+app, light and dark, at 800×680, 1200×850 (the size the window opens at) and 1440×900, plus a few
+states (a holding's details, a day pointed at on Overview, privacy mode, the demo, the Record
+Transaction sheet), on a fictional offline ledger, then Overview on an empty ledger, a new one and
+one with problems (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the
+window actually got. Download them with `gh run download <run-id> -n app-screenshots -D <dir>`; on a
+Mac, run `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
+terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for French.
+To add a state, add a line to `STATES` in that script: its name, the steps that lead to it and back,
+each a command of `scripts/drive_app.swift`, and the window widths to take it at. They show only the
+top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
 
 ## Tool limits and workarounds
 

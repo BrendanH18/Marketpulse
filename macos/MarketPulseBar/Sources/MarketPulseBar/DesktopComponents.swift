@@ -44,16 +44,28 @@ extension View {
   func needsEditing(_ menu: MenuState) -> some View { modifier(NeedsEditingFromMenu(menu: menu)) }
 }
 
-/// A workspace that scrolls: sections one under the other, inside the page's margins.
-struct LedgerPage<Content: View>: View {
-  @ViewBuilder let content: Content
+/// A workspace that scrolls: sections one under the other, inside the page's margins. `line` goes above them
+/// from edge to edge: a `ValueLineChart`.
+struct LedgerPage<Line: View, Content: View>: View {
+  private let line: Line
+  private let content: Content
+
+  init(@ViewBuilder line: () -> Line, @ViewBuilder content: () -> Content) {
+    (self.line, self.content) = (line(), content())
+  }
+
+  init(@ViewBuilder content: () -> Content) where Line == EmptyView {
+    self.init(line: { EmptyView() }, content: content)
+  }
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 36) { content }
-        .font(Studio.body)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      VStack(alignment: .leading, spacing: 0) {
+        line
+        VStack(alignment: .leading, spacing: 36) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Studio.margin).padding(.top, 20).padding(.bottom, Studio.margin)
+      }.font(Studio.body)
     }
   }
 }
@@ -205,16 +217,6 @@ struct ClassSwatch: View {
   }
 }
 
-private let dayThisYear = Date.FormatStyle.dateTime.month(.abbreviated).day()
-private let dayOfAnyYear = dayThisYear.year()
-
-/// A ledger day ("2026-11-05") as people read it: "Nov 5" this year and "Nov 5, 2025" in another one, in the
-/// user's language. As sent when it isn't a day.
-func shownDay(_ raw: String) -> String {
-  guard let date = LedgerDate.date(raw) else { return raw }
-  let thisYear = LedgerDate.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
-  return date.formatted(thisYear ? dayThisYear : dayOfAnyYear)
-}
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
   (value / 100).formatted(.percent.precision(.fractionLength(1)))
