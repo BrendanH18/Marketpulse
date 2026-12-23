@@ -54,10 +54,11 @@ struct OverviewWorkspace: View {
     } else {
       let right = max(280, ((page - Studio.gap) * 0.37).rounded())
       let left = page - Studio.gap - right
-      let rows = (CGFloat(s.accounts.count) * 46, CGFloat(movedToday.rows.count + 1) * 28)
-      if abs(rows.0 - rows.1) < 60 {
+      let taller = CGFloat(movedToday.rows.count + 1) * 28 - CGFloat(s.accounts.count) * 46
+      if abs(taller) < 60 {
         columns(right: right) {
-          accounts(in: left)
+          // Three accounts are 2 points short of five one-line rows: the totals share a line all the same.
+          accounts(in: left, gap: (0...8).contains(taller) ? taller : 0)
         } second: {
           movers(in: right)
         }
@@ -122,7 +123,8 @@ struct OverviewWorkspace: View {
     }
   }
 
-  private func accounts(in width: CGFloat) -> some View {
+  /// `gap` goes over the total.
+  private func accounts(in width: CGFloat, gap: CGFloat = 0) -> some View {
     let lines = accountLines
     let total = AccountColumnTotals(
       today: money(s.dayChange, sign: true), gain: money(s.unrealized, sign: true),
@@ -162,7 +164,7 @@ struct OverviewWorkspace: View {
           case .share: LedgerCell(total.share)
           case .value: LedgerCell(total.value).unknown(s.netWorth)
           }
-        }
+        }.padding(.top, gap)
       }
     }
   }

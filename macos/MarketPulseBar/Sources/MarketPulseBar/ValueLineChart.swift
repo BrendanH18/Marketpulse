@@ -464,8 +464,7 @@ private struct ValueLineShape: Shape {
       } ?? Path()
     }
     var path = Path()
-    // From the point before the left edge, so the line comes in from it.
-    for point in points[max(0, points.firstPosition { Double($0.day) >= scale.first } - 1)...] {
+    for point in points[points.firstPosition { Double($0.day) >= scale.first }...] {
       if path.isEmpty { path.move(to: place(point)) } else { path.addLine(to: place(point)) }
       if Double(point.day) >= scale.last { break }
     }
