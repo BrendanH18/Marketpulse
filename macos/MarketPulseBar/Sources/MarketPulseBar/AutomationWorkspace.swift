@@ -135,6 +135,12 @@ struct AutomationWorkspace: View {
     if automation.lastRun.isEmpty { return String(localized: "Prices haven't been checked yet") }
     if automation.stale { return String(localized: "Some prices are cached") }
     if !automation.quoteErrors.isEmpty { return String(localized: "Some prices are missing") }
+    // The app was closed or the Mac asleep, and the next refresh hasn't ended.
+    if let last = BridgeDate.parse(automation.lastRun),
+      last.timeIntervalSinceNow < -Double(max(2 * refreshSeconds, 600))
+    {
+      return String(localized: "Prices are due for a refresh")
+    }
     return String(localized: "Prices are current")
   }
 

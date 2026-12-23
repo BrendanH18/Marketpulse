@@ -481,9 +481,10 @@ snapshot when valuation is fresh and complete, and takes a daily backup when
 the latest backup is at least 24 hours old. Missing or stale prices are visible;
 stale quotes do not fire alerts or create performance snapshots.
 
-**Automation › While MarketPulse is open** says how each of these stands, in words: "Prices are current", with
-when they were checked and how often they are; "Today's value is saved"; how many price alerts are on; and
-when the latest backup was made, with **Back up now**. A problem comes before all of it, such as the symbols no
+**Automation › While MarketPulse is open** says how each of these stands, in words: "Prices are current" or,
+after a while without a refresh, "Prices are due for a refresh", with when they were checked and how often they
+are; "Today's value is saved"; how many price alerts are on; and when the latest backup was made, with **Back up
+now**. A problem comes before all of it, such as the symbols no
 price was found for. The app's own words are in the workspace and the engine's in their tooltips.
 
 **Where prices come from** lists Yahoo and, if you set one up, the fallback

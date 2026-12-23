@@ -1237,6 +1237,7 @@
 /* ==== AutomationWorkspace.swift, AutomationViews.swift ==== */
 "While MarketPulse is open" = "Pendant que MarketPulse est ouvert";
 "Prices are current" = "Les cours sont à jour";
+"Prices are due for a refresh" = "Les cours sont à actualiser";
 "Prices haven't been checked yet" = "Les cours n’ont pas encore été vérifiés";
 "Some prices are missing" = "Certains cours manquent";
 "The demo's prices are fictional" = "Les cours de la démo sont fictifs";
