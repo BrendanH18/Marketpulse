@@ -473,27 +473,32 @@ def statement(
     contributed, withdrawn, sold, income, paid_fees, cost = (
         sum(fx.convert(amount, currency) or 0.0 for amount, currency in part) for part in parts
     )
-    # In the order of the sum in `Statement`, with the sign each has in it.
+    put_in = contributed - withdrawn
     exact = {
-        "contributed": contributed,
-        "withdrawn": -withdrawn,
+        "put_in": put_in,
         "held_gain": value - cost,
         "sold_gain": sold,
         "income": income,
         "fees": paid_fees,
-        "other": cost - (contributed - withdrawn + sold + income + paid_fees),
+        "other": cost - (put_in + sold + income + paid_fees),
     }
     shown = {name: round(amount, 2) for name, amount in exact.items()}
     worth = round(value, 2)
-    # Rounded one by one, they can come to a few cents more or less than the value. Each of those cents goes to the
-    # figure whose own rounding is furthest off, so an amount that was exact stays so; and never to the gain on what's
-    # held, which is on every other page too.
+
+    def spare(name: str) -> bool:
+        """It's on no other page, and rounding changed it."""
+        return name in ("sold_gain", "fees") and abs(exact[name] - round(exact[name], 2)) > 1e-6
+
+    # Rounded one by one, they can come to a few cents more or less than the value. Those cents go to a spare figure
+    # if there's one, and otherwise to the one whose own rounding is furthest off, so an amount that was exact stays
+    # so. Never to the gain on what's held, which is on every other page too.
     cents = round((worth - sum(shown.values())) * 100)
     step = math.copysign(0.01, cents)
     for _ in range(abs(cents)):
-        name = max(exact.keys() - {"held_gain", "other"}, key=lambda n: ((exact[n] - shown[n]) * step, n))
+        name = max(exact.keys() - {"held_gain", "other"}, key=lambda n: (spare(n), (exact[n] - shown[n]) * step, n))
         shown[name] = round(shown[name] + step, 2)
-    shown["withdrawn"] = -shown["withdrawn"]
+    taken = round(withdrawn, 2)
+    shown |= {"contributed": round(shown.pop("put_in") + taken, 2), "withdrawn": taken}
     return Statement(**{name: amount + 0.0 for name, amount in shown.items()}, value=worth + 0.0)
 
 

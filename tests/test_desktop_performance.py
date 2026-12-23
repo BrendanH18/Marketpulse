@@ -718,8 +718,9 @@ def test_the_statement_adds_up_over_every_kind_of_entry(tracker, store, everythi
     assert report["held_gain"] == pytest.approx(view.unrealized + archived_gain, abs=0.03)
 
 
-def test_the_gain_on_what_is_held_is_the_one_on_every_other_page(tracker, store, fake):
-    """The cents that rounding leaves used to go to it, so Performance could be a cent off Overview."""
+def test_what_the_statement_shares_with_other_pages_is_the_same_to_the_cent(tracker, store, fake):
+    """The cents that rounding leaves used to go to the gain on what's held, so Performance could be a cent off
+    Overview. They go to the gain on past sales, which is on no other page."""
     account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, currency="USD", track_cash=True))
     add_txn(store, account, TxnType.DEPOSIT, "2025-01-02", amount=1000.10, ccy="USD")
     add_txn(store, account, TxnType.FEE, "2025-01-02", amount=10, ccy="CAD")
@@ -732,8 +733,12 @@ def test_the_gain_on_what_is_held_is_the_one_on_every_other_page(tracker, store,
         fake.set_quote("USDCAD=X", rate, rate, "CAD")
         tracker.market.clear_cache()
         view = tracker.valuation(record=False)
-        report = performance_report(tracker)["statement"]
+        performance = performance_report(tracker)
+        report = performance["statement"]
         assert balances(report) and report["held_gain"] == round(view.unrealized, 2)
+        assert report["income"] == round(view.income_total, 2)
+        put_in = round(report["contributed"] - report["withdrawn"], 2)
+        assert put_in == performance["money_weighted"]["net_contributions"]  # what the page's headline says
         assert report["fees"] == -10.0  # an amount that was exact stays so
         others = sum(round(usd * rate, 2) for usd in (1000.10, 101.37 - 100.11, 3.33)) - 10
         off += round(report["value"] - others, 2) != report["held_gain"]  # what it used to be

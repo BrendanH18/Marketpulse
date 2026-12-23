@@ -121,9 +121,9 @@ def test_what_rounding_leaves_is_no_other_change():
     value = (70.43 + 75.74 - 20.78 - 6.86) * 1.3333
     fx = FxRates("CAD", {"USD": 1.3333})
     result = statement(replay(txns, accounts), txns, accounts, external_flows(txns, accounts), value, fx)
-    # Rounded one by one to 93.90, 9.15, 100.98 and -27.71, they're 2 cents short of the value. The two that rounding
-    # took the most from (93.9043 and 100.9841) get them, and not the gain on what's held: nothing is.
-    assert (result.contributed, result.withdrawn, result.income, result.fees) == (93.91, 9.15, 100.99, -27.71)
+    # Rounded one by one to 84.76 put in, 100.98 and -27.71, they're a cent short of the value. The fees get it: the
+    # others are on other pages too, as is the gain on what's held, of which there's none here.
+    assert (result.contributed, result.withdrawn, result.income, result.fees) == (93.91, 9.15, 100.98, -27.7)
     assert result.value == 158.04 and (result.held_gain, result.other) == (0.0, 0.0)
 
 
