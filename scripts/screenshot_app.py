@@ -1,6 +1,7 @@
 """Screenshot every workspace of a packaged MarketPulse.app on a fictional ledger, offline.
 
     uv run --locked python scripts/screenshot_app.py --app path/to/MarketPulse.app --out shots
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --all                 # every state
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --language fr         # in French
@@ -8,8 +9,9 @@
 For each appearance (light, dark) the app is launched once; at each window size (800x680, the
 smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
 the portfolio window alone is saved as `<appearance>-<width>-<workspace>.png`, e.g.
-`light-800-overview.png`. Then come the states in STATES, such as an open sheet or privacy mode, each
-at the sizes it names, as `<appearance>-<width>-<state>.png`.
+`light-800-overview.png`. Then come the states in STATES, such as an open sheet or privacy mode, as
+`<appearance>-<width>-<state>.png`: the few that show the most, or with --all every one of them at every
+size it names.
 `index.md` in --out lists the files, with the size each window actually got: the app keeps its
 own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
 1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
@@ -30,7 +32,7 @@ just fetched before each launch. The app itself must not reach the network eithe
 
 macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
 windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
-Recording permissions. It takes about three minutes, and puts back the app's own defaults
+Recording permissions. It takes about six minutes, or twelve with --all, and puts back the app's own defaults
 (dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
 `app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
 new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
@@ -121,15 +123,22 @@ class State:
     window: str = ""  # shoot the window with this title, such as Settings with one of its tabs
     widths: tuple[int, ...] = ()  # the widest one when empty
     once: bool = False  # in the first appearance alone, when the other shows nothing new
+    usual: int = 0  # the width it's taken at without --all, if it is
 
 
 FIND = 'menu Edit "Find Anything…"'
 RECORD = 'menu File "Record Transaction…"'
 BROKER_CSV = "broker.csv"  # a step can name it; `write_csv` puts one there
+# What goes to whatever has the keyboard's focus, or is under the pointer. Every other command waits for what it names.
+BLIND = {"key", "type", "hover", "click", "drag", "adjust"}
 # A line here is all a new state needs.
 STATES = [
     State(
-        "holdings-details", ["workspace Holdings", "select AAPL", "key down"], ["deselect NVDA"], widths=(1200, 1440)
+        "holdings-details",
+        ["workspace Holdings", "select AAPL", "key down"],
+        ["deselect NVDA"],
+        widths=(1200, 1440),
+        usual=1200,
     ),
     State(
         "holdings-details",
@@ -137,6 +146,7 @@ STATES = [
         ["press Done", "deselect NVDA"],
         sheet=True,
         widths=(800,),
+        usual=800,
     ),
     State(
         "holdings-two-accounts",
@@ -163,7 +173,9 @@ STATES = [
         ['press "Show amounts"', "deselect NVDA"],
         widths=(1200,),
     ),
-    State("activity-details", ["workspace Activity", "select INTC"], ["deselect INTC"], widths=(1200, 1440)),
+    State(
+        "activity-details", ["workspace Activity", "select INTC"], ["deselect INTC"], widths=(1200, 1440), usual=1200
+    ),
     State(
         "activity-details",
         ["workspace Activity", "select INTC", "key space"],
@@ -198,6 +210,7 @@ STATES = [
         ["workspace Accounts", 'press-prefix "US Investing"', "key down", "key up"],
         ["key escape"],
         widths=(1200, 1440),
+        usual=1200,
     ),
     State(
         "accounts-details",
@@ -234,6 +247,7 @@ STATES = [
         sheet=True,
         widths=(1200,),
         once=True,
+        usual=1200,
     ),
     State(
         "accounts-privacy",
@@ -256,7 +270,7 @@ STATES = [
         widths=(1200,),
         once=True,
     ),
-    State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200), usual=1200),
     State("overview-all", ["workspace Overview", "press All"], ["press 6M"], widths=(1200,)),
     State(
         "overview-keyboard",
@@ -276,11 +290,20 @@ STATES = [
         ],
         ["key escape"],
         widths=(800, 1200),
+        usual=1200,
     ),
-    State("allocation-targets", ["workspace Allocation", 'press "Change targets…"'], ["press Cancel"], sheet=True),
-    State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
+    State(
+        "allocation-targets",
+        ["workspace Allocation", 'press "Change targets…"'],
+        ["press Cancel"],
+        sheet=True,
+        usual=1440,
+    ),
+    State(
+        "privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,), usual=1200
+    ),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave the demo"'], widths=(1200,)),
-    State("record-transaction", [RECORD], ["press Cancel"], sheet=True),
+    State("record-transaction", [RECORD], ["press Cancel"], sheet=True, usual=1440),
     State(
         "record-buy",
         [RECORD, "focus Symbol", "type xeqt.to", "focus Quantity", "type 10", "focus Price", "type 35", "focus Fees"]
@@ -288,6 +311,7 @@ STATES = [
         ["press Cancel"],
         sheet=True,
         once=True,
+        usual=1440,
     ),
     State(
         "record-sell",
@@ -334,6 +358,7 @@ STATES = [
         ["press Cancel"],
         sheet=True,
         once=True,
+        usual=1440,
     ),
     State(
         "restore",
@@ -345,20 +370,20 @@ STATES = [
     State(
         "tax-sales", ["workspace Tax", 'press-prefix "NVDA, 1 sale"'], ['press-prefix "NVDA, 1 sale"'], widths=(1200,)
     ),
-    State("settings-general", ['menu MarketPulse "Settings…"'], [], window="General"),
+    State("settings-general", ['menu MarketPulse "Settings…"'], [], window="General", usual=1440),
     State("settings-appearance", ["press Appearance"], [], window="Appearance", once=True),
     State("settings-portfolio", ["press Portfolio"], [], window="Portfolio", once=True),
     State("settings-data", ["press Data"], ["press General", "menu File Close"], window="Data", once=True),
     State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
-    State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,)),
+    State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,), usual=1200),
     State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
-    State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True),
+    State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, usual=1440),
 ]
 # The same on other ledgers (`seed_other`), each in a launch of its own.
 OTHER_LEDGERS = {
     "empty": [
-        State("welcome", [], [], sheet=True),
-        State("first-run", ['press "Not now"'], []),
+        State("welcome", [], [], sheet=True, usual=1200),
+        State("first-run", ['press "Not now"'], [], usual=1200),
         *(
             State(f"empty-{name.lower()}", [f"workspace {name}"], [])
             for name in ("Performance", "Allocation", "Watchlist", "Activity", "Accounts", "Income")
@@ -370,14 +395,20 @@ OTHER_LEDGERS = {
         State("first-day-allocation", ["workspace Allocation"], []),
     ],
     "problems": [
-        State("problems", ["workspace Overview"], []),
+        State("problems", ["workspace Overview"], [], usual=1200),
         State("problems-performance", ["workspace Performance"], []),
         State("problems-accounts", ["workspace Accounts"], []),
-        State("problems-tax", ["workspace Tax"], [], widths=(800, 1200)),
-        State("problems-automation", ["workspace Automation", 'press "Verify backups"'], [], widths=(800, 1200)),
+        State("problems-tax", ["workspace Tax"], [], widths=(800, 1200), usual=1200),
+        State(
+            "problems-automation",
+            ["workspace Automation", 'press "Verify backups"'],
+            [],
+            widths=(800, 1200),
+            usual=1200,
+        ),
     ],
     "entries": [
-        State("entries", ["workspace Activity"], [], widths=(800, 1200)),
+        State("entries", ["workspace Activity"], [], widths=(800, 1200), usual=1200),
         State(
             "entries-transfer",
             ["workspace Activity", 'select "Transfer, ENB.TO"', "key down"],
@@ -392,7 +423,7 @@ OTHER_LEDGERS = {
             sheet=True,
             widths=(1200,),
         ),
-        State("entries-watchlist", ["workspace Watchlist"], [], widths=(800, 1200)),
+        State("entries-watchlist", ["workspace Watchlist"], [], widths=(800, 1200), usual=1200),
     ],
 }
 
@@ -801,7 +832,7 @@ class Shooter:
 
     def drive(self, *args: str, check: bool = True) -> str:
         if args[0] == "workspace":
-            args = ("menu", "Workspace", *args[1:])
+            args = (*args, "Workspace")
         if args[0] not in ("key", "type"):
             command, words = args[0], [self.words.get(arg, arg) for arg in args[1:]]
             if command == "menu" and self.words:
@@ -817,13 +848,24 @@ class Shooter:
         return output
 
     def settle(self) -> str:
+        """What kept changing, or "" once the app is still."""
         settled = self.drive("settle", check=False)
-        time.sleep(0.6)  # charts animate in after the accessibility tree is complete
         return "" if settled.endswith("Settled") else settled.splitlines()[-1].removeprefix("WARNING: ")
 
-    def capture(self, name: str, target: str, note: str, **row: str) -> None:
+    def play(self, steps: list[str], *, check: bool = True) -> None:
+        before = ""
+        for step in steps:
+            command, *args = shlex.split(step)
+            if command in BLIND and not (command == "type" and before == "focus"):
+                self.settle()
+            self.drive(command, *args, check=check)
+            before = command
+
+    def capture(self, name: str, target: str, **row: str) -> None:
         path = self.out / f"{name}.png"
         path.unlink(missing_ok=True)  # from an earlier run into the same folder
+        note = self.settle()
+        time.sleep(0.3)  # what fades in is in the accessibility tree from its start
         try:
             number = self.drive("window-id", *([target] if target else [])).splitlines()[-1]
             run("screencapture", "-x", "-o", f"-l{number}", path, capture_output=True, timeout=30)
@@ -846,6 +888,10 @@ def french() -> dict[str, str]:
     return dict(pairs)
 
 
+def chosen(states: list[State], every: bool) -> list[State]:
+    return states if every else [replace(state, widths=(state.usual,)) for state in states if state.usual]
+
+
 def shoot(
     app: Path,
     out: Path,
@@ -854,6 +900,7 @@ def shoot(
     display: str | None,
     debug: bool,
     language: str = "en",
+    every: bool = False,
 ) -> list[dict[str, str]]:
     binary = app / "Contents" / "MacOS" / "MarketPulseBar"
     cli = app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse"
@@ -865,8 +912,10 @@ def shoot(
         seed(data, config)
         write_csv(scratch / BROKER_CSV)
         # Which appearance, ledger, sizes, workspaces and states each launch is for.
-        runs = [(appearance, data, sizes, WORKSPACES, STATES) for appearance in appearances]
+        runs = [(appearance, data, sizes, WORKSPACES, chosen(STATES, every)) for appearance in appearances]
         for name, states in OTHER_LEDGERS.items():
+            if not (states := chosen(states, every)):
+                continue
             seed_other(name, scratch / name, config)
             asked = {width for state in states for width in state.widths}
             wanted = [size for size in sizes if int(size.split("x")[0]) in asked] or sizes[1:2] or sizes
@@ -938,9 +987,7 @@ def shoot(
                         meta = {"appearance": appearance, "asked": size, "window": window}
                         for workspace in workspaces:
                             shooter.drive("workspace", workspace)
-                            note = shooter.settle()
-                            name = f"{appearance}-{width}-{workspace.lower()}"
-                            shooter.capture(name, "", note, view=workspace, **meta)
+                            shooter.capture(f"{appearance}-{width}-{workspace.lower()}", "", view=workspace, **meta)
                             if debug and workspace == WORKSPACES[0]:
                                 run("screencapture", "-x", out / f"debug-screen-{appearance}-{width}.png")
                         for state in states:
@@ -950,9 +997,9 @@ def shoot(
                                 continue
                             name = f"{appearance}-{width}-{state.name}"
                             try:
-                                for step in state.steps:
-                                    shooter.drive(*shlex.split(step.replace(BROKER_CSV, str(scratch / BROKER_CSV))))
-                                    note = shooter.settle()
+                                shooter.play(
+                                    [step.replace(BROKER_CSV, str(scratch / BROKER_CSV)) for step in state.steps]
+                                )
                             except RuntimeError as e:
                                 # The next ones may still work.
                                 shooter.missed(name, str(e), view=state.name, **meta)
@@ -960,9 +1007,9 @@ def shoot(
                                 target = state.window or (
                                     "sheet" if state.sheet else "popover" if state.popover else ""
                                 )
-                                shooter.capture(name, target, note, view=state.name, **meta)
-                            for step in state.back:
-                                shooter.drive(*shlex.split(step), check=False)
+                                shooter.capture(name, target, view=state.name, **meta)
+                            if state.back:
+                                shooter.play(state.back, check=False)
                                 shooter.settle()
                 except (RuntimeError, subprocess.SubprocessError) as e:
                     print(f"FAILED in {appearance}: {e}", flush=True)
@@ -1006,6 +1053,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--app", type=Path, help="The MarketPulse.app that build_app.py produced.")
     parser.add_argument("--out", type=Path, help="Where to save the PNGs and index.md (created if missing).")
+    parser.add_argument("--all", action="store_true", help="Every state in STATES, not only the usual ones.")
     parser.add_argument("--appearance", nargs="+", choices=APPEARANCES, default=APPEARANCES)
     parser.add_argument("--size", nargs="+", type=size_arg, default=SIZES, help="Window sizes in points.")
     parser.add_argument("--language", choices=["en", "fr"], default="en", help="The app's language.")
@@ -1043,7 +1091,7 @@ def main() -> None:
     out: Path = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug, args.language)
+    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug, args.language, args.all)
     seconds = time.monotonic() - started
     write_index(out, rows, seconds)
     saved = len([r for r in rows if r["file"]])

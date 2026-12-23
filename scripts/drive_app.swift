@@ -6,7 +6,8 @@ import ApplicationServices
 // scripts/smoke_restore_app.py and scripts/screenshot_app.py compile it with swiftc and run one
 // command per step:
 //
-//   drive_app <pid> workspace <name>          choose a workspace from the Workspace menu
+//   drive_app <pid> workspace <name> [<menu>] choose a workspace from the Workspace menu, named <menu> in the
+//                                             app's language, and wait until the window shows it
 //   drive_app <pid> menu <menu> <item>        choose an enabled item from one of the app's menus
 //   drive_app <pid> press <label>             press the first enabled control with this label
 //   drive_app <pid> press-prefix <label>      ... whose label starts with this text
@@ -202,7 +203,7 @@ func waitFor<T>(_ app: AXUIElement, _ what: String, _ condition: () -> T?) -> T 
   let deadline = Date().addingTimeInterval(timeout)
   while Date() < deadline {
     if let value = condition() { return value }
-    Thread.sleep(forTimeInterval: 0.25)
+    Thread.sleep(forTimeInterval: 0.1)
   }
   fail(app, "Timed out after \(Int(timeout)) s waiting for \(what).")
 }
@@ -230,10 +231,12 @@ func strike(_ app: AXUIElement, _ pid: pid_t, _ code: CGKeyCode, _ change: (CGEv
       change(event)
       event.postToPid(pid)
     }
-    // An event can be lost when the process that posted it ends right away.
-    Thread.sleep(forTimeInterval: 0.1)
+    Thread.sleep(forTimeInterval: 0.02)
   }
 }
+
+/// An event can be lost when the process that posted it ends right away.
+func delivered() { Thread.sleep(forTimeInterval: 0.1) }
 
 func type(_ app: AXUIElement, _ pid: pid_t, _ character: Character) {
   let units = Array(String(character).utf16)
@@ -306,19 +309,24 @@ let keys: [String: CGKeyCode] = [
 let counts = [
   "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "window-id": 0..<2,
   "screen": 0..<1, "display": 2..<3, "hover": 2..<3, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
-  "menu-bar-item": 0..<1,
+  "menu-bar-item": 0..<1, "workspace": 1..<3,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
 
 switch command {
 case "workspace", "menu":
-  let (menu, title) = command == "workspace" ? ("Workspace", argument) : (rest[0], rest[1])
+  let (menu, title) = command == "workspace" ? (rest.count > 1 ? rest[1] : "Workspace", argument) : (rest[0], rest[1])
   let item = waitFor(app, "the \(menu) menu's \(title) item") { menuItem(app, menu: menu, item: title) }
   // An item that opens a file panel doesn't answer until the panel has closed.
   let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
   if result != .success && !(result == .cannotComplete && openPanel(app) != nil) {
     fail(app, "Pressing \(menu) › \(title) failed (AXError \(result.rawValue)).")
+  }
+  if command == "workspace" {
+    _ = waitFor(app, "the window to show \(title)") {
+      portfolioWindow(app).flatMap { text($0, kAXTitleAttribute) } == title ? true : nil
+    }
   }
   print("Pressed \(menu) › \(title)")
 case "press", "press-prefix":
@@ -352,9 +360,11 @@ case "key":
     if argument == "find" { $0.flags = .maskCommand }
     if argument == "extend" { $0.flags = .maskShift }
   }
+  delivered()
   print("Typed \(argument)")
 case "type":
   for character in argument { type(app, pid, character) }
+  delivered()
   print("Typed \"\(argument)\"")
 case "focus":
   _ = waitFor(app, "\"\(argument)\" to take the keyboard's focus") { () -> Bool? in
@@ -408,6 +418,7 @@ case "choose":
   mouse([(.mouseMoved, CGPoint(x: screen.width - 2, y: screen.height - 2))])
   // This one opens something, so the control doesn't change to it.
   if rest[1].hasSuffix("…") {
+    delivered()
     print("Chose \(argument) › \(rest[1])")
     break
   }

@@ -12,6 +12,15 @@ on:
         description: Run the offline desktop benchmark on macOS
         type: boolean
         default: false
+      every_screenshot:
+        description: Take every screenshot of the app, not only the usual ones
+        type: boolean
+        default: true
+      screenshot_language:
+        description: The app's language in its screenshots
+        type: choice
+        options: [en, fr]
+        default: en
   workflow_call: # the release workflow runs these checks before publishing
 
 permissions:
@@ -181,7 +190,7 @@ jobs:
     # this job; it still runs and reports its own result.
     if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'pull_request' || needs.lint.outputs.menubar == 'true') }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.every_screenshot && 40 || 25 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -210,12 +219,16 @@ jobs:
         # For reviewing UI changes, not a gate: it never fails the job, and runs whenever the app
         # built. Light and dark, at 800x680, 1200x850 and 1440x900 points, offline; needs the Screen Recording
         # permission as well as Accessibility. The runner's 1024x768 screen is switched to 1920x1080 so
-        # the wide window fits. The PNGs and index.md go to the app-screenshots artifact.
+        # the wide window fits. The PNGs and index.md go to the app-screenshots artifact. Every pull request
+        # that touches the app waits for this, so only a run started by hand takes every state.
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: ${{ inputs.every_screenshot && 25 || 12 }}
+        env:
+          EVERY_STATE: ${{ inputs.every_screenshot && '--all' || '' }}
+          APP_LANGUAGE: ${{ inputs.screenshot_language || 'en' }}
         run: |
-          uv run --locked python scripts/screenshot_app.py --display 1920x1080 \
+          uv run --locked python scripts/screenshot_app.py --display 1920x1080 --language "$APP_LANGUAGE" $EVERY_STATE \
             --app "$RUNNER_TEMP/app/$(uname -m)/MarketPulse.app" --out "$RUNNER_TEMP/app-screenshots"
       - name: Upload the screenshots
         if: ${{ !cancelled() }}

@@ -555,19 +555,24 @@ Quit the QA app with ⌘Q when done.
 ## Screenshots from CI
 
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
-packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
-1440×900, plus a few states (the details beside a table, filters, a day pointed at on Overview and on Performance, a plan for new money, privacy mode, the demo, some
-sheets, the command palette, the menu bar popover), on a fictional offline ledger. Then come a few
-workspaces on smaller ledgers: an empty one, a new one, one with problems to put right and one with every
-type of transaction (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the window
-actually got. Download them with
-`gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
-`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
-terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
-French. To add a state, add a line to `STATES` in that script: its name, the steps that lead to
-it and back, each a command of `scripts/drive_app.swift`, the window widths to take it at, and `once`
-if dark mode would show nothing new. For another ledger, add it to `OTHER_LEDGERS`.
-They show only the top of each workspace. They're evidence for a review, not a gate, and don't replace this checklist.
+packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and 1440×900, on a
+fictional offline ledger (`scripts/screenshot_app.py`). `index.md` lists each one with the size the window got.
+They're evidence for a review, not a gate, show only the top of each workspace, and don't replace this
+checklist.
+
+| Run | Also has | Takes |
+| --- | --- | --- |
+| A pull request, or a push to `main` | The states that show the most: details, privacy mode, a plan, a few sheets, the palette, the popover, and an empty ledger, one with problems and one with every type of entry | About 6 minutes |
+| `gh workflow run ci.yml --ref <branch>` | Every state in the script, at every size it names, or only the usual ones with `-f every_screenshot=false`. `-f screenshot_language=fr` is for French | About 12 minutes |
+
+Download them with `gh run download <run-id> -n app-screenshots -D <dir>`. On a Mac, run
+`uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the terminal needs the
+Screen Recording and Accessibility permissions), with `--all` for every state and `--language fr` for French.
+
+To add a state, add a line to `STATES` in that script: its name, the steps that lead to it and back, each a
+command of `scripts/drive_app.swift`, and the window widths to take it at. `once` is for one that dark mode
+shows nothing new in, and `usual` the width to take it at in every pull request: leave it out unless it shows
+something the others don't, since each costs about five seconds. Another ledger goes in `OTHER_LEDGERS`.
 
 ## Tool limits and workarounds
 
