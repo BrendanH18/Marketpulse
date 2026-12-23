@@ -20,10 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
   or transfers and adjustments.
 - A **Performance** workspace in the Mac app, for now with the gain on cost.
-- Point at the Mac app's charts for details: the value chart shows a day's date and value,
-  and the income chart a month's amount. Above the value chart, the change in net worth over
-  the chosen range (deposits and withdrawals included, so it isn't a return). Income adds the
-  12-month total and monthly average, with the current month drawn lighter as month to date.
+- The Mac app's Overview puts your net worth on its own line, drawn from edge to edge. Point at a day, or
+  move to it with the arrow keys, and the figure becomes that day's, with its change and what you
+  recorded. The change over the range says how much of it is money you added or took out.
+- Overview also shows what moved your portfolio today, holding by holding, how each account did, and
+  your mix beside its targets. Click an account, a holding or a transaction to open it.
+- Point at the Mac app's income chart for a month's amount. Income adds the 12-month total and monthly
+  average, with the current month drawn lighter as month to date.
 - Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
   the contribution room used against the room available, and each account's share of net
   worth.
@@ -79,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
   holding's details, and Activity puts the account and note under the entry and the FX rate
   under the amount. Income's month labels name the year only at January.
+- What needs your attention is under **Worth a look** on the Mac app's Overview, each with a link to the
+  place that puts it right: triggered alerts, an account over its room or overdrawn, a GIC about to mature,
+  targets you're far from, and ledger warnings. The banners for ledger warnings and cached prices are
+  gone; the sidebar says when prices are cached.
+- Dates in the Mac app read "Dec 11", with the year only when it isn't this one.
 - The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
   fills in the symbol. Every notice above a workspace has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
