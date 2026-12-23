@@ -112,7 +112,7 @@ itself: an error, a confirmation, an update, the demo.
 
 - A day is `shownDay`: "Dec 11", or "Dec 11, 2025" in another year. Each is kept once it's been worked
   out, so a table can ask for the same ones again and again. One with a line to itself, as over a figure,
-  is `LedgerDate.full`: "Friday, December 11".
+  is `LedgerDate.full`: "Friday, December 11, 2026".
 - A time is `BridgeDate.shown`: "Dec 11 at 7:56 PM". A table's rows say `BridgeDate.row`, "Today at 7:56 PM",
   and a sentence `BridgeDate.relative`, "2 hours ago".
 - A count has a string of its own for one ("1 holding"), and nothing or a sentence for none, never "0 holdings":

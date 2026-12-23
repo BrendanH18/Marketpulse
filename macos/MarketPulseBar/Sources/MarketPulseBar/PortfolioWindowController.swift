@@ -13,6 +13,7 @@ final class PortfolioWindowController: NSWindowController {
     let window = LedgerWindow(contentViewController: host)
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
+    window.titlebarSeparatorStyle = .none
     window.tabbingMode = .disallowed
     window.setContentSize(NSSize(width: 1200, height: 850))
     window.center()
@@ -32,12 +33,13 @@ final class PortfolioWindowController: NSWindowController {
   }
 }
 
-/// Without the title bar's own line: SwiftUI sets that style again and again, so the line came and went
-/// as workspaces and sheets opened, and a page's own rules are enough.
+/// Without the title bar's own line: a page's own rules are enough. SwiftUI asks for the automatic style again
+/// and again, and a window that has it draws the line for whichever workspace's scroll view last asked for one.
 private final class LedgerWindow: NSWindow {
   override var titlebarSeparatorStyle: NSTitlebarSeparatorStyle {
-    get { .none }
-    set {}
+    get { super.titlebarSeparatorStyle }
+    // AppKit draws what's stored here, so an answer of `.none` alone isn't enough.
+    set { super.titlebarSeparatorStyle = .none }
   }
 }
 
