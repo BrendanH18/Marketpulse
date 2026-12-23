@@ -143,9 +143,9 @@ opens the Settings window. Every change applies straight away, without a restart
 Config-file settings are saved with `marketpulse config set`, so the CLI and TUI see
 the same values. The default account is chosen first when you [record a transaction](#recording-a-transaction)
 and saved by name (by id for a name made only of digits, which the CLI reads as an id);
-an id or account type written by the CLI works too. In the demo, Settings is read-only. The menu bar's popover keeps the
-colours of your MarketPulse terminal theme (`marketpulse theme set`), a little stronger where a theme's
-own would be too faint to read.
+an id or account type written by the CLI works too. In the demo, Settings is read-only. The menu bar's
+popover keeps the colours of your MarketPulse terminal theme (`marketpulse theme set`), a little stronger
+where a theme's own would be too faint to read.
 
 ## Update checks
 
@@ -250,17 +250,16 @@ design](design.md) explains how the window is laid out.
   selection. In a window narrower than 960 points they open over the table, and the table leaves
   out the gain on cost when there's no room for it.
 
-  **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or
-  bond**, valued by the interest it earns from its start date to maturity, or a
-  **property or other asset** you value yourself, with its asset class. The symbol is a
-  short code of your own and can't be one already in your portfolio. From the
-  details, or by right-clicking a row, you can **Update value…** of an asset you value yourself (its
-  value is the latest one), **Change asset class…** of any symbol, which moves it in Allocation, or set
-  whether it counts toward the T1135 estimate in Tax with **Foreign property (T1135)…**
-  ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default: market-priced
-  symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't), **Counts as foreign property**, or **Doesn't count**. A
-  listing linked to another with `marketpulse tax link` shares its pool's setting, so the
-  sheet saves it on the pool symbol and says so.
+  **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or bond**, valued by the
+  interest it earns from its start date to maturity, or a **property or other asset** you value yourself, with
+  its asset class. The symbol is a short code of your own and can't be one already in your portfolio. From the
+  details, or by right-clicking a row, you can **Update value…** of an asset you value yourself (its value is
+  the latest one), **Change asset class…** of any symbol, which moves it in Allocation, or set whether it counts
+  toward the T1135 estimate in Tax with **Foreign property (T1135)…**
+  ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default:
+  market-priced symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't),
+  **Counts as foreign property**, or **Doesn't count**. A listing linked to another with `marketpulse tax link`
+  shares its pool's setting, so the sheet saves it on the pool symbol and says so.
 - **Allocation:** how far you are from your targets, and where new money should go.
   - Set a target percentage for each asset class with **Set targets…** (`marketpulse allocation --target`).
     The sheet adds them up as you type. They can't come to more than 100%, saving replaces them all, and
@@ -274,7 +273,8 @@ design](design.md) explains how the window is laid out.
     your targets without selling anything, the shares you would end up with, and how many points off you
     would then be. **From my cash** does the same with cash you already have. When your targets come to less
     than 100%, the part without a class is on a row of its own. **Record a purchase…** opens the transaction form
-    for you to fill in. Escape clears the amount, and so does starting or leaving the demo. It's `marketpulse allocation --invest` in the app.
+    for you to fill in. Escape clears the amount, and so does starting or leaving the demo. In the terminal,
+    it's `marketpulse allocation --invest`.
   - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
     cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay.
 - **Activity:** every transaction, newest first, a line each: its date, type, symbol, quantity and
@@ -341,6 +341,8 @@ design](design.md) explains how the window is laid out.
   denied losses, is the net gain, and half of it is taxable. The figures are `marketpulse tax`'s: a pooled
   cost base across your taxable accounts, and each trade day's exchange rate. Pick the year at the top;
   a year with foreign property and no sale is listed too. Then, each starting with its answer:
+  - **Needs attention**, when the ledger lacks something these figures need or doesn't add up, with **Edit…** where a
+    transfer's price would settle it.
   - **Sales left out**, when there are any: a sale without an exchange rate or a transfer price isn't in the
     totals. It lists the transactions behind it, what each one needs, and **Edit…** for those the
     app can edit.
@@ -414,6 +416,10 @@ If it cannot check the outcome, the form keeps the original entry locked and off
 check confirms nothing was saved, you can correct or cancel the entry normally. If you
 force-quit during an uncertain save, check Activity before entering it in a new form.
 
+Some things stay in the terminal: changing a transfer's accounts, symbol, quantity or date, editing a DRIP, a
+split or a return of capital (the app records and deletes them), and rebuilding the saved history
+(`marketpulse backfill`).
+
 ## Importing a CSV
 
 **⌘I** asks for a file, then shows what importing it would do; nothing is saved until you click **Import**.
@@ -442,13 +448,13 @@ bar and its popover, tooltips, and what VoiceOver reads:
   value yourself is hidden too: it's all of what you have in it.
 - **Still shown:** market prices, percentage changes, returns, gains in percent and yields, dates, and names.
 - What would draw or tell the hidden figures isn't there at all: the lines on Overview, Performance and the
-  popover, the bars of Income and of contribution room, Allocation and Overview's mix, what the ledger checks found,
-  whether a T1135 is due, and the values in a CSV's skipped lines.
+  popover, the bars of Income and of contribution room, the asset classes on Allocation and Overview, what the
+  ledger checks found, whether a T1135 is due, and the values in a CSV's skipped lines.
 
 The form that edits an entry shows that entry's own figures, so you can correct them. The setting is the
 terminal's too, which masks its amounts. CSV and JSON exports always contain the original data.
 
-## Archived accounts and edits
+## Archived accounts
 
 Archived accounts never appear in the app: not in lists, pickers, holdings,
 activity, totals, or the menu bar. Their history stays in the ledger, and income,
@@ -461,27 +467,6 @@ that sell, transfer or split shares the account didn't hold on that date, or tha
 leave another sale short.
 The one exception is **Settings › Data › Archived accounts**, which lists them only so
 you can **Unarchive** one; the Accounts workspace links to it with a count.
-
-Edits and deletes send the activity row's `revision` (`txn edit --revision`, `txn delete
---revision`), so an entry that changed since the window loaded it is refused with "has
-changed since it was loaded" instead of being overwritten; refresh and try again.
-
-Each activity row also carries `fx_rate`: the rate the broker charged (CAD per unit), recorded with
-`--fx-rate`, or `null`. Activity shows it under the amount ("1.3612 CAD per USD"), and
-the delete confirmation names it. `value` is unsigned, and `direction` is 1 for money that came into the
-account, -1 for money that left it, and 0 for an entry that moves none.
-
-For clients using the CLI, transaction commands accept `--request-id <uuid>`;
-`marketpulse desktop transaction-status <uuid>` returns `recorded` and `transaction_id`
-without fetching prices. Reusing an ID with a different command or arguments is refused.
-Receipts are stored atomically with entries in SQLite's existing `meta` table, retained
-even if an entry is edited/deleted, and included in backups. No schema migration is
-required. Commands without a request ID keep their existing output and exit behavior.
-
-Advanced asset definitions, editing a transfer's accounts, symbol, quantity or date,
-editing DRIPs, splits, and returns of capital (the app records and deletes them), and historical backfills
-remain in the CLI/TUI. The lines on Overview and Performance show net worth,
-which includes the money you add; for returns that leave it out, see **Returns and risk** in Performance.
 
 ## Keyboard and accessibility
 
@@ -506,17 +491,16 @@ which includes the money you add; for returns that leave it out, see **Returns a
 | Return / Esc | Save / cancel in every form. ⇧⌘Return saves a transaction and starts another. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** or alert (asks first), or remove the selected symbol from **Watchlist** |
 
-With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button and field.
-VoiceOver names every icon-only button, reads each chart as a summary (the value line's figures,
-then a day at a time as you adjust it, with what was recorded; each asset class's share; income's
-total and best month, then a month at a time as you adjust it), with an audio graph of the value line,
-and reads an account, recent transaction, or tax row as one line. The Holdings and Activity tables read row by row, each figure
-after its column's name. Gains and losses always carry a sign or the words "gain"/"loss", never
-colour alone. The window's text colours meet WCAG AA contrast (4.5:1) in light and dark appearance,
-including on tinted banners; `tests/test_palette_contrast.py` keeps it that way. With **Reduce
-motion** on, the value line changes range without moving. VoiceOver reads confirmations such as
-"Transaction recorded" as they appear; they close by themselves after a few seconds (not while the
-pointer is over them), and errors stay until you close them.
+With **Keyboard navigation** on (System Settings › Keyboard), Tab reaches every button and field. VoiceOver
+names every icon-only button, reads each chart as a summary (the value line's figures, then a day at a time as
+you adjust it, with what was recorded; each asset class's share; income's total and best month, then a month at
+a time as you adjust it), with an audio graph of the value line, and reads an account, recent transaction, or
+tax row as one line. The Holdings and Activity tables read row by row, each figure after its column's name.
+Gains and losses always carry a sign or the words "gain"/"loss", never colour alone. The window's text colours
+meet WCAG AA contrast (4.5:1) in light and dark appearance, including on tinted banners;
+`tests/test_palette_contrast.py` keeps it that way. With **Reduce motion** on, the value line changes range
+without moving. VoiceOver reads confirmations such as "Transaction recorded" as they appear; they close by
+themselves after a few seconds (not while the pointer is over them), and errors stay until you close them.
 
 ## Automation
 
@@ -545,10 +529,10 @@ the fallback names its provider. See [market data and stale prices](data.md#mark
 If the portfolio window's data can't be refreshed, the menu bar falls back to
 `marketpulse status --json` and keeps working; the window shows the error.
 
-Closing the window leaves the menu bar running. Click the Dock icon, choose
-**Window › Open MarketPulse** (⌘0), or click **Open MarketPulse** in the menu bar popover to bring it back. Quitting the app stops its
-maintenance timer. Only enable **Settings › General › Launch at login** if you want that behavior.
-For a terminal worker or an external scheduler:
+Closing the window leaves the menu bar running. Click the Dock icon, choose **Window › Open MarketPulse** (⌘0),
+or click **Open MarketPulse** in the menu bar popover to bring it back. Quitting the app stops its maintenance
+timer. Only enable **Settings › General › Launch at login** if you want that behavior. For a terminal worker or
+an external scheduler:
 
 ```bash
 marketpulse automation run --interval 60
@@ -604,11 +588,8 @@ folder, newest first, the way `marketpulse backup verify --all` does: it runs th
 restore preflight (integrity, foreign keys, MarketPulse tables and schema version) on a
 temporary copy of each file. The table gains a **Check** column (**Can be restored**, or
 **Can't be restored** with the reason), with the overall result under it. The check runs in the
-background, so the window stays usable, and it never changes the ledger or the backups.
-The app runs `marketpulse desktop verify-backups`, which prints
-`{version, checked_at, backup_dir, ok, backups: [{name, path, reason, taken_at, size, ok, error}]}`
-and exits 0 whatever the results; `backup verify --all` exits 1 when a backup fails. The
-demo has no backups to verify.
+background, so the window stays usable, and it never changes the ledger or the backups. The demo has no
+backups to verify.
 
 ## Read-only demo
 
@@ -637,30 +618,40 @@ binary directory if your toolchain uses another layout. The demo disables data
 writes and notifications and never opens your real portfolio or fetches quotes.
 All demo values and history are fictional.
 
-`marketpulse desktop snapshot --cached` is what the app shows before a refresh: the same JSON
-from saved prices and exchange rates, with `cached` set to `true`. It makes no requests,
-checks no alerts, records no snapshot and takes no daily backup; the refresh does all of that.
-Prices less than 10 minutes old count as current.
+## The desktop JSON
 
-For integration checks, `marketpulse desktop snapshot --demo` emits the same
-versioned JSON used by the app, and `marketpulse desktop tax --demo` the Tax
-workspace's report. Its optional `plan` holds the figures `marketpulse tax plan` shows
-(`today`, `year`, `last_sale_day`, `buy_back_date`, `base`, `realized_net_gain`,
-`realized_missing_fx`, `realized_missing_rate`, `realized_missing_price`, and `sales` with `symbol`, `symbols`, `quantity`, `acb`, `value`,
-`gain`, `allowed_gain`, `denied`, `clear_date` and `stale`); it is `null`, with
-`plan_unavailable` true, when the plan couldn't be built. Each year and security counts excluded rows in
-`missing_fx`, and how many of them need an exchange rate or a transfer price in
-`missing_rate` and `missing_price` (a row can need both). Each row has `missing_rate`,
-`missing_price` and `missing_sources`, the transactions to fix, oldest first, with
-`transaction_id`, `date`, `symbol`, `type`, `currency`, `needs_rate` and `needs_price`.
-This bridge includes raw financial amounts even
-when privacy mode is enabled, just like the existing `status --json` API.
+The app gets everything from `marketpulse desktop` commands that print versioned JSON, and saves with the
+ordinary commands. Scripts can use both; [integrations](usage.md#integrations) has the commands made for them.
+The JSON holds the amounts even in privacy mode, as `status --json` does.
 
-Messages the engine words in English also carry a stable code and the values that fill them
-in, so the app can show them in the user's language: the snapshot's `warning_items`
-(`{code, args, text}`, in the same order and with the same text as `warnings`), and `code`
-and `args` on tax report `issues` and import preview `issues`. A code of `""` has no
-translation and the app shows the English. Fixed text the bridge sends, such as tax notes,
-disposition tags, asset classes and broker skip reasons, is listed in
-`desktop.BACKEND_STRINGS` and translated in `fr.lproj/Backend.strings`. The CLI's output
-and the English text in the bridge don't change.
+- **`desktop snapshot`** is the whole portfolio. With `--cached`, it's what the app shows before a refresh: the
+  same JSON from saved prices and exchange rates, with `cached` set to `true`. It makes no requests, checks no
+  alerts, records no snapshot and takes no daily backup; the refresh does all of that. Prices less than
+  10 minutes old count as current. With `--demo`, it's the demo's.
+- **An activity row** has `fx_rate`, the rate the broker charged (CAD per unit) or `null`; `value`, which is
+  unsigned; and `direction`, 1 for money that came into the account, -1 for money that left it and 0 for an
+  entry that moves none. Its `revision` goes back with an edit or a deletion (`txn edit --revision`, `txn delete
+  --revision`), so an entry that changed since is refused with "has changed since it was loaded" instead of
+  being overwritten; refresh and try again.
+- **`--request-id <uuid>`** makes a transaction command safe to run again: the same ID with another command or
+  other arguments is refused. `marketpulse desktop transaction-status <uuid>` returns `recorded` and
+  `transaction_id` without fetching prices. Receipts are saved with their entries, stay when an entry is
+  edited or deleted, and are included in backups.
+- **`desktop tax`** is the Tax workspace's report, and `desktop tax --demo` the demo's. Each row has `missing_rate`,
+  `missing_price` and `missing_sources`, the transactions to fix, oldest first, with `transaction_id`, `date`,
+  `symbol`, `type`, `currency`, `needs_rate` and `needs_price`. Each year and security counts excluded rows
+  in `missing_fx`, and how many need an exchange rate or a transfer price in `missing_rate` and
+  `missing_price` (a row can need both). Its optional `plan` holds the figures `marketpulse tax plan` shows:
+  `today`, `year`, `last_sale_day`, `buy_back_date`, `base`, `realized_net_gain`, `realized_missing_fx`,
+  `realized_missing_rate`, `realized_missing_price`, and `sales` with `symbol`, `symbols`, `quantity`, `acb`,
+  `value`, `gain`, `allowed_gain`, `denied`, `clear_date` and `stale`. It's `null`, with `plan_unavailable`
+  true, when the plan couldn't be built.
+- **`desktop verify-backups`** checks the backups as the app does and prints
+  `{version, checked_at, backup_dir, ok, backups: [{name, path, reason, taken_at, size, ok, error}]}`. It exits 0
+  whatever the results; `backup verify --all` exits 1 when a backup fails.
+- **Messages** the engine words in English also carry a stable code and the values that fill them in, so the app
+  can show them in the user's language: the snapshot's `warning_items` (`{code, args, text}`, in the same order
+  and with the same text as `warnings`), and `code` and `args` on tax report `issues` and import preview
+  `issues`. A code of `""` has no translation and the app shows the English. Fixed text, such as tax notes,
+  disposition tags, asset classes and broker skip reasons, is listed in `desktop.BACKEND_STRINGS` and translated in
+  `fr.lproj/Backend.strings`. The CLI's output and the English text in the JSON don't change.

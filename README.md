@@ -11,9 +11,9 @@ macOS app, a keyboard-first terminal interface, market data, and Canadian accoun
 [Native app](docs/desktop.md) · [Configuration](docs/configuration.md) · [Roadmap](docs/roadmap.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![Native MarketPulse dashboard with a sample portfolio](docs/assets/desktop.png)
+![The Mac app's Overview: net worth on its line, accounts, and what moved today](docs/assets/desktop.png)
 
-*The dashboard above uses fictional accounts and market data.*
+*The accounts and prices above are fictional.*
 
 ## What it does
 
@@ -25,8 +25,9 @@ macOS app, a keyboard-first terminal interface, market data, and Canadian accoun
   contribution-room tracking and estimated capital gains using pooled ACB.
 - **A terminal workspace:** eight views, braille charts, a command palette,
   watchlists, price alerts, and bundled Omarchy themes.
-- **A native macOS app:** portfolio charts, searchable holdings and activity,
-  account and transaction forms, CSV previews, watchlists, and automation status.
+- **A native macOS app:** your net worth and what moved it, returns, holdings and
+  activity with their details, targets and where new money should go, income, tax,
+  watchlists, CSV previews, and one field that finds anything. English and French.
 - **Routine maintenance:** automatic refresh, alert checks, daily snapshots,
   and backups while the app runs, plus a scriptable automation worker.
 - **Scriptable commands:** CSV import and export, JSON status, backups, and

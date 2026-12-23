@@ -2,12 +2,12 @@
 
 [Back to the README](../README.md) · [Desktop guide](desktop.md) · [QA checklist](qa.md) · [Agent guide](../AGENTS.md)
 
-The app reads like a well-kept ledger: ruled lines instead of cards, figures in columns that
-add up, and one large number that sits on the line of your net worth. Read this before you
-change how a screen looks. The tokens live in `Studio.swift` and the shared pieces in
-`LedgerColumns.swift` (sections, rows, columns, totals), `LedgerTable.swift` (long tables),
-`LedgerList.swift` (short ones with a selection, and what's in a details panel), `ValueLineChart.swift`
-(the figure on the line), `FormLayout.swift` (forms) and `DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
+The app reads like a well-kept ledger: ruled lines instead of cards, figures in columns that add up, and one
+large number that sits on the line of your net worth. Read this before you change how a screen looks. The tokens
+live in `Studio.swift` and the shared pieces in `LedgerColumns.swift` (sections, rows, columns, totals),
+`LedgerTable.swift` (long tables), `LedgerList.swift` (short ones with a selection, and what's in a details
+panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (forms) and
+`DesktopComponents.swift`; use them instead of new colours, sizes or boxes.
 
 ## Rules
 
@@ -182,8 +182,8 @@ spinner (`InvestPlanner`).
 ## Forms
 
 Every sheet is a `SheetLayout` of `FormGroup`s and `FormRow`s (`FormLayout.swift`), 500 points wide. A family of
-sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `AlertForm`, `ImportSheet`,
-`RestoreBackupSheet`, `WelcomeSheet`.
+sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `AlertForm`, `TargetsSheet`,
+`ImportSheet`, `RestoreBackupSheet`, `WelcomeSheet`.
 
 - The title says what the form does. There's no sentence under it unless a person has to know something before
   they start.
@@ -192,11 +192,13 @@ sheets has a file of its own: `TransactionForm`, `AccountForms`, `AssetForms`, `
 - Only the fields the entry uses are there. One with a usual answer, such as an account, starts with it. What
   the app knows, such as the latest price or how many are held, is offered beside the field as a link: a person takes
   it, and nothing is filled in behind their back.
-- Under a field there's at most one line, a `FormNote`. A problem (red, and only once Save has been tried)
-  comes before a caution, and a caution before help. Help is for where a person would really be stuck; the rest is a tooltip.
+- Under a field there's at most one line, a `FormNote`. A problem (red, and only once Save has been tried) comes
+  before a caution, and a caution before help. Help is for where a person would really be stuck; the rest is a
+  tooltip.
 - Save is never greyed out because something is missing: it says what, and puts the cursor there.
 - `FormTotal` says what will be saved, ruled off as a total. It doesn't change height, so the buttons stay put.
-- `FormButtons` has Cancel and the action, named, on the right. Return saves and Escape cancels. Anything else is on the left.
+- `FormButtons` has Cancel and the action, named, on the right. Return saves and Escape cancels. Anything else
+  is on the left.
 - The first empty field has the focus. An edit leaves it alone, since any field could be the one.
 
 Settings uses the same rows, with a wider column of names (`\.formNames`) and a hairline between groups.

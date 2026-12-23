@@ -7,214 +7,164 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The Mac app has a new design and opens on your portfolio at once, without waiting for the network. It
+gains a **Performance** workspace, a field that finds anything (⌘K), details beside every holding,
+account and transaction, and a planner that says where new money should go. The app, the terminal and
+the command line all do much less work.
+
 ### Added
 
-- The Mac app's window has a new design, like a well-kept ledger: ruled lines instead of
-  cards, figures in columns under their headers, and totals ruled off. The sidebar puts your
-  portfolio first and its records under it, says when prices were updated and when the
-  portfolio was backed up, and can be hidden. ⌘1 to ⌘9 follow its new order.
-- Find anything in the Mac app with ⌘K, or **Search** in the toolbar: a workspace, a holding, an
-  account, an alert or a transaction, and everything the menus do. Type an entry, such as
-  `buy 10 xeqt 35.10` or `dépôt 500 celi`, and the form opens with it filled in; nothing is saved
-  until you save it. It remembers the last things you opened, never an amount.
-- Holdings in the Mac app adds up to your net worth: each account with its cash and its total, today's
-  change in dollars as well as percent, and each holding's share. Or list a symbol you hold in several
-  accounts once. Narrow the table to an account, an asset class or a search.
-- Select a holding in the Mac app for everything about it, across your accounts: where today's price
-  stands in the year's range and against your average cost, its income and yield on cost, the
-  gain on past sales, each account's part, its latest entries and its alerts, with buttons to record a
-  trade or create an alert already filled in. A symbol you've sold keeps its details.
-- Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
-  your choice.
-- Activity in the Mac app reads like a statement, a line for each entry with its quantity, note and
-  exchange rate. Filter it by type and by date, and it adds up the money in and out of what's
-  listed. Select an entry to see everything recorded about it, and **Duplicate…** it to record
-  the same again today.
-- Accounts in the Mac app is one table that adds up to your net worth. Select an account to see its
-  cash, contribution room, largest holdings and latest entries.
-- Income in the Mac app says what each holding paid you, over the last 12 months and in all, and its
+- A new design for the Mac app, like a well-kept ledger: ruled lines instead of cards, figures in
+  columns under their headers, and totals ruled off. The sidebar puts your portfolio first and its
+  records under it, says when prices were updated and when the portfolio was backed up, counts
+  triggered alerts, and marks Automation when a run failed or prices came from the offline cache.
+- **Overview** in the Mac app puts your net worth on its own line, drawn from edge to edge. Point at a day,
+  or move to it with the arrow keys, and the figure becomes that day's, with its change and what you
+  recorded. The change over a range says how much of it is money you added or took out. Under it: what
+  needs your attention, how each account did, what moved your portfolio today, and your asset classes
+  beside their targets.
+- **Performance**, a new workspace in the Mac app: your gain in dollars, with your net worth drawn over
+  the money you put in, and a statement of how that money, your gains, your income and your fees add up to
+  what you have. Then your money-weighted and time-weighted returns, your largest drop, your volatility and
+  the return of every month, each explained in a line. A figure that can't be worked out says why.
+- **Holdings** in the Mac app adds up to your net worth: each account with its cash and its total, today's
+  change in dollars as well as percent, and each holding's share. Sort it by any column, narrow it to an
+  account, an asset class or a search, or list a symbol you hold in several accounts once. Select a holding for
+  everything about it: where today's price stands in the year's range and against your average cost, its
+  income and yield on cost, the gain on past sales, each account's part, its latest entries and its alerts.
+- **Allocation** in the Mac app says how far you are from your targets, in one figure, two bars and a
+  table that adds up. **Put new money to work** shows how to divide an amount over your asset classes to get
+  closest to your targets without selling, or does the same for cash you already have. It only suggests:
+  nothing is recorded or traded. In the terminal, it's `marketpulse allocation --invest AMOUNT`, with
+  `--from-cash` for cash you hold.
+- **Activity** in the Mac app reads like a statement, a line for each entry with its quantity, note and exchange
+  rate. Filter it by type and date, sort it by its headers, and it adds up the money in and out of what's
+  listed. Select an entry to see everything recorded about it, and **Duplicate…** it to record the same again
+  today. **Edit…** also corrects a transfer's market price, its currency and its exchange rate, which needed
+  `marketpulse txn edit ID --price PRICE` ([#288](https://github.com/BrendanH18/Marketpulse/issues/288)).
+- **Accounts** in the Mac app is one table that adds up to your net worth, over the contribution room you've used
+  and have left. Select an account for its cash, its room, its largest holdings and its latest entries.
+- **Watchlist** in the Mac app shows how many of each symbol you own and how far its price is from your alert.
+  Drag symbols into the order you like, and undo removing one. A symbol is listed as soon as you add it, also
+  one no price was found for, so a mistyped one can be removed. Alerts can be edited and paused.
+- **Income** in the Mac app says what each holding paid you, over the last 12 months and in all, and its
   yield on what you paid for it. Click a month or a holding to see more.
-- The Mac app's Watchlist shows how many of each symbol you own and how far its price is from
-  your alert. Drag symbols into the order you like, and undo removing one. Price alerts can be edited and
-  paused.
-- A **Performance** workspace in the Mac app: your gain in dollars, with your net worth drawn over the
-  money you put in, and point at any day for both. A statement shows how the money you put in, your
-  gains, your income and your fees add up to what you have today. Under it, your money-weighted and
-  time-weighted returns, your largest drop and your volatility, each explained in a line, then the
-  return of every month. A figure that can't be worked out says why.
-- The Mac app's Overview puts your net worth on its own line, drawn from edge to edge. Point at a
-  day, or move to it with the arrow keys, and the figure becomes that day's, with its change and
-  what you recorded. The change over the range says how much of it is money you added or took out.
-- Overview also shows what moved your portfolio today, holding by holding, how each account did, and
-  your mix beside its targets. Click an account, a holding or a transaction to open it.
-- Allocation in the Mac app says how far your mix is from your targets, in one figure, two bars and a
-  table that adds up. Click an asset class to see its holdings.
-- **Put new money to work** in the Mac app's Allocation: type an amount, and it shows how much to put in
-  each asset class to get closest to your targets without selling, and how close that is. It does the
-  same for cash you already have. It only suggests: nothing is recorded or traded.
-- The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
-  last run failed or any price or exchange rate came from the offline cache.
-- Recording a transaction in the Mac app takes fewer steps. Buy, Sell, Dividend and Deposit are one
-  click, the form shows only what that type needs, and your usual account is already chosen. It
-  offers the latest price and how many you hold, and a total ruled off above the buttons says what
-  will be saved: "Buy 10 XEQT.TO at 42.00 CAD + 9.99 fee", 429.99 CAD. **Save and add another**
-  (⇧⌘Return) keeps the form open for the next one.
-- The Mac app's transaction and price alert forms suggest symbols you hold, watch or have traded as
-  you type, without going online.
-- Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
-  on a transfer an excluded sale lists in Tax, changes its price, the price's currency
-  and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
-  stay as recorded. Previously this needed `marketpulse txn edit ID --price PRICE`
-  ([#288](https://github.com/BrendanH18/Marketpulse/issues/288)).
-- **File › Record Transaction…** (⌘N) in the Mac app works from anywhere in the app, also
-  with the portfolio window closed. Refresh (⌘R) and **Back Up Now** join the menus.
-- The Mac app's Watchlist lists a symbol as soon as you add it, and keeps listing one no
-  price was found for, so a mistyped symbol can be removed.
-- `marketpulse allocation --invest AMOUNT` shows how to divide new money over your asset
-  classes to get nearest your targets without selling, and `--from-cash` does it for cash you
-  already hold.
-- `marketpulse desktop performance` prints your returns as JSON, with where the portfolio's
-  value came from and returns by month and year. The time-weighted return covers only the part
-  of the saved history that agrees with your ledger, and says since when. `desktop invest`
-  prints the `--invest` plan.
-- `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
-  requests, alert checks, snapshots or daily backup. `--known-revision REVISION` leaves out the
-  activity a program already has.
-- The desktop JSON gains what each security has earned (`securities`, `income_other`), cash by
-  account, money added and taken out by day (`flows`), what needs attention, and each account's
-  and holding's gain, cost and change today, with a listing's lowest and highest price in 52 weeks.
-  A `cached` field says when its prices are saved ones.
+- Find anything in the Mac app with ⌘K, or **Search** in the toolbar: a workspace, a holding, an account, an
+  alert or a transaction, and everything the menus do. Type an entry, such as `buy 10 xeqt 35.10` or
+  `dépôt 500 celi`, and the form opens with it filled in; nothing is saved until you save it.
+- Record a transaction from anywhere in the Mac app with ⌘N, also with its window closed, in fewer steps. The
+  form shows only what each type needs, with the account you're likely to want already chosen. It suggests
+  symbols you hold, watch or have traded, offers the latest price and how many you hold, and says what will
+  be saved and what it comes to. **Save and add another** (⇧⌘Return) keeps it open for the next one.
+- For scripts, `marketpulse desktop performance` prints your returns, where the portfolio's value came from and
+  returns by month and year as JSON, and `desktop invest` the `--invest` plan. `desktop snapshot --cached`
+  prints the portfolio from saved prices without going online, `--known-revision REVISION` leaves out
+  activity a program already has, and the snapshot gains what each security has earned and what needs
+  attention. See [integrations](docs/usage.md#integrations).
 
 ### Changed
 
-- The Mac app no longer waits for the network. It opens on your portfolio with the prices it
-  already has and refreshes them in the background, and a form closes as soon as its entry is
-  saved. Amounts hide the moment you ask.
-- The Mac app does much less work while it runs. A refresh that finds nothing new redraws no
-  chart or table, entries already on screen aren't read again, and searching Activity keeps up
-  with your typing in a ledger of thousands of entries. The search ignores accents: "epargne"
-  finds "Épargne".
-- The Mac app's engine reads the ledger once per command and stops as soon as it has answered.
-  With 5,000 transactions a save takes about half as long, and showing the portfolio about a
-  third less.
-- Simpler menus in the Mac app. The sidebar is just the workspaces; import, export, the terminal
-  and Settings moved to a **…** menu in the toolbar. **View** has what changes how the window looks:
-  the sidebar, a holding's details, hidden amounts and Refresh. The toolbar's refresh button shows
-  while a refresh runs.
-- The menu bar popover is laid out like the window: net worth and its last 30 days, where pointing
-  at a day shows its value; each account's change today and value with their total; and the three
-  holdings that moved your portfolio most, in dollars rather than percent. It lists an alert only
-  once it has triggered, and of your watchlist only what you don't own. Its **…** menu records a
-  transaction, finds anything, and has the terminal, Settings and Quit. It keeps your terminal
-  theme's colours, made readable where they were too faint, and privacy mode now hides its line.
-- The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
-  sections and filter bars rearrange instead of clipping, and Tax's tables show each
-  row's amounts under the security's name. In a narrow window Holdings and Activity show
-  fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
-  holding's details, and Activity puts the quantity, account and note under the entry and the FX
-  rate under the amount.
-- What needs your attention is under **Worth a look** on the Mac app's Overview, each with a link to
-  the place that puts it right: triggered alerts, an account over its room or overdrawn, a GIC about
-  to mature, targets you're far from, and ledger warnings. The banners for ledger warnings and
-  cached prices are gone; the sidebar says when prices are cached.
-- Dates in the Mac app read "Dec 11", with the year only when it isn't this one.
-- The Mac app's window opens with the keyboard in the sidebar, so ↑ and ↓ change workspace right away,
-  and its title names the workspace from the start.
-- Every notice above a workspace in the Mac app has the same look, and long ones wrap.
-- Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
-  few seconds and are read out by VoiceOver; errors stay until you close them.
-- The Mac app's forms share one layout. They open with the cursor in the first field you need, and
-  Save says what's missing beside its field instead of being greyed out.
+- Simpler menus in the Mac app. The sidebar is just the workspaces, and ⌘1 to ⌘9 follow its new order; import,
+  export, back up, the terminal and Settings moved to a **…** menu in the toolbar. **View** has what changes how
+  the window looks: the sidebar, the details, hidden amounts and Refresh.
+- The menu bar popover is laid out like the window: net worth and its last 30 days, where pointing at a day
+  shows its value; each account's change today and value, with their total; and the three holdings that moved
+  your portfolio most, in dollars. It lists an alert only once it has triggered, and of your watchlist
+  only what you don't own. Its **…** menu has the terminal, Settings and Quit. It keeps your terminal
+  theme's colours, made readable where they were too faint.
+- The Mac app's window can be made narrower, down to 800 points wide (from 980): sections, tables and filters
+  rearrange instead of clipping. In a narrow window the details open over the table.
+- The Mac app's forms share one layout. They open with the cursor in the first field you need, and Save says
+  what's missing beside its field instead of being greyed out.
 - Import in the Mac app previews the file as soon as you choose it, and starts with the numbers: what's new,
   what you already have and which lines can't be read, with the reason for each.
-- Tax in the Mac app is laid out as a statement that adds up, from proceeds to the taxable capital gain.
-  Sales by security, the year-end plan, T1135 and contribution room each start with their answer.
-- Automation in the Mac app says how things stand in words, such as "Prices are current", with what
-  went wrong first and what to do about it. Runs and backups are tables, and **Verify backups** puts
-  each result beside its backup.
-- The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says
-  so, and after a save that timed out it reloads the ledger and asks you to check whether the
-  change was saved. It also says why a terminal couldn't be opened or a privacy change couldn't
-  be saved, and Import and Export open the portfolio window so you see the result.
-- The terminal app opens on your saved ledger and prices straight away, then refreshes in the
-  background. Filtering, refreshing and saving no longer rebuild the whole activity list, and
-  a refresh keeps your scroll position, selected holding and open chart.
-- Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
-  together, instead of up to four in turn.
-- A refresh during an outage gives up sooner and shows the saved prices.
-- The tax report, the year-end plan and CSV imports do much less work on long ledgers,
-  above all ones with many losses.
-- Commands start with less work, and long tables such as `activity --all` and `realized`
-  take far less work to print. Their output is unchanged.
+- Tax in the Mac app is laid out as a statement that adds up, from proceeds to the taxable capital gain. Sales by
+  security, the year-end plan, T1135 and contribution room each start with their answer. When a sale is left
+  out, it says whether an exchange rate, a transfer's market price or both are missing, and lists the
+  transactions to correct, with **Edit…** for those the app can edit.
+- Automation in the Mac app says how things stand in words, such as "Prices are current", with what went wrong
+  first and what to do about it. Runs and backups are tables, and **Verify backups** puts each result
+  beside its backup.
+- Privacy mode in the Mac app follows one rule in every workspace, tooltip and menu, and in what VoiceOver
+  reads: amounts, quantities, costs, contribution room and shares of net worth are hidden; market prices,
+  returns and percentage changes stay. See [Privacy mode](docs/desktop.md#privacy-mode).
+- Dates in the Mac app read "Dec 11", with the year only when it isn't this one, and it says "exchange rate"
+  everywhere instead of "FX rate".
+- Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a few seconds and are
+  read out by VoiceOver; errors stay until you close them.
+- The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says so, and after a save
+  that timed out it reloads the ledger and asks you to check whether the change was saved. It also says why
+  a terminal couldn't be opened or a privacy change couldn't be saved.
 - The demo portfolio's history now follows its transactions and prices.
+
+### Faster
+
+- The Mac app no longer waits for the network. It opens on your portfolio with the prices it already has and
+  refreshes them in the background, a form closes as soon as its entry is saved, and amounts hide the moment
+  you ask. A refresh that finds nothing new redraws no chart or table, and Activity's search keeps up with your
+  typing in a ledger of thousands of entries.
+- With 5,000 transactions, a save in the Mac app takes about half as long and showing the portfolio about a third
+  less ([measurements](docs/performance.md)).
+- The terminal app opens on your saved ledger and prices straight away, then refreshes in the background.
+  Filtering, refreshing and saving no longer rebuild the whole activity list, and a refresh keeps your
+  scroll position, selected holding and open chart.
+- Commands start with less work, and long tables such as `activity --all` and `realized` take far less work to
+  print. Their output is unchanged.
+- The tax report, the year-end plan and CSV imports do much less work on long ledgers, above all ones with
+  many losses.
+- Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts together, instead of up
+  to four in turn. A refresh during an outage gives up sooner and shows the saved prices.
 
 ### Fixed
 
-- The desktop JSON no longer names an archived account that a transfer went to.
-- The Mac app's Activity names cost base increases "Cost base increase" instead of
-  "Acb_Increase".
-- The Mac app's forms no longer say how a decimal such as "21,55" is read where decimals follow a
-  comma, as in French; only where it could be meant as thousands.
-- In privacy mode, the Mac app's contribution room form no longer shows the room you entered.
-- The Mac app's Tax workspace now says whether an excluded sale is missing an
-  exchange rate, a transfer's unit price, or both, and suggests recalculating online
-  only when a rate is all that's missing. Each excluded sale lists the transactions to
-  fix, with **Edit…** where the app can edit them; privacy mode hides them. `desktop tax`
-  and `tax --json` rows gain `missing_rate`, `missing_price` and `missing_sources`, and
-  each year, security and year-end plan gains counts of each.
-- `marketpulse tax --incomplete` now points to the transaction missing an
-  exchange rate or transfer price and shows how to correct it. Privacy mode
-  hides the source transactions and the details of accompanying tax warnings.
-  The accountant CSV identifies which input is missing, including when both are missing.
-- The CLI and terminal app now show how many sales and other dispositions each
-  year excludes from capital gains. Missing exchange rates or transfer prices
-  leave dashes in place of uncertain amounts, including yearly totals when no
-  rows are complete. `tax --superficial` skips unconfirmed losses. The terminal
-  reports also hide archived account names and mask quantities in privacy mode.
-- A price that arrives as zero, negative or unreadable is never used; the last saved price is
-  shown as stale instead.
-- Changing the symbol in the terminal app's transaction form and saving quickly could record
-  the previous symbol's price and currency.
-- Pressing Save twice in a terminal form no longer repeats a write, closes the screen
-  underneath or crashes the app. Repeating Ctrl+S as the form closes no longer saves
-  the watchlist's sort order by accident.
-- An entry the terminal app can't save comes back in its form. Retrying, editing or duplicating
-  a trade keeps a price of zero even when a live quote is available. A locked database or an
-  unexpected response no longer closes the app, and an entry in an archived account can be edited.
-- The terminal app checks alerts on holdings and the watchlist before looking up symbols
-  used only in alerts. It announces fired alerts even when another refresh has started.
-  Quitting no longer waits for a dead network.
-- Closing the terminal app no longer risks a crash when an automatic refresh starts
-  or a price highlight expires during shutdown.
-- A stale watchlist quote no longer masks a fresh holding price when the terminal app or
-  `marketpulse status` checks alerts.
+- The Mac app no longer stops responding after repeated attempts to run a missing `marketpulse`, or when a
+  background process kept a command's output open. Leaving the demo during a refresh no longer shows a
+  loading error or ignores **Import a CSV**.
+- The Mac app names cost base increases "Cost base increase" instead of "Acb_Increase", and its forms no longer say
+  how a decimal such as "21,55" is read where decimals follow a comma, as in French.
+- In privacy mode, the Mac app's contribution room form no longer shows the room you entered. The desktop JSON no
+  longer names an archived account that a transfer went to.
+- `marketpulse tax --incomplete` now points to the transaction missing an exchange rate or transfer price and
+  shows how to correct it. Privacy mode hides the source transactions and the details of accompanying tax
+  warnings. The accountant CSV identifies which input is missing, including when both are missing, and
+  `desktop tax` and `tax --json` rows gain `missing_rate`, `missing_price` and `missing_sources`, with counts of
+  each per year and security.
+- The CLI and terminal app now show how many sales and other dispositions each year excludes from capital gains.
+  Missing exchange rates or transfer prices leave dashes in place of uncertain amounts, including yearly
+  totals when no rows are complete. `tax --superficial` skips unconfirmed losses. The terminal reports also
+  hide archived account names and mask quantities in privacy mode.
 - Tax reports can use saved exchange rates written as numeric text without crashing.
-- A damaged, busy or newer ledger, a full disk or an unusable folder gives one clear error
-  instead of a traceback.
-- CSV preview and import now reject quoted fields that reach the end of the file without
-  a closing quote. Errors point to the affected record. Remove any spaces or text after
-  a closing quote and double quotes within quoted fields.
-- `marketpulse tui --theme` and `--refresh` no longer become permanent when another setting is
-  saved, and an unreadable Omarchy theme file no longer stops commands from running.
-- A full disk or a busy ledger no longer stops a refresh: the portfolio is shown, with a
-  warning that today's snapshot wasn't saved. While another program keeps the ledger locked, a
-  refresh waits for it once instead of before every write.
-- A setting changed in the terminal app applies even when the settings file can't be written,
-  with a warning, so privacy mode always hides the amounts.
-- Opening MarketPulse no longer waits for another window that is saving, and two windows
-  upgrading a ledger at once can no longer leave it unopenable.
-- A damaged ledger is reported with the steps to
-  [recover it](docs/data.md#recover-a-damaged-ledger). Automatic backups, verification and
-  restore now check for transactions with missing accounts before an older backup can be
-  pruned or the ledger replaced.
-- Changing a setting no longer undoes settings saved in another window, and an unreadable
-  settings file is kept as `config.toml.invalid`.
-- An entry saved while the portfolio was refreshing could briefly count as a gain or loss in
-  returns, and one saved while the tax report was loading could appear in the year-end plan
-  but not in the rest of the report.
-- The Mac app no longer stops responding after repeated attempts to run a missing
-  `marketpulse`, or when a background process kept a command's output open. Leaving the demo
-  during a refresh no longer shows a loading error or ignores **Import a CSV**.
+- An entry saved while the portfolio was refreshing could briefly count as a gain or loss in returns, and one
+  saved while the tax report was loading could appear in the year-end plan but not in the rest of the report.
+- A price that arrives as zero, negative or unreadable is never used; the last saved price is shown as stale
+  instead. A stale watchlist quote no longer masks a fresh holding price when the terminal app or
+  `marketpulse status` checks alerts.
+- The terminal app's forms: changing the symbol and saving quickly could record the previous symbol's price and
+  currency. Pressing Save twice no longer repeats a write, closes the screen underneath or crashes the app, and
+  repeating Ctrl+S as the form closes no longer saves the watchlist's sort order by accident. An entry that
+  can't be saved comes back in its form, a price of zero is kept when you retry, edit or duplicate a trade, and an
+  entry in an archived account can be edited.
+- The terminal app checks alerts on holdings and the watchlist before looking up symbols used only in alerts, and
+  announces fired alerts even when another refresh has started. A locked database or an unexpected response no
+  longer closes it, quitting no longer waits for a dead network, and closing it no longer risks a crash when an
+  automatic refresh starts or a price highlight expires.
+- CSV preview and import now reject quoted fields that reach the end of the file without a closing quote. Errors
+  point to the affected record. Remove any spaces or text after a closing quote and double quotes within quoted
+  fields.
+- A damaged, busy or newer ledger, a full disk or an unusable folder gives one clear error instead of a
+  traceback, and a damaged ledger comes with the steps to
+  [recover it](docs/data.md#recover-a-damaged-ledger). Automatic backups, verification and restore now check for
+  transactions with missing accounts before an older backup can be pruned or the ledger replaced.
+- A full disk or a busy ledger no longer stops a refresh: the portfolio is shown, with a warning that today's
+  snapshot wasn't saved. While another program keeps the ledger locked, a refresh waits for it once instead of
+  before every write.
+- Opening MarketPulse no longer waits for another window that is saving, and two windows upgrading a ledger at once
+  can no longer leave it unopenable.
+- Changing a setting no longer undoes settings saved in another window, and an unreadable settings file is kept
+  as `config.toml.invalid`. A setting changed in the terminal app applies even when the file can't be
+  written, with a warning, so privacy mode always hides the amounts. `marketpulse tui --theme` and `--refresh` no
+  longer become permanent when another setting is saved, and an unreadable Omarchy theme file no longer stops
+  commands from running.
 
 ## [3.2.0] - 2026-12-11
 
