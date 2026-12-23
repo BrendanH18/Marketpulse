@@ -19,17 +19,17 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   /// The trading currency of `averageCost` and `price`. nil when nothing is held, or when its accounts
   /// recorded it in different ones.
   let currency: String?
-  let quantity: Double
+  var quantity: Double
   let averageCost: Double?
   let price: Double?
   /// nil when any of its positions has no price: a partial sum would look complete.
-  let value: Double?
-  let book: Double?
-  let gain: Double?
-  let gainPct: Double?
+  var value: Double?
+  var book: Double?
+  var gain: Double?
+  var gainPct: Double?
   /// Percent of net worth.
-  let weight: Double?
-  let dayChange: Double?
+  var weight: Double?
+  var dayChange: Double?
   /// The listing's own move, without the exchange rate's.
   let dayChangePct: Double?
   /// Any of its prices comes from the offline cache.

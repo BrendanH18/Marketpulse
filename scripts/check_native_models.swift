@@ -685,7 +685,8 @@ private func checkHoldings(_ data: Data) throws {
       "account": .text(account == 1 ? "Everyday TFSA" : "Fictional Margin"), "name": .text("\(symbol) Fund"),
       "asset_class": .text("ETF"), "currency": .text("CAD"), "quantity": .number(10), "stale": .bool(false),
       "price": value.map { .number($0 / 10) } ?? .null, "value": value.map(JSON.number) ?? .null,
-      "gain": value == nil ? .null : .number(gain),
+      "gain": value == nil ? .null : .number(gain), "book": value.map { .number($0 - gain) } ?? .null,
+      "gain_pct": .number(7), "day_change_pct": .number(3),
       "day_change": value == nil ? .null : today.map(JSON.number) ?? .null,
       "weight": .number((value ?? 0) / 100), "quote_source": .text(""),
     ]
@@ -742,8 +743,10 @@ private func checkHoldings(_ data: Data) throws {
     position(3, "HOME", 2000, today: nil, ["asset_class": .text("Real Estate")]),
   ])
   json["securities"] = .array([
-    security("BOTH", 4000, accounts: 2), security("GIC", 500, ["kind": .text("fixed_income")]),
-    security("HOME", 2000, ["kind": .text("manual")]), security("NONE", nil), security("SMALL", 50),
+    security("BOTH", 4000, accounts: 2, ["gain": .number(300)]),
+    security("GIC", 500, ["kind": .text("fixed_income"), "gain": .number(0)]),
+    security("HOME", 2000, ["kind": .text("manual")]), security("NONE", nil),
+    security("SMALL", 50, ["gain": .number(0)]),
     security("SOLD", nil, accounts: 0, ["realized": .number(75), "price": .null]),
   ])
   json["cash"] = .array([
@@ -792,7 +795,7 @@ private func checkHoldings(_ data: Data) throws {
   let table = whole.table(HoldingsFilter())
   precondition(
     names(table) == [
-      "Fictional Margin", "BOTH", "HOME", "NONE", "Cash Canadian dollars", "Cash US dollars",
+      "Fictional Margin", "BOTH", "HOME", "NONE", "Cash US dollars", "Cash Canadian dollars",
       "Everyday TFSA", "BOTH", "GIC", "SMALL", "Cash Canadian dollars",
     ], "\(names(table))")
   let margin = table.rows[0]
@@ -800,9 +803,12 @@ private func checkHoldings(_ data: Data) throws {
   let tfsa = table.rows[6]
   precondition(tfsa.value == 2000.01 && tfsa.gain == 100.01 && tfsa.dayChange == 4.01 && tfsa.unvalued == 0)
   precondition(table.rows[3].missing == .price && table.rows[3].weight == nil && table.rows[3].value == nil)
+  // No percentage under a dash.
+  precondition(table.rows[3].gainPct == nil && table.rows[3].dayChangePct == nil && table.rows[1].gainPct == 7)
+  precondition(!whole.payload.complete && whole.payload.accounts.map(whole.payload.countsAll) == [true, false])
   precondition(table.rows[2].detail == "HOME Fund · valued 2026-06-01")
   precondition(table.rows[8].detail == "4.2%, matures Apr 2029 · GIC Fund", table.rows[8].detail)
-  precondition(table.rows[5].price == 1.384 && table.rows[5].currency == "CAD" && table.rows[4].price == nil)
+  precondition(table.rows[4].price == 1.384 && table.rows[4].currency == "CAD" && table.rows[5].price == nil)
   // The total is the portfolio's own, not a sum of the rounded rows.
   precondition(table.total.value == 10_000 && table.total.gain == 321 && table.total.dayChange == -12)
   precondition(table.total.unvalued == 1 && table.total.weight == nil)
@@ -816,6 +822,23 @@ private func checkHoldings(_ data: Data) throws {
   precondition(merged.rows[5].value == 400 && merged.rows[5].quantity == 400)
   let position = HoldingsRow.ID.position(account: 1, symbol: "BOTH")
   precondition(merged.counterpart(of: position) == .security("BOTH") && table.counterpart(of: position) == position)
+  // Cash comes after the holdings, sorted like them.
+  let least = whole.table(HoldingsFilter(grouped: false, sort: LedgerSort(column: .value, order: .forward)))
+  precondition(
+    names(least) == ["SMALL", "GIC", "HOME", "BOTH", "NONE", "Cash US dollars", "Cash Canadian dollars"],
+    "\(names(least))")
+  let backwards = whole.table(HoldingsFilter(grouped: false, sort: LedgerSort(column: .symbol, order: .reverse)))
+  precondition(names(backwards).suffix(2) == ["Cash US dollars", "Cash Canadian dollars"])
+  // Under a search for an account, a row is what that account has: the same total however it's grouped.
+  let part = whole.table(HoldingsFilter(search: "everyday", grouped: false))
+  let parts = whole.table(HoldingsFilter(search: "everyday"))
+  precondition(names(part) == ["BOTH", "GIC", "SMALL", "Cash Canadian dollars"], "\(names(part))")
+  let ours = part.rows[0]
+  precondition(ours.value == 1000 && ours.quantity == 10 && ours.weight == 10 && ours.dayChange == -5)
+  precondition(ours.gain == 100 && ours.gainPct.map { abs($0 - 100 / 9) < 1e-9 } == true)
+  precondition(ours.detail == "Everyday TFSA · BOTH Fund" && ours.dayChangePct == merged.rows[0].dayChangePct)
+  precondition(part.total.value == 2000 && part.total.value == parts.total.value)
+  precondition(part.total.gain == parts.total.gain && part.total.weight == parts.total.weight)
   // The largest of the two is the one a symbol opened from elsewhere selects.
   precondition(table.row(symbol: "BOTH") == .position(account: 3, symbol: "BOTH") && table.row(symbol: "SOLD") == nil)
   precondition(merged.counterpart(of: .cash(account: 3, currency: "USD")) == .cash(account: 0, currency: "USD"))

@@ -36,6 +36,17 @@ extension LedgerSort where ID == HoldingsColumn {
     }
   }
 
+  /// Cash balances, which have no gain and no change today: by currency under Holding, and by value otherwise.
+  func sorted(_ balances: [DesktopCash]) -> [DesktopCash] {
+    balances.sorted { a, b in
+      if column != .symbol, a.value != b.value {
+        guard let x = a.value, let y = b.value else { return b.value == nil }
+        return column == .value && order == .forward ? x < y : x > y
+      }
+      return column == .symbol && order == .reverse ? a.currency > b.currency : a.currency < b.currency
+    }
+  }
+
   func compare<H: Holding>(_ a: H, _ b: H) -> ComparisonResult {
     // Ties read A to Z by symbol, then account, whichever way the column sorts.
     let symbol = a.symbol.localizedStandardCompare(b.symbol)

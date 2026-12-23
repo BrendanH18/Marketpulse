@@ -23,6 +23,20 @@ protocol Holding: Identifiable where ID == String {
 extension DesktopPosition: Holding {}
 extension DesktopSecurity: Holding {
   var account: String { "" }
+
+  /// Only some of its positions: what they come to, as the engine adds up all of them.
+  func only(_ positions: [DesktopPosition]) -> DesktopSecurity {
+    func sum(_ figure: (DesktopPosition) -> Double?) -> Double? {
+      let known = positions.compactMap(figure)
+      return known.count == positions.count ? known.reduce(0, +) : nil
+    }
+    var part = self
+    part.quantity = positions.reduce(0) { $0 + $1.quantity }
+    (part.value, part.book, part.gain, part.dayChange) = (sum(\.value), sum(\.book), sum(\.gain), sum(\.dayChange))
+    part.gainPct = part.gain.flatMap { gain in part.book.flatMap { $0 == 0 ? nil : gain / $0 * 100 } }
+    part.weight = sum(\.weight)
+    return part
+  }
 }
 
 /// What the controls over the table let through, and in which order.
@@ -219,7 +233,7 @@ final class HoldingsBook {
 
     var rows: [HoldingsRow] = []
     if filter.account != 0 {
-      rows = held.map { row($0) } + balances.map { row($0) }
+      rows = held.map { row($0) } + filter.sort.sorted(balances).map { row($0) }
     } else if filter.grouped {
       // The largest account first, whatever the holdings in them are sorted by.
       let groups = AccountHoldings.grouped(held, cash: balances, accounts: payload.accounts, netWorth: netWorth)
@@ -227,10 +241,10 @@ final class HoldingsBook {
       for group in groups {
         let total = sum(group.total, id: .account(group.id), title: group.account.name)
         rows.append(filter.wholeAccounts ? total.with(totalsOf: group.account, in: payload) : total)
-        rows += group.positions.map { row($0) } + group.cash.map { row($0) }
+        rows += group.positions.map { row($0) } + filter.sort.sorted(group.cash).map { row($0) }
       }
     } else {
-      rows = merged(held, sort: filter.sort) + merged(balances)
+      rows = merged(held, sort: filter.sort) + filter.sort.sorted(merged(balances)).map { row($0) }
     }
 
     var total = HoldingsTotal()
@@ -244,15 +258,19 @@ final class HoldingsBook {
     query.isEmpty || text.contains { $0.localizedStandardContains(query) }
   }
 
-  /// One row for each symbol. An engine that doesn't send them has the rows of each account instead.
+  /// One row for each symbol, of the positions that are listed: a search can match only one of its accounts. An
+  /// engine that doesn't send them has the rows of each account instead.
   private func merged(_ held: [DesktopPosition], sort: LedgerSort<HoldingsColumn>) -> [HoldingsRow] {
     guard payload.securities != nil else { return held.map { row($0) } }
-    return Set(held.map(\.symbol)).compactMap { securities[$0] }
-      .sorted { sort.compare($0, $1) == .orderedAscending }.map { row($0) }
+    let listed = Dictionary(grouping: held, by: \.symbol)
+    return listed.compactMap { symbol, held in
+      securities[symbol].map { held.count == positions[symbol]?.count ? $0 : $0.only(held) }
+    }
+    .sorted { sort.compare($0, $1) == .orderedAscending }.map { row($0, in: listed[$0.symbol] ?? []) }
   }
 
-  /// One row for each currency.
-  private func merged(_ balances: [DesktopCash]) -> [HoldingsRow] {
+  /// One balance for each currency.
+  private func merged(_ balances: [DesktopCash]) -> [DesktopCash] {
     var order: [String] = []
     var sums: [String: DesktopCash] = [:]
     for balance in balances {
@@ -266,7 +284,7 @@ final class HoldingsBook {
           accountId: 0, currency: balance.currency, amount: balance.amount, value: balance.value, rate: balance.rate)
       }
     }
-    return order.compactMap { sums[$0] }.map { row($0) }
+    return order.compactMap { sums[$0] }
   }
 
   // MARK: Rows
@@ -281,9 +299,8 @@ final class HoldingsBook {
     return row
   }
 
-  private func row(_ s: DesktopSecurity) -> HoldingsRow {
+  private func row(_ s: DesktopSecurity, in held: [DesktopPosition]) -> HoldingsRow {
     var row = self.row(s, id: .security(s.symbol), currency: s.currency ?? "")
-    let held = positions[s.symbol] ?? []
     let names = payload.accounts.filter { account in held.contains { $0.accountId == account.id } }.map(\.name)
     row.detail = joined([names.joined(separator: ", ")] + described(s))
     row.explained = row.detail
@@ -296,8 +313,9 @@ final class HoldingsBook {
   private func row<H: Holding>(_ h: H, id: HoldingsRow.ID, currency: String) -> HoldingsRow {
     var row = HoldingsRow(id: id, title: h.symbol)
     (row.quantity, row.price, row.currency, row.stale) = (h.quantity, h.price, currency, h.stale)
-    (row.value, row.gain, row.gainPct) = (h.value, h.gain, h.gainPct)
-    (row.dayChange, row.dayChangePct) = (h.dayChange, h.dayChangePct)
+    (row.value, row.gain, row.dayChange) = (h.value, h.gain, h.dayChange)
+    // Without an exchange rate, no percentage under the dash.
+    (row.gainPct, row.dayChangePct) = (h.gain.flatMap { _ in h.gainPct }, h.dayChange.flatMap { _ in h.dayChangePct })
     row.missing = h.value != nil ? nil : h.price == nil ? .price : .rate
     return row
   }
@@ -408,7 +426,7 @@ final class HoldingsBook {
   /// A balance, for its details: in one account, or (0) across them.
   func balance(account: Int, currency: String) -> HoldingsRow? {
     let balances = cash.filter { $0.currency == currency && (account == 0 || $0.accountId == account) }
-    return account == 0 ? merged(balances).first : balances.first.map { row($0) }
+    return (account == 0 ? merged(balances) : balances).first.map { row($0) }
   }
 }
 
