@@ -170,6 +170,7 @@ struct RoomSheet: View {
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focus: Field?
   private static let currentYear = Calendar.current.component(.year, from: .now)
+  private var privacy: Bool { model.status?.privacy ?? false }
   private var saved: ContributionRoom? { model.desktop?.room.first { $0.accountType == draft.type } }
   private var years: [Int] {
     Array(stride(from: Self.currentYear, through: min(ContributionRoom.firstYear(draft.type), draft.year), by: -1))
@@ -213,7 +214,7 @@ struct RoomSheet: View {
     guard let saved else {
       return String(localized: "It's in CRA My Account and on your notice of assessment.")
     }
-    let room = Format.money(saved.startingRoom, "CAD", privacy: model.status?.privacy ?? false)
+    let room = Format.money(saved.startingRoom, "CAD", privacy: privacy)
     return String(localized: "Replaces the room you entered before: \(room) on January 1, \(String(saved.asOfYear)).")
   }
 
@@ -261,11 +262,12 @@ struct RoomSheet: View {
     Task { if await model.perform(args, success: roomSaved) { dismiss() } }
   }
 
-  /// The room saved for the chosen type, so it can be corrected; otherwise this year, blank.
+  /// The room saved for the chosen type, so it can be corrected; blank when there's none, or privacy mode
+  /// hides it.
   private func load() {
     if let saved {
       draft.year = saved.asOfYear
-      draft.amount = NumberInput.editable(saved.startingRoom)
+      draft.amount = privacy ? "" : NumberInput.editable(saved.startingRoom)
     } else {
       draft.year = Self.currentYear
       draft.amount = ""

@@ -424,8 +424,8 @@ even if an entry is edited/deleted, and included in backups. No schema migration
 required. Commands without a request ID keep their existing output and exit behavior.
 
 Privacy mode masks portfolio amounts and quantities, and hides amount-bearing
-charts. Quotes and percentage changes remain visible, and so do Holdings' shares of net worth. CSV and JSON exports
-contain the original data. The portfolio window has light and dark palettes
+charts. Quotes and percentage changes remain visible, and so do Holdings' shares of net worth. The form that
+edits an entry shows the entry's own figures. CSV and JSON exports contain the original data. The portfolio window has light and dark palettes
 (**Settings › Appearance**); the menu bar continues to follow configured Omarchy themes.
 
 Advanced asset definitions, editing a transfer's accounts, symbol, quantity or date,
