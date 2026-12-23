@@ -283,8 +283,8 @@ private func checkReports() throws {
     InvestPlan.self,
     from: Data(
       #"""
-      {"version":1,"demo":true,"base_currency":"CAD","amount":500,"value":1000,"value_after":1500,"targets_total":90,
-      "unassigned":10,"off_target_pct":12.5,"off_target_after_pct":8,"stale":false,"complete":true,
+      {"version":1,"demo":true,"base_currency":"CAD","amount":500,"from_cash":false,"value":1000,"value_after":1500,
+      "targets_total":90,"unassigned":10,"off_target_pct":12.5,"off_target_after_pct":8,"stale":false,"complete":true,
       "rows":[{"bucket":"fixed_income","label":"Fixed Income","value":100,"weight":10,"target":40,"invest":500,
       "value_after":600,"weight_after":40,"drift_after":0}]}
       """#.utf8))
@@ -764,6 +764,12 @@ func checkPerformance(_ data: Data) throws {
   let report = try decoder.decode(PerformanceReport.self, from: data)
   precondition(report.version == PerformanceReport.supportedVersion && report.demo == true && !report.points.isEmpty)
   precondition(report.notes.allSatisfy { !$0.localized().isEmpty })
+  let figures = PerformanceFigures(report)
+  precondition(figures.lines.worth.count == report.points.count && figures.measures.count == 4)
+  if let statement = report.statement {
+    let lines = statement.lines(report.baseCurrency, privacy: false)
+    precondition(abs(lines.reduce(0) { $0 + $1.amount } - statement.value) < 0.005)
+  }
 }
 
 func checkPlan(_ data: Data) throws {
@@ -787,4 +793,5 @@ func checkModels(demo: Data, full: Data) throws {
   try checkTypedEntries(full)
   checkDates()
   checkValueLine()
+  try checkPerformanceFigures()
 }

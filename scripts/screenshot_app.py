@@ -17,9 +17,9 @@ own minimum size, and a window can't grow past the screen. On a small screen (a 
 The ledger is fictional and lives in a scratch folder: three accounts, eleven positions in CAD
 and USD, a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
 allocation targets, a watchlist and alerts (one fired). OTHER_LEDGERS are smaller ones, shown on
-Overview: an empty one, one on its first day and one with problems to put right. They are seeded
-through an in-process fake of Yahoo, so nothing is fetched, and the prices they save are stamped as
-just fetched before each launch. The app itself must not reach the network either:
+Overview, Performance and Allocation: an empty one, one on its first day and one with problems to put
+right. They are seeded through an in-process fake of Yahoo, so nothing is fetched, and the prices they
+save are stamped as just fetched before each launch. The app itself must not reach the network either:
 
 - `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
   refresh (`desktop snapshot --fresh`, with any other options) into `desktop snapshot --cached`,
@@ -164,15 +164,40 @@ STATES = [
         ["key escape", "hover 0 0"],
         widths=(1200,),
     ),
+    State("performance-pointing", ["workspace Performance", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("performance-6m", ["workspace Performance", "press 6M"], ["press All"], widths=(1200,)),
+    State(
+        "allocation-plan",
+        [
+            "workspace Allocation",
+            'focus "Amount to invest"',
+            "type 5000",
+            'wait-text "Record a buy…"',
+        ],
+        ["key escape"],
+        widths=(800, 1200),
+    ),
+    State("allocation-targets", ["workspace Allocation", 'press "Change targets…"'], ["press Cancel"], sheet=True),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
 ]
 # The same on other ledgers (`seed_empty`, …), each in a launch of its own.
 OTHER_LEDGERS = {
-    "empty": State("first-run", ['press "Not now"'], []),
-    "new": State("first-day", ["workspace Overview"], []),
-    "problems": State("problems", ["workspace Overview"], []),
+    "empty": [
+        State("first-run", ['press "Not now"'], []),
+        State("first-run-performance", ["workspace Performance"], []),
+        State("first-run-allocation", ["workspace Allocation"], []),
+    ],
+    "new": [
+        State("first-day", ["workspace Overview"], []),
+        State("first-day-performance", ["workspace Performance"], []),
+        State("first-day-allocation", ["workspace Allocation"], []),
+    ],
+    "problems": [
+        State("problems", ["workspace Overview"], []),
+        State("problems-performance", ["workspace Performance"], []),
+    ],
 }
 
 
@@ -542,9 +567,9 @@ def shoot(
         seed(data, config)
         # Which appearance, ledger, sizes, workspaces and states each launch is for.
         runs = [(appearance, data, sizes, WORKSPACES, STATES) for appearance in appearances]
-        for name, state in OTHER_LEDGERS.items():
+        for name, states in OTHER_LEDGERS.items():
             seed_other(name, scratch / name, config)
-            runs.append((appearances[0], scratch / name, sizes[1:2] or sizes, [], [state]))
+            runs.append((appearances[0], scratch / name, sizes[1:2] or sizes, [], states))
         providers = {folder: provider_status(folder) for _, folder, *_ in runs}
         print(f"Seeded the fictional ledgers in {time.monotonic() - started:.1f} s", flush=True)
         feed = scratch / "update-feed.json"  # the update check reads this instead of GitHub

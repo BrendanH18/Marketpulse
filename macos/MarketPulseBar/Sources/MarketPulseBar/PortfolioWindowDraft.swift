@@ -6,6 +6,8 @@ enum Place: Equatable {
   case workspace(Workspace)
   /// A security in Holdings, by symbol, with its details.
   case holding(String)
+  /// The holdings of an asset class, by its `AssetClassOption` key.
+  case assetClass(String)
   case account(Int)
   /// An entry in Activity.
   case transaction(Int)
@@ -64,6 +66,10 @@ final class PortfolioWindowDraft: ObservableObject {
     case .holding(let symbol):
       accountFilter = 0
       holdings.show(symbol: symbol)
+      section = .holdings
+    case .assetClass(let key):
+      accountFilter = 0
+      holdings.show(assetClass: key)
       section = .holdings
     case .account(let id):
       accounts.selection = id

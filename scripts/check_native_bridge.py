@@ -371,6 +371,8 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
         "Localization",
         "ValueLineGeometry",
         "ValueLineWords",
+        "PerformanceFigures",
+        "AllocationFigures",
     )
     subprocess.run(
         [
@@ -378,6 +380,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
             *(str(sources / f"{name}.swift") for name in models),
             str(root / "scripts/check_native_models.swift"),
             str(root / "scripts/check_native_value_line.swift"),
+            str(root / "scripts/check_native_performance.swift"),
             str(root / "scripts/check_native_bridge.swift"),
             "-o",
             str(binary),

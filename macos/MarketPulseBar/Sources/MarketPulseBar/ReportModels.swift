@@ -442,6 +442,8 @@ struct InvestPlan: Decodable {
   let demo: Bool?
   let baseCurrency: String
   let amount: Double
+  /// The money is cash already held, so the value stays the same.
+  let fromCash: Bool
   let value: Double
   let valueAfter: Double
   let targetsTotal: Double

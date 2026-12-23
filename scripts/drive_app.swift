@@ -16,6 +16,7 @@ import ApplicationServices
 //   drive_app <pid> choose <control> <item>   open this control's menu and choose an item from it
 //   drive_app <pid> key <name>                type a key into the app: down, up, left, right, home, end,
 //                                             space, return, escape, or find (⌘F)
+//   drive_app <pid> focus <label>             put the keyboard's focus on the field with this label
 //   drive_app <pid> type <text>               type text into the field with the keyboard's focus
 //   drive_app <pid> hover <x> <y>             move the pointer over the portfolio window, to a place given in
 //                                             percent of its width and height
@@ -299,6 +300,13 @@ case "key":
   guard let code = keys[argument] else { usage() }
   strike(app, pid, code) { if argument == "find" { $0.flags = .maskCommand } }
   print("Typed \(argument)")
+case "focus":
+  let field = waitFor(app, "an enabled \"\(argument)\" field") {
+    controls(app, matching: { $0 == argument }).first(where: isEnabled)
+  }
+  let result = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+  if result != .success { fail(app, "Focusing \"\(argument)\" failed (AXError \(result.rawValue)).") }
+  print("Focused \"\(argument)\"")
 case "type":
   for character in argument { type(app, pid, character) }
   print("Typed \"\(argument)\"")

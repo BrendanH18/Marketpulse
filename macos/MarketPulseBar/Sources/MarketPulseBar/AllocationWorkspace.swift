@@ -1,123 +1,271 @@
 import SwiftUI
 
-final class AllocationDraft: ObservableObject {}
-
-private enum AllocationColumn { case name, now, target, drift, suggestion }
-
-/// The asset-class mix against the user's targets (`marketpulse allocation`). Suggestions only.
+/// The mix by asset class against the targets, and where new money would go (`marketpulse allocation`).
+/// Suggestions only.
 struct AllocationWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
-  @ObservedObject var draft: AllocationDraft
+  /// The versions of the ledger and the prices, which a plan is worked out again for.
+  let ledger: Int
+  let values: Int
+  /// Not observed: for actions only.
+  let model: StatusModel
+  let draft: AllocationDraft
   let setTargets: () -> Void
-  let showHoldings: () -> Void
+  let show: (Place) -> Void
+  let record: (TransactionEntry) -> Void
   private var s: StatusPayload { payload.status }
-  private var rows: [RebalanceRow] { payload.rebalance ?? [] }
 
   var body: some View {
+    let rows = payload.rebalance ?? []
     LedgerPage {
       if payload.targets == nil {
         EmptyLine(String(localized: "This version of the engine doesn't report allocation targets."))
+      } else if s.privacy {
+        EmptyLine(String(localized: "Allocation hidden in privacy mode")) {
+          if !rows.isEmpty { changeTargets }
+        }
       } else if rows.isEmpty {
-        EmptyLine(
+        withoutTargets
+      } else {
+        VStack(alignment: .leading, spacing: 20) {
+          lead(rows)
+          if rows.fitBars { bars(rows) }
+        }
+        ClassTable(rows: rows, complete: s.netWorth != nil, base: s.base, width: width - 2 * Studio.margin, show: show)
+        InvestPlanner(
+          classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin, ledger: ledger, values: values,
+          model: model, draft: draft, record: record)
+        LedgerNote(
           String(
             localized:
-              "Give each asset class a target percentage, and MarketPulse shows how far your portfolio is from it.")
-        ) {
-          Button("Set targets…", action: setTargets).prominentButton().needsEditing()
-        }
-      } else {
-        if !s.privacy && barsFit { bars }
-        LedgerSection(String(localized: "Against your targets")) {
-          if s.privacy {
-            EmptyLine(String(localized: "Allocation hidden in privacy mode"))
-          } else {
-            table
-            if !barsFit {
-              LedgerNote(
-                String(
-                  localized:
-                    "Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio."
-                ))
-            }
-          }
-          LedgerNote(
-            String(
-              localized:
-                "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings."
-            ))
-          Button("Show Holdings", action: showHoldings).padding(.top, 12)
-        } trailing: {
-          HStack(spacing: 12) {
-            Text("Allocated: \(shownPercent(payload.targets?.map(\.weight).reduce(0, +) ?? 0))")
-            Button("Change targets…", action: setTargets).foregroundStyle(Studio.text).needsEditing()
-          }
-        }
+              "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings."
+          ))
       }
     }
   }
 
+  private var changeTargets: some View {
+    Button("Change targets…", action: setTargets).linkButton().needsEditing()
+  }
+
+  /// How far off, as the page's one large figure, and what that means.
+  private func lead(_ rows: [RebalanceRow]) -> some View {
+    let off = OffTarget(rows)
+    let figure =
+      rows.holdNothing
+      ? "—" : off.isNone ? String(localized: "On target") : String(localized: "\(off.points) points off")
+    return HStack(alignment: .firstTextBaseline, spacing: 20) {
+      LedgerFigure(title: String(localized: "Against your targets"), value: figure) {
+        if rows.holdNothing {
+          Text("Nothing is held in any class yet.").foregroundStyle(Studio.muted)
+        } else if rows.targeted < 99.95 {
+          let (total, rest) = (percent(rows.targeted), percent(100 - rows.targeted))
+          Text("Your targets add up to \(total). The other \(rest) has none.").foregroundStyle(Studio.muted)
+        } else if !off.isNone {
+          Text("\(off.share) of your portfolio would have to move to another class to match them.")
+            .foregroundStyle(Studio.muted)
+        }
+      }
+      Spacer(minLength: 0)
+      changeTargets
+    }
+  }
+
+  private func percent(_ value: Double) -> String {
+    (value / 100).formatted(.percent.precision(.fractionLength(0...1)))
+  }
+
   /// The mix now over the mix aimed for, on one scale.
-  private var bars: some View {
+  private func bars(_ rows: [RebalanceRow]) -> some View {
     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
       GridRow {
         Text("Now")
-        ClassBar(parts: rows.map { .init(id: $0.bucket, share: $0.weight) }, height: 16)
+        ClassBar(parts: rows.map { .init(id: $0.bucket, share: $0.weight) }, height: 20)
       }
       GridRow {
         Text("Target")
-        ClassBar(parts: rows.map { .init(id: $0.bucket, share: $0.target) }, height: 16)
+        ClassBar(parts: rows.map { .init(id: $0.bucket, share: $0.target) }, height: 20)
       }
     }.font(Studio.detail).foregroundStyle(Studio.muted)
   }
 
-  @ViewBuilder private var table: some View {
-    let columns = LedgerColumns<AllocationColumn>(
-      [
-        .text(.name, String(localized: "Class")),
-        .figure(.now, String(localized: "Now"), width: 64),
-        .figure(.target, String(localized: "Target"), width: 64),
-        .figure(.drift, String(localized: "Drift"), width: 84),
-        .figure(.suggestion, String(localized: "To reach the target"), width: 140),
-      ], in: width - 2 * Studio.margin)
-    LedgerHeader(columns).padding(.top, 8)
-    ForEach(rows) { row in
-      LedgerRow(columns) { column in
-        switch column {
-        case .name:
-          HStack(spacing: 8) {
-            ClassSwatch(row.bucket)
-            LedgerCell(row.localizedLabel)
-          }
-        case .now: LedgerCell(shownPercent(row.weight))
-        case .target: LedgerCell(row.target > 0 ? shownPercent(row.target) : "—", tint: Studio.muted)
-        case .drift: LedgerCell(drift(row.drift))
-        case .suggestion: LedgerCell(suggestion(row))
-        }
+  // MARK: Without targets
+
+  @ViewBuilder private var withoutTargets: some View {
+    let ask = String(
+      localized:
+        "Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go."
+    )
+    if payload.allocation.isEmpty {
+      EmptyLine(ask) { chooseTargets }
+    } else {
+      MixTable(mix: payload.allocation, complete: s.netWorth != nil, base: s.base, show: show)
+      LedgerSection(String(localized: "Put new money to work")) {
+        EmptyLine(ask) { chooseTargets }
       }
     }
   }
 
-  /// Bars stand for shares of a positive whole. A negative balance (overdrawn cash, a margin loan)
-  /// puts a class below 0% and others above 100%, or leaves nothing positive to share, and a bar
-  /// held to 0–100% would hide that drift: then the bars are left out and the numbers stand alone.
-  /// Nothing held at all still draws them, empty, against the targets. The tolerance absorbs
-  /// rounding left in a cash balance.
-  private var barsFit: Bool {
-    if rows.allSatisfy({ abs($0.value) < 0.005 }) { return true }
-    return rows.map(\.value).reduce(0, +) > 0 && rows.allSatisfy { (-0.05...100.05).contains($0.weight) }
+  private var chooseTargets: some View {
+    Button("Set targets…", action: setTargets).prominentButton().needsEditing()
   }
-  /// Percentage points, signed: "+2.5 pts".
-  private func drift(_ value: Double) -> String {
-    let points = value.formatted(
-      .number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
-    return String(localized: "\(points) pts")
+}
+
+/// An asset class at the start of a row, after its colour.
+struct ClassCell: View {
+  let key: String
+  let name: String
+  var detail: String?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      ClassSwatch(key)
+      LedgerCell(name, detail: detail)
+    }
   }
+}
+
+/// A class's row, which opens its holdings when there are any.
+private struct ClassLink<Row: View>: View {
+  let bucket: String
+  let held: Bool
+  let show: (Place) -> Void
+  @ViewBuilder let row: Row
+
+  var body: some View {
+    if held {
+      LedgerLink(String(localized: "Show in Holdings")) {
+        show(.assetClass(bucket))
+      } row: {
+        row
+      }
+    } else {
+      row
+    }
+  }
+}
+
+/// Under a total that isn't the whole net worth.
+private struct IncompleteNote: View {
+  var body: some View {
+    LedgerNote(String(localized: "What has no price or no exchange rate isn't counted here."))
+  }
+}
+
+// MARK: - Against the targets
+
+private struct ClassTable: View {
+  private enum Column { case name, value, now, target, drift, suggestion }
+  let rows: [RebalanceRow]
+  /// Everything held has a price, so the classes add up to the net worth.
+  let complete: Bool
+  let base: String
+  let width: CGFloat
+  let show: (Place) -> Void
+
+  var body: some View {
+    let total = Format.money(rows.reduce(0) { $0 + $1.value }, base, privacy: false)
+    let columns = LedgerColumns<Column>(
+      [
+        .text(.name, String(localized: "Asset class")),
+        .figure(.value, String(localized: "Value"), fitting: rows.map(value) + [total]),
+        .figure(.now, String(localized: "Now"), width: 64),
+        .figure(.target, String(localized: "Target"), width: 64),
+        .figure(.drift, String(localized: "Off target"), width: 84),
+        .figure(.suggestion, String(localized: "To reach the target"), fitting: rows.map(suggestion)),
+      ], in: width, text: 130, dropping: [.value])
+    let folded = !columns.contains(.value)
+    LedgerSection(String(localized: "Asset class"), columns: columns) {
+      ForEach(rows) { row in
+        ClassLink(bucket: row.bucket, held: abs(row.value) >= 0.005, show: show) {
+          LedgerRow(columns) { column in
+            switch column {
+            case .name: ClassCell(key: row.bucket, name: row.localizedLabel, detail: folded ? value(row) : nil)
+            case .value: LedgerCell(value(row))
+            case .now: LedgerCell(shownPercent(row.weight))
+            case .target:
+              row.target > 0
+                ? LedgerCell(shownPercent(row.target)) : LedgerCell(String(localized: "None"), tint: Studio.muted)
+            case .drift: LedgerCell(OffTarget.signed(row.drift))
+            case .suggestion: LedgerCell(suggestion(row))
+            }
+          }
+        }
+      }
+      LedgerTotalRow(columns) { column in
+        switch column {
+        case .name:
+          LedgerCell(
+            complete ? String(localized: "Net worth") : String(localized: "Total"), detail: folded ? total : nil)
+        case .value: LedgerCell(total)
+        case .now: LedgerCell(shownPercent(rows.reduce(0) { $0 + $1.weight }))
+        case .target: LedgerCell(shownPercent(rows.targeted))
+        case .drift, .suggestion: LedgerCell("")
+        }
+      }
+      if !complete { IncompleteNote() }
+      if !rows.fitBars {
+        LedgerNote(
+          String(
+            localized:
+              "Bars are left out while a negative balance, such as overdrawn cash, makes a class's share negative or more than the whole portfolio."
+          ))
+      }
+    }
+  }
+
+  private func value(_ row: RebalanceRow) -> String { Format.money(row.value, base, privacy: false) }
+
   /// The amount to buy or sell, or nothing once it's within a rounding error.
   private func suggestion(_ row: RebalanceRow) -> String {
-    if s.privacy { return Format.mask }
     if abs(row.delta) < 1 { return String(localized: "On target") }
-    let amount = Format.money(abs(row.delta), s.base, privacy: false, decimals: 0)
+    let amount = Format.money(abs(row.delta), base, privacy: false, decimals: 0)
     return row.delta > 0 ? String(localized: "Add \(amount)") : String(localized: "Reduce by \(amount)")
+  }
+}
+
+// MARK: - The mix alone
+
+private struct MixTable: View {
+  private enum Column { case name, value, share }
+  let mix: [AllocationBucket]
+  let complete: Bool
+  let base: String
+  let show: (Place) -> Void
+
+  var body: some View {
+    let total = Format.money(mix.reduce(0) { $0 + $1.value }, base, privacy: false)
+    let values = mix.map { Format.money($0.value, base, privacy: false) }
+    let columns = LedgerColumns<Column>([
+      .text(.name, String(localized: "Asset class")),
+      .figure(.value, String(localized: "Value"), fitting: values + [total]),
+      .figure(.share, String(localized: "Share"), width: 72),
+    ])
+    let drawn = mix.allSatisfy { (-0.05...100.05).contains($0.weight) }
+    VStack(alignment: .leading, spacing: 20) {
+      if drawn { ClassBar(parts: mix.map { .init(id: $0.key, share: $0.weight) }, height: 20) }
+      LedgerSection(String(localized: "Asset class"), columns: columns) {
+        ForEach(Array(zip(mix, values)), id: \.0.key) { row, value in
+          ClassLink(bucket: row.key, held: true, show: show) {
+            LedgerRow(columns) { column in
+              switch column {
+              case .name: ClassCell(key: row.key, name: row.localizedLabel)
+              case .value: LedgerCell(value)
+              case .share: LedgerCell(shownPercent(row.weight))
+              }
+            }
+          }
+        }
+        LedgerTotalRow(columns) { column in
+          switch column {
+          case .name: LedgerCell(complete ? String(localized: "Net worth") : String(localized: "Total"))
+          case .value: LedgerCell(total)
+          case .share: LedgerCell(shownPercent(mix.reduce(0) { $0 + $1.weight }))
+          }
+        }
+        if !complete { IncompleteNote() }
+      }
+    }
   }
 }
