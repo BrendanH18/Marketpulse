@@ -128,7 +128,8 @@ struct PortfolioWindow: View {
       .background(Studio.background)
       .inspector(isPresented: detailsShown) {
         detailsPanel.foregroundStyle(Studio.text).background(Studio.background)
-          .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+          // No narrower than its buttons, and than it opens: SwiftUI opens it again at its narrowest.
+          .inspectorColumnWidth(min: 300, ideal: 300, max: 380)
       }
       .modifier(WindowTitle(model: model, section: section))
       .toolbar { toolbar }
@@ -197,6 +198,7 @@ struct PortfolioWindow: View {
         toggleDetails: toggleDetails)
     )
     .onChange(of: detailsShowing, initial: true) { _, showing in model.menu.show(details: showing) }
+    .onChange(of: detailsShown.wrappedValue) { _, shown in if !shown { draft.detailsClosing = true } }
   }
 
   /// Shows a requested welcome, or leaves the request pending until the open sheet closes:
@@ -288,8 +290,14 @@ struct PortfolioWindow: View {
   private var detailsShown: Binding<Bool> {
     Binding(
       get: { draft.wide && draft.hasDetails == true && showsDetails },
-      // False when the panel is dragged shut, but also when it closes because nothing is selected.
-      set: { if draft.wide && draft.hasDetails == true { showsDetails = $0 } })
+      // Where the panel ended up, once it has stopped moving. False is for one that was dragged shut, but also
+      // for one that closed with its selection, and by then something else can be selected: that one opens again.
+      set: { shown in
+        let closing = draft.detailsClosing
+        draft.detailsClosing = false
+        guard draft.wide && draft.hasDetails == true else { return }
+        if closing && !shown { draft.objectWillChange.send() } else { showsDetails = shown }
+      })
   }
 
   /// For the View menu and the palette: nil while there's nothing to show the details of.

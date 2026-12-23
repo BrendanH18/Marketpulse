@@ -25,6 +25,8 @@ final class PortfolioWindowDraft: ObservableObject {
   @Published var accountFilter = 0
   /// The window has room for a details panel beside a workspace. Below that, details are a sheet.
   @Published var wide = true
+  /// The details panel is sliding shut because nothing is selected, or was hidden: nobody dragged it.
+  var detailsClosing = false
   let detail = DetailMetrics()
   let palette = PaletteDraft()
 

@@ -199,6 +199,7 @@ private struct PalettePanel: View {
         .onKeyPress(.tab) { .handled }
         .onSubmit { if let item = palette.selected { run(item) } }
         .onExitCommand { palette.close() }
+        .modifier(FieldHeight(23))
     }
     .padding(.horizontal, 22).frame(height: Self.fieldHeight)
     .onAppear { DispatchQueue.main.async { focused = true } }

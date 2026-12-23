@@ -352,6 +352,39 @@ struct FilterBar<Filters: View, Trailing: View>: View {
   }
 }
 
+/// Makes a plain text field again when it isn't about as high as its font needs. On macOS 26, SwiftUI gives one
+/// in every hundred or so the height of another in the window, such as the palette's: its text was cut off, or
+/// it pushed down what's under it.
+struct FieldHeight: ViewModifier {
+  private final class Field: ObservableObject {
+    @Published var attempts = 0
+    var wrong = false
+  }
+  @StateObject private var field = Field()
+  let height: CGFloat
+
+  init(_ height: CGFloat) { self.height = height }
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: Bool.self) {
+        abs($0.size.height - height) > 4
+      } action: { wrong in
+        field.wrong = wrong
+        // Never for long, should another version of macOS have heights of its own.
+        if wrong && field.attempts < 5 { makeAgain() }
+      }
+      .id(field.attempts)
+  }
+
+  /// Waits longer each time: made again at once, a field can get the same wrong height.
+  private func makeAgain() {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(field.attempts)) {
+      if field.wrong { field.attempts += 1 }
+    }
+  }
+}
+
 /// The search field of a workspace's filter row. ⌘F goes to it, and Escape clears it, then leaves it.
 struct LedgerSearchField: View {
   let prompt: String
@@ -369,6 +402,7 @@ struct LedgerSearchField: View {
         .onExitCommand {
           if text.isEmpty { focused = false } else { text = "" }
         }
+        .modifier(FieldHeight(16))
       if !text.isEmpty {
         Button {
           text = ""
