@@ -13,7 +13,11 @@ import ApplicationServices
 //   drive_app <pid> select <text>             select the first table row that shows or reads this text, and
 //                                             put the keyboard's focus on its table
 //   drive_app <pid> deselect <text>           take the selection off that row
-//   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape
+//   drive_app <pid> key <name>                type a key into the app: down, up, left, right, home, end,
+//                                             space, return, escape
+//   drive_app <pid> hover <x> <y>             move the pointer over the portfolio window, to a place given in
+//                                             percent of its width and height
+//   drive_app <pid> click <x> <y>             ... and click there
 //   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
@@ -218,10 +222,12 @@ let app = AXUIElementCreateApplication(pid)
 let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
-let keys: [String: CGKeyCode] = ["down": 125, "up": 126, "space": 49, "return": 36, "escape": 53]
+let keys: [String: CGKeyCode] = [
+  "down": 125, "up": 126, "left": 123, "right": 124, "home": 115, "end": 119, "space": 49, "return": 36, "escape": 53,
+]
 let counts = [
   "menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2, "screen": 0..<1,
-  "display": 2..<3,
+  "display": 2..<3, "hover": 2..<3, "click": 2..<3,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
@@ -267,6 +273,19 @@ case "key":
     Thread.sleep(forTimeInterval: 0.1)
   }
   print("Typed \(argument)")
+case "hover", "click":
+  guard let across = Double(rest[0]), let down = Double(rest[1]) else { usage() }
+  let bounds = waitFor(app, "the portfolio window") { portfolioWindow(app).flatMap(frame) }
+  let place = CGPoint(x: bounds.minX + bounds.width * across / 100, y: bounds.minY + bounds.height * down / 100)
+  // In two steps, as a pointer arrives: a view can miss a move that starts inside it.
+  var events: [(CGEventType, CGPoint)] = [(.mouseMoved, CGPoint(x: place.x - 3, y: place.y)), (.mouseMoved, place)]
+  if command == "click" { events += [(.leftMouseDown, place), (.leftMouseUp, place)] }
+  for (type, point) in events {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.1)
+  }
+  print("\(command == "click" ? "Clicked" : "Pointed") at \(Int(place.x)),\(Int(place.y))")
 case "selected":
   let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
   print(selected.map(spoken).joined(separator: "\n"))

@@ -16,9 +16,10 @@ own minimum size, and a window can't grow past the screen. On a small screen (a 
 
 The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
 a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
-allocation targets, a watchlist and alerts (one fired). It is seeded through an in-process fake
-of Yahoo, so nothing is fetched, and the prices it saves are stamped as just fetched before each
-launch. The app itself must not reach the network either:
+allocation targets, a watchlist and alerts (one fired). OTHER_LEDGERS are smaller ones, shown on
+Overview: an empty one, one on its first day and one with problems to put right. They are seeded
+through an in-process fake of Yahoo, so nothing is fetched, and the prices they save are stamped as
+just fetched before each launch. The app itself must not reach the network either:
 
 - `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
   refresh (`desktop snapshot --fresh`, with any other options) into `desktop snapshot --cached`,
@@ -130,10 +131,23 @@ STATES = [
         sheet=True,
         widths=(800,),
     ),
+    State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State(
+        "overview-keyboard",
+        ["workspace Overview", "click 90 30", "key left", "key left"],
+        ["key escape", "hover 0 0"],
+        widths=(1200,),
+    ),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
 ]
+# The same on other ledgers (`seed_empty`, …), each in a launch of its own.
+OTHER_LEDGERS = {
+    "empty": State("first-run", ['press "Not now"'], []),
+    "new": State("first-day", ["workspace Overview"], []),
+    "problems": State("problems", ["workspace Overview"], []),
+}
 
 
 def trading_days(today: date) -> list[date]:
@@ -332,6 +346,47 @@ def seed(data: Path, config_path: Path) -> None:
         store.close()
 
 
+def seed_other(name: str, data: Path, config_path: Path) -> None:
+    """One of OTHER_LEDGERS: nothing at all, a portfolio on its first day, or one with things to put right."""
+    today = date.today()
+    history = price_history(today)
+    data.mkdir(mode=0o700, parents=True)
+    config = Config.load(config_path)
+    store = Store(data / "marketpulse.db")
+    try:
+        if name == "empty":
+            return
+        days = 0 if name == "new" else 60
+        start = (today - timedelta(days=days)).isoformat()
+        tfsa = store.add_account(
+            Account(name="Everyday TFSA", type=AccountType.TFSA, institution="Wealthsimple", track_cash=True)
+        ).saved_id
+        price = history["XEQT.TO"][max(d for d in history["XEQT.TO"] if d <= start)]
+        entries = [
+            Transaction(tfsa, TxnType.DEPOSIT, start, amount=7000),
+            Transaction(tfsa, TxnType.BUY, start, "XEQT.TO", 190, price),
+        ]
+        if name == "problems":
+            # Overdrawn, over its room, a sale of more than is held, and deposits to an account whose cash
+            # isn't tracked, so what was put in isn't known.
+            other = store.add_account(Account(name="Fictional Margin", type=AccountType.MARGIN)).saved_id
+            entries += [
+                Transaction(tfsa, TxnType.BUY, start, "VFV.TO", 12, 130),
+                Transaction(other, TxnType.DEPOSIT, start, amount=2500),
+                Transaction(other, TxnType.BUY, start, "RY.TO", 10, 170),
+                Transaction(other, TxnType.SELL, (today - timedelta(days=20)).isoformat(), "ENB.TO", 5, 60),
+            ]
+            store.set_room("TFSA", today.year, 5000)
+            store.add_alert(Alert(symbol="RY.TO", condition="above", threshold=100))
+        store.add_transactions(entries)
+        tracker = Tracker(store, MarketData(transport=FakeYahoo(history), store=store), config)
+        if days:
+            tracker.backfill()
+        run_cycle(tracker, fresh=True, notify=False, trigger=TRIGGER_APP)
+    finally:
+        store.close()
+
+
 def restamp(data: Path, providers: str) -> None:
     """Mark the saved prices as just fetched, so the app shows them as current, not cached, and put
     back the quote provider's status from the seeding (`providers`), as of now. A Tax report on the
@@ -455,8 +510,13 @@ def shoot(
         data, config = scratch / "data", scratch / "config.toml"
         started = time.monotonic()
         seed(data, config)
-        providers = provider_status(data)
-        print(f"Seeded the fictional ledger in {time.monotonic() - started:.1f} s", flush=True)
+        # Which appearance, ledger, sizes, workspaces and states each launch is for.
+        runs = [(appearance, data, sizes, WORKSPACES, STATES) for appearance in appearances]
+        for name, state in OTHER_LEDGERS.items():
+            seed_other(name, scratch / name, config)
+            runs.append((appearances[0], scratch / name, sizes[1:2] or sizes, [], [state]))
+        providers = {folder: provider_status(folder) for _, folder, *_ in runs}
+        print(f"Seeded the fictional ledgers in {time.monotonic() - started:.1f} s", flush=True)
         feed = scratch / "update-feed.json"  # the update check reads this instead of GitHub
         feed.write_text(json.dumps({"tag_name": f"v{__version__}", "prerelease": False, "draft": False}))
         wrapper = scratch / "marketpulse"
@@ -476,7 +536,6 @@ def shoot(
         env = {
             "PATH": "/usr/bin:/bin",
             "HOME": os.environ["HOME"],
-            "MARKETPULSE_DATA": str(data),
             "MARKETPULSE_CONFIG": str(config),
             "MARKETPULSE_UPDATE_FEED": str(feed),
             "MARKETPULSE_CLI": str(wrapper),
@@ -498,38 +557,38 @@ def shoot(
                 before = m.group(1) if (m := re.search(r"was (\d+x\d+)", switched)) else ""
                 print(switched, flush=True)
             print(screen.drive("screen", check=False), flush=True)
-            for appearance in appearances:
+            for appearance, folder, asked, workspaces, states in runs:
                 # A clean slate each launch: no remembered window frame, this appearance, no update check.
                 run("defaults", "delete", BUNDLE_ID, check=False, capture_output=True)
                 run("defaults", "write", BUNDLE_ID, "appearance", "-string", appearance)
                 run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
-                restamp(data, providers)
+                restamp(folder, providers[folder])
                 # With Canadian number formats, and scroll bars that show only while scrolling, as on a Mac
                 # with a trackpad, for this process only.
                 command = [str(binary), "-AppleLanguages", f"({language})", "-AppleLocale", f"{language}_CA"]
                 command += ["-AppleShowScrollBars", "WhenScrolling"]
-                process = subprocess.Popen(command, env=env, cwd="/")
+                process = subprocess.Popen(command, env={**env, "MARKETPULSE_DATA": str(folder)}, cwd="/")
                 shooter = Shooter(driver, process.pid, out, debug, french() if language == "fr" else None)
                 try:
                     shooter.settle()  # the window is up
                     wait_for_backend(quiet=1.0)  # and has shown the ledger, then refreshed
-                    for size in sizes:
+                    for size in asked:
                         width, height = size.split("x")
                         got = shooter.drive("resize", width, height).splitlines()[-1]
                         window = m.group(1) if (m := re.search(r"(\d+x\d+)", got)) else "?"
                         print(f"{appearance} {size}: {got}", flush=True)
                         meta = {"appearance": appearance, "asked": size, "window": window}
-                        for workspace in WORKSPACES:
+                        for workspace in workspaces:
                             shooter.drive("workspace", workspace)
                             note = shooter.settle()
                             name = f"{appearance}-{width}-{workspace.lower()}"
                             shooter.capture(name, "", note, view=workspace, **meta)
                             if debug and workspace == WORKSPACES[0]:
                                 run("screencapture", "-x", out / f"debug-screen-{appearance}-{width}.png")
-                        for state in STATES:
-                            if int(width) not in (state.widths or (int(sizes[-1].split("x")[0]),)):
+                        for state in states:
+                            if int(width) not in (state.widths or (int(asked[-1].split("x")[0]),)):
                                 continue
                             name = f"{appearance}-{width}-{state.name}"
                             try:
