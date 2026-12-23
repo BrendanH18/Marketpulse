@@ -76,6 +76,27 @@ extension DesktopPayload {
   }
 }
 
+extension ContributionRoom {
+  /// The room there was before any of it was used: "$14,000.00 on Jan 1, 2025 + $7,000.00 of new limits". With
+  /// `used`, less what was, so that it comes to what's left.
+  func words(privacy: Bool, used: Bool = false, locale: Locale = .current) -> String {
+    func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: privacy) }
+    let day = shownDay("\(asOfYear)-01-01", locale: locale)
+    var words = String(localized: "\(money(startingRoom)) on \(day)")
+    if let newLimits, newLimits > 0 { words += " + " + String(localized: "\(money(newLimits)) of new limits") }
+    if let back = withdrawalsAddedBack, back > 0 {
+      words += " + " + String(localized: "\(money(back)) of withdrawals added back")
+    }
+    if let forfeited, forfeited > 0.005 {
+      words += " − " + String(localized: "\(money(forfeited)) above the plan's limits")
+    }
+    if used, let contributions, contributions > 0 {
+      words += " − " + String(localized: "\(money(contributions)) contributed")
+    }
+    return words
+  }
+}
+
 /// The sum of some rows of the Holdings table, in the base currency.
 struct HoldingsTotal: Equatable {
   var value = 0.0

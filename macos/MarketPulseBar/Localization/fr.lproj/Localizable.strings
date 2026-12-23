@@ -205,11 +205,6 @@
 "Collapsed" = "Réduit";
 "Expanded" = "Développé";
 "Confirm the figures against CRA My Account before contributing." = "Vérifiez les montants dans Mon dossier de l’ARC avant de cotiser.";
-"%@ on January 1, %@" = "%@ au 1er janvier %@";
-"+ %@ new room" = "+ %@ de nouveaux droits";
-"+ %@ withdrawals added back" = "+ %@ de retraits rajoutés";
-"− %@ contributed" = "− %@ cotisés";
-"− %@ above the FHSA limits" = "− %@ au-delà des plafonds du CELIAPP";
 "Before year end" = "Avant la fin de l’année";
 "Couldn't work out what selling today would do. It needs today's prices; Recalculate to try again." = "Impossible d’estimer l’effet d’une vente aujourd’hui, qui exige les cours du jour. Recalculez pour réessayer.";
 "Last day to sell for %@: %@" = "Dernier jour de vente pour %@ : %@";
@@ -1176,9 +1171,10 @@
 "Net worth leaves out what has no price or no exchange rate." = "La valeur nette exclut ce qui n’a pas de cours ou de taux de change.";
 "In Canadian dollars. Deposits to your accounts of each type are subtracted from the room you entered. Check CRA My Account before you contribute." = "En dollars canadiens. Les dépôts dans vos comptes de chaque type sont soustraits des droits que vous avez saisis. Vérifiez Mon dossier de l’ARC avant de cotiser.";
 "%@ at today's rate" = "%@ au taux du jour";
-"%@ of new limits" = "%@ de nouveaux plafonds";
-"%@ withdrawn" = "%@ retirés";
-"%@ over the plan's limits" = "%@ au-delà des plafonds du régime";
+"%@ of new limits" = "%@ de nouveaux droits";
+"%@ of withdrawals added back" = "%@ de retraits rajoutés";
+"%@ contributed" = "%@ cotisés";
+"%@ above the plan's limits" = "%@ au-delà des plafonds du régime";
 "%@ left" = "%@ restants";
 "%@ over-contributed" = "%@ cotisés en trop";
 "%@ used of %@" = "%@ utilisés sur %@";

@@ -187,7 +187,9 @@ struct AccountsWorkspace: View {
         let room = payload.room.first { $0.accountType == type }
         LedgerRow(columns, combined: false, padding: 10) { column in
           switch column {
-          case .plan: LedgerLabel(DesktopAccount.typeLabel(type), detail: from(room, privacy: privacy))
+          case .plan:
+            LedgerLabel(
+              DesktopAccount.typeLabel(type), detail: room?.words(privacy: privacy) ?? String(localized: "Not set yet"))
           case .room:
             if let room { AccountsRoom(room: room, privacy: privacy) }
           case .action:
@@ -204,7 +206,7 @@ struct AccountsWorkspace: View {
       ForEach(payload.room.filter { !ContributionRoom.types.contains($0.accountType) }) { room in
         LedgerRow(columns, combined: false, padding: 10) { column in
           switch column {
-          case .plan: LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: from(room, privacy: privacy))
+          case .plan: LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: room.words(privacy: privacy))
           case .room: AccountsRoom(room: room, privacy: privacy)
           case .action: EmptyView()
           }
@@ -216,20 +218,6 @@ struct AccountsWorkspace: View {
             "In Canadian dollars. Deposits to your accounts of each type are subtracted from the room you entered. Check CRA My Account before you contribute."
         ))
     }
-  }
-
-  /// "$14,000.00 on Jan 1, 2025 + $7,000.00 of new limits": the room there was before any of it was used.
-  private func from(_ room: ContributionRoom?, privacy: Bool) -> String {
-    guard let room else { return String(localized: "Not set yet") }
-    func money(_ value: Double) -> String { Format.money(value, "CAD", privacy: privacy) }
-    var parts = [
-      String(localized: "\(money(room.startingRoom)) on \(shownDay("\(room.asOfYear)-01-01"))")
-    ]
-    if let limits = room.newLimits, limits > 0 { parts.append(String(localized: "\(money(limits)) of new limits")) }
-    if let back = room.withdrawalsAddedBack, back > 0 { parts.append(String(localized: "\(money(back)) withdrawn")) }
-    let sum = parts.joined(separator: " + ")
-    guard let lost = room.forfeited, lost > 0 else { return sum }
-    return sum + " − " + String(localized: "\(money(lost)) over the plan's limits")
   }
 }
 

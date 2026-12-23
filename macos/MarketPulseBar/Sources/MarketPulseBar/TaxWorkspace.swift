@@ -195,7 +195,7 @@ struct TaxWorkspace: View {
       ForEach(tax.room) { room in
         LedgerLine {
           VStack(alignment: .leading, spacing: 3) {
-            LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: working(room, page))
+            LedgerLabel(DesktopAccount.typeLabel(room.accountType), detail: room.words(privacy: page.privacy, used: true))
             ForEach(missing(room), id: \.self) {
               Text(verbatim: $0).font(Studio.detail).foregroundStyle(Studio.caution)
                 .fixedSize(horizontal: false, vertical: true)
@@ -230,20 +230,6 @@ struct TaxWorkspace: View {
           : String(localized: "Exchange rates are missing: \(days.joined(separator: "; "))."))
     }
     return reasons
-  }
-
-  /// "7,000.00 on January 1, 2025 + 7,000.00 new room − 2,000.00 contributed": one term each.
-  private func working(_ r: ContributionRoom, _ page: TaxPage) -> String {
-    func money(_ v: Double) -> String { Format.money(v, "CAD", privacy: page.privacy) }
-    let start = money(r.startingRoom)
-    var terms = [String(localized: "\(start) on January 1, \(String(r.asOfYear))")]
-    if let v = r.newLimits, v > 0 { terms.append(String(localized: "+ \(money(v)) new room")) }
-    if let v = r.withdrawalsAddedBack, v > 0 {
-      terms.append(String(localized: "+ \(money(v)) withdrawals added back"))
-    }
-    if let v = r.contributions, v > 0 { terms.append(String(localized: "− \(money(v)) contributed")) }
-    if let v = r.forfeited, v > 0.005 { terms.append(String(localized: "− \(money(v)) above the FHSA limits")) }
-    return terms.joined(separator: " ")
   }
 }
 
