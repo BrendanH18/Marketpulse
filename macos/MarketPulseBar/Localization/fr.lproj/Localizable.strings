@@ -34,7 +34,6 @@
 "Try again" = "Réessayer";
 "Toggle sidebar" = "Afficher ou masquer la barre latérale";
 "Toggle sidebar (⌃⌘S)" = "Afficher ou masquer la barre latérale (⌃⌘S)";
-"Toggle privacy mode" = "Activer ou désactiver le mode confidentiel";
 "Show amounts" = "Afficher les montants";
 "Hide amounts" = "Masquer les montants";
 "Refresh portfolio (⌘R)" = "Actualiser le portefeuille (⌘R)";
@@ -46,7 +45,7 @@
 "More" = "Plus";
 "Import a CSV" = "Importer un CSV";
 "Search activity" = "Rechercher l’activité";
-"Search holdings" = "Rechercher les positions";
+"Search holdings" = "Rechercher";
 "Saving…" = "Enregistrement…";
 "Demo portfolio" = "Portefeuille de démonstration";
 "Create an account, then record a transaction or import your broker's CSV." = "Créez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
@@ -84,7 +83,6 @@
 "Price" = "Prix";
 "Today" = "Jour";
 "%@ · cached" = "%@ · en cache";
-"Record a valuation…" = "Inscrire une évaluation…";
 "Change asset class…" = "Changer la catégorie d’actif…";
 "This version of the engine doesn't report allocation targets." = "Cette version du moteur ne fournit pas de cibles de répartition.";
 "Give each asset class a target percentage, and MarketPulse shows how far your portfolio is from it." = "Donnez un pourcentage cible à chaque catégorie d’actif, et MarketPulse montre l’écart de votre portefeuille.";
@@ -134,7 +132,6 @@
 "Create alert" = "Créer une alerte";
 "Price alerts" = "Alertes de prix";
 "Watching" = "Surveillée";
-"Income this year" = "Revenus cette année";
 "Monthly income chart" = "Graphique des revenus mensuels";
 "Couldn't work out your capital gains" = "Impossible de calculer vos gains en capital";
 "Try Again" = "Réessayer";
@@ -598,10 +595,9 @@
 
 
 /* ==== Views.swift, StatusModel.swift, PortfolioWindowController.swift, Studio.swift, Accessibility.swift, Models.swift, Services.swift, UpdateCheck.swift ==== */
-/* Views.swift */
+/* Views.swift, MenuBarPopover.swift */
 "Settings…" = "Réglages…";
 "Workspace" = "Espace de travail";
-"Open Portfolio" = "Ouvrir le portefeuille";
 "Record Transaction…" = "Inscrire une opération…";
 "Import CSV…" = "Importer un CSV…";
 "Show Amounts" = "Afficher les montants";
@@ -615,10 +611,8 @@
 "After hours" = "Après la clôture";
 "Market closed" = "Marché fermé";
 "Triggered alerts" = "Alertes déclenchées";
-"Top movers" = "Plus fortes variations";
 "today" = "aujourd’hui";
 "Offline" = "Hors ligne";
-"Unrealized" = "Latent";
 "Offline, cached quotes" = "Hors ligne, cours en cache";
 "Net worth, last 30 days" = "Valeur nette, 30 derniers jours";
 "Refresh" = "Actualiser";
@@ -754,9 +748,6 @@
 "Cash" = "Espèces";
 "Other" = "Autre";
 
-/* Assets (DesktopAsset.summary) */
-"%@ %@ · matures %@" = "%@ %@ · échéance le %@";
-"Valued by you · %@" = "Évalué par vous · %@";
 
 /* Tax (TaxDisposition, TaxExportResult.message) */
 "Archived account" = "Compte archivé";
@@ -887,8 +878,6 @@
 "Start of the range" = "Début de la période";
 
 /* ==== TableSorting.swift, HoldingsWorkspace.swift, ActivityWorkspace.swift ==== */
-"1 without a value, not counted" = "1 sans valeur, non comptée";
-"%lld without a value, not counted" = "%lld sans valeur, non comptées";
 "All types" = "Tous les types";
 "Buys and sells" = "Achats et ventes";
 "Transfers and adjustments" = "Transferts et ajustements";
@@ -995,6 +984,77 @@
 "%@, fallback" = "%@, de secours";
 "Kept on this Mac" = "Conservées sur ce Mac";
 
+/* ==== CommandPalette.swift, CommandPaletteItems.swift, CommandPaletteSearch.swift ==== */
+"Search" = "Rechercher";
+"Find anything" = "Tout rechercher";
+"Find anything (⌘K)" = "Tout rechercher (⌘K)";
+"Find Anything…" = "Tout rechercher…";
+"Search, or type “buy 10 xeqt 35.10”" = "Rechercher, ou taper « acheter 10 xeqt 35,10 »";
+"1 result" = "1 résultat";
+"%lld results" = "%lld résultats";
+"Nothing matches “%@”." = "Aucun résultat pour « %@ ».";
+"Try a symbol, an account or what you want to do." = "Essayez un symbole, un compte ou ce que vous voulez faire.";
+"That isn’t a whole transaction yet." = "Cette opération est encore incomplète.";
+"Try “buy 10 xeqt 35.10” or “deposit 500 in tfsa”." = "Essayez « acheter 10 xeqt 35,10 » ou « dépôt 500 dans celi ».";
+"Recent" = "Récents";
+"Go to" = "Aller à";
+"Do" = "Actions";
+"in %@" = "dans %@";
+"in %lld accounts" = "dans %lld comptes";
+"in Watchlist" = "dans la liste de suivi";
+"no longer held" = "position fermée";
+"Show all in Activity" = "Tout afficher dans Activité";
+"Check it, then save" = "À vérifier, puis à enregistrer";
+"Record a purchase of %@…" = "Inscrire un achat de %@…";
+"Record a sale of %@…" = "Inscrire une vente de %@…";
+"Create an alert for %@…" = "Créer une alerte pour %@…";
+"Record a transaction…" = "Inscrire une opération…";
+"Record a purchase…" = "Inscrire un achat…";
+"Record a sale…" = "Inscrire une vente…";
+"Record a dividend…" = "Inscrire un dividende…";
+"Record a deposit…" = "Inscrire un dépôt…";
+"Record a withdrawal…" = "Inscrire un retrait…";
+"Record interest…" = "Inscrire des intérêts…";
+"Record a fee…" = "Inscrire des frais…";
+"Record a reinvested dividend…" = "Inscrire un dividende réinvesti…";
+"Record a transfer in kind…" = "Inscrire un transfert en nature…";
+"Record a stock split…" = "Inscrire un fractionnement d’actions…";
+"Record a return of capital…" = "Inscrire un remboursement de capital…";
+"Export ledger…" = "Exporter le registre…";
+"Create an alert…" = "Créer une alerte…";
+"Add an account…" = "Ajouter un compte…";
+"Set contribution room…" = "Définir les droits de cotisation…";
+"Add a GIC or bond…" = "Ajouter un CPG ou une obligation…";
+"Add an asset you value yourself…" = "Ajouter un actif évalué par vous…";
+"Show details" = "Afficher les détails";
+"Hide details" = "Masquer les détails";
+"Check for updates…" = "Rechercher des mises à jour…";
+/* A typed entry, one part after the other: "Buy 10 XEQT.TO", "at 35.10", "in Everyday TFSA", "on Nov 5, 2026" */
+"%@ in %@" = "%@ dans %@";
+"%@ on %@" = "%@ le %@";
+"Buy %@" = "Acheter %@";
+"Sell %@" = "Vendre %@";
+"Reinvest %@" = "Réinvestir %@";
+"Deposit %@" = "Déposer %@";
+"Withdraw %@" = "Retirer %@";
+"Interest of %@" = "Intérêts de %@";
+"Fee of %@" = "Frais de %@";
+"Dividend of %@" = "Dividende de %@";
+"Dividend of %@ from %@" = "Dividende de %@ versé par %@";
+"Dividend from %@" = "Dividende de %@";
+
+/* ==== The menus, the toolbar and MenuBarPopover.swift ==== */
+"Back Up Now" = "Sauvegarder";
+"Show Details" = "Afficher les détails";
+"Hide Details" = "Masquer les détails";
+"Show amounts (⇧⌘H)" = "Afficher les montants (⇧⌘H)";
+"Hide amounts (⇧⌘H)" = "Masquer les montants (⇧⌘H)";
+"Open MarketPulse" = "Ouvrir MarketPulse";
+"What moved today" = "Variations du jour";
+"Your holding" = "Votre position";
+"that day" = "ce jour-là";
+"Today’s change isn’t known: a price is missing." = "La variation du jour est inconnue : il manque un cours.";
+
 /* ==== Activity, income, accounts and the watchlist (their *Workspace.swift, LedgerList.swift) ==== */
 "Dates" = "Dates";
 "All dates" = "Toutes les dates";
@@ -1003,16 +1063,15 @@
 "Deposits, withdrawals, fees" = "Dépôts, retraits et frais";
 "Dividends and interest" = "Dividendes et intérêts";
 "Reinvested dividend" = "Dividende réinvesti";
-"%@ at %@" = "%@ à %@";
 "%@ for %@" = "%@ pour %@";
 "%lld of %lld selected" = "%lld sur %lld sélectionnées";
 "%@ in" = "%@ en entrées";
 "%@ out" = "%@ en sorties";
 "No transactions match." = "Aucune opération ne correspond.";
 "What you record or import is listed here." = "Ce que vous inscrivez ou importez s’affiche ici.";
-"Show details" = "Afficher les détails";
 "Duplicate…" = "Dupliquer…";
 "Delete this transaction…" = "Supprimer cette opération…";
+"%@ recorded in %@" = "%@ inscrites en %@";
 "Selected" = "Sélectionnées";
 "Money in" = "Entrées";
 "Money out" = "Sorties";
@@ -1036,25 +1095,21 @@
 "Changes the number of shares, not what they cost" = "Change le nombre de titres, pas leur coût";
 "this year" = "cette année";
 "Dividends and interest, in %@" = "Dividendes et intérêts, en %@";
-"The last 12 months' income, as a percentage of what you paid for what you hold." = "Le revenu des 12 derniers mois, en pourcentage de ce que vous avez payé pour ce que vous détenez.";
 "%@ a month on average over the last 12 months" = "%@ par mois en moyenne sur les 12 derniers mois";
 "%@ over the last 12 months, %@ a month on average" = "%@ sur les 12 derniers mois, soit %@ par mois en moyenne";
 "Some of it has no exchange rate, so there's no yearly total." = "Il manque un taux de change pour une partie, donc pas de total annuel.";
-"%@ in %@" = "%@ en %@";
+"%@ received in %@" = "%@ reçus en %@";
 "%@ so far in %@" = "%@ jusqu’ici en %@";
 "so far" = "en cours";
 "Click a month to see what was recorded" = "Cliquez sur un mois pour voir ce qui a été inscrit";
 "The monthly chart is hidden in privacy mode." = "Le graphique mensuel est masqué en mode confidentialité.";
 "Dividends and interest you record are added up here, month by month." = "Les dividendes et les intérêts que vous inscrivez sont additionnés ici, mois par mois.";
-"Record a dividend…" = "Inscrire un dividende…";
 "By holding" = "Par position";
-"Yield on cost" = "Rendement sur le coût";
 "All time" = "Depuis le début";
 "Archived accounts" = "Comptes archivés";
 "On cash, not from a holding" = "Sur les espèces, sans position";
 "No longer held" = "Position vendue";
 "Show in Holdings" = "Afficher dans Placements";
-"Show in Activity" = "Afficher dans Activité";
 "Dividends, reinvested dividends and interest, at today's exchange rates." = "Dividendes, dividendes réinvestis et intérêts, aux taux de change du jour.";
 "There's no exchange rate for %@, so income in it isn't counted above." = "Il manque un taux de change pour %@ : ces revenus ne sont pas comptés ci-dessus.";
 "Some of it is in a currency without an exchange rate." = "Une partie est dans une devise sans taux de change.";
@@ -1063,13 +1118,12 @@
 "1 archived account" = "1 compte archivé";
 "%lld archived accounts" = "%lld comptes archivés";
 "Not tracked" = "Non suivies";
-"No change today" = "Aucune variation aujourd’hui";
 "Record transaction…" = "Inscrire une opération…";
 "A price or an exchange rate is missing." = "Il manque un cours ou un taux de change.";
 "Net worth leaves out what has no price or no exchange rate." = "La valeur nette exclut ce qui n’a pas de cours ou de taux de change.";
 "In Canadian dollars. Deposits to your accounts of each type are subtracted from the room you entered. Check CRA My Account before you contribute." = "En dollars canadiens. Les dépôts dans vos comptes de chaque type sont soustraits des droits que vous avez saisis. Vérifiez Mon dossier de l’ARC avant de cotiser.";
+"%@ at today's rate" = "%@ au taux du jour";
 "%@ of new limits" = "%@ de nouveaux plafonds";
-"%@ on %@" = "%@ le %@";
 "%@ withdrawn" = "%@ retirés";
 "%@ over the plan's limits" = "%@ au-delà des plafonds du régime";
 "%@ left" = "%@ restants";
@@ -1084,8 +1138,6 @@
 "Largest holdings" = "Principales positions";
 "You own" = "Vous détenez";
 "You own %@" = "Vous en détenez %@";
-"Alert" = "Alerte";
-"Alerts" = "Alertes";
 "Status" = "État";
 "%@ removed from your watchlist" = "%@ retiré de votre liste de suivi";
 "Undo" = "Annuler";
@@ -1114,10 +1166,82 @@
 "Alert deleted" = "Alerte supprimée";
 "Alert updated" = "Alerte modifiée";
 "Delete this alert?" = "Supprimer cette alerte?";
-"New alert…" = "Nouvelle alerte…";
 "New price alert" = "Nouvelle alerte de prix";
 "Edit price alert" = "Modifier l’alerte de prix";
 "Get a notification when a price, or its change in a day, reaches a level you choose." = "Recevez une notification quand un cours, ou sa variation en un jour, atteint le niveau que vous choisissez.";
 "Checked at each refresh, while MarketPulse or its scheduled run is active." = "Vérifiées à chaque actualisation, tant que MarketPulse ou l’automatisation est active.";
 
 /* ==== end ==== */
+
+/* ==== HoldingsRows.swift, HoldingsWorkspace.swift, HoldingDetails.swift ==== */
+"All classes" = "Toutes les catégories";
+"By account" = "Par compte";
+"How many you hold, and the price of one." = "Combien vous en détenez, et le cours d’une unité.";
+"What it's worth now, and its share of your net worth." = "Ce que la position vaut maintenant, et sa part de votre valeur nette.";
+"What it's worth over what you paid, at today's exchange rate." = "Ce que la position vaut de plus que ce que vous avez payé, au taux de change du jour.";
+"%@, %@ of net worth" = "%@, %@ de la valeur nette";
+"%@, matures %@" = "%@, échéance : %@";
+"valued %@" = "évalué le %@";
+"Canadian dollars" = "Dollars canadiens";
+"US dollars" = "Dollars américains";
+"No exchange rate" = "Taux manquant";
+"1 not counted" = "1 non comptée";
+"%lld not counted" = "%lld non comptées";
+"What has no price or no exchange rate isn't in these totals." = "Ce qui n’a pas de cours ou de taux de change n’est pas compris dans ces totaux.";
+"No quote provider has a price for %@. Check that its symbol is right." = "Aucun fournisseur n’a de cours pour %@. Vérifiez que le symbole est le bon.";
+"The exchange rate for %@ couldn't be loaded. It's asked for again at each refresh." = "Le taux de change n’a pas pu être chargé (%@). Il est redemandé à chaque actualisation.";
+"Record trade…" = "Achat ou vente…";
+"New alert…" = "Alerte…";
+"Update value…" = "Mettre la valeur à jour…";
+"Record deposit…" = "Dépôt…";
+"Show account" = "Afficher le compte";
+"Show in Activity" = "Afficher dans Activité";
+"%@, in %lld accounts" = "%@, dans %lld comptes";
+"In %@" = "Dans %@";
+"In %lld accounts" = "Dans %lld comptes";
+"You no longer hold this." = "Vous ne détenez plus ce titre.";
+"No change today" = "Aucune variation aujourd’hui";
+"Your cost %@" = "Votre coût : %@";
+"52-week range, in %@" = "52 semaines, en %@";
+"Now %@ %@, between %@ and %@ in 52 weeks" = "Maintenant %@ %@, entre %@ et %@ sur 52 semaines";
+"Average cost per unit" = "Coût moyen par unité";
+"What you paid, at today's exchange rate, so the gain leaves out what the currency itself did." = "Ce que vous avez payé, au taux de change du jour; le gain ne compte donc pas l’effet de la devise elle-même.";
+"Your accounts recorded it in different currencies, so there's no single cost." = "Vos comptes l’ont inscrit dans des devises différentes; il n’y a donc pas de coût unique.";
+"Cost" = "Coût";
+"Income, last 12 months" = "Revenus, 12 derniers mois";
+"Yield on cost" = "Rendement sur le coût";
+"The last 12 months' income, as a part of what you paid." = "Les revenus des 12 derniers mois, par rapport à ce que vous avez payé.";
+"Realized gain" = "Gain réalisé";
+"What past sales made over each account's average cost, at today's exchange rate. Tax uses the rate on the day of each sale and counts your taxable accounts together, so its figure is different." = "Ce que vos ventes ont rapporté de plus que le coût moyen de chaque compte, au taux de change du jour. Impôt utilise le taux du jour de chaque vente et regroupe vos comptes imposables; son montant est donc différent.";
+"There's no exchange rate for %@, so it can't be added up." = "Il manque le taux de change (%@); le total ne peut donc pas être calculé.";
+"Matures" = "Échéance";
+"Last valued" = "Dernière évaluation";
+"Held since" = "Détenu depuis le";
+"Income received" = "Revenus reçus";
+"First entry" = "Première opération";
+"Last entry" = "Dernière opération";
+"%@, cost %@ each" = "%@, coût %@ ch.";
+"Its value, and its gain on cost" = "Sa valeur, et son gain sur le coût";
+"Alert" = "Alerte";
+"Alerts" = "Alertes";
+"At or above %@" = "%@ ou plus";
+"At or below %@" = "%@ ou moins";
+"Up %@ in a day" = "Hausse de %@ en un jour";
+"Down %@ in a day" = "Baisse de %@ en un jour";
+"Expanded" = "Développé";
+"Collapsed" = "Réduit";
+"Bought %@" = "Achat de %@";
+"Sold %@" = "Vente de %@";
+"Reinvested %@" = "Réinvestissement de %@";
+"Dividend of %@" = "Dividende de %@";
+"Interest of %@" = "Intérêts de %@";
+"Fee of %@" = "Frais de %@";
+"Return of capital of %@" = "Remboursement de capital de %@";
+"Cost base raised by %@" = "PBR augmenté de %@";
+"Valued at %@" = "Évalué à %@";
+"Split ×%@" = "Fractionnement ×%@";
+"Moved %@ to %@" = "Transfert de %@ vers %@";
+"Moved %@ to an archived account" = "Transfert de %@ vers un compte archivé";
+"Balance" = "Solde";
+"Exchange rate" = "Taux de change";
+"%@ per %@" = "%@ par %@";

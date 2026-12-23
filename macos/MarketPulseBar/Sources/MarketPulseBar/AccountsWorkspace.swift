@@ -373,7 +373,8 @@ struct AccountDetails: View {
           value: Format.money(balance.amount, balance.currency, privacy: privacy),
           tint: balance.amount < 0 && !privacy ? Studio.loss : Studio.text,
           detail: balance.currency == base
-            ? nil : balance.value.map { String(localized: "\(Format.money($0, base, privacy: privacy)) in \(base)") })
+            ? nil
+            : balance.value.map { String(localized: "\(Format.money($0, base, privacy: privacy)) at today's rate") })
       }
     } else {
       LedgerFact(

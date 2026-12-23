@@ -215,6 +215,7 @@ func shownDay(_ raw: String) -> String {
   let thisYear = LedgerDate.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
   return date.formatted(thisYear ? dayThisYear : dayOfAnyYear)
 }
+
 /// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
 func shownPercent(_ value: Double) -> String {
   (value / 100).formatted(.percent.precision(.fractionLength(1)))
@@ -288,6 +289,26 @@ struct FilterMenu<Value: Hashable>: View {
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     .help(name).accessibilityLabel(name).accessibilityValue(shown)
+  }
+}
+
+/// A menu behind an icon, as high as the buttons beside it. The system makes one only as high as its icon.
+struct IconMenu<Items: View>: View {
+  let name: String
+  let icon: String
+  /// The tooltip, where the name doesn't say enough.
+  var about: String?
+  @ViewBuilder let items: Items
+
+  var body: some View {
+    Menu {
+      items
+    } label: {
+      Image(systemName: icon).foregroundStyle(Studio.text).frame(width: 36, height: 24)
+        .background(Studio.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
+    }
+    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    .help(about ?? name).accessibilityLabel(name)
   }
 }
 

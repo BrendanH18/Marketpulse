@@ -34,6 +34,7 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 | --- | --- | --- | --- |
 | `background` | `#ffffff` | `#1e1e1f` | Content |
 | `raised` | `#f4f4f6` | `#29292b` | Hovered row, field, segmented track |
+| `panel` | `#ffffff` | `#2e2e31` | What lies over the window: the command palette |
 | `text` | `#1d1d1f` | `#f1f1f3` | Text and figures |
 | `muted` | `#5f5f66` | `#a9a9b0` | Second lines, headers, axes |
 | `gain` | `#127a56` | `#5fcba4` | Your line, the headline when up, the gained part of a bar |
@@ -41,6 +42,7 @@ change how a screen looks. The tokens live in `Studio.swift` and the shared piec
 | `caution` | `#8a5700` | `#f0b14a` | Triggered alerts, cached prices |
 | `fill` | `#157356` | `#157356` | The prominent button, under a white label |
 | `line` | `#e6e6e9` | `#353538` | Hairlines between rows, gridlines |
+| `panelLine` | `#dcdce0` | `#4a4a4e` | The same on a panel, and around it |
 | `rule` | `#8b8b91` | `#77777e` | Total rules, reference ticks |
 
 Asset classes keep their colour whatever their rank, always beside a name and a percentage: ETF
@@ -80,6 +82,27 @@ The value line runs the full width of the content area and the net worth figure 
 - **Reduce Motion:** nothing animates. Figures never animate while pointing.
 - **Privacy mode** hides the line and every amount.
 
+## Over the window
+
+**The command palette** (⌘K, `CommandPalette.swift`) is the one thing with a shadow. It's 556 points
+wide, 112 from the window's top, and doesn't dim what's behind it. Rows are 36 points: an icon, what
+it is, a muted detail, and at the end an amount or a shortcut. The chosen row has the system's
+selection colour. What it can do is listed in `CommandPaletteItems.swift`, in the menus' words: a new
+command goes in both. It finds things from what the app already has, never from the network, and it
+never saves: an entry typed in it opens the form.
+
+**The menu bar's popover** (`MenuBarPopover.swift`) is a page 320 points wide: the figure at 28 points,
+the last 30 days as on Overview, then ruled tables with totals. Its colours are the terminal theme's
+(`Palette`), as Settings says, made readable where the theme's own are too faint. Opening it waits for
+nothing, and it still works when only `status --json` answers.
+
+## Menus
+
+File is for the ledger (record, import, export, back up), View for how the window shows it (sidebar,
+details, amounts, refresh), Workspace for the ten workspaces, and Edit has **Find Anything…**. A command
+is in one menu, with its shortcut. Menu bar installs show no menus, so the toolbar's and the popover's
+**…** repeat the few they need.
+
 ## Layout
 
 The window opens at 1,200 points and narrows to 800. Below 960 points of window width, two columns
@@ -107,9 +130,11 @@ An empty state is one sentence and one button where the first row would be, with
 - A table of any length that has the page to itself is a `LedgerTable`. One short enough to draw whole, on a
   page with other sections, is a `LedgerList`: the same keys, selection colours and context menu, inside the
   page's own scrolling. Its rows can also be put in another order.
-- What's selected in Holdings, Activity or Accounts has details: beside the workspace from 960 points of
-  window, over it below that. `DetailsPage` lays them out: a `DetailsHeading`, `LedgerFact`s, sections whose
-  rows are `DetailsLink`s, and at the bottom, always in sight, what can be done with it.
+- What's selected in Holdings, Activity or Accounts has details: on the content's background beside the
+  table from 960 points of window, in a sheet over it below that. `DetailsPage` lays them out. A
+  `DetailsHeading` has the name and one figure at 28 points; then come `LedgerFact`s, and sections whose
+  rows are `DetailsLink`s where they lead somewhere. The `DetailsFooter` stays in sight at the bottom with
+  what can be done with the selection.
 - Something that's done on a row can be undone from the message that says so (`perform(…, undo:)`), or asks
   first when it can't be. A change that shows by itself, such as a new order, has no message.
 
@@ -132,8 +157,11 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   workspace takes only the values it shows, not `payload`: comparing two of those goes through every entry.
 - A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
   redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
-- The controls over a table go in a `FilterBar`, and another line of controls that has to wrap in a narrow
-  window in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
+- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to and a
+  `LedgerSearchField`. Another line of controls that has to wrap in a narrow
+  window goes in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
   which is slow with pickers in it.
+- A menu behind an icon alone, like **More** (…) in a `DetailsFooter`, is an `IconMenu`: it's as high as
+  the buttons beside it, which the system's isn't.
 - A report that takes long loads when its workspace opens, and stays on screen while a new one loads
   (`OnDemandReport`).

@@ -14,8 +14,8 @@ at the sizes it names, as `<appearance>-<width>-<state>.png`.
 own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
 1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
 
-The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
-a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
+The ledger is fictional and lives in a scratch folder: three accounts, eleven positions in CAD
+and USD, a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
 allocation targets, a watchlist and alerts (one fired). OTHER_LEDGERS are smaller ones: an empty one,
 one on its first day, one with problems to put right and one with every type of entry. They are seeded
 through an in-process fake of Yahoo, so nothing is fetched, and the prices they save are stamped as
@@ -82,6 +82,7 @@ WORKSPACES = [  # in the sidebar's order
 ]  # fmt: skip
 APPEARANCES = ["light", "dark"]
 SIZES = ["800x680", "1200x850", "1440x900"]
+SYSTEM_MENUS = {"File": "Fichier", "Edit": "Édition", "View": "Présentation", "Help": "Aide"}  # macOS's own French
 DAYS = 400  # of price history; the first trade is a little after its start
 NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
 PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these
@@ -116,10 +117,12 @@ class State:
     steps: list[str]
     back: list[str]
     sheet: bool = False  # shoot the open sheet rather than the window
+    popover: bool = False  # shoot the menu bar item's popover
     widths: tuple[int, ...] = ()  # the widest one when empty
     once: bool = False  # in the first appearance alone, when the other shows nothing new
 
 
+FIND = 'menu Edit "Find Anything…"'
 # A line here is all a new state needs.
 STATES = [
     State(
@@ -132,6 +135,31 @@ STATES = [
         sheet=True,
         widths=(800,),
     ),
+    State(
+        "holdings-two-accounts",
+        ["workspace Holdings", 'choose Grouping "Not grouped"', "select VFV.TO"],
+        ["deselect VFV.TO", 'choose Grouping "Grouped by account"'],
+        widths=(1200, 1440),
+    ),
+    State("holdings-cash", ["workspace Holdings", 'select "US dollars"'], ['deselect "US dollars"'], widths=(1200,)),
+    State(
+        "holdings-account",
+        ["workspace Holdings", 'choose Account "Retirement RRSP"'],
+        ['choose Account "All accounts"'],
+        widths=(800,),
+    ),
+    State(
+        "holdings-no-match",
+        ["workspace Holdings", "key find", "type zinc"],
+        ["key escape", "key escape"],
+        widths=(800,),
+    ),
+    State(
+        "holdings-privacy",
+        ["workspace Holdings", "select NVDA", 'press "Hide amounts"'],
+        ['press "Show amounts"', "deselect NVDA"],
+        widths=(1200,),
+    ),
     State("activity-details", ["workspace Activity", "select INTC"], ["deselect INTC"], widths=(1200, 1440)),
     State(
         "activity-details",
@@ -139,6 +167,14 @@ STATES = [
         ["press Done", "deselect INTC"],
         sheet=True,
         widths=(800,),
+    ),
+    State(
+        "holdings-sold",
+        ["workspace Activity", "select INTC", 'press "Show INTC in Holdings"'],
+        # Another selection takes its place, since it has no row to deselect.
+        ["select NVDA", "deselect NVDA", "workspace Activity", "deselect INTC"],
+        widths=(1200,),
+        once=True,
     ),
     State(
         "activity-filtered",
@@ -149,7 +185,7 @@ STATES = [
     ),
     State(
         "activity-several",
-        ["workspace Activity", "select VFV.TO", "key extend", "key extend"],
+        ["workspace Activity", "select VFV.TO", "key extend"],
         ["key escape"],
         widths=(1200,),
         once=True,
@@ -220,6 +256,10 @@ STATES = [
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
     State("record-transaction", ['menu File "Record Transaction…"'], ["press Cancel"], sheet=True),
+    State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
+    State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,)),
+    State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
+    State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True),
 ]
 # The same on other ledgers (`seed_other`), each in a launch of its own.
 OTHER_LEDGERS = {
@@ -406,10 +446,13 @@ def seed(data: Path, config_path: Path) -> None:
         trade(rrsp, TxnType.BUY, 390, "XIC.TO", 200)
         trade(rrsp, TxnType.BUY, 380, "ENB.TO", 80)
         trade(rrsp, TxnType.BUY, 370, "MSFT", 12)
+        trade(rrsp, TxnType.BUY, 210, "VFV.TO", 20)  # which the TFSA has too
         txns.append(Transaction(rrsp, TxnType.BUY, gic_start.isoformat(), "GIC-3Y", 1, 10000, currency="CAD"))
         for ago in (320, 230, 140, 50):
             cash(rrsp, TxnType.DIVIDEND, ago, 80 * 0.9425, "CAD", "ENB.TO")
             cash(rrsp, TxnType.DIVIDEND, ago + 25, 12 * 0.83, "USD", "MSFT")
+        for ago in (130, 40):
+            cash(rrsp, TxnType.DIVIDEND, ago, 20 * 0.52, "CAD", "VFV.TO")
         # US Investing, non-registered in USD: a sale at a gain and one at a loss for the Tax workspace.
         cash(usd, TxnType.DEPOSIT, 385, 24000, "USD")
         trade(usd, TxnType.BUY, 384, "AAPL", 30)
@@ -618,8 +661,11 @@ class Shooter:
     def drive(self, *args: str, check: bool = True) -> str:
         if args[0] == "workspace":
             args = ("menu", "Workspace", *args[1:])
-        if args[0] != "key":
-            args = (args[0], *(self.words.get(arg, arg) for arg in args[1:]))
+        if args[0] not in ("key", "type"):
+            command, words = args[0], [self.words.get(arg, arg) for arg in args[1:]]
+            if command == "menu" and self.words:
+                words[0] = SYSTEM_MENUS.get(args[1], words[0])
+            args = (command, *words)
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
@@ -652,11 +698,11 @@ class Shooter:
 
 
 def french() -> dict[str, str]:
-    """The app's own translations, and the names of the system's menus."""
+    """The app's own translations."""
     strings = ROOT / "macos" / "MarketPulseBar" / "Localization" / "fr.lproj" / "Localizable.strings"
     text = r'"((?:[^"\\]|\\.)*)"'
     pairs = re.findall(f"^{text} = {text};", strings.read_text(encoding="utf-8"), re.MULTILINE)
-    return {"File": "Fichier", "Help": "Aide", **dict(pairs)}
+    return dict(pairs)
 
 
 def shoot(
@@ -769,7 +815,8 @@ def shoot(
                                 # The next ones may still work.
                                 shooter.missed(name, str(e), view=state.name, **meta)
                             else:
-                                shooter.capture(name, "sheet" if state.sheet else "", note, view=state.name, **meta)
+                                target = "sheet" if state.sheet else "popover" if state.popover else ""
+                                shooter.capture(name, target, note, view=state.name, **meta)
                             for step in state.back:
                                 shooter.drive(*shlex.split(step), check=False)
                                 shooter.settle()

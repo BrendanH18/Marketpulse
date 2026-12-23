@@ -930,18 +930,6 @@ struct DesktopAsset: Decodable, Identifiable, Hashable {
   var manual: Bool { kind == "manual" }
   /// `assetClassLabel` (the engine's English asset class) in the user's language.
   var localizedAssetClassLabel: String? { assetClassLabel.map(Loc.backend) }
-  /// Shown under the asset's name in Holdings.
-  var summary: String? { summary() }
-
-  func summary(locale: Locale = .current) -> String? {
-    if fixedIncome {
-      let rate = (self.rate / 100).formatted(.percent.locale(locale).precision(.fractionLength(0...3)))
-      let compounding = AssetEntry.compoundingLabel(self.compounding)
-      return String(localized: "\(rate) \(compounding) · matures \(maturityDate)")
-    }
-    if manual, let valuedOn { return String(localized: "Valued by you · \(valuedOn)") }
-    return nil
-  }
 }
 
 /// Room CRA works out in Canadian dollars, whatever currency totals are shown in.

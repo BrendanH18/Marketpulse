@@ -136,8 +136,9 @@ final class StatusModel: ObservableObject {
   @Published var welcomeRequest: WelcomeRequest?
   /// Asks the portfolio window to switch workspace (Settings › Data › Show Backups).
   @Published var workspaceRequest: Workspace?
-  /// Asks the portfolio window for a new transaction form (File › Record Transaction…).
-  @Published var transactionRequest = false
+  /// What a menu asks of the portfolio window.
+  enum WindowRequest { case transaction, palette, details }
+  @Published var windowRequest: WindowRequest?
   /// The Tax workspace's report. Loaded when the workspace opens, not on every refresh: it
   /// needs historical FX rates.
   @Published private(set) var taxReport = OnDemandReport<TaxPayload>()
@@ -170,8 +171,17 @@ final class StatusModel: ObservableObject {
 
   func newTransaction() {
     guard canEdit else { return }
+    ask(.transaction)
+  }
+
+  /// The command palette, which finds anything and does what the menus do.
+  func findAnything() { ask(.palette) }
+
+  func toggleDetails() { ask(.details) }
+
+  private func ask(_ request: WindowRequest) {
     showPortfolio()
-    transactionRequest = true
+    windowRequest = request
   }
 
   private var timer: Timer?
@@ -255,7 +265,7 @@ final class StatusModel: ObservableObject {
   }
 
   /// `status` is the current snapshot's, not a `status --json` fallback beside an older one.
-  private var statusFromSnapshot = false
+  private(set) var statusFromSnapshot = false
 
   /// The engine formats the title in English ("▲ +5.25%"). In another language, rebuild the
   /// numeric displays from the payload (5,25 %). A symbol's quote, a masked title, English, and
@@ -568,9 +578,15 @@ final class StatusModel: ObservableObject {
     runUpdateCheck(manual: false)
   }
 
-  /// Settings › Check Now and the app menu's Check for Updates.
+  /// Settings › Check Now.
   func checkForUpdatesNow() {
     runUpdateCheck(manual: true)
+  }
+
+  /// Checks, and shows the answer where Settings has it.
+  func checkForUpdatesInSettings() {
+    showSettingsWindow(tab: 0)
+    checkForUpdatesNow()
   }
 
   private func runUpdateCheck(manual: Bool) {
@@ -1088,6 +1104,13 @@ final class StatusModel: ObservableObject {
     panel.allowedContentTypes = [.commaSeparatedText]
     guard panel.runModal() == .OK, let url = panel.url else { return }
     Task { await perform(["export", url.path], success: String(localized: "Ledger exported")) }
+  }
+
+  /// A safety copy of the ledger, from the File menu and the palette. The window says whether it was made.
+  func backUp() {
+    guard canEdit else { return }
+    showPortfolio()
+    Task { await perform(["backup", "now"], success: String(localized: "Safety backup created")) }
   }
 
   func openTUI() {

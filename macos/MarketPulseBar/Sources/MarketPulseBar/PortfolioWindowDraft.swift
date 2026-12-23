@@ -24,6 +24,7 @@ final class PortfolioWindowDraft: ObservableObject {
   /// The window has room for a details panel beside a workspace. Below that, details are a sheet.
   @Published var wide = true
   let detail = DetailMetrics()
+  let palette = PaletteDraft()
 
   let overview = OverviewDraft()
   let performance = PerformanceDraft()
@@ -116,7 +117,8 @@ final class PortfolioWindowDraft: ObservableObject {
 
   init() {
     // The window redraws when something becomes selected, not each time the selection moves.
-    holdings.$selection.map { $0 != nil }.removeDuplicates().assign(to: &$holdingSelected)
+    holdings.$selection.combineLatest(holdings.$closed).map { $0 != nil || $1 != nil }.removeDuplicates()
+      .assign(to: &$holdingSelected)
     activity.$selection.map { !$0.isEmpty }.removeDuplicates().assign(to: &$entrySelected)
     accounts.$selection.map { $0 != nil }.removeDuplicates().assign(to: &$accountSelected)
   }

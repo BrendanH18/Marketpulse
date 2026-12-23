@@ -156,6 +156,8 @@
       "weight": 19.6574,
       "stale": false,
       "yield_on_cost_pct": 0.4512,
+      "week52_low": 169.2,
+      "week52_high": 237.5,
       "income_ytd": 108.35,
       "income_trailing": 112.4,
       "income_total": 230.1,
@@ -184,7 +186,8 @@
       "account_id": 3,
       "currency": "USD",
       "amount": 9131.65,
-      "value": 12419.04
+      "value": 12419.04,
+      "rate": 1.36
     }
   ],
   "flows": [

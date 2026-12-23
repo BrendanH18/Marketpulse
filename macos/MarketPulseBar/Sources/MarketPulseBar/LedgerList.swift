@@ -216,16 +216,19 @@ struct DetailsPage<Content: View, Actions: View>: View {
 /// The top of a panel: what it's about, where that is, its figure, and a line about the figure.
 struct DetailsHeading<Note: View>: View {
   let title: String
-  let subtitle: String
-  let figure: String
+  let subtitle: String?
+  let figure: String?
   @ViewBuilder let note: Note
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: title).font(Studio.sectionTitle).accessibilityAddTraits(.isHeader)
-      Text(verbatim: subtitle).font(Studio.detail).foregroundStyle(Studio.muted)
-        .fixedSize(horizontal: false, vertical: true)
-      if !figure.isEmpty {
+      Text(verbatim: title).font(Studio.sectionTitle).fixedSize(horizontal: false, vertical: true)
+        .accessibilityAddTraits(.isHeader)
+      if let subtitle {
+        Text(verbatim: subtitle).font(Studio.detail).foregroundStyle(Studio.muted)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if let figure {
         Text(verbatim: figure).font(Studio.panelFigure).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
           .padding(.top, 8)
       }
@@ -246,10 +249,10 @@ struct DayChangeLine: View {
       Text("No change today").foregroundStyle(Studio.muted)
     } else {
       let up = change == 0 ? (percent ?? 0) > 0 : change > 0
-      HStack(spacing: 4) {
-        Text(verbatim: words(up)).fontWeight(.medium).monospacedDigit().foregroundStyle(up ? Studio.gain : Studio.loss)
-        Text("today").foregroundStyle(Studio.muted)
-      }.accessibilityElement(children: .combine)
+      // One text, so that it wraps as a sentence.
+      (Text(verbatim: words(up)).fontWeight(.medium).foregroundStyle(up ? Studio.gain : Studio.loss)
+        + Text(verbatim: " ") + Text("today").foregroundStyle(Studio.muted))
+        .monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
   }
 

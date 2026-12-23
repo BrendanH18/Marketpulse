@@ -227,7 +227,7 @@ struct ActivityWorkspace: View {
       (count, sum) = (String(localized: "\(selected.count) of \(all) selected"), ActivitySum(selected))
     } else if sum.currencies.count > 1 {
       // Which is why there's no sum.
-      count = String(localized: "\(count) in \(sum.currencies.sorted().formatted(.list(type: .and)))")
+      count = String(localized: "\(count) recorded in \(sum.currencies.sorted().formatted(.list(type: .and)))")
     }
     return [count, sum.shown(privacy: payload.status.privacy)].compactMap { $0 }.joined(separator: " · ")
   }
@@ -363,7 +363,7 @@ struct ActivityDetails: View {
         let sum = ActivitySum(selected)
         DetailsHeading(
           title: String(localized: "\(selected.count) transactions"), subtitle: String(localized: "Selected"),
-          figure: ""
+          figure: nil
         ) {}
         if let currency = sum.currencies.first, let moneyIn = sum.moneyIn, let moneyOut = sum.moneyOut {
           VStack(spacing: 0) {
@@ -395,18 +395,20 @@ struct ActivityDetails: View {
 
   private func details(_ t: DesktopTransaction) -> some View {
     let privacy = payload.status.privacy
+    let amount = t.shownAmount(privacy: privacy)
     return DetailsPage {
       DetailsHeading(
         title: t.title,
         subtitle: String(localized: "\(LedgerDate.shown(t.date)), in \(accountName(t.accountId, payload))"),
-        figure: t.shownAmount(privacy: privacy)
+        figure: amount.isEmpty ? nil : amount
       ) {
         if let effect = t.effect { Text(verbatim: effect).foregroundStyle(Studio.muted) }
       }
       VStack(spacing: 0) { facts(t) }
       if !t.symbol.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
-          if payload.positions.contains(where: { $0.symbol == t.symbol }) {
+          // Those sold too: Holdings has their details, without a row.
+          if payload.securities?.contains(where: { $0.symbol == t.symbol }) == true {
             Button("Show \(t.symbol) in Holdings") { actions.show(.holding(t.symbol)) }.linkButton()
           }
           Button("Show all \(t.symbol) activity") { actions.show(.activity(t.symbol)) }.linkButton()

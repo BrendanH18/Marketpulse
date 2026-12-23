@@ -28,35 +28,42 @@ struct Movers: Equatable {
 /// The sum of some rows of the Holdings table, in the base currency.
 struct HoldingsTotal: Equatable {
   var value = 0.0
-  var book = 0.0
-  var gain = 0.0
-  /// nil when no row has a change today.
+  /// nil when no row has one, as when they're all cash; so is the change today.
+  var gain: Double?
   var dayChange: Double?
   /// Percent of net worth.
   var weight = 0.0
-  /// Rows without a value, such as a holding without a price: left out of the sums.
+  /// Rows in the sums, and rows without a value, such as a holding without a price: left out of them.
+  var valued = 0
   var unvalued = 0
 
-  mutating func add(_ position: DesktopPosition) {
-    guard let value = position.value else {
+  mutating func add(value: Double?, gain: Double? = nil, dayChange change: Double? = nil, weight: Double? = nil) {
+    guard let value else {
       unvalued += 1
       return
     }
+    valued += 1
     self.value += value
-    book += position.book ?? 0
-    gain += position.gain ?? 0
-    weight += position.weight
-    if let change = position.dayChange { dayChange = (dayChange ?? 0) + change }
+    self.weight += weight ?? 0
+    if let gain { self.gain = (self.gain ?? 0) + gain }
+    if let change { dayChange = (dayChange ?? 0) + change }
+  }
+
+  mutating func add(_ position: DesktopPosition) {
+    add(value: position.value, gain: position.gain, dayChange: position.dayChange, weight: position.weight)
   }
 
   /// Cash has a value and a share, but no gain. `netWorth` gives its share.
   mutating func add(_ cash: DesktopCash, netWorth: Double?) {
-    guard let value = cash.value else {
-      unvalued += 1
-      return
-    }
-    self.value += value
-    if let netWorth, netWorth > 0 { weight += value / netWorth * 100 }
+    add(value: cash.value, weight: cash.share(of: netWorth))
+  }
+}
+
+extension DesktopCash {
+  /// Percent of net worth, or nil when that isn't positive: a share of it means nothing then.
+  func share(of netWorth: Double?) -> Double? {
+    guard let value, let netWorth, netWorth > 0 else { return nil }
+    return value / netWorth * 100
   }
 }
 
@@ -102,9 +109,6 @@ struct LedgerDay: Identifiable {
 }
 
 extension [DesktopTransaction] {
-  /// One symbol's entries, in the same order.
-  func of(symbol: String) -> [DesktopTransaction] { filter { $0.symbol == symbol } }
-
   /// The entries with these ids. For a few of them: one pass, whatever the ledger's length.
   func withIDs(_ ids: Set<Int>) -> [Int: DesktopTransaction] {
     guard !ids.isEmpty else { return [:] }

@@ -17,19 +17,20 @@ import ApplicationServices
 //   drive_app <pid> key <name>                type a key into the app: down, up, left, right, home, end, tab,
 //                                             space, return, escape, delete, find (⌘F) or extend (⇧↓)
 //   drive_app <pid> focus <label>             put the keyboard's focus on the control that starts with <label>
-//   drive_app <pid> type <text>               type text into the field with the keyboard's focus
+//   drive_app <pid> type <text>               type text into what has the keyboard's focus
 //   drive_app <pid> adjust <label> up|down    do what VoiceOver's up or down does to a control
 //   drive_app <pid> hover <x> <y>             move the pointer over the portfolio window, to a place given in
 //                                             percent of its width and height
 //   drive_app <pid> click <x> <y>             ... and click there
 //   drive_app <pid> drag <label> <label>      drag one control onto another
+//   drive_app <pid> menu-bar-item             click the app's item in the menu bar, which opens or closes its popover
 //   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
 //   drive_app <pid> wait-gone <label>         wait until no control has this label
 //   drive_app <pid> settle                    wait until the windows stop changing and nothing is loading
 //   drive_app <pid> resize <width> <height>   move the window to the screen's top left and resize it
-//   drive_app <pid> window-id [sheet]         print the window's (or its open sheet's) number
+//   drive_app <pid> window-id [sheet|popover] print the window's (or its open sheet's, or the popover's) number
 //   drive_app <pid> screen                    print the screens' sizes and whether screen capture is allowed
 //   drive_app <pid> display <width> <height>  switch the main display to this mode until logout
 //
@@ -145,6 +146,21 @@ func windowNumber(_ pid: pid_t, matching bounds: CGRect) -> CGWindowID? {
   return nil
 }
 
+/// The number of the popover of the app's menu bar item. It's above the windows, and so is the item itself,
+/// which is only as high as the menu bar.
+func popoverNumber(_ pid: pid_t) -> CGWindowID? {
+  let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+  for info in list as? [[String: Any]] ?? [] {
+    guard (info[kCGWindowOwnerPID as String] as? Int) == Int(pid), (info[kCGWindowLayer as String] as? Int) != 0,
+      let number = info[kCGWindowNumber as String] as? Int,
+      let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+      let rect = CGRect(dictionaryRepresentation: dictionary as CFDictionary), rect.height > 100
+    else { continue }
+    return CGWindowID(number)
+  }
+  return nil
+}
+
 /// Every table with its rows. SwiftUI's lists are outlines or tables, the sidebar's included.
 func tables(_ app: AXUIElement) -> [(table: AXUIElement, rows: [AXUIElement])] {
   scope(app).filter { [kAXTableRole, kAXOutlineRole].contains(text($0, kAXRoleAttribute) ?? "") }
@@ -203,15 +219,11 @@ func press(_ app: AXUIElement, _ element: AXUIElement, _ what: String) {
   print("Pressed \(what)")
 }
 
-/// Waits until the app is in front, where the keys and the mouse go.
-func waitForFront(_ app: AXUIElement) {
+/// Types a key into the app, once it's in front. `change` sees the event before it goes.
+func strike(_ app: AXUIElement, _ pid: pid_t, _ code: CGKeyCode, _ change: (CGEvent) -> Void = { _ in }) {
   _ = waitFor(app, "the app to come to the front") { () -> Bool? in
     (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
   }
-}
-
-/// Types a key into the app. `change` sees the event before it goes.
-func strike(_ pid: pid_t, _ code: CGKeyCode, _ change: (CGEvent) -> Void = { _ in }) {
   for down in [true, false] {
     if let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) {
       change(event)
@@ -222,10 +234,18 @@ func strike(_ pid: pid_t, _ code: CGKeyCode, _ change: (CGEvent) -> Void = { _ i
   }
 }
 
-func typeText(_ pid: pid_t, _ text: String) {
-  for character in text {
-    let units = Array(String(character).utf16)
-    strike(pid, 0) { $0.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+func type(_ app: AXUIElement, _ pid: pid_t, _ character: Character) {
+  let units = Array(String(character).utf16)
+  strike(app, pid, 0) { $0.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+}
+
+/// Posts mouse events the app gets as if from the mouse, a moment apart: a click or a drag made
+/// all at once is taken for something else.
+func mouse(_ events: [(CGEventType, CGPoint)]) {
+  for (type, point) in events {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.1)
   }
 }
 
@@ -238,21 +258,11 @@ func isLoading(_ element: AXUIElement) -> Bool {
   }
 }
 
-/// Where to press the mouse on the control that `label` starts, or is all of.
-func center(_ app: AXUIElement, _ label: String, exactly: Bool = false) -> CGPoint {
-  waitFor(app, "a control \(exactly ? "named" : "that starts with") \"\(label)\"") {
-    controls(app, matching: { exactly ? $0 == label : $0.hasPrefix(label) }).lazy.filter(isEnabled)
+/// Where to press the mouse on the control that starts with `label`.
+func center(_ app: AXUIElement, _ label: String) -> CGPoint {
+  waitFor(app, "a control that starts with \"\(label)\"") {
+    controls(app, matching: { $0.hasPrefix(label) }).lazy.filter(isEnabled)
       .compactMap(frame).first.map { CGPoint(x: $0.midX, y: $0.midY) }
-  }
-}
-
-/// Posts mouse events the app gets as if from the mouse, a moment apart: a click or a drag made all at once
-/// is taken for something else.
-func mouse(_ events: [(CGEventType, CGPoint)]) {
-  for (type, point) in events {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
-      .post(tap: .cghidEventTap)
-    Thread.sleep(forTimeInterval: 0.1)
   }
 }
 
@@ -278,6 +288,7 @@ let keys: [String: CGKeyCode] = [
 let counts = [
   "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2,
   "screen": 0..<1, "display": 2..<3, "hover": 2..<3, "click": 2..<3, "adjust": 2..<3, "drag": 2..<3,
+  "menu-bar-item": 0..<1,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
 NSRunningApplication(processIdentifier: pid)?.activate()
@@ -314,15 +325,13 @@ case "select", "deselect":
   print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
 case "key":
   guard let code = keys[argument] else { usage() }
-  waitForFront(app)
-  strike(pid, code) {
+  strike(app, pid, code) {
     if argument == "find" { $0.flags = .maskCommand }
     if argument == "extend" { $0.flags = .maskShift }
   }
   print("Typed \(argument)")
 case "type":
-  waitForFront(app)
-  typeText(pid, argument)
+  for character in argument { type(app, pid, character) }
   print("Typed \"\(argument)\"")
 case "focus":
   _ = waitFor(app, "\"\(argument)\" to take the keyboard's focus") { () -> Bool? in
@@ -356,18 +365,35 @@ case "drag":
   mouse([(.leftMouseUp, to), (.mouseMoved, .zero)])
   print("Dragged \(argument) to \(rest[1])")
 case "choose":
-  // As a person does: SwiftUI's menus don't show their items to accessibility. Typing the first word of an
-  // item highlights it. A space would choose the highlighted one.
-  waitForFront(app)
-  let place = center(app, argument, exactly: true)
+  let menus = [kAXMenuButtonRole, kAXPopUpButtonRole]
+  func isMenu(_ element: AXUIElement) -> Bool { menus.contains(text(element, kAXRoleAttribute) ?? "") }
+  let control = waitFor(app, "an enabled \"\(argument)\" menu") {
+    // The label can be on a group around the button.
+    controls(app, matching: { $0 == argument }).filter(isEnabled).lazy
+      .compactMap { everything(under: $0).first(where: isMenu) }.first
+  }
+  guard let bounds = frame(control) else { fail(app, "\"\(argument)\" isn't anywhere on the screen.") }
+  // As a person does it, since an open menu isn't in the accessibility tree: a click opens it, the first
+  // word of an item selects that one (a space would choose it), and Return chooses it.
+  let place = CGPoint(x: bounds.midX, y: bounds.midY)
   mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
   Thread.sleep(forTimeInterval: 0.5)
-  typeText(pid, String(rest[1].prefix { $0 != " " }))
-  strike(pid, 36)
-  _ = waitFor(app, "\"\(argument)\" to be \(rest[1])") {
-    controls(app, matching: { $0 == argument }).first { everything(under: $0).flatMap(labels).contains(rest[1]) }
+  for character in rest[1].prefix(while: { $0 != " " }) { type(app, pid, character) }
+  strike(app, pid, keys["return"]!)
+  // Out of the way, or the control's tooltip shows.
+  let screen = NSScreen.screens.first?.frame.size ?? .zero
+  mouse([(.mouseMoved, CGPoint(x: screen.width - 2, y: screen.height - 2))])
+  _ = waitFor(app, "\(argument) to be \(rest[1])") {
+    controls(app, matching: { $0 == argument }).flatMap { everything(under: $0) }.flatMap(labels).first {
+      $0 == rest[1]
+    }
   }
-  print("Chose \(rest[1]) in \(argument)")
+  print("Chose \(argument) › \(rest[1])")
+case "menu-bar-item":
+  let item = waitFor(app, "the app's menu bar item") {
+    attribute(app, kAXExtrasMenuBarAttribute).map { $0 as! AXUIElement }.flatMap { children($0).first }
+  }
+  press(app, item, "the menu bar item")
 case "selected":
   let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
   print(selected.map(spoken).joined(separator: "\n"))
@@ -430,7 +456,11 @@ case "resize":
   }
   print("Window frame: \(Int(shown.width))x\(Int(shown.height)) at \(Int(shown.minX)),\(Int(shown.minY))")
 case "window-id":
-  if !["", "sheet"].contains(argument) { usage() }
+  if !["", "sheet", "popover"].contains(argument) { usage() }
+  if argument == "popover" {
+    print(waitFor(app, "the popover in the window server's list") { popoverNumber(pid) })
+    break
+  }
   let window = waitFor(app, "the portfolio window") { portfolioWindow(app) }
   var target = window
   if argument == "sheet" {

@@ -87,11 +87,11 @@ private struct IncomeSentence: View {
   }
 }
 
-/// "$129.14 in May 2026", and for the month still under way "$41.04 so far in December 2026".
+/// "$129.14 received in May 2026", and for the month still under way "$41.04 so far in December 2026".
 private func incomeSentence(_ month: HistoryPoint, base: String) -> String {
   let (amount, name) = (Format.money(month.value, base, privacy: false), Spoken.month(month.date))
   return month.date == currentMonth()
-    ? String(localized: "\(amount) so far in \(name)") : String(localized: "\(amount) in \(name)")
+    ? String(localized: "\(amount) so far in \(name)") : String(localized: "\(amount) received in \(name)")
 }
 
 private func currentMonth() -> String { String(Format.isoDay(.now).prefix(7)) }
@@ -260,7 +260,8 @@ private struct MonthLabel: View {
 
 private enum IncomeColumn { case source, trailing, yield, share, total }
 
-/// Where the income came from. A holding opens in Holdings; anything else, its entries in Activity.
+/// Where the income came from. A security opens in Holdings, also once it's sold; anything else, its entries in
+/// Activity.
 private struct IncomeTable: View {
   @Environment(\.detailWidth) private var width
   let sources: IncomeSources
@@ -277,7 +278,7 @@ private struct IncomeTable: View {
         .figure(.trailing, String(localized: "Last 12 months"), width: 104),
         .figure(
           .yield, String(localized: "Yield on cost"), width: 92, from: 600,
-          about: String(localized: "The last 12 months' income, as a percentage of what you paid for what you hold.")),
+          about: String(localized: "The last 12 months' income, as a part of what you paid.")),
         .figure(.share, String(localized: "Share"), width: 60),
         .figure(.total, String(localized: "All time"), width: 104),
       ], in: width - 2 * Studio.margin)
@@ -289,7 +290,7 @@ private struct IncomeTable: View {
       LedgerList(sources.rows, columns: columns, selection: $draft.selection, opensOnClick: true, open: open) {
         cell($1, $0)
       } menu: { row in
-        if row.held { Button("Show in Holdings") { show(.holding(row.id)) } }
+        if row.security { Button("Show in Holdings") { show(.holding(row.id)) } }
         if let search = search(row) { Button("Show in Activity") { showEntries(search) } }
       }
       LedgerTotalRow(columns) { column in
@@ -315,7 +316,7 @@ private struct IncomeTable: View {
     switch column {
     case .source: LedgerCell(name(row), detail: detail(row))
     case .trailing: amount(row.trailing)
-    case .yield: LedgerCell(row.yieldOnCost.map(shownYield) ?? "—", tint: tint(row.yieldOnCost))
+    case .yield: LedgerCell(row.yieldOnCost.map(shownPercent) ?? "—", tint: tint(row.yieldOnCost))
     case .share: LedgerCell(row.share.map { privacy ? Format.mask : shownPercent($0) } ?? "—", tint: tint(row.share))
     case .total: amount(row.total)
     }
@@ -327,10 +328,6 @@ private struct IncomeTable: View {
   }
 
   private func tint(_ value: Double?) -> Color { value == nil ? Studio.muted : Studio.text }
-
-  private func shownYield(_ percent: Double) -> String {
-    (percent / 100).formatted(.percent.precision(.fractionLength(2)))
-  }
 
   private func name(_ row: IncomeSources.Row) -> String {
     if row.security { return row.id }
@@ -350,7 +347,7 @@ private struct IncomeTable: View {
   }
 
   private func open(_ row: IncomeSources.Row) {
-    if row.held {
+    if row.security {
       show(.holding(row.id))
     } else if let search = search(row) {
       showEntries(search)

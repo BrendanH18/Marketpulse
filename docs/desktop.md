@@ -92,6 +92,42 @@ MarketPulse** brings it back at any time, and the empty Overview's **Other ways 
 start…** button opens it too. The app remembers that it showed the welcome in its
 own preferences (`welcomeShown`), not in your ledger.
 
+## Finding anything (⌘K)
+
+⌘K, the **Search** button in the toolbar, or **Edit › Find Anything…** opens one field over the
+window. It finds workspaces, holdings and what you used to hold (by symbol or name), accounts,
+watched symbols, price alerts and transactions, and does what the menus do: record any type of
+entry, import, export, back up, set targets, hide amounts, open Settings.
+
+- **↑ and ↓** choose a row, **Return** opens it and **Escape** closes the palette and puts the
+  keyboard back where it was. The first row is chosen for you. ⌘K does nothing while a form is open.
+- **Type an entry** and the first row reads it back: `buy 10 xeqt 35.10`, `sell 5 nvda`,
+  `deposit 500 in tfsa`, `dividend 12.40 vfv`. Return opens the transaction form with that filled
+  in and the rest left blank. Nothing is saved until you save the form. A trade's first number is
+  its quantity and the second its price; the account comes last or after "in". French verbs work
+  too, whichever language the app is in: `acheter 10 xeqt 35,10`, `vendre`, `dépôt`, `retrait`.
+- **Type a symbol** to go to its details, record a purchase or a sale of it, or create an alert.
+- **Matches** at the start of a word come first, in a row's title before the rest of it, then matches
+  inside a word. Letters in order (`hldg` for Holdings) count when nothing else fits. Of equal
+  matches, what you opened last comes first. Up to five transactions are listed, newest first;
+  **Show all in Activity** has the rest.
+- **Before you type**, it lists the last five things you opened from it, then the workspaces. The
+  app remembers which ones in its own preferences (`paletteRecents`): symbols, accounts and
+  commands, never an amount or what you typed. The demo neither reads nor changes them.
+- In privacy mode it leaves amounts out. While the portfolio can't be changed, as in the demo, it
+  leaves out the commands that would.
+
+## Menu bar
+
+The waveform in the menu bar shows the day's change (or what you pick in **Settings › General**).
+Click it for a glance at your portfolio: net worth, today's change and the last 30 days, each account
+with its change today and its value, ruled off with their total, the three holdings that moved your
+portfolio most today, in dollars, triggered alerts, and up to five watched symbols you don't own. Point
+at the line and the figure becomes that day's. Privacy mode hides the line and every amount.
+
+The last row opens the window (**Open MarketPulse**), hides amounts and refreshes. Its **…** menu
+records a transaction, finds anything, and has the terminal, Settings and **Quit MarketPulse**.
+
 ## Settings
 
 **MarketPulse › Settings…** (⌘,), **Settings…** in the **More** (…) menu of the portfolio
@@ -109,7 +145,8 @@ Config-file settings are saved with `marketpulse config set`, so the CLI and TUI
 the same values. The default account is preselected when you record a transaction
 and saved by name (by id for a name made only of digits, which the CLI reads as an id);
 an id or account type written by the CLI works too. In the demo, Settings is read-only. The menu bar's popover keeps the
-colours of your MarketPulse terminal theme (`marketpulse theme set`).
+colours of your MarketPulse terminal theme (`marketpulse theme set`), a little stronger where a theme's
+own would be too faint to read.
 
 ## Update checks
 
@@ -154,29 +191,42 @@ design](design.md) explains how the window is laid out.
   last days instead). It includes deposits and withdrawals, so it isn't a return. Point at the chart
   to see a day's date and value, and the change from the start of the range to that day.
 - **Performance:** what your holdings have gained or lost on their cost.
-- **Holdings:** what you own, grouped by account with a subtotal for each, or in one list. Each
-  row gives the quantity and price, the value and its share of your net worth, the gain on cost
-  and today's change; the last row adds up the holdings shown and says how many
-  have no value and aren't counted. Click a column header to sort, within each account when
-  they're grouped; the
-  app remembers your choice. Sorted by a number, positions without one stay at the bottom
-  either way. The share is always of your whole net worth, also with an account filter on; when net
-  worth is zero or negative, it's left out. Privacy mode masks shares and totals.
-  Select a holding to open its details beside the table: its cost, its price and how old that
-  is, its asset class, and the actions for it. The toolbar's last button (⌥⌘I) closes the
-  details and brings them back. In a window narrower than 960 points they open over the table,
-  with that button, Space, Return or a double-click, and the table leaves out the gain on cost
-  when there's no room for it.
-  Holdings and Activity each remember their own search while the window is open.
-  Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear filters**
-  on an empty result returns to all accounts and clears the current search.
-  Missing prices remain unavailable rather than becoming zero.
+- **Holdings:** what you own and the cash beside it, under the account it's in. Each account has its
+  total, and the last row adds everything up to your net worth. A row gives the quantity and the price
+  of one, the value and its share of your net worth, the gain on cost, and today's change in dollars
+  and percent. **Not grouped** makes one row of a symbol you hold in several accounts, and of each
+  currency of cash.
+
+  The controls over the table narrow it to an account, an asset class or a search (⌘F; Escape clears
+  it). The last row is then the total of what's shown, with its share of your net worth. **Clear
+  filters** on an empty result brings everything back. Click a column header to sort, within each
+  account when they're grouped; Today sorts in dollars. The app remembers the sort and the grouping.
+  A holding without a price reads "No price" and one without an exchange rate "No exchange rate":
+  it's never counted as zero, it stays at the bottom however the table is sorted, and the total says
+  how many aren't counted. A price from the offline cache is marked "cached".
+
+  **Details:** select a row to see more beside the table, and move with ↑ and ↓. For a security, across
+  every account that has it: its value and today's change, where today's price stands between the
+  lowest and the highest of 52 weeks and against your average cost, what it cost, what it earned in the
+  last 12 months, what past sales made, each account's part, its latest entries and its price alerts.
+  Click an entry to see its account, fee and note, to edit it, or to find it in Activity. The buttons
+  at the bottom record a trade with the symbol and account filled in, and create an alert. **More** (…)
+  has the actions on the asset itself. For cash: the balance and the exchange rate.
+  The realized gain uses each account's own average cost and today's exchange rate, so it isn't the
+  figure in Tax. A symbol you've sold, opened from another part of the app, says you no longer hold it
+  and keeps its gain, its income and its entries.
+
+  Double-click, Return or Space opens the details, and Space or ⌥⌘I closes them again; Escape clears the
+  selection. In a window narrower than 960 points they open over the table, and the table leaves
+  out the gain on cost when there's no room for it. Privacy mode masks quantities, costs and amounts;
+  prices, percentages and shares of net worth stay.
+
   **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or
   bond**, valued by the interest it earns from its start date to maturity, or a
   **property or other asset** you value yourself, with its asset class. The symbol is a
-  short code of your own and can't be one already in your portfolio. In a holding's details, or by right-clicking its row,
-  you can **Record a valuation…** of an asset you value yourself (its value is the latest
-  one), to **Change asset class…** of any symbol, which moves it in Allocation, or to set
+  short code of your own and can't be one already in your portfolio. From the
+  details, or by right-clicking a row, you can **Update value…** of an asset you value yourself (its
+  value is the latest one), **Change asset class…** of any symbol, which moves it in Allocation, or set
   whether it counts toward the T1135 estimate in Tax with **Foreign property (T1135)…**
   ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default: market-priced
   symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't), **Counts as foreign property**, or **Doesn't count**. A
@@ -246,8 +296,8 @@ design](design.md) explains how the window is laid out.
   - The chart has a bar for each of 12 months. The current one is lighter, since it isn't over. Point at a
     month, or use ← and →, to read its amount above the chart, and click it to list its entries in Activity.
   - **By holding** says where it came from: over the last 12 months, as a yield on what you paid, as a share
-    of the total, and since your first entry. Click a holding to open it. Income in a currency without an
-    exchange rate is left out, and a note says which.
+    of the total, and since your first entry. Click a holding to open it, also one you've sold. Income in a
+    currency without an exchange rate is left out, and a note says which.
 - **Tax:** capital gains for each year with a sale in a taxable account, with the same
   figures as `marketpulse tax`: pooled cost base across your taxable accounts, and
   each trade day's exchange rate. It shows the net and taxable capital gain, any
@@ -367,7 +417,7 @@ even if an entry is edited/deleted, and included in backups. No schema migration
 required. Commands without a request ID keep their existing output and exit behavior.
 
 Privacy mode masks portfolio amounts and quantities, and hides amount-bearing
-charts. Quotes and percentage changes remain visible. CSV and JSON exports
+charts. Quotes and percentage changes remain visible, and so do Holdings' shares of net worth. CSV and JSON exports
 contain the original data. The portfolio window has light and dark palettes
 (**Settings › Appearance**); the menu bar continues to follow configured Omarchy themes.
 
@@ -380,16 +430,18 @@ which includes contributions; they are not a time-weighted return chart.
 
 | Shortcut | Does |
 | --- | --- |
+| ⌘K | Find anything, and do what the menus do (**Edit** menu) |
 | ⌘1 to ⌘9 | Overview, Performance, Holdings, Allocation, Watchlist, Activity, Accounts, Income, Tax (**Workspace** menu, which also has Automation) |
 | ⌘N | Record a transaction (**File** menu), from anywhere in the app |
-| ⌘R | Refresh (**Workspace** menu) |
-| ⇧⌘H | Hide or show amounts (privacy mode) |
-| ⌘I / ⌘E | Import a CSV / export the ledger |
-| ⌘0 | Open the portfolio window |
+| ⌘R | Refresh (**View** menu) |
+| ⇧⌘H | Hide or show amounts, privacy mode (**View** menu) |
+| ⌘I / ⌘E | Import a CSV / export the ledger (**File** menu) |
+| ⌘0 | Open the portfolio window (**Window** menu) |
 | ⌘F | Search in **Holdings** or **Activity** |
-| ⌥⌘I | Show or hide the details of what's selected in **Holdings**, **Activity** or **Accounts** |
+| ⌥⌘I | Show or hide the details of what's selected in **Holdings**, **Activity** or **Accounts** (**View** menu) |
 | ⌃⌘S | Show or hide the sidebar (**View** menu) |
-| Space / Return | Open the details of what's selected, or the alert to edit; Return edits the selected transaction in **Activity** |
+| Space / Return | Open the details of what's selected, and Space closes them; Return edits the selected transaction in **Activity**, and either one a selected alert |
+| Escape | Close details that are over the table, or clear the selection |
 | ⌥↑ / ⌥↓ | Move the selected symbol up or down in **Watchlist** |
 | ← / → | Go from month to month in **Income**'s chart; Return lists that month's entries |
 | ⌘, | Settings |
@@ -433,7 +485,7 @@ If the portfolio window's data can't be refreshed, the menu bar falls back to
 `marketpulse status --json` and keeps working; the window shows the error.
 
 Closing the window leaves the menu bar running. Click the Dock icon, choose
-**Open Portfolio** (⌘0), or click **Open Portfolio** in the menu bar popover to bring it back. Quitting the app stops its
+**Window › Open MarketPulse** (⌘0), or click **Open MarketPulse** in the menu bar popover to bring it back. Quitting the app stops its
 maintenance timer. Only enable **Settings › General › Launch at login** if you want that behavior.
 For a terminal worker or an external scheduler:
 

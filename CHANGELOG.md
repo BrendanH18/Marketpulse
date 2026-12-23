@@ -13,9 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cards, figures in columns under their headers, and totals ruled off. The sidebar puts your
   portfolio first and its records under it, says when prices were updated and when the
   portfolio was backed up, and can be hidden. ⌘1 to ⌘9 follow its new order.
-- Holdings in the Mac app are grouped by account with a subtotal for each, or shown as one list,
-  with each holding's share of net worth and a total. Select one to see its details beside the
-  table, or over it in a narrow window.
+- Find anything in the Mac app with ⌘K, or **Search** in the toolbar: a workspace, a holding, an
+  account, an alert or a transaction, and everything the menus do. Type an entry, such as
+  `buy 10 xeqt 35.10` or `dépôt 500 celi`, and the form opens with it filled in; nothing is saved
+  until you save it. It remembers the last things you opened, never an amount.
+- Holdings in the Mac app adds up to your net worth: each account with its cash and its total, today's
+  change in dollars as well as percent, and each holding's share. Or list a symbol you hold in several
+  accounts once. Narrow the table to an account, an asset class or a search.
+- Select a holding in the Mac app for everything about it, across your accounts: where today's price
+  stands in the year's range and against your average cost, its income and yield on cost, the
+  gain on past sales, each account's part, its latest entries and its alerts, with buttons to record a
+  trade or create an alert already filled in. A symbol you've sold keeps its details.
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
   your choice.
 - Activity in the Mac app reads like a statement, a line for each entry with its quantity, note and
@@ -48,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stay as recorded. Previously this needed `marketpulse txn edit ID --price PRICE`
   ([#288](https://github.com/BrendanH18/Marketpulse/issues/288)).
 - **File › Record Transaction…** (⌘N) in the Mac app works from anywhere in the app, also
-  with the portfolio window closed, and **Workspace › Refresh** (⌘R) joins the menu.
+  with the portfolio window closed. Refresh (⌘R) and **Back Up Now** join the menus.
 - The Mac app's Watchlist lists a symbol as soon as you add it, and keeps listing one no
   price was found for, so a mistyped symbol can be removed.
 - `marketpulse allocation --invest AMOUNT` shows how to divide new money over your asset
@@ -63,8 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   activity a program already has.
 - The desktop JSON gains what each security has earned (`securities`, `income_other`), cash by
   account, money added and taken out by day (`flows`), what needs attention, and each account's
-  and holding's gain, cost and change today. A `cached` field says when its prices are saved
-  ones.
+  and holding's gain, cost and change today, with a listing's lowest and highest price in 52 weeks.
+  A `cached` field says when its prices are saved ones.
 
 ### Changed
 
@@ -79,9 +87,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With 5,000 transactions a save takes about half as long, and showing the portfolio about a
   third less.
 - Simpler menus in the Mac app. The sidebar is just the workspaces; import, export, the terminal
-  and Settings moved to a **…** menu in the toolbar. The menu bar popover is narrower and
-  unboxed, lists an alert only once it has triggered, and keeps the terminal, Settings and Quit
-  in its own **…** menu.
+  and Settings moved to a **…** menu in the toolbar. **View** has what changes how the window looks:
+  the sidebar, a holding's details, hidden amounts and Refresh. The toolbar's refresh button shows
+  while a refresh runs.
+- The menu bar popover is laid out like the window: net worth and its last 30 days, where pointing
+  at a day shows its value; each account's change today and value with their total; and the three
+  holdings that moved your portfolio most, in dollars rather than percent. It lists an alert only
+  once it has triggered, and of your watchlist only what you don't own. Its **…** menu records a
+  transaction, finds anything, and has the terminal, Settings and Quit. It keeps your terminal
+  theme's colours, made readable where they were too faint, and privacy mode now hides its line.
 - The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
   sections and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name. In a narrow window Holdings and Activity show

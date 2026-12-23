@@ -85,15 +85,21 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
-   and choose **Clear filters** to restore all rows and accounts.
-   Holdings are grouped by account, each with a subtotal in bold that can't be selected.
+   and choose **Clear filters** to restore all rows and accounts. Choose an asset class, then an
+   account: the last row reads "Total" with a share of net worth, and "Net worth" without filters.
+   Holdings are under their accounts, the largest first, each account with its totals in bold and
+   its cash last; an account can't be selected. Net worth is the one in Overview.
    Value is sorted largest first within each account, with an arrow on its header. Clicking
    Holding sorts A–Z, a second click Z–A; Gain on cost and Today sort largest first, and a
-   position with no price stays at the bottom both ways. **Not grouped** makes it one list. Quit
-   and reopen: the last sort and grouping are kept. The last row reads "Total"; with the
-   account filter on, the share of net worth follows its value. Privacy mode masks shares and totals.
+   position with no price stays at the bottom both ways. **Not grouped** makes one row of a symbol
+   held in two accounts, with both named. Quit and reopen: the last sort and grouping are kept.
+   Privacy mode masks quantities, costs and amounts, also in the tooltips; percentages stay.
    Select a holding: its details open beside the table, ↑ and ↓ move the selection past the
-   subtotals, and the details follow. ⌥⌘I closes them and brings them back.
+   accounts, and the details follow. The dot and the tick on the 52-week line match the price and the
+   average cost written over them. Open an entry and **Edit…** it: the form is that entry's. **Record
+   trade…** opens the form with the symbol and the account filled in. Space and ⌥⌘I close the
+   details and bring them back, and Escape clears the selection. Select a cash row: its balance and
+   exchange rate.
 4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive; the split reads
    "2 for 1" under Quantity. No Old RRSP rows. The line under the table counts the transactions; choose
    an account whose entries are all in one currency, and it adds up the money in and out.
@@ -104,10 +110,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    dates. Select two rows with ⌘: the line and the details say how many, and what they add up to in
    one currency.
 5. **Accounts.** Exactly the two active accounts, ruled off with the net worth, and a "1 archived account"
-   link (no name). The columns add up. Selecting an account opens its details; its holdings and
-   transactions open from there, selected, and **Show in Holdings** filters by it. Space closes the
-   details and opens them again, and Escape clears the selection. A contribution room row with room entered
-   shows a bar and "… used of …"; privacy mode hides the bar.
+   link (no name). The columns add up, to a cent or so of rounding. Selecting an account opens its details;
+   its holdings and transactions open from there, selected, and **Show in Holdings** filters by it. Space
+   closes the details and opens them again, and Escape clears the selection. A contribution room row with
+   room entered shows a bar and "… used of …"; privacy mode hides the bar.
 6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
    "Getting its price…" until the refresh ends; a made-up symbol then says "No price yet"
    and can be removed. **Undo** in the message puts a symbol back where it was. Drag a row to
@@ -168,14 +174,18 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 11. **Privacy.** The eye button masks amounts as "••••" and hides charts; toggling
     back restores them.
 12. **Menu bar.** The waveform item opens a popover with net worth, today's change, a 30-day
-    line, accounts (no Old RRSP), top movers and the watchlist. It lists an alert only once
-    it has triggered. **Open Portfolio** brings the window forward. The eye, refresh and **…**
-    buttons work; **…** has **Open in Terminal**, **Settings…** and **Quit MarketPulse**. The
-    window's toolbar **…** has **Import CSV…**, **Export Ledger…**, **Open in Terminal** and
-    **Settings…**.
+    line, accounts (no Old RRSP) with today's change, their value and a total ruled off, the three
+    holdings that moved the portfolio most, in dollars, and only the watched symbols you don't own.
+    It lists an alert only once it has triggered. Pointing at the line turns the figure into that
+    day's, with its date and change, and the line after it fades; moving off brings today back. The
+    eye hides the line and every amount. **Open MarketPulse** brings the window forward. The eye,
+    refresh and **…** buttons work, and a spinner takes the refresh arrow's place while one runs;
+    **…** has **Record Transaction…**, **Find Anything…**, **Open in Terminal**, **Settings…** and
+    **Quit MarketPulse**. The window's toolbar **…** has **Import CSV…**, **Export Ledger…**, **Back
+    Up Now**, **Open in Terminal** and **Settings…**.
 13. **Reopen.** Close the window (⌘W) and click the Dock icon: exactly one window
-    returns. Minimize (⌘M) and click the Dock icon: it restores. **File › Open
-    Portfolio** (⌘0) also brings it back.
+    returns. Minimize (⌘M) and click the Dock icon: it restores. **Window ›
+    Open MarketPulse** (⌘0) also brings it back.
 14. **General.** No crash, hang, endless spinner, clipped or overlapping text, or
     unreadable contrast. Note anything that looks unfinished. Confirmations such as
     "Transaction recorded" close by themselves after about 5 seconds, but not while the
@@ -425,14 +435,14 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 25. **GICs, other assets, and allocation targets.** In **Holdings**, **Add asset › GIC or
     bond…**: with the maturity date on or before the start date, the sheet says so and
     **Add asset** stays disabled. Add `gic-qa` to Everyday TFSA, principal 10,000 at 4.5%
-    annual, starting a year ago and maturing a year from now: Holdings lists GIC-QA under
-    its name with "4.5% annual · matures <date>", worth about 10,450 CAD, and
+    annual, starting a year ago and maturing a year from now: Holdings lists GIC-QA with
+    "4.5%, matures <date>" and its name, worth about 10,450 CAD, and
     `marketpulse holdings` (with the QA app's `MARKETPULSE_DATA` and `MARKETPULSE_CONFIG`)
     shows the same value. Adding another asset with symbol `AAPL` says it's already in your
     portfolio. **Add asset › Property or other asset…**: `art-qa`, value 3,500, class
-    Alternative, in Everyday TFSA. Right-click it: **Record a valuation…** of 3,800; the
-    row shows 3,800 and "Valued by you · <today>". Right-click AAPL: there's no
-    **Record a valuation…**, and **Change asset class…** to Fund moves AAPL under Fund in
+    Alternative, in Everyday TFSA. Right-click it: **Update value…** to 3,800; the
+    row shows 3,800 and "valued <today>". Right-click AAPL: there's no
+    **Update value…**, and **Change asset class…** to Fund moves AAPL under Fund in
     **Allocation**. Open **Allocation**: with no targets, it offers **Set targets…**. Enter
     ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
     ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
@@ -446,7 +456,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     fictional GIC under Fixed Income, and **Add asset** and **Change targets…** are disabled.
 
 26. **Keyboard and VoiceOver.** ⌘1 to ⌘9 switch to the first nine workspaces in sidebar order, and the
-    **Workspace** menu lists all ten, with **Refresh** (⌘R); ⇧⌘H masks and unmasks amounts. In every form sheet, Return
+    **Workspace** menu lists all ten. The **View** menu has **Refresh** (⌘R), **Hide Amounts** (⇧⌘H) and
+    **Show Details** (⌥⌘I), which is greyed out until something is selected. In every form sheet, Return
     saves (when allowed) and Esc cancels; in Import, Return previews, then imports. With VoiceOver on (⌘F5): the toolbar's eye,
     refresh and **…** buttons, the same three in the menu bar popover, a transaction's delete button in its details, and a
     backup's magnifying glass each speak a name, not "button" or an icon name. The
@@ -471,7 +482,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 28. **French.** Quit the QA app, then run `"$TMPDIR/marketpulse-qa/launch.sh" -AppleLanguages
     '(fr)' -AppleLocale fr_CA` (or set the system language to Français). Walk through
-    items 2–11, 17–25, 27 and 29. Every label, button, menu, tooltip, sheet, alert and
+    items 2–12, 17–25, 27, 29 and 30. Every label, button, menu, tooltip, sheet, alert and
     VoiceOver name reads in French, with no English left and no text truncated or
     overlapping. Amounts read like `1 234,56 $`, percentages like `5,25 %`, and dates are
     French. Account types show as CELI, REER, CELIAPP. A Tax note and an archived-account
@@ -481,17 +492,32 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 
 29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
-    the sidebar's status lines stay at the bottom. Overview's sections stack. Holdings shows Holding, Quantity, Value and
-    Today, with the gain on cost once there's room; Activity shows Date, Entry and Amount, with
-    the quantity, account and note under the entry and the FX rate under the amount. Both still sort by
-    their headers. Select a holding, a transaction or an account and press Space: its details open over the table, and
-    widening the window past 960 points closes them there and shows them beside it. At the
+    the sidebar's status lines stay at the bottom. Overview's sections stack. Holdings shows Holding,
+    Quantity, Value and Today, with the gain on cost once there's room; Activity shows Date, Entry and
+    Amount, with the quantity, account and note under the entry and the FX rate under the amount. Both
+    still sort by their headers. Select a holding, a transaction or an account and press Space: its details
+    open over the table; Space, Escape and **Done** close them. Open them again: widening the window past
+    960 points closes them there and shows them beside it. At the
     size the window opens at (1,200 points) both tables show
     every column. Income's month labels fit under the bars. In Tax, the realized-gains and
     **Before year end** tables keep the gain or loss in its column and put the other amounts
     under each name. Then make the window 1400 points or wider: Overview has
     two sections side by side, and each filter bar is one line. Hide the sidebar with the button
     beside the window's own, and bring it back.
+
+30. **Find anything (⌘K).** Select a holding and press ⌘K: a panel opens over the window with the
+    cursor in its field, and the selection behind it turns grey. It lists the workspaces, after
+    what was opened last. Type `aa`: AAPL is chosen, with its account and value, then what can be
+    recorded for it and its latest entries. ↑ and ↓ choose a row, Tab does nothing, and the pointer
+    chooses only once it moves. Escape closes it, and ↓ then moves the holding's selection. From it,
+    open a holding (Holdings opens with its details), an account, an entry (Activity opens with it
+    selected) and **Show all in Activity**. ⌘K again lists them under **Recent**, without the entry.
+    `buy 10 xeqt 35.10` and Return: the form opens with Buy, 10, XEQT.TO and 35.10 filled in and
+    nothing is saved until **Save**. `acheter 2 aapl` and `deposit 500 in tfsa` work the same way.
+    A click beside the panel closes it. With a form open, ⌘K does nothing. Privacy mode leaves the
+    amounts out. In the demo there's no **Recent**, and nothing that records, imports or exports.
+    With VoiceOver, typing says how many results there are and reads the chosen one, and so do the
+    arrows. In the window's toolbar, **Search** opens the same panel; below 960 points it's an icon.
 
 Quit the QA app with ⌘Q when done.
 
@@ -500,9 +526,10 @@ Quit the QA app with ⌘Q when done.
 CI's `menubar` job uploads an `app-screenshots` artifact: PNGs of every workspace of the
 packaged app, light and dark, at 800×680, 1200×850 (the size the window opens at) and
 1440×900, plus a few states (the details beside a table, filters, privacy mode, the demo, some
-sheets), on a fictional offline ledger. Then come a few workspaces on smaller ledgers: an empty one, a new
-one, one with problems to put right and one with every type of transaction (`scripts/screenshot_app.py`).
-Its `index.md` lists each shot with the size the window actually got. Download them with
+sheets, the command palette, the menu bar popover), on a fictional offline ledger. Then come a few
+workspaces on smaller ledgers: an empty one, a new one, one with problems to put right and one with every
+type of transaction (`scripts/screenshot_app.py`). Its `index.md` lists each shot with the size the window
+actually got. Download them with
 `gh run download <run-id> -n app-screenshots -D <dir>`; on a Mac, run
 `uv run --locked python scripts/screenshot_app.py --app <MarketPulse.app> --out <dir>` (the
 terminal needs the Screen Recording and Accessibility permissions), with `--language fr` for
@@ -526,6 +553,6 @@ menu bar. Then:
 
 ## Reporting
 
-Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–29 for a release) with
+Post results on the PR (or the issue being verified) as a table of the items you ran (all of 1–30 for a release) with
 PASS / FAIL / UNVERIFIED and evidence, then any bugs with exact steps to reproduce.
 Clean up with `rm -rf "$TMPDIR/marketpulse-qa"`.
