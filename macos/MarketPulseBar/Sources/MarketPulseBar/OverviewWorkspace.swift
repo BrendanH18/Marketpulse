@@ -344,17 +344,6 @@ struct OverviewWorkspace: View {
   }
 }
 
-extension LedgerCell {
-  /// Says why in the tooltip when it's a dash.
-  @ViewBuilder fileprivate func unknown(_ value: Double?) -> some View {
-    if value == nil {
-      help(String(localized: "Not known: a price or an exchange rate is missing."))
-    } else {
-      self
-    }
-  }
-}
-
 // MARK: - Worth a look
 
 /// Something to look at, and where to do something about it.
@@ -446,6 +435,8 @@ private struct WorthALook: View {
     } trailing: {
       if notices.count > shown.count {
         Button("Show \(notices.count - shown.count) more") { draft.showsAllNotices = true }.linkButton()
+      } else if shown.count > 3 {
+        Button("Show fewer") { draft.showsAllNotices = false }.linkButton()
       }
     }
   }

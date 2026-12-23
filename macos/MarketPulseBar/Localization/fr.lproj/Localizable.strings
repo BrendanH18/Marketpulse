@@ -994,6 +994,7 @@
 /* ==== The window (DesktopViews.swift, ShellSidebar.swift) ==== */
 "Performance" = "Rendement";
 "Records" = "Registre";
+"No accounts yet" = "Aucun compte pour l’instant";
 "1 account, in %@" = "1 compte, en %@";
 "%lld accounts, in %@" = "%lld comptes, en %@";
 "1 account" = "1 compte";

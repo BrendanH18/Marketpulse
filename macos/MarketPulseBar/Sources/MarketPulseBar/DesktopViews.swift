@@ -58,6 +58,7 @@ enum Workspace: String, CaseIterable, Identifiable {
     let base = p.status.base
     switch self {
     case .overview:
+      if p.accounts.isEmpty { return String(localized: "No accounts yet") }
       return p.accounts.count == 1
         ? String(localized: "1 account, in \(base)") : String(localized: "\(p.accounts.count) accounts, in \(base)")
     case .performance:

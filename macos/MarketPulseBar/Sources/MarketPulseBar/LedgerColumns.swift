@@ -172,6 +172,14 @@ struct LedgerCell: View {
     LedgerCell(shown, detail: detail, tint: Studio.change(value, privacy: privacy))
   }
 
+  /// Why a figure is a dash, for a tooltip.
+  static var whyUnknown: String { String(localized: "Not known: a price or an exchange rate is missing.") }
+
+  /// This cell, which says why in its tooltip when `value` isn't known.
+  @ViewBuilder func unknown(_ value: Double?) -> some View {
+    if value == nil { help(Self.whyUnknown) } else { self }
+  }
+
   var body: some View {
     VStack(alignment: place.alignment, spacing: 3) {
       Text(verbatim: text).font(Studio.body).fontWeight(place.strong ? .semibold : .regular).ink(tint)
@@ -182,7 +190,8 @@ struct LedgerCell: View {
     .monospacedDigit().lineLimit(1)
     // A figure too long for its column shrinks a little rather than lose its last digits.
     .minimumScaleFactor(place.alignment == .trailing ? 0.75 : 1)
-    .accessibilityElement(children: .ignore)
+    // Without the trait it's an element with no role, and so is the row its cells are combined into.
+    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
     .accessibilityLabel(label)
   }
 

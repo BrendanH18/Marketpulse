@@ -36,30 +36,29 @@ struct NetWorthLine: View {
   var body: some View {
     // Privacy mode has no line at all: its shape says a lot.
     let points = privacy ? [] : ValuePoint.all(history)
-    let span = ValueSpan(points, days: draft.days, today: DayNumber.of(LedgerDate.string(.now)) ?? 0)
+    let now = DayNumber.of(LedgerDate.string(.now)) ?? 0
+    let span = ValueSpan(points, days: draft.days, today: now)
     ValueLineChart(
       [ValueLineSeries(name: String(localized: "Net worth"), color: Studio.gain, points: points)],
       span: span, range: $draft.days, pointer: draft.pointer, recorded: recorded,
-      summary: Spoken.history(span.shown.map { history[$0] }, base: base),
-      help: flows == nil && span.isLine
-        ? String(
-          localized:
-            "Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash."
-        ) : ""
+      summary: Spoken.history(span.shown.map { history[$0] }, base: base), help: help(span)
     ) { index in
-      index.map { pointed($0, points, span) } ?? today(points, span)
+      index.map { pointed($0, points, span, now: now) } ?? today(points, span)
     }
+  }
+
+  private func help(_ span: ValueSpan) -> String {
+    if netWorth == nil || dayChange == nil { return LedgerCell.whyUnknown }
+    guard flows == nil && span.isLine else { return "" }
+    return String(
+      localized:
+        "Changes include money you added or took out. How much can't be worked out here: an exchange rate is missing, or an account with deposits doesn't track its cash."
+    )
   }
 
   private func today(_ points: [ValuePoint], _ span: ValueSpan) -> ValueLineText {
     var notes: [ValueLineText.Note] = []
-    if netWorth != nil && !history.isEmpty {
-      notes.append(
-        note(
-          ValueChange(
-            dayChange, percent: dayChange == nil ? nil : dayChangePct, period: String(localized: "today"),
-            currency: base, privacy: privacy)))
-    }
+    if netWorth != nil && !history.isEmpty { notes.append(todaysChange) }
     if let first = span.shown.first, let last = span.shown.last, span.isLine {
       notes.append(note(change(points[first], points[last], period: span.period(points))))
     } else if privacy {
@@ -71,11 +70,25 @@ struct NetWorthLine: View {
       caption: String(localized: "Net worth"), figure: Format.money(netWorth, base, privacy: privacy), notes: notes)
   }
 
+  /// What today's prices did, as in the tables under the line.
+  private var todaysChange: ValueLineText.Note {
+    note(
+      ValueChange(
+        dayChange, percent: dayChange == nil ? nil : dayChangePct, period: String(localized: "today"),
+        currency: base, privacy: privacy))
+  }
+
   /// That day's value, its change from the value saved before it, and the change since the range began.
-  private func pointed(_ index: Int, _ points: [ValuePoint], _ span: ValueSpan) -> ValueLineText {
+  private func pointed(_ index: Int, _ points: [ValuePoint], _ span: ValueSpan, now: Int) -> ValueLineText {
     let point = points[index]
+    var value = point.value
     var notes: [ValueLineText.Note] = []
-    if index > 0 {
+    if let netWorth, point.day == now {
+      // Today reads as it does at rest. Its saved value can be a few minutes old, and the one saved
+      // yesterday isn't yesterday's close.
+      value = netWorth
+      notes.append(todaysChange)
+    } else if index > 0 {
       let before = points[index - 1]
       let period =
         point.day - before.day == 1
@@ -87,7 +100,7 @@ struct NetWorthLine: View {
       notes.append(note(change(start, point, period: String(localized: "since \(shownDay(start.date))"))))
     }
     return ValueLineText(
-      caption: LedgerDate.full(point.date), figure: Format.money(point.value, base, privacy: privacy), notes: notes)
+      caption: LedgerDate.full(point.date), figure: Format.money(value, base, privacy: privacy), notes: notes)
   }
 
   private func change(_ from: ValuePoint, _ to: ValuePoint, period: String) -> ValueChange {

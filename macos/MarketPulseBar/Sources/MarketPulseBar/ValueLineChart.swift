@@ -19,8 +19,9 @@ import SwiftUI
 //   }
 //
 // Give it to a `LedgerPage` as its `line`, so that it reaches the page's edges. Every line has a value for the
-// same days; the first is the one that's pointed at, and with two, each gets its name. Without points there's
-// no line and no range picker, only the figures over the rule (privacy mode, an empty portfolio).
+// same days (one that doesn't isn't drawn); the first is the one that's pointed at, and with two, each gets
+// its name. Without points there's no line and no range picker, only the figures over the rule (privacy
+// mode, an empty portfolio).
 //
 // ValueLineGeometry.swift works out the places, once per range, size or history. Moving the pointer redraws
 // only the views here that observe `ValueLinePointer`: the fade, the dots with the day's label, and the
@@ -83,7 +84,8 @@ struct ValueLineChart: View {
     recorded: [LedgerDay] = [], axis: @escaping (Double) -> String = Format.axis, summary: String = "",
     help: String = "", text: @escaping (Int?) -> ValueLineText
   ) {
-    self.series = series
+    // Each day pointed at is one place in all of them.
+    self.series = series.filter { $0.points.count == series.first?.points.count }
     self.span = span
     _range = range
     self.pointer = pointer
@@ -355,15 +357,16 @@ private struct ValueLineFigures: View {
     .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
     // The range's animation moves the figures as a whole, never the text inside.
     .transaction { if index != nil { $0.animation = nil } }
-    .help(help)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: rest.caption))
-    .accessibilityValue(Text(verbatim: spoken(shown, at: index)))
     .modifier(
       SpokenLine(
+        name: rest.caption, value: spoken(shown, at: index),
+        place: Double((index ?? span.shown.upperBound - 1) - span.shown.lowerBound)
+          / Double(max(1, span.shown.count - 1)),
         line: span.isLine
           ? ValueLineAudio(title: rest.caption, summary: summary, series: series, shown: span.shown, axis: axis) : nil,
-        move: move))
+        move: move)
+    )
+    .help(help)
   }
 
   private func note(_ note: ValueLineText.Note) -> some View {
@@ -388,16 +391,27 @@ private struct FocusRing: Shape {
   func path(in rect: CGRect) -> Path { Path(roundedRect: frame, cornerRadius: 8) }
 }
 
-/// Where there's a line, VoiceOver moves over it a day at a time and can play it.
+/// The figures as VoiceOver has them. Where there's a line they're a slider over its days, which VoiceOver
+/// knows how to move, and it can play the line.
 private struct SpokenLine: ViewModifier {
+  let name: String
+  let value: String
+  /// From 0 at the range's first day to 1 at its last.
+  let place: Double
   let line: ValueLineAudio?
   let move: (Int) -> Void
 
   func body(content: Content) -> some View {
     if let line {
-      content.accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }.accessibilityChartDescriptor(line)
+      content.accessibilityRepresentation {
+        Slider(value: .constant(place)) { Text(verbatim: name) }
+          .accessibilityValue(Text(verbatim: value))
+          .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
+          .accessibilityChartDescriptor(line)
+      }
     } else {
-      content
+      content.accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(Text(verbatim: name)).accessibilityValue(Text(verbatim: value))
     }
   }
 }
