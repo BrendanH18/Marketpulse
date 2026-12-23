@@ -194,6 +194,30 @@ enum Format {
     return decimal(value >= 1 ? "%.2f" : "%.4f", value)
   }
 
+  /// What one unit costs, for the tables and the details: a price with its thousands grouped, since a GIC or
+  /// a house is one unit.
+  static func unitPrice(_ value: Double?) -> String {
+    guard let value else { return "—" }
+    return grouped(value, decimals: abs(value) >= 1 ? 2 : 4)
+  }
+
+  /// "1.3840": a rate has four decimals whatever its size.
+  static func rate(_ value: Double) -> String { grouped(value, decimals: 4) }
+
+  /// How many: "40", "12.5", at most four decimals.
+  static func units(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(0...4)))
+  }
+
+  static func grouped(_ value: Double, decimals: Int) -> String {
+    let f = formatter("decimal|\(decimals)") { f in
+      f.numberStyle = .decimal
+      f.maximumFractionDigits = decimals
+      f.minimumFractionDigits = decimals
+    }
+    return f.string(from: NSNumber(value: value)) ?? decimal("%.\(decimals)f", value)
+  }
+
   /// printf's digits with the user's decimal separator. Not `String(format:locale:)`, which
   /// also groups thousands and rounds differently: English output stays exactly as it was.
   private static func decimal(_ format: String, _ value: Double) -> String {

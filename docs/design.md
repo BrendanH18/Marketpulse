@@ -101,6 +101,10 @@ buttons to their label.
 
 An empty state is one sentence and one button where the first row would be, without an illustration.
 
+A details panel is on the content's background beside the table, or in a sheet over it in a narrow window.
+It starts with the name and one figure at 28 points, then facts, then sections. A `DetailsFooter` at the
+bottom stays in sight with what can be done with the selection.
+
 ## What redraws, and when
 
 The app refreshes every minute, and usually only prices have changed, or nothing. Every
@@ -120,8 +124,11 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   workspace takes only the values it shows, not `payload`: comparing two of those goes through every entry.
 - A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
   redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
-- The controls over a table go in a `FilterBar`, and another line of controls that has to wrap in a narrow
-  window in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
+- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to and a
+  `LedgerSearchField`. Another line of controls that has to wrap in a narrow
+  window goes in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
   which is slow with pickers in it.
+- A menu behind an icon alone, like **More** (…) in a `DetailsFooter`, is an `IconMenu`: it's as high as
+  the buttons beside it, which the system's isn't.
 - A report that takes long loads when its workspace opens, and stays on screen while a new one loads
   (`OnDemandReport`).

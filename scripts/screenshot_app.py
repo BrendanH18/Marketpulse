@@ -14,8 +14,8 @@ at the sizes it names, as `<appearance>-<width>-<state>.png`.
 own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
 1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
 
-The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
-a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
+The ledger is fictional and lives in a scratch folder: three accounts, eleven positions in CAD
+and USD, a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
 allocation targets, a watchlist and alerts (one fired). It is seeded through an in-process fake
 of Yahoo, so nothing is fetched, and the prices it saves are stamped as just fetched before each
 launch. The app itself must not reach the network either:
@@ -129,6 +129,31 @@ STATES = [
         ["press Done", "deselect NVDA"],
         sheet=True,
         widths=(800,),
+    ),
+    State(
+        "holdings-two-accounts",
+        ["workspace Holdings", 'choose Grouping "Not grouped"', "select VFV.TO"],
+        ["deselect VFV.TO", 'choose Grouping "Grouped by account"'],
+        widths=(1200, 1440),
+    ),
+    State("holdings-cash", ["workspace Holdings", 'select "US dollars"'], ['deselect "US dollars"'], widths=(1200,)),
+    State(
+        "holdings-account",
+        ["workspace Holdings", 'choose Account "Retirement RRSP"'],
+        ['choose Account "All accounts"'],
+        widths=(800,),
+    ),
+    State(
+        "holdings-no-match",
+        ["workspace Holdings", "key find", "type zinc"],
+        ["key escape", "key escape"],
+        widths=(800,),
+    ),
+    State(
+        "holdings-privacy",
+        ["workspace Holdings", "select NVDA", 'press "Hide amounts"'],
+        ['press "Show amounts"', "deselect NVDA"],
+        widths=(1200,),
     ),
     State("privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,)),
     State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave demo"'], widths=(1200,)),
@@ -289,10 +314,13 @@ def seed(data: Path, config_path: Path) -> None:
         trade(rrsp, TxnType.BUY, 390, "XIC.TO", 200)
         trade(rrsp, TxnType.BUY, 380, "ENB.TO", 80)
         trade(rrsp, TxnType.BUY, 370, "MSFT", 12)
+        trade(rrsp, TxnType.BUY, 210, "VFV.TO", 20)  # which the TFSA has too
         txns.append(Transaction(rrsp, TxnType.BUY, gic_start.isoformat(), "GIC-3Y", 1, 10000, currency="CAD"))
         for ago in (320, 230, 140, 50):
             cash(rrsp, TxnType.DIVIDEND, ago, 80 * 0.9425, "CAD", "ENB.TO")
             cash(rrsp, TxnType.DIVIDEND, ago + 25, 12 * 0.83, "USD", "MSFT")
+        for ago in (130, 40):
+            cash(rrsp, TxnType.DIVIDEND, ago, 20 * 0.52, "CAD", "VFV.TO")
         # US Investing, non-registered in USD: a sale at a gain and one at a loss for the Tax workspace.
         cash(usd, TxnType.DEPOSIT, 385, 24000, "USD")
         trade(usd, TxnType.BUY, 384, "AAPL", 30)
@@ -403,7 +431,8 @@ class Shooter:
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
-            raise RuntimeError(f"drive_app {' '.join(args)} failed ({done.returncode}): {output[-3000:]}")
+            why, _, tree = output.partition("\n")
+            raise RuntimeError(f"drive_app {' '.join(args)} failed ({done.returncode}): {why}\n{tree[-3000:]}")
         if self.debug or done.returncode != 0:
             print(f"  drive_app {' '.join(args)}: {output.splitlines()[-1] if output else '(no output)'}", flush=True)
         return output

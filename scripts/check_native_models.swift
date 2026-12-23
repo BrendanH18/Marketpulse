@@ -451,8 +451,8 @@ private func checkDerived(_ data: Data) throws {
   precondition(groups.map(\.id) == [1, 3] && groups[0].cash.isEmpty && groups[1].cash.count == 2)
   precondition(groups[1].positions.map(\.id) == ["3:B", "3:C"])
   let margin = groups[1].total
-  precondition(margin.value == 250 && margin.book == 250 && margin.gain == 50 && margin.weight == 25)
-  precondition(margin.unvalued == 2 && margin.dayChange == positions[0].dayChange)
+  precondition(margin.value == 250 && margin.gain == 50 && margin.weight == 25)
+  precondition(margin.valued == 2 && margin.unvalued == 2 && margin.dayChange == positions[0].dayChange)
   precondition(AccountHoldings.grouped(positions, cash: [], accounts: accounts, netWorth: nil)[1].total.value == 300)
 
   let ledger = try entries([
@@ -460,7 +460,6 @@ private func checkDerived(_ data: Data) throws {
     (4, "2026-11-10", "DIVIDEND", "XEQT.TO", 5, ""), (3, "2026-11-01", "DRIP", "XEQT.TO", 5, ""),
     (2, "2026-11-01", "INTEREST", "", 5, ""), (1, "2026-10-31", "BUY", "XEQT.TO", 5, ""),
   ])
-  precondition(ledger.of(symbol: "XEQT.TO").map(\.id) == [6, 4, 3, 1])
   precondition(ledger.withIDs([2, 5, 99]).mapValues(\.type) == [2: "INTEREST", 5: "BUY"])
   let days = ledger.byDay(from: "2026-11-01", through: "2026-11-10")
   precondition(days.map(\.date) == ["2026-11-01", "2026-11-10"] && days.map(\.kind) == [.income, .activity])
@@ -474,6 +473,197 @@ private func checkDerived(_ data: Data) throws {
   precondition(flows.added(after: "2026-01-05", through: "2026-03-01") == -499.8)
   precondition(flows.added(after: "2026-01-01", through: "2026-02-01") == 0.3)
   precondition(flows.added(after: "2026-03-01", through: "2026-12-31") == 0)
+}
+
+/// The Holdings table and its details, on a fictional portfolio: two accounts, a listing they both have, one
+/// without a price, a GIC, an asset valued by its owner, cash in two currencies and a symbol that was sold.
+private func checkHoldings(_ data: Data) throws {
+  let decoder = JSONDecoder()
+  decoder.keyDecodingStrategy = .convertFromSnakeCase
+  var json = try JSONDecoder().decode(JSON.self, from: data)
+  guard case .array(let holdings) = json["securities"], case .array(let held) = json["positions"],
+    case .array(let owned) = json["accounts"], case .array(let things) = json["assets"],
+    case .array(let entries) = json["activity"], case .array(let waiting) = json["alerts"]
+  else { preconditionFailure("The payload has no holdings, accounts, assets, activity or alerts") }
+  func made(_ template: JSON, _ fields: [String: JSON]) -> JSON {
+    fields.reduce(into: template) { $0[$1.key] = $1.value }
+  }
+  func position(
+    _ account: Double, _ symbol: String, _ value: Double?, gain: Double = 0, today: Double? = 0,
+    _ more: [String: JSON] = [:]
+  ) -> JSON {
+    let fields: [String: JSON] = [
+      "id": .text("\(Int(account)):\(symbol)"), "account_id": .number(account), "symbol": .text(symbol),
+      "account": .text(account == 1 ? "Everyday TFSA" : "Fictional Margin"), "name": .text("\(symbol) Fund"),
+      "asset_class": .text("ETF"), "currency": .text("CAD"), "quantity": .number(10), "stale": .bool(false),
+      "price": value.map { .number($0 / 10) } ?? .null, "value": value.map(JSON.number) ?? .null,
+      "gain": value == nil ? .null : .number(gain),
+      "day_change": value == nil ? .null : today.map(JSON.number) ?? .null,
+      "weight": .number((value ?? 0) / 100), "quote_source": .text(""),
+    ]
+    return made(held[0], fields.merging(more) { $1 })
+  }
+  func security(_ symbol: String, _ value: Double?, accounts: Double = 1, _ more: [String: JSON] = [:]) -> JSON {
+    let fields: [String: JSON] = [
+      "symbol": .text(symbol), "name": .text("\(symbol) Fund"), "kind": .text("market"), "held": .bool(accounts > 0),
+      "accounts": .number(accounts), "value": value.map(JSON.number) ?? .null, "currency": .text("CAD"),
+      "weight": value.map { .number($0 / 100) } ?? .null,
+    ]
+    return made(holdings[0], fields.merging(more) { $1 })
+  }
+  var status = json["status"]
+  status["net_worth"] = .number(10_000)
+  status["unrealized"] = .number(321)
+  status["day_change"] = .number(-12)
+  status["base"] = .text("CAD")
+  status["privacy"] = .bool(false)
+  json["status"] = status
+  json["accounts"] = .array([
+    made(owned[0], ["id": .number(1), "name": .text("Everyday TFSA")]),
+    made(owned[0], ["id": .number(3), "name": .text("Fictional Margin")]),
+  ])
+  json["positions"] = .array([
+    position(1, "BOTH", 1000, gain: 100, today: -5), position(1, "SMALL", 50, today: 9), position(1, "GIC", 500),
+    position(3, "BOTH", 3000, gain: 200, today: -15), position(3, "NONE", nil),
+    position(3, "HOME", 2000, today: nil, ["asset_class": .text("Real Estate")]),
+  ])
+  json["securities"] = .array([
+    security("BOTH", 4000, accounts: 2), security("GIC", 500, ["kind": .text("fixed_income")]),
+    security("HOME", 2000, ["kind": .text("manual")]), security("NONE", nil), security("SMALL", 50),
+    security("SOLD", nil, accounts: 0, ["realized": .number(75), "price": .null]),
+  ])
+  json["cash"] = .array([
+    .object([
+      "account_id": .number(1), "currency": .text("CAD"), "amount": .number(450), "value": .number(450),
+      "rate": .number(1),
+    ]),
+    .object([
+      "account_id": .number(3), "currency": .text("CAD"), "amount": .number(-50), "value": .number(-50),
+      "rate": .number(1),
+    ]),
+    .object([
+      "account_id": .number(3), "currency": .text("USD"), "amount": .number(100), "value": .number(138.4),
+      "rate": .number(1.384),
+    ]),
+    .object([
+      "account_id": .number(3), "currency": .text("EUR"), "amount": .number(0), "value": .number(0), "rate": .null,
+    ]),
+  ])
+  func asset(_ symbol: String, _ kind: String, _ more: [String: JSON]) -> JSON {
+    made(things[0], ["symbol": .text(symbol), "kind": .text(kind)].merging(more) { $1 })
+  }
+  json["assets"] = .array([
+    asset("GIC", "fixed_income", ["rate": .number(4.2), "maturity_date": .text("2029-04-16")]),
+    asset("HOME", "manual", ["valued_on": .text("2026-06-01")]),
+  ])
+  json["activity"] = .array(
+    (1...12).reversed().map { id in
+      made(
+        entries[0],
+        ["id": .number(Double(id)), "symbol": .text(id == 5 ? "SOLD" : "BOTH"), "account_id": .number(id == 5 ? 3 : 1)])
+    })
+  json["alerts"] = .array([made(waiting[0], ["symbol": .text("BOTH")]), made(waiting[0], ["symbol": .text("OTHER")])])
+
+  func book() throws -> HoldingsBook {
+    let payload = try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
+    let key = HoldingsBook.Key(ledger: 1, values: 1, privacy: payload.status.privacy)
+    return HoldingsBook(payload, index: ActivityIndex(payload) { $0 }, key: key) { $0 }
+  }
+  func names(_ table: HoldingsTable) -> [String] {
+    table.rows.map { $0.isCash ? "\($0.title) \($0.detail)" : $0.title }
+  }
+  let whole = try book()
+
+  // By account, the largest first; the holdings as sorted, those without a price last; cash under them.
+  let table = whole.table(HoldingsFilter())
+  precondition(
+    names(table) == [
+      "Fictional Margin", "BOTH", "HOME", "NONE", "Cash Canadian dollars", "Cash US dollars",
+      "Everyday TFSA", "BOTH", "GIC", "SMALL", "Cash Canadian dollars",
+    ], "\(names(table))")
+  let margin = table.rows[0]
+  precondition(margin.value == 5088.4 && margin.gain == 200 && margin.dayChange == -15 && margin.unvalued == 1)
+  precondition(table.rows[3].missing == .price && table.rows[3].weight == nil && table.rows[3].value == nil)
+  precondition(table.rows[2].detail == "HOME Fund · valued 2026-06-01")
+  precondition(table.rows[8].detail == "4.2%, matures Apr 2029 · GIC Fund", table.rows[8].detail)
+  precondition(table.rows[5].price == 1.384 && table.rows[5].currency == "CAD" && table.rows[4].price == nil)
+  // The total is the portfolio's own, not a sum of the rounded rows.
+  precondition(table.total.value == 10_000 && table.total.gain == 321 && table.total.dayChange == -12)
+  precondition(table.total.unvalued == 1 && table.total.weight == nil)
+
+  // Not grouped, a symbol is one row with its accounts named, and each currency of cash is another.
+  let merged = whole.table(HoldingsFilter(grouped: false))
+  precondition(
+    names(merged) == ["BOTH", "HOME", "GIC", "SMALL", "NONE", "Cash Canadian dollars", "Cash US dollars"],
+    "\(names(merged))")
+  precondition(merged.rows[0].value == 4000 && merged.rows[0].detail == "Everyday TFSA, Fictional Margin · BOTH Fund")
+  precondition(merged.rows[5].value == 400 && merged.rows[5].quantity == 400)
+  let position = HoldingsRow.ID.position(account: 1, symbol: "BOTH")
+  precondition(merged.counterpart(of: position) == .security("BOTH") && table.counterpart(of: position) == position)
+  // The largest of the two is the one a symbol opened from elsewhere selects.
+  precondition(table.row(symbol: "BOTH") == .position(account: 3, symbol: "BOTH") && table.row(symbol: "SOLD") == nil)
+  precondition(merged.counterpart(of: .cash(account: 3, currency: "USD")) == .cash(account: 0, currency: "USD"))
+
+  // Inside the groups, today's change sorts in money; a holding without one goes last.
+  let today = whole.table(HoldingsFilter(sort: LedgerSort(column: .today, order: .reverse)))
+  precondition(names(today)[1...3] == ["BOTH", "HOME", "NONE"] && names(today)[7...9] == ["SMALL", "GIC", "BOTH"])
+
+  // Filtered, the total is of the rows shown, with their part of net worth.
+  let account = whole.table(HoldingsFilter(account: 1))
+  precondition(names(account) == ["BOTH", "GIC", "SMALL", "Cash Canadian dollars"])
+  precondition(account.total.value == 2000 && account.total.weight == 20 && account.total.dayChange == 4)
+  precondition(names(whole.table(HoldingsFilter(search: " small "))) == ["Everyday TFSA", "SMALL"])
+  precondition(names(whole.table(HoldingsFilter(search: "usd"))) == ["Fictional Margin", "Cash US dollars"])
+  precondition(names(whole.table(HoldingsFilter(assetClass: "real_estate"))) == ["Fictional Margin", "HOME"])
+  precondition(whole.table(HoldingsFilter(assetClass: "cash")).rows.filter(\.isCash).count == 3)
+  precondition(whole.table(HoldingsFilter(search: "nothing")).rows.isEmpty)
+  precondition(whole.classes.map(\.key) == ["etf", "cash", "real_estate"])
+
+  // The details: every account's part, the latest entries, the alerts on it, and a symbol that was sold.
+  let both = whole.subject("BOTH")!
+  precondition(both.positions.map(\.accountId) == [3, 1] && both.entryCount == 11 && both.alerts.count == 1)
+  precondition(both.entries.map(\.id) == [12, 11, 10, 9, 8, 7, 6, 4])
+  let sold = whole.subject("SOLD")!
+  precondition(!sold.security.held && sold.positions.isEmpty && sold.entries.map(\.id) == [5])
+  precondition(whole.subject("NEVER") == nil)
+  precondition(whole.balance(account: 0, currency: "CAD")?.value == 400)
+  precondition(whole.balance(account: 1, currency: "CAD")?.value == 450)
+
+  // Money without an exchange rate is still in its own currency.
+  json["cash"] = .array([
+    .object([
+      "account_id": .number(3), "currency": .text("EUR"), "amount": .number(320), "value": .null, "rate": .null,
+    ])
+  ])
+  let euros = try book().balance(account: 3, currency: "EUR")!
+  precondition(euros.missing == .rate && euros.currency == "EUR" && euros.price == nil && euros.value == nil)
+
+  // In privacy mode, what one costs is masked when that's the owner's own figure. In debt, shares mean nothing.
+  status["privacy"] = .bool(true)
+  status["net_worth"] = .number(-10)
+  json["status"] = status
+  let masked = try book().table(HoldingsFilter())
+  precondition(masked.rows.filter(\.masksPrice).map(\.title) == ["BOTH", "HOME", "BOTH", "GIC", "SMALL"])
+  precondition(masked.rows.allSatisfy { $0.weight == nil })
+
+  // Today's price and the cost on the year's range. A price past it is its new end; a cost past it stays at the end.
+  func range(_ price: JSON, _ low: JSON, _ high: JSON, cost: JSON = .number(12)) throws -> PriceRange? {
+    PriceRange(
+      try decoder.decode(
+        DesktopSecurity.self,
+        from: JSONEncoder().encode(
+          security("BOTH", 1, ["price": price, "week52_low": low, "week52_high": high, "average_cost": cost]))))
+  }
+  let year = try range(.number(15), .number(10), .number(20))!
+  precondition(year.place(year.price) == 0.5 && year.place(year.cost!) == 0.2 && !year.costIsOutside)
+  let past = try range(.number(30), .number(10), .number(20), cost: .number(5))!
+  precondition(past.high == 30 && past.place(past.price) == 1 && past.costIsOutside && past.place(past.cost!) == 0)
+  for (price, low, high) in [
+    (JSON.number(15), JSON.null, JSON.null), (.null, .number(10), .number(20)), (.number(10), .number(10), .number(10)),
+  ] {
+    let unknown = try range(price, low, high)
+    precondition(unknown == nil)
+  }
 }
 
 private func checkTypedEntries(_ data: Data) throws {
@@ -593,6 +783,7 @@ func checkModels(demo: Data, full: Data) throws {
   try checkReports()
   try checkMessages()
   try checkDerived(full)
+  try checkHoldings(full)
   try checkTypedEntries(full)
   checkDates()
 }

@@ -1,13 +1,15 @@
 import Foundation
 
-/// The text a search looks through in each entry: everything its row shows, dates as shown included.
-/// Writing it out takes longer than a frame for a few thousand entries, so it's made once per ledger, off
-/// the main thread. Searching it takes well under a millisecond.
+/// The text a search looks through in each entry: everything its row shows, dates as shown included. Also
+/// where each symbol's entries are. Writing it out takes longer than a frame for a few thousand entries, so
+/// it's made once per ledger, off the main thread. Searching it takes well under a millisecond.
 struct ActivityIndex: Sendable {
   /// Every entry's text, folded, one after another, each ended by a zero byte.
   private let text: [UInt8]
   /// Where each entry's text ends, in the entries' order.
   private let ends: [Int]
+  /// Where each symbol's entries are, in the entries' order.
+  private let symbols: [String: [Int]]
 
   init(_ payload: DesktopPayload, day: (String) -> String) {
     let accounts = Dictionary(payload.accounts.map { ($0.id, $0.name) }) { first, _ in first }
@@ -15,9 +17,11 @@ struct ActivityIndex: Sendable {
     var labels: [String: String] = [:]
     var text: [UInt8] = []
     var ends: [Int] = []
+    var symbols: [String: [Int]] = [:]
     text.reserveCapacity(payload.activity.count * 80)
     ends.reserveCapacity(payload.activity.count)
-    for t in payload.activity {
+    for (row, t) in payload.activity.enumerated() {
+      if !t.symbol.isEmpty { symbols[t.symbol, default: []].append(row) }
       let shown = days[t.date] ?? day(t.date)
       days[t.date] = shown
       let label = labels[t.type] ?? TransactionEntry.label(t.type)
@@ -31,7 +35,11 @@ struct ActivityIndex: Sendable {
     }
     self.text = text
     self.ends = ends
+    self.symbols = symbols
   }
+
+  /// Where the entries of one symbol are.
+  func positions(symbol: String) -> [Int] { symbols[symbol] ?? [] }
 
   /// The entries that contain `query`, in order: `entries` are the ones this was made from.
   func matches(_ query: String, in entries: [DesktopTransaction]) -> [DesktopTransaction] {

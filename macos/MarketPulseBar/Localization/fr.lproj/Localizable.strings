@@ -48,7 +48,7 @@
 "More" = "Plus";
 "Import a CSV" = "Importer un CSV";
 "Search activity" = "Rechercher l’activité";
-"Search holdings" = "Rechercher les positions";
+"Search holdings" = "Rechercher";
 "Saving…" = "Enregistrement…";
 "Demo portfolio" = "Portefeuille de démonstration";
 "Create an account, then record a transaction or import your broker's CSV." = "Créez un compte, puis inscrivez une opération ou importez le CSV de votre courtier.";
@@ -86,7 +86,6 @@
 "Price" = "Prix";
 "Today" = "Jour";
 "%@ · cached" = "%@ · en cache";
-"Record a valuation…" = "Inscrire une évaluation…";
 "Change asset class…" = "Changer la catégorie d’actif…";
 "This version of the engine doesn't report allocation targets." = "Cette version du moteur ne fournit pas de cibles de répartition.";
 "Give each asset class a target percentage, and MarketPulse shows how far your portfolio is from it." = "Donnez un pourcentage cible à chaque catégorie d’actif, et MarketPulse montre l’écart de votre portefeuille.";
@@ -782,9 +781,6 @@
 "Cash" = "Espèces";
 "Other" = "Autre";
 
-/* Assets (DesktopAsset.summary) */
-"%@ %@ · matures %@" = "%@ %@ · échéance le %@";
-"Valued by you · %@" = "Évalué par vous · %@";
 
 /* Tax (TaxDisposition, TaxExportResult.message) */
 "Archived account" = "Compte archivé";
@@ -919,8 +915,6 @@
 "%@, month to date" = "%@, depuis le début du mois";
 
 /* ==== TableSorting.swift, HoldingsWorkspace.swift, ActivityWorkspace.swift ==== */
-"1 without a value, not counted" = "1 sans valeur, non comptée";
-"%lld without a value, not counted" = "%lld sans valeur, non comptées";
 "All types" = "Tous les types";
 "Buys and sells" = "Achats et ventes";
 "Deposits, withdrawals and fees" = "Dépôts, retraits et frais";
@@ -1041,3 +1035,76 @@
 "Kept on this Mac" = "Conservées sur ce Mac";
 
 /* ==== end ==== */
+
+/* ==== HoldingsRows.swift, HoldingsWorkspace.swift, HoldingDetails.swift ==== */
+"All classes" = "Toutes les catégories";
+"By account" = "Par compte";
+"How many you hold, and the price of one." = "Combien vous en détenez, et le cours d’une unité.";
+"What it's worth now, and its share of your net worth." = "Ce que la position vaut maintenant, et sa part de votre valeur nette.";
+"What it's worth over what you paid, at today's exchange rate." = "Ce que la position vaut de plus que ce que vous avez payé, au taux de change du jour.";
+"%@, %@ of net worth" = "%@, %@ de la valeur nette";
+"%@, matures %@" = "%@, échéance : %@";
+"valued %@" = "évalué le %@";
+"Canadian dollars" = "Dollars canadiens";
+"US dollars" = "Dollars américains";
+"No exchange rate" = "Taux manquant";
+"1 not counted" = "1 non comptée";
+"%lld not counted" = "%lld non comptées";
+"What has no price or no exchange rate isn't in these totals." = "Ce qui n’a pas de cours ou de taux de change n’est pas compris dans ces totaux.";
+"No quote provider has a price for %@. Check that its symbol is right." = "Aucun fournisseur n’a de cours pour %@. Vérifiez que le symbole est le bon.";
+"The exchange rate for %@ couldn't be loaded. It's asked for again at each refresh." = "Le taux de change n’a pas pu être chargé (%@). Il est redemandé à chaque actualisation.";
+"Record trade…" = "Achat ou vente…";
+"New alert…" = "Alerte…";
+"Update value…" = "Mettre la valeur à jour…";
+"Record deposit…" = "Dépôt…";
+"Show account" = "Afficher le compte";
+"Show in Activity" = "Afficher dans Activité";
+"%@, in %lld accounts" = "%@, dans %lld comptes";
+"In %@" = "Dans %@";
+"In %lld accounts" = "Dans %lld comptes";
+"You no longer hold this." = "Vous ne détenez plus ce titre.";
+"No change today" = "Aucune variation aujourd’hui";
+"Your cost %@" = "Votre coût : %@";
+"52-week range, in %@" = "52 semaines, en %@";
+"Now %@ %@, between %@ and %@ in 52 weeks" = "Maintenant %@ %@, entre %@ et %@ sur 52 semaines";
+"Average cost per unit" = "Coût moyen par unité";
+"What you paid, at today's exchange rate, so the gain leaves out what the currency itself did." = "Ce que vous avez payé, au taux de change du jour; le gain ne compte donc pas l’effet de la devise elle-même.";
+"Your accounts recorded it in different currencies, so there's no single cost." = "Vos comptes l’ont inscrit dans des devises différentes; il n’y a donc pas de coût unique.";
+"Cost" = "Coût";
+"Income, last 12 months" = "Revenus, 12 derniers mois";
+"Yield on cost" = "Rendement sur le coût";
+"The last 12 months' income, as a part of what you paid." = "Les revenus des 12 derniers mois, par rapport à ce que vous avez payé.";
+"Realized gain" = "Gain réalisé";
+"What past sales made over each account's average cost, at today's exchange rate. Tax uses the rate on the day of each sale and counts your taxable accounts together, so its figure is different." = "Ce que vos ventes ont rapporté de plus que le coût moyen de chaque compte, au taux de change du jour. Impôt utilise le taux du jour de chaque vente et regroupe vos comptes imposables; son montant est donc différent.";
+"There's no exchange rate for %@, so it can't be added up." = "Il manque le taux de change (%@); le total ne peut donc pas être calculé.";
+"Matures" = "Échéance";
+"Last valued" = "Dernière évaluation";
+"Held since" = "Détenu depuis le";
+"Income received" = "Revenus reçus";
+"First entry" = "Première opération";
+"Last entry" = "Dernière opération";
+"%@, cost %@ each" = "%@, coût %@ ch.";
+"Its value, and its gain on cost" = "Sa valeur, et son gain sur le coût";
+"Alert" = "Alerte";
+"Alerts" = "Alertes";
+"At or above %@" = "%@ ou plus";
+"At or below %@" = "%@ ou moins";
+"Up %@ in a day" = "Hausse de %@ en un jour";
+"Down %@ in a day" = "Baisse de %@ en un jour";
+"Expanded" = "Développé";
+"Collapsed" = "Réduit";
+"Bought %@" = "Achat de %@";
+"Sold %@" = "Vente de %@";
+"Reinvested %@" = "Réinvestissement de %@";
+"Dividend of %@" = "Dividende de %@";
+"Interest of %@" = "Intérêts de %@";
+"Fee of %@" = "Frais de %@";
+"Return of capital of %@" = "Remboursement de capital de %@";
+"Cost base raised by %@" = "PBR augmenté de %@";
+"Valued at %@" = "Évalué à %@";
+"Split ×%@" = "Fractionnement ×%@";
+"Moved %@ to %@" = "Transfert de %@ vers %@";
+"Moved %@ to an archived account" = "Transfert de %@ vers un compte archivé";
+"Balance" = "Solde";
+"Exchange rate" = "Taux de change";
+"%@ per %@" = "%@ par %@";

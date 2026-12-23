@@ -25,18 +25,18 @@ extension LedgerSort where ID == HoldingsColumn {
   /// Value, largest first.
   static var standard: LedgerSort { LedgerSort(column: .value, order: .reverse) }
 
-  /// The amount a column sorts by, or nil for a position without one (no price, or no change
+  /// The amount a column sorts by, or nil for a holding without one (no price, or no change
   /// today), which goes last whichever way the column sorts. nil for the columns without an amount.
-  private func amount(_ p: DesktopPosition) -> Double? {
+  private func amount<H: Holding>(_ h: H) -> Double? {
     switch column {
-    case .value: p.value
-    case .gain: p.gain
-    case .today: p.dayChangePct
+    case .value: h.value
+    case .gain: h.gain
+    case .today: h.dayChange
     case .symbol, .quantity: nil
     }
   }
 
-  func compare(_ a: DesktopPosition, _ b: DesktopPosition) -> ComparisonResult {
+  func compare<H: Holding>(_ a: H, _ b: H) -> ComparisonResult {
     // Ties read A to Z by symbol, then account, whichever way the column sorts.
     let symbol = a.symbol.localizedStandardCompare(b.symbol)
     switch (amount(a), amount(b)) {

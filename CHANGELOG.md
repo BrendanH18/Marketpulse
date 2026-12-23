@@ -13,9 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cards, figures in columns under their headers, and totals ruled off. The sidebar puts your
   portfolio first and its records under it, says when prices were updated and when the
   portfolio was backed up, and can be hidden. ⌘1 to ⌘9 follow its new order.
-- Holdings in the Mac app are grouped by account with a subtotal for each, or shown as one list,
-  with each holding's share of net worth and a total. Select one to see its details beside the
-  table, or over it in a narrow window.
+- Holdings in the Mac app adds up to your net worth: each account with its cash and its total, today's
+  change in dollars as well as percent, and each holding's share. Or list a symbol you hold in several
+  accounts once. Narrow the table to an account, an asset class or a search.
+- Select a holding in the Mac app for everything about it, across your accounts: where today's price
+  stands in the year's range and against your average cost, its income and yield on cost, the
+  gain on past sales, each account's part, its latest entries and its alerts, with buttons to record a
+  trade or create an alert already filled in. A symbol you've sold keeps its details.
 - Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
   your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
   or transfers and adjustments.
@@ -54,8 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   activity a program already has.
 - The desktop JSON gains what each security has earned (`securities`, `income_other`), cash by
   account, money added and taken out by day (`flows`), what needs attention, and each account's
-  and holding's gain, cost and change today. A `cached` field says when its prices are saved
-  ones.
+  and holding's gain, cost and change today, with a listing's lowest and highest price in 52 weeks.
+  A `cached` field says when its prices are saved ones.
 
 ### Changed
 

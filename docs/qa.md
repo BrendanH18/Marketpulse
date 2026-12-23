@@ -85,15 +85,21 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 3. **Holdings.** No Old RRSP or MSFT row. Search filters. The account filter has no
    Old RRSP. Search for `iShares`, switch to Activity and check the full ledger is visible,
    then return to Holdings and confirm the search is preserved. Search for `no-such-position`
-   and choose **Clear filters** to restore all rows and accounts.
-   Holdings are grouped by account, each with a subtotal in bold that can't be selected.
+   and choose **Clear filters** to restore all rows and accounts. Choose an asset class, then an
+   account: the last row reads "Total" with a share of net worth, and "Net worth" without filters.
+   Holdings are under their accounts, the largest first, each account with its totals in bold and
+   its cash last; an account can't be selected. Net worth is the one in Overview.
    Value is sorted largest first within each account, with an arrow on its header. Clicking
    Holding sorts A–Z, a second click Z–A; Gain on cost and Today sort largest first, and a
-   position with no price stays at the bottom both ways. **Not grouped** makes it one list. Quit
-   and reopen: the last sort and grouping are kept. The last row reads "Total"; with the
-   account filter on, the share of net worth follows its value. Privacy mode masks shares and totals.
+   position with no price stays at the bottom both ways. **Not grouped** makes one row of a symbol
+   held in two accounts, with both named. Quit and reopen: the last sort and grouping are kept.
+   Privacy mode masks quantities, costs and amounts, also in the tooltips; percentages stay.
    Select a holding: its details open beside the table, ↑ and ↓ move the selection past the
-   subtotals, and the details follow. ⌥⌘I closes them and brings them back.
+   accounts, and the details follow. The dot and the tick on the 52-week line match the price and the
+   average cost written over them. Open an entry and **Edit…** it: the form is that entry's. **Record
+   trade…** opens the form with the symbol and the account filled in. Space and ⌥⌘I close the
+   details and bring them back, and Escape clears the selection. Select a cash row: its balance and
+   exchange rate.
 4. **Activity.** BUY and FEE are negative; SELL, DEPOSIT, and DIVIDEND are positive;
    the split shows "×2". No Old RRSP rows. The line under the table reads "+ money in, − money out".
    Clicking Date sorts oldest first, a second click back to newest first; Type, Symbol and
@@ -414,14 +420,14 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 25. **GICs, other assets, and allocation targets.** In **Holdings**, **Add asset › GIC or
     bond…**: with the maturity date on or before the start date, the sheet says so and
     **Add asset** stays disabled. Add `gic-qa` to Everyday TFSA, principal 10,000 at 4.5%
-    annual, starting a year ago and maturing a year from now: Holdings lists GIC-QA under
-    its name with "4.5% annual · matures <date>", worth about 10,450 CAD, and
+    annual, starting a year ago and maturing a year from now: Holdings lists GIC-QA with
+    "4.5%, matures <date>" and its name, worth about 10,450 CAD, and
     `marketpulse holdings` (with the QA app's `MARKETPULSE_DATA` and `MARKETPULSE_CONFIG`)
     shows the same value. Adding another asset with symbol `AAPL` says it's already in your
     portfolio. **Add asset › Property or other asset…**: `art-qa`, value 3,500, class
-    Alternative, in Everyday TFSA. Right-click it: **Record a valuation…** of 3,800; the
-    row shows 3,800 and "Valued by you · <today>". Right-click AAPL: there's no
-    **Record a valuation…**, and **Change asset class…** to Fund moves AAPL under Fund in
+    Alternative, in Everyday TFSA. Right-click it: **Update value…** to 3,800; the
+    row shows 3,800 and "valued <today>". Right-click AAPL: there's no
+    **Update value…**, and **Change asset class…** to Fund moves AAPL under Fund in
     **Allocation**. Open **Allocation**: with no targets, it offers **Set targets…**. Enter
     ETF 70 and Equity 40: the sheet says they can't pass 100% and Save is disabled. Enter
     ETF 60, Fixed Income 30, and save: the table lists each class with its share now, its
@@ -471,11 +477,11 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
 29. **Narrow and wide windows.** Drag the window as narrow as it goes (800 points; widen the
     sidebar to its maximum too) and visit every workspace: nothing is clipped or overlaps, and
     the sidebar's status lines stay at the bottom. Overview's sections stack, and the filter
-    bars of Holdings and Activity take two lines. Holdings shows Holding, Quantity, Value and
+    bar of Activity takes two lines. Holdings shows Holding, Quantity, Value and
     Today, with the gain on cost once there's room; Activity shows Date, Entry and Amount, with
     the account and note under the entry and the FX rate under the amount. Both still sort by
-    their headers. Select a holding and press Space: its details open over the table, and
-    widening the window past 960 points closes them there and shows them beside it. At the
+    their headers. Select a holding and press Space: its details open over the table; Space, Escape and
+    **Done** close them. Open them again: widening the window past 960 points closes them there and shows them beside it. At the
     size the window opens at (1,200 points) both tables show
     every column. Income's month labels fit under the bars. In Tax, the realized-gains and
     **Before year end** tables keep the gain or loss in its column and put the other amounts

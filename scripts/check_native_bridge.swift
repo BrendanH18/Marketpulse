@@ -500,7 +500,7 @@ struct NativeBridgeCheck {
     // Assets and allocation: the demo's GIC and targets, and the forms' commands.
     let gic = payload.assets?.first { $0.symbol == "GIC-DEMO" }
     precondition(payload.assets?.count == 1 && gic?.fixedIncome == true && gic?.assetClass == "fixed_income")
-    precondition(gic?.valuedOn == nil && gic?.summary?.hasPrefix("4.1% annual · matures ") == true)
+    precondition(gic?.valuedOn == nil && gic?.shownRate == "4.1%" && gic?.compounding == "annual")
     precondition(payload.positions.contains { $0.symbol == "GIC-DEMO" && ($0.value ?? 0) > 8000 })
     precondition(payload.targets?.map(\.bucket) == ["equity", "etf", "fixed_income"])
     let rebalance = payload.rebalance ?? []
@@ -511,7 +511,7 @@ struct NativeBridgeCheck {
       from: Data(
         #"{"symbol":"COTTAGE","kind":"manual","name":"Cottage","asset_class":"real_estate","asset_class_label":"Real Estate","currency":"CAD","rate":0,"compounding":"annual","start_date":"","maturity_date":"","valued_on":"2024-06-01"}"#
           .utf8))
-    precondition(manual.manual && manual.summary == "Valued by you · 2024-06-01")
+    precondition(manual.manual && manual.valuedOn == "2024-06-01")
     let classes = try JSONDecoder().decode(
       [[String]].self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[13])))
     precondition(AssetClassOption.all.map { [$0.key, $0.label] } == classes, "Asset classes differ from Python's")

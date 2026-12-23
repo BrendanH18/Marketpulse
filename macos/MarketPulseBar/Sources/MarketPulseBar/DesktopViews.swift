@@ -64,8 +64,9 @@ enum Workspace: String, CaseIterable, Identifiable {
       return p.status.history.first.flatMap { Format.noon($0.date) }
         .map { String(localized: "Since \(ChartDay.short($0))") } ?? ""
     case .holdings:
-      return p.positions.count == 1
-        ? String(localized: "1 holding, in \(base)") : String(localized: "\(p.positions.count) holdings, in \(base)")
+      let held = Set(p.positions.map(\.symbol)).count
+      return held == 1
+        ? String(localized: "1 holding, in \(base)") : String(localized: "\(held) holdings, in \(base)")
     case .allocation: return String(localized: "By asset class")
     case .watchlist:
       let count = p.watchlistSymbols?.count ?? p.status.watchlist.count
@@ -118,7 +119,10 @@ struct PortfolioWindow: View {
       // On the content alone: over the whole window it also coloured the sidebar's selected row.
       .foregroundStyle(Studio.text)
       .background(Studio.background)
-      .inspector(isPresented: detailsShown) { detailsPanel.inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
+      .inspector(isPresented: detailsShown) {
+        detailsPanel.foregroundStyle(Studio.text).background(Studio.background)
+          .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+      }
       .modifier(WindowTitle(model: model, section: section))
       .toolbar { toolbar }
     }
@@ -276,14 +280,32 @@ struct PortfolioWindow: View {
   @ViewBuilder private func details(_ p: DesktopPayload) -> some View {
     switch section {
     case .holdings:
-      HoldingDetails(
-        payload: p, menu: model.menu, draft: draft.holdings,
-        showSheet: { sheet, symbol in
-          draft.assetSymbol = symbol
-          draft.sheet = sheet
-        })
+      HoldingDetails(book: book(p), menu: model.menu, draft: draft.holdings, actions: holdingsActions)
     default: EmptyView()
     }
+  }
+
+  /// The same one for the table and the details.
+  private func book(_ p: DesktopPayload) -> HoldingsBook {
+    draft.holdings.book(p, index: model.activityIndex, ledger: model.ledgerVersion, values: model.valuesVersion)
+  }
+
+  private var holdingsActions: HoldingsActions {
+    HoldingsActions(
+      openDetails: openDetails, toggleDetails: toggleDetails, show: { draft.show($0) }, record: { draft.record($0) },
+      importCSV: { model.chooseImport() }, addAccount: { draft.sheet = .account },
+      addAlert: { symbol in
+        draft.alertSymbol = symbol
+        draft.sheet = .alert
+      },
+      editAsset: { sheet, symbol in
+        draft.assetSymbol = symbol
+        draft.sheet = sheet
+      },
+      editEntry: { entry in
+        draft.editing = entry
+        draft.sheet = .editTransaction
+      })
   }
 
   private var section: Workspace { draft.section ?? .overview }
@@ -298,11 +320,8 @@ struct PortfolioWindow: View {
     case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
     case .holdings:
       HoldingsWorkspace(
-        payload: p, menu: model.menu, draft: draft.holdings, accountFilter: $draft.accountFilter,
-        showSheet: { sheet, symbol in
-          draft.assetSymbol = symbol
-          draft.sheet = sheet
-        }, openDetails: openDetails)
+        book: book(p), menu: model.menu, draft: draft.holdings, accountFilter: $draft.accountFilter,
+        actions: holdingsActions)
     case .allocation:
       AllocationWorkspace(
         payload: p, draft: draft.allocation, setTargets: { draft.sheet = .targets },
@@ -353,21 +372,26 @@ struct PortfolioWindow: View {
   }
 }
 
-/// A workspace's details over it, in a window too narrow to have them beside it.
+/// A workspace's details over it, in a window too narrow to have them beside it. Their `DetailsFooter` has
+/// the button that closes them. So do Escape, and Space, which opened them.
 private struct DetailsSheet<Content: View>: View {
   @Environment(\.dismiss) private var dismiss
   @ViewBuilder let content: Content
 
   var body: some View {
-    VStack(spacing: 0) {
-      content.frame(maxHeight: .infinity)
-      HStack {
-        Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).tint(Studio.fill)
-      }.padding(Studio.gap / 4)
-    }
-    .foregroundStyle(Studio.text).background(Studio.background)
-    .frame(width: 400, height: 560)
+    content
+      .environment(\.closeDetails, dismiss.callAsFunction)
+      .background {
+        Group {
+          Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+          // With the keyboard's focus on a button, Space presses that button.
+          if !NSApp.isFullKeyboardAccessEnabled {
+            Button("Done") { dismiss() }.keyboardShortcut(.space, modifiers: [])
+          }
+        }.opacity(0).accessibilityHidden(true)
+      }
+      .foregroundStyle(Studio.text).background(Studio.background)
+      .frame(width: 400, height: 580)
   }
 }
 

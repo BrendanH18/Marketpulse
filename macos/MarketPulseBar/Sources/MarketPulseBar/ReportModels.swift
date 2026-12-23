@@ -39,6 +39,10 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   let incomeTrailing: Double
   let incomeTotal: Double
   let yieldOnCostPct: Double?
+  /// The listing's lowest and highest price in 52 weeks, in `currency`. nil for what the market doesn't
+  /// price, and when the quote didn't say.
+  let week52Low: Double?
+  let week52High: Double?
   /// Gains on past sales, at average cost per account. Not the tax figure, which pools accounts.
   let realized: Double
   let realizedYtd: Double
@@ -72,6 +76,8 @@ struct DesktopCash: Decodable, Identifiable, Hashable {
   let amount: Double
   /// nil without an exchange rate.
   let value: Double?
+  /// What one unit of `currency` is worth in the base currency.
+  var rate: Double?
 }
 
 /// Net money put in (+) or taken out (−) on one day.

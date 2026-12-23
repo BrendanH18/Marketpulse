@@ -38,6 +38,8 @@ struct LedgerColumn<ID: Hashable>: Identifiable {
   var from: CGFloat = 0
   /// Which way a first click on the header sorts, or nil for a column that doesn't sort.
   var sorts: SortOrder?
+  /// A sentence for the header's tooltip, about figures whose title can't say it all.
+  var about: String?
 
   /// Words, on the left.
   static func text(
@@ -48,9 +50,9 @@ struct LedgerColumn<ID: Hashable>: Identifiable {
 
   /// Figures, on the right under a header on the right.
   static func figure(
-    _ id: ID, _ title: String, width: CGFloat, from: CGFloat = 0, sorts: SortOrder? = nil
+    _ id: ID, _ title: String, width: CGFloat, from: CGFloat = 0, sorts: SortOrder? = nil, about: String? = nil
   ) -> LedgerColumn {
-    LedgerColumn(id: id, title: title, width: width, alignment: .trailing, from: from, sorts: sorts)
+    LedgerColumn(id: id, title: title, width: width, alignment: .trailing, from: from, sorts: sorts, about: about)
   }
 }
 
@@ -259,7 +261,7 @@ struct LedgerHeader<ID: Hashable>: View {
             button(column, first: first, sort: sort)
           } else {
             // Each figure already says its column's name.
-            name(column).foregroundStyle(Studio.muted).accessibilityHidden(true)
+            name(column).foregroundStyle(Studio.muted).accessibilityHidden(true).help(column.about ?? "")
           }
         }
       }
@@ -286,7 +288,7 @@ struct LedgerHeader<ID: Hashable>: View {
       }.contentShape(Rectangle())
     }
     .buttonStyle(.plain).foregroundStyle(sorted ? Studio.text : Studio.muted)
-    .help(String(localized: "Sort by \(column.title)"))
+    .help([String(localized: "Sort by \(column.title)"), column.about].compactMap { $0 }.joined(separator: ". "))
     .accessibilityLabel(String(localized: "Sort by \(column.title)"))
     .accessibilityValue(
       !sorted ? "" : up ? String(localized: "Sorted, ascending") : String(localized: "Sorted, descending"))

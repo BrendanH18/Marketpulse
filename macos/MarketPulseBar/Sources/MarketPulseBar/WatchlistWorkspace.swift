@@ -154,7 +154,7 @@ private struct WatchlistEntry: Identifiable {
 
 /// An alert's state: a triggered one is in the caution colour, so it stands out from the ones still
 /// watching.
-private enum WatchlistAlertState {
+enum WatchlistAlertState {
   case watching, triggered, disabled
 
   init(_ alert: DesktopAlert) {

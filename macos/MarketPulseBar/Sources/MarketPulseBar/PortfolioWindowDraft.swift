@@ -56,6 +56,8 @@ final class PortfolioWindowDraft: ObservableObject {
 
   /// Opens `place` with what it names selected, and nothing filtered out of the way.
   func show(_ place: Place) {
+    // The details of what was selected before, over a narrow window.
+    if sheet == .details { sheet = nil }
     switch place {
     case .workspace(let workspace):
       section = workspace
@@ -89,7 +91,8 @@ final class PortfolioWindowDraft: ObservableObject {
 
   init() {
     // The window redraws when something becomes selected, not each time the selection moves.
-    holdings.$selection.map { $0 != nil }.removeDuplicates().assign(to: &$holdingSelected)
+    holdings.$selection.combineLatest(holdings.$closed).map { $0 != nil || $1 != nil }.removeDuplicates()
+      .assign(to: &$holdingSelected)
   }
 
   /// Whether the open workspace has something selected to show the details of, or nil when it has no

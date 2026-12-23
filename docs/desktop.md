@@ -154,29 +154,42 @@ design](design.md) explains how the window is laid out.
   last days instead). It includes deposits and withdrawals, so it isn't a return. Point at the chart
   to see a day's date and value, and the change from the start of the range to that day.
 - **Performance:** what your holdings have gained or lost on their cost.
-- **Holdings:** what you own, grouped by account with a subtotal for each, or in one list. Each
-  row gives the quantity and price, the value and its share of your net worth, the gain on cost
-  and today's change; the last row adds up the holdings shown and says how many
-  have no value and aren't counted. Click a column header to sort, within each account when
-  they're grouped; the
-  app remembers your choice. Sorted by a number, positions without one stay at the bottom
-  either way. The share is always of your whole net worth, also with an account filter on; when net
-  worth is zero or negative, it's left out. Privacy mode masks shares and totals.
-  Select a holding to open its details beside the table: its cost, its price and how old that
-  is, its asset class, and the actions for it. The toolbar's last button (⌥⌘I) closes the
-  details and brings them back. In a window narrower than 960 points they open over the table,
-  with that button, Space, Return or a double-click, and the table leaves out the gain on cost
-  when there's no room for it.
-  Holdings and Activity each remember their own search while the window is open.
-  Press ⌘F to focus search and Escape to clear it. The account picker applies to both. **Clear filters**
-  on an empty result returns to all accounts and clears the current search.
-  Missing prices remain unavailable rather than becoming zero.
+- **Holdings:** what you own and the cash beside it, under the account it's in. Each account has its
+  total, and the last row adds everything up to your net worth. A row gives the quantity and the price
+  of one, the value and its share of your net worth, the gain on cost, and today's change in dollars
+  and percent. **Not grouped** makes one row of a symbol you hold in several accounts, and of each
+  currency of cash.
+
+  The controls over the table narrow it to an account, an asset class or a search (⌘F; Escape clears
+  it). The last row is then the total of what's shown, with its share of your net worth. **Clear
+  filters** on an empty result brings everything back. Click a column header to sort, within each
+  account when they're grouped; Today sorts in dollars. The app remembers the sort and the grouping.
+  A holding without a price reads "No price" and one without an exchange rate "No exchange rate":
+  it's never counted as zero, it stays at the bottom however the table is sorted, and the total says
+  how many aren't counted. A price from the offline cache is marked "cached".
+
+  **Details:** select a row to see more beside the table, and move with ↑ and ↓. For a security, across
+  every account that has it: its value and today's change, where today's price stands between the
+  lowest and the highest of 52 weeks and against your average cost, what it cost, what it earned in the
+  last 12 months, what past sales made, each account's part, its latest entries and its price alerts.
+  Click an entry to see its account, fee and note, to edit it, or to find it in Activity. The buttons
+  at the bottom record a trade with the symbol and account filled in, and create an alert. **More** (…)
+  has the actions on the asset itself. For cash: the balance and the exchange rate.
+  The realized gain uses each account's own average cost and today's exchange rate, so it isn't the
+  figure in Tax. A symbol you've sold, opened from another part of the app, says you no longer hold it
+  and keeps its gain, its income and its entries.
+
+  Double-click, Return or Space opens the details, and Space or ⌥⌘I closes them again; Escape clears the
+  selection. In a window narrower than 960 points they open over the table, and the table leaves
+  out the gain on cost when there's no room for it. Privacy mode masks quantities, costs and amounts;
+  prices, percentages and shares of net worth stay.
+
   **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or
   bond**, valued by the interest it earns from its start date to maturity, or a
   **property or other asset** you value yourself, with its asset class. The symbol is a
-  short code of your own and can't be one already in your portfolio. In a holding's details, or by right-clicking its row,
-  you can **Record a valuation…** of an asset you value yourself (its value is the latest
-  one), to **Change asset class…** of any symbol, which moves it in Allocation, or to set
+  short code of your own and can't be one already in your portfolio. From the
+  details, or by right-clicking a row, you can **Update value…** of an asset you value yourself (its
+  value is the latest one), **Change asset class…** of any symbol, which moves it in Allocation, or set
   whether it counts toward the T1135 estimate in Tax with **Foreign property (T1135)…**
   ([`marketpulse asset foreign`](usage.md#foreign-property-form-t1135)): **Decide by listing** (the default: market-priced
   symbols listed outside Canada count; GICs, assets you value yourself, crypto and cash don't), **Counts as foreign property**, or **Doesn't count**. A
@@ -345,7 +358,7 @@ even if an entry is edited/deleted, and included in backups. No schema migration
 required. Commands without a request ID keep their existing output and exit behavior.
 
 Privacy mode masks portfolio amounts and quantities, and hides amount-bearing
-charts. Quotes and percentage changes remain visible. CSV and JSON exports
+charts. Quotes and percentage changes remain visible, and so do Holdings' shares of net worth. CSV and JSON exports
 contain the original data. The portfolio window has light and dark palettes
 (**Settings › Appearance**); the menu bar continues to follow configured Omarchy themes.
 
@@ -367,7 +380,8 @@ which includes contributions; they are not a time-weighted return chart.
 | ⌘F | Search in **Holdings** or **Activity** |
 | ⌥⌘I | Show or hide the selected holding's details |
 | ⌃⌘S | Show or hide the sidebar (**View** menu) |
-| Space / Return | Open the selected holding's details; Return edits the selected transaction in **Activity** |
+| Space / Return | Open the selected holding's details, and Space closes them; Return edits the selected transaction in **Activity** |
+| Escape | Close details that are over the table, or clear the selection in **Holdings** |
 | ⌘, | Settings |
 | Return / Esc | Save / cancel in every form; in Import, Return previews, then imports. While a symbol suggestion is highlighted with ↓, Return picks it instead |
 | Delete | Delete the selected transaction in **Activity** (asks first) |

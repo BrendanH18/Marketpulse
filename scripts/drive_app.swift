@@ -13,7 +13,9 @@ import ApplicationServices
 //   drive_app <pid> select <text>             select the first table row that shows or reads this text, and
 //                                             put the keyboard's focus on its table
 //   drive_app <pid> deselect <text>           take the selection off that row
-//   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape
+//   drive_app <pid> choose <control> <item>   open this control's menu and choose an item from it
+//   drive_app <pid> key <name>                type a key into the app: down, up, space, return, escape, or find (⌘F)
+//   drive_app <pid> type <text>               type text into the field with the keyboard's focus
 //   drive_app <pid> selected                  print what the selected table row reads
 //   drive_app <pid> wait-enabled <label>      wait until a control with this label is enabled
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
@@ -194,6 +196,36 @@ func press(_ app: AXUIElement, _ element: AXUIElement, _ what: String) {
   print("Pressed \(what)")
 }
 
+/// Types a key into the app, once it's in front. `change` sees the event before it goes.
+func strike(_ app: AXUIElement, _ pid: pid_t, _ code: CGKeyCode, _ change: (CGEvent) -> Void) {
+  _ = waitFor(app, "the app to come to the front") { () -> Bool? in
+    (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
+  }
+  for down in [true, false] {
+    if let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) {
+      change(event)
+      event.postToPid(pid)
+    }
+    // An event can be lost when the process that posted it ends right away.
+    Thread.sleep(forTimeInterval: 0.1)
+  }
+}
+
+func type(_ app: AXUIElement, _ pid: pid_t, _ character: Character) {
+  let units = Array(String(character).utf16)
+  strike(app, pid, 0) { $0.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+}
+
+/// Posts mouse events the app gets as if from the mouse, a moment apart: a click made all at once is taken
+/// for something else.
+func mouse(_ events: [(CGEventType, CGPoint)]) {
+  for (type, point) in events {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.08)
+  }
+}
+
 /// A spinner, or a progress bar that doesn't know how far it is. A bar with a value is a chart.
 func isLoading(_ element: AXUIElement) -> Bool {
   switch text(element, kAXRoleAttribute) ?? "" {
@@ -218,9 +250,10 @@ let app = AXUIElementCreateApplication(pid)
 let command = arguments[2]
 let rest = Array(arguments.dropFirst(3))
 let argument = rest.first ?? ""
-let keys: [String: CGKeyCode] = ["down": 125, "up": 126, "space": 49, "return": 36, "escape": 53]
+let keys: [String: CGKeyCode] = ["down": 125, "up": 126, "space": 49, "return": 36, "escape": 53, "find": 3]
 let counts = [
-  "menu": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2, "screen": 0..<1,
+  "menu": 2..<3, "choose": 2..<3, "resize": 2..<3, "settle": 0..<1, "selected": 0..<1, "window-id": 0..<2,
+  "screen": 0..<1,
   "display": 2..<3,
 ]
 guard (counts[command] ?? 1..<2).contains(rest.count) else { usage() }
@@ -258,15 +291,36 @@ case "select", "deselect":
   print("\(selecting ? "Selected" : "Deselected") \(spoken(row))")
 case "key":
   guard let code = keys[argument] else { usage() }
-  _ = waitFor(app, "the app to come to the front") { () -> Bool? in
-    (attribute(app, kAXFrontmostAttribute) as? Bool) == true ? true : nil
-  }
-  for down in [true, false] {
-    CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.postToPid(pid)
-    // An event can be lost when the process that posted it ends right away.
-    Thread.sleep(forTimeInterval: 0.1)
-  }
+  strike(app, pid, code) { if argument == "find" { $0.flags = .maskCommand } }
   print("Typed \(argument)")
+case "type":
+  for character in argument { type(app, pid, character) }
+  print("Typed \"\(argument)\"")
+case "choose":
+  let menus = [kAXMenuButtonRole, kAXPopUpButtonRole]
+  func isMenu(_ element: AXUIElement) -> Bool { menus.contains(text(element, kAXRoleAttribute) ?? "") }
+  let control = waitFor(app, "an enabled \"\(argument)\" menu") {
+    // The label can be on a group around the button.
+    controls(app, matching: { $0 == argument }).filter(isEnabled).lazy
+      .compactMap { everything(under: $0).first(where: isMenu) }.first
+  }
+  guard let bounds = frame(control) else { fail(app, "\"\(argument)\" isn't anywhere on the screen.") }
+  // As a person does it, since an open menu isn't in the accessibility tree: a click opens it, the first
+  // word of an item selects that one (a space would choose it), and Return chooses it.
+  let place = CGPoint(x: bounds.midX, y: bounds.midY)
+  mouse([(.mouseMoved, place), (.leftMouseDown, place), (.leftMouseUp, place)])
+  Thread.sleep(forTimeInterval: 0.5)
+  for character in rest[1].prefix(while: { $0 != " " }) { type(app, pid, character) }
+  strike(app, pid, keys["return"]!) { _ in }
+  // Out of the way, or the control's tooltip shows.
+  let screen = NSScreen.screens.first?.frame.size ?? .zero
+  mouse([(.mouseMoved, CGPoint(x: screen.width - 2, y: screen.height - 2))])
+  _ = waitFor(app, "\(argument) to be \(rest[1])") {
+    controls(app, matching: { $0 == argument }).flatMap { everything(under: $0) }.flatMap(labels).first {
+      $0 == rest[1]
+    }
+  }
+  print("Chose \(argument) › \(rest[1])")
 case "selected":
   let selected = tables(app).flatMap(\.rows).filter { (attribute($0, kAXSelectedAttribute) as? Bool) == true }
   print(selected.map(spoken).joined(separator: "\n"))
