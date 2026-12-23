@@ -275,7 +275,9 @@ struct ActivityWorkspace: View {
     case .date: LedgerCell(shownDay(t.date), tint: Studio.muted)
     case .type:
       switch shape {
-      case .columns: LedgerCell(TransactionEntry.words(t.type)).help(TransactionEntry.words(t.type))
+      case .columns:
+        let words = TransactionEntry.words(t.type)
+        LedgerCell(TransactionEntry.column(t.type), spoken: words).help(words)
       case .short:
         // A long type is cut short, not the symbol after it.
         HStack(spacing: 4) {

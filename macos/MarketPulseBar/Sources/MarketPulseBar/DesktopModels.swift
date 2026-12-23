@@ -104,6 +104,11 @@ struct TransactionEntry {
     default: return label(type)
     }
   }
+  /// `words`, unless they're too long for a column, as some are in French.
+  static func column(_ type: String) -> String {
+    let words = words(type)
+    return words.count > 20 ? label(type) : words
+  }
   /// For the form's type picker.
   static func title(_ type: String) -> String {
     switch type {

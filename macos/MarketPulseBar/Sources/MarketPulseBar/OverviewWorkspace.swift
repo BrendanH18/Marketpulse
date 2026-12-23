@@ -195,7 +195,7 @@ struct OverviewWorkspace: View {
       let columns = LedgerColumns<MoverColumn>(
         [
           .text(.symbol, String(localized: "Holding")),
-          .figure(.price, String(localized: "Price"), fitting: moved.rows.map { Format.pct($0.dayChangePct ?? 0) }),
+          .figure(.price, Format.quotedPrice, fitting: moved.rows.map { Format.pct($0.dayChangePct ?? 0) }),
           .figure(
             .holding, String(localized: "Your holding"),
             fitting: moved.rows.map { money($0.dayChange, sign: true) }

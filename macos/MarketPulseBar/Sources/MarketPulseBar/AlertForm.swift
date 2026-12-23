@@ -54,7 +54,7 @@ struct AlertSheet: View {
         FormNumber(
           percentage
             ? String(localized: "Percentage")
-            : known?.priceCurrency.map { "\(String(localized: "Price")) (\($0))" } ?? String(localized: "Price"),
+            : known?.priceCurrency.map { "\(Format.quotedPrice) (\($0))" } ?? Format.quotedPrice,
           text: $draft.threshold, focus: $focus, field: .threshold,
           problem: draft.attempted ? thresholdProblem : nil
         ) {

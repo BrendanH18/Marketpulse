@@ -82,7 +82,7 @@ struct WatchlistWorkspace: View {
     }
     all += [
       .figure(.today, String(localized: "Today"), width: Self.todayWidth),
-      .figure(.price, String(localized: "Price"), width: Self.priceWidth),
+      .figure(.price, Format.quotedPrice, width: Self.priceWidth),
     ]
     let columns = LedgerColumns(all, in: room)
     let order = LedgerOrder { symbol, before in
@@ -275,7 +275,7 @@ struct WatchlistWorkspace: View {
     let columns = LedgerColumns<AlertsColumn>(
       [
         .text(.condition, String(localized: "Alerts")),
-        .figure(.price, String(localized: "Price"), width: 92, from: 560),
+        .figure(.price, Format.quotedPrice, width: 92, from: 560),
         .figure(.state, String(localized: "Status"), width: 172),
       ], in: room)
     let prices = Dictionary(quotes.map { ($0.symbol, $0.price) }) { first, _ in first }.merging(

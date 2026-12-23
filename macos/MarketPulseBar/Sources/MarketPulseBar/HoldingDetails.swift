@@ -283,9 +283,10 @@ private struct SecurityDetails: View {
       ForEach(subject.alerts) { alert in
         let state = WatchlistAlertState(alert)
         LedgerLine {
-          LedgerLabel(alert.words, detail: alert.note)
-          Spacer(minLength: 0)
-          Label(state.label, systemImage: state.icon).font(Studio.detail).foregroundStyle(state.color).fixedSize()
+          VStack(alignment: .leading, spacing: 3) {
+            LedgerLabel(alert.words, detail: alert.note)
+            Label(state.label, systemImage: state.icon).font(Studio.detail).foregroundStyle(state.color)
+          }
         }.accessibilityElement(children: .combine)
       }
     }

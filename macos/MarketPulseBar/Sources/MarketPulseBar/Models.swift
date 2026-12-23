@@ -174,6 +174,8 @@ extension Color {
 
 enum Format {
   static let mask = "••••"
+  /// Over what a market quotes. French has a word for it, "cours", and another for a trade's price, "prix".
+  static var quotedPrice: String { String(localized: "Price (quoted)", defaultValue: "Price") }
 
   /// Making a formatter takes far longer than using one, and a table shows hundreds of amounts,
   /// so each one made is kept for its locale.

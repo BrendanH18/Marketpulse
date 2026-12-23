@@ -94,6 +94,7 @@
 "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself." = "Ajoutez ce que le marché ne peut pas évaluer : un CPG ou une obligation évalués selon leurs intérêts, ou un actif que vous évaluez vous-même.";
 "Quantity" = "Quantité";
 "Price" = "Prix";
+"Price (quoted)" = "Cours";
 "Today" = "Jour";
 "%@ · cached" = "%@ · en cache";
 "Change asset class…" = "Changer la catégorie d’actif…";
@@ -686,10 +687,10 @@
 "DRIP" = "Réinvest.";
 "Transfer" = "Transfert";
 "Split" = "Fractionnement";
-"ROC" = "Remb. cap.";
+"ROC" = "Remb. de capital";
 "Valuation" = "Évaluation";
 "ACB increase" = "Hausse du PBR";
-"Cost base increase" = "Augmentation du PBR";
+"Cost base increase" = "Hausse du PBR";
 "Reinvested dividend (DRIP)" = "Réinvestissement des dividendes";
 "Transfer in kind" = "Transfert en nature";
 "Stock split" = "Fractionnement d’actions";
@@ -1134,7 +1135,7 @@
 "Ratio" = "Ratio";
 "Market price" = "Cours du marché";
 "Not recorded" = "Non inscrit";
-"Not in the amount above" = "En plus du montant ci-dessus";
+"Not in the amount above" = "Non compris dans le montant ci-dessus";
 "Entry number" = "Numéro d’opération";
 "Reinvested, without moving cash" = "Réinvesti, sans mouvement d’espèces";
 "Moved in kind, without moving cash" = "Transféré en nature, sans mouvement d’espèces";
@@ -1185,7 +1186,7 @@
 "Its value is its holdings alone" = "Sa valeur est celle de ses positions seulement";
 "%@ room" = "Droits %@";
 "Largest holdings" = "Principales positions";
-"You own" = "Vous détenez";
+"You own" = "Détenu";
 "You own %@" = "Vous en détenez %@";
 "Status" = "État";
 "%@ removed from your watchlist" = "%@ retiré de votre liste de suivi";
@@ -1237,11 +1238,11 @@
 "What has no price or no exchange rate isn't in these totals." = "Ce qui n’a pas de cours ou de taux de change n’est pas compris dans ces totaux.";
 "No quote provider has a price for %@. Check that its symbol is right." = "Aucun fournisseur n’a de cours pour %@. Vérifiez que le symbole est le bon.";
 "The exchange rate for %@ couldn't be loaded. It's asked for again at each refresh." = "Le taux de change n’a pas pu être chargé (%@). Il est redemandé à chaque actualisation.";
-"Record trade…" = "Achat ou vente…";
+"Record trade…" = "Inscrire…";
 "New alert…" = "Nouvelle alerte…";
 "Update value…" = "Mettre la valeur à jour…";
-"Record deposit…" = "Inscrire un dépôt…";
-"Show account" = "Afficher le compte";
+"Record deposit…" = "Nouveau dépôt…";
+"Show account" = "Voir le compte";
 "Show in Activity" = "Afficher dans Activité";
 "%@, in %lld accounts" = "%@, dans %lld comptes";
 "In %@" = "Dans %@";

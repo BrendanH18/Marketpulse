@@ -833,10 +833,11 @@ class Shooter:
     def drive(self, *args: str, check: bool = True) -> str:
         if args[0] == "workspace":
             args = (*args, "Workspace")
-        if args[0] not in ("key", "type"):
-            command, words = args[0], [self.words.get(arg, arg) for arg in args[1:]]
-            if command == "menu" and self.words:
-                words[0] = SYSTEM_MENUS.get(args[1], words[0])
+        if self.words and args[0] not in ("key", "type"):
+            command, *labels = args
+            words = [arg if arg in ("up", "down") else translated(arg, self.words) for arg in labels]
+            if command == "menu":
+                words[0] = SYSTEM_MENUS.get(labels[0], words[0])
             args = (command, *words)
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
@@ -886,6 +887,23 @@ def french() -> dict[str, str]:
     text = r'"((?:[^"\\]|\\.)*)"'
     pairs = re.findall(f"^{text} = {text};", strings.read_text(encoding="utf-8"), re.MULTILINE)
     return dict(pairs)
+
+
+def translated(label: str, words: dict[str, str]) -> str:
+    """What the app calls the control that a step names in English, by its whole label or the start of it."""
+    if label in words:
+        return words[label]
+    if ", " in label:  # a row, as VoiceOver reads it
+        return ", ".join(translated(part, words) for part in label.split(", "))
+    for english, french in words.items():
+        start, hole, end = english.partition("%@")
+        if not start or not hole or "%@" in end:
+            continue
+        if label == start.strip():
+            return french.split("%@")[0].strip()
+        if end and label.startswith(start) and label.endswith(end):
+            return translated(label.removeprefix(start).removesuffix(end), words).join(french.split("%@"))
+    return label
 
 
 def chosen(states: list[State], every: bool) -> list[State]:

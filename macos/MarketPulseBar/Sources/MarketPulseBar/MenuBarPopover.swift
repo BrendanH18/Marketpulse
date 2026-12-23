@@ -140,7 +140,7 @@ private struct Glance: View {
       let rows = Movers(securities, total: status.dayChange, limit: 3).rows
       if !rows.isEmpty {
         PopoverTable(
-          String(localized: "What moved today"), [String(localized: "Price"), String(localized: "Your holding")],
+          String(localized: "What moved today"), [Format.quotedPrice, String(localized: "Your holding")],
           palette: palette
         ) {
           ForEach(rows) { row in
@@ -152,7 +152,7 @@ private struct Glance: View {
         }
       }
     } else if !status.movers.isEmpty {
-      PopoverTable(String(localized: "What moved today"), ["", String(localized: "Price")], palette: palette) {
+      PopoverTable(String(localized: "What moved today"), ["", Format.quotedPrice], palette: palette) {
         ForEach(status.movers.prefix(3)) { mover in
           PopoverRow(
             mover.symbol, "", Format.pct(mover.changePct), palette: palette,
@@ -166,7 +166,7 @@ private struct Glance: View {
   /// What's watched and not owned: the rest is in the tables above.
   private func watchlist(_ quotes: [WatchRow]) -> some View {
     PopoverTable(
-      String(localized: "Watchlist"), [String(localized: "Today"), String(localized: "Price")], palette: palette
+      String(localized: "Watchlist"), [String(localized: "Today"), Format.quotedPrice], palette: palette
     ) {
       ForEach(quotes.prefix(5)) { quote in
         PopoverRow(
