@@ -1536,6 +1536,11 @@ enum NumberInput {
       return String(localized: "Enter a number, like \(example).")
     }
     if Double(text) == value { return nil }
+    // As plain as "21.55": "21,55" where decimals follow a comma. After three of them, thousands may be meant.
+    if let decimal = locale.decimalSeparator, decimal != "." {
+      let parts = text.components(separatedBy: decimal)
+      if parts.count == 2, parts[1].count != 3, Double(parts.joined(separator: ".")) == value { return nil }
+    }
     let reading = value.formatted(.number.locale(locale).precision(.fractionLength(0...8)))
     return String(localized: "Reads as \(reading)")
   }

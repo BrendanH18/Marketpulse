@@ -356,6 +356,8 @@ struct NativeBridgeCheck {
     precondition(NumberInput.cli("12,5", locale: french) == "12.5")
     precondition(NumberInput.hint("12.50", locale: english) == nil)
     precondition(NumberInput.hint("1.000", locale: german)?.hasPrefix("Reads as") == true)
+    precondition(NumberInput.hint("1234,50", locale: german) == nil)
+    precondition(NumberInput.hint("1,000", locale: german)?.hasPrefix("Reads as") == true)
     precondition(NumberInput.hint("12,5", locale: english)?.hasPrefix("Enter a number") == true)
     // The edit form prefills stored numbers; they must read back unchanged, with no hint.
     for locale in [french, german, english] {

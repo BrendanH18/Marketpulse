@@ -138,6 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The desktop JSON no longer names an archived account that a transfer went to.
 - The Mac app's Activity names cost base increases "Cost base increase" instead of
   "Acb_Increase".
+- The Mac app's forms no longer say how a decimal such as "21,55" is read where decimals follow a
+  comma, as in French; only where it could be meant as thousands.
 - The Mac app's Tax workspace now says whether an excluded sale is missing an
   exchange rate, a transfer's unit price, or both, and suggests recalculating online
   only when a rate is all that's missing. Each excluded sale lists the transactions to
