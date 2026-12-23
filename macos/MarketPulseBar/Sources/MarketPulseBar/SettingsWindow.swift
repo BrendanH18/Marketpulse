@@ -379,7 +379,10 @@ private struct PortfolioSettings: View {
       FormRow(
         String(localized: "Privacy"),
         note: .help(
-          String(localized: "Privacy mode shows percentages but hides dollar amounts, here and in the menu bar."))
+          String(
+            localized:
+              "Privacy mode hides amounts, quantities and shares of net worth, here and in the menu bar. Prices, returns and percentage changes stay."
+          ))
       ) {
         Toggle(
           "Hide amounts",

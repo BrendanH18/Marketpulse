@@ -329,11 +329,12 @@ private func checkMessages() throws {
     ),
     (
       "off_target", #"{"bucket":"fixed_income","drift":-7.25,"classes":1}"#,
-      "Fixed Income is 7.2 points below its target.", nil
+      "Fixed Income is 7.2 points below its target.", "Fixed Income is below its target."
     ),
     (
       "off_target", #"{"bucket":"etf","drift":17.6378,"classes":3}"#,
-      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its own.", nil
+      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its own.",
+      "3 asset classes are off target. The furthest, ETF, is above its own."
     ),
     ("later", #"{"amount":5}"#, "English 5.00", "Ledger warning details are hidden in privacy mode."),
     ("room_exceeded", "{}", "English 5.00", nil),
@@ -790,6 +791,13 @@ private func checkHoldings(_ data: Data) throws {
   let masked = try book().table(HoldingsFilter())
   precondition(masked.rows.filter(\.masksPrice).map(\.title) == ["BOTH", "HOME", "BOTH", "GIC", "SMALL"])
   precondition(masked.rows.allSatisfy { $0.weight == nil })
+  status["net_worth"] = .number(10_000)
+  json["status"] = status
+  let hidden = try book().payload
+  precondition(hidden.shownShare(50) == Format.mask && hidden.sharesTotal == Format.mask)
+  precondition(hidden.accounts.allSatisfy { hidden.share(of: $0) == Format.mask })
+  status["net_worth"] = .number(-10)
+  json["status"] = status
   let debtor = try book().payload
   precondition(debtor.accounts.allSatisfy { debtor.share(of: $0) == nil } && debtor.sharesTotal == nil)
 

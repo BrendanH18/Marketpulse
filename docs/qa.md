@@ -97,7 +97,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    Holding sorts A–Z, a second click Z–A; Gain on cost and Today sort largest first, and a
    position with no price stays at the bottom both ways. **Not grouped** makes one row of a symbol
    held in two accounts, with both named. Quit and reopen: the last sort and grouping are kept.
-   Privacy mode masks quantities, costs and amounts, also in the tooltips; percentages stay.
+   Privacy mode masks quantities, costs, amounts and shares of net worth, also in the tooltips.
    Select a holding: its details open beside the table, ↑ and ↓ move the selection past the
    accounts, and the details follow. The dot and the tick on the 52-week line match the price and the
    average cost written over them. Open an entry and **Edit…** it: the form is that entry's. **Record

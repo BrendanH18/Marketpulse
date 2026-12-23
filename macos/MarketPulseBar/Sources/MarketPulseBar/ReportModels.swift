@@ -108,8 +108,8 @@ struct AttentionItem: Decodable, Identifiable, Hashable {
     }
   }
 
-  /// In the user's language, without its amount in privacy mode. The engine's English for a code the
-  /// app doesn't know.
+  /// In the user's language, without its amount or how far a share of the portfolio is off in privacy mode.
+  /// The engine's English for a code the app doesn't know.
   func localized(privacy: Bool, locale: Locale = .current) -> String {
     worded(privacy: privacy, locale: locale)
       ?? (privacy && args["amount"] != nil
@@ -147,6 +147,15 @@ struct AttentionItem: Decodable, Identifiable, Hashable {
       let label = AssetClassOption.localizedLabel(bucket)
       let points = abs(drift).formatted(.number.locale(locale).precision(.fractionLength(1)))
       let count = args["classes"]?.number.map { Int($0) } ?? 1
+      if privacy && count > 1 {
+        return drift < 0
+          ? String(localized: "\(count) asset classes are off target. The furthest, \(label), is below its own.")
+          : String(localized: "\(count) asset classes are off target. The furthest, \(label), is above its own.")
+      }
+      if privacy {
+        return drift < 0
+          ? String(localized: "\(label) is below its target.") : String(localized: "\(label) is above its target.")
+      }
       if count > 1 {
         return drift < 0
           ? String(

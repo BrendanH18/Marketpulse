@@ -58,7 +58,7 @@
 "3M" = "3M";
 "6M" = "6M";
 "1Y" = "1A";
-"Chart hidden in privacy mode" = "Graphique masqué en mode confidentiel";
+"Chart hidden in privacy mode" = "Graphique masqué en mode confidentialité";
 "The line starts tomorrow. MarketPulse saves a value each day it runs." = "La ligne commence demain. MarketPulse enregistre une valeur chaque jour où il s’exécute.";
 "Worth a look" = "À regarder";
 "Warning" = "Avertissement";
@@ -79,7 +79,6 @@
 "Since the markets' last close. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";
 "Show this transaction in Activity" = "Afficher cette opération dans Activité";
 "target %@" = "cible %@";
-"Allocation values hidden" = "Valeurs de la répartition masquées";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
 "Record a transaction" = "Inscrire une opération";
 "Account #%lld" = "Compte n° %lld";
@@ -104,7 +103,7 @@
 "Set targets…" = "Fixer les cibles…";
 "Against your targets" = "Par rapport à vos cibles";
 "Change targets…" = "Modifier les cibles…";
-"Allocation hidden in privacy mode" = "Répartition masquée en mode confidentiel";
+"Allocation hidden in privacy mode" = "Répartition masquée en mode confidentialité";
 "Suggestions only: MarketPulse never places trades. Amounts use today's prices and exchange rates, and leave out fees and taxes. A symbol's class comes from its listing; to change it, right-click it in Holdings." = "Suggestions seulement : MarketPulse ne passe jamais d’ordres. Les montants utilisent les cours et taux de change du jour, sans frais ni impôts. La catégorie d’un symbole vient de sa cotation; pour la changer, cliquez-le avec le bouton droit dans Placements.";
 "Now" = "Actuel";
 "Target" = "Cible";
@@ -571,7 +570,7 @@
 "Default account" = "Compte par défaut";
 "“%@” doesn't match an active account." = "« %@ » ne correspond à aucun compte actif.";
 "Chosen first when you record a transaction." = "Choisi d’office quand vous inscrivez une opération.";
-"Privacy mode shows percentages but hides dollar amounts, here and in the menu bar." = "Le mode confidentialité affiche les pourcentages mais masque les montants en dollars, ici et dans la barre des menus.";
+"Privacy mode hides amounts, quantities and shares of net worth, here and in the menu bar. Prices, returns and percentage changes stay." = "Le mode confidentialité masque les montants, les quantités et les parts de la valeur nette, ici et dans la barre des menus. Les cours, les rendements et les variations en pourcentage restent affichés.";
 "Settings file" = "Fichier de réglages";
 "Your portfolio stays on this Mac and is never uploaded. MarketPulse goes online only for prices, exchange rates and the update check." = "Votre portefeuille reste sur ce Mac et n’est jamais téléversé. MarketPulse ne va en ligne que pour les cours, les taux de change et la vérification des mises à jour.";
 "Backups kept" = "Sauvegardes conservées";
@@ -774,6 +773,10 @@
 "%@ was last valued on %@." = "La dernière évaluation de %@ date du %@.";
 "%@ is %@ points below its target." = "%@ : %@ points sous la cible.";
 "%@ is %@ points above its target." = "%@ : %@ points au-dessus de la cible.";
+"%@ is below its target." = "%@ : sous la cible.";
+"%@ is above its target." = "%@ : au-dessus de la cible.";
+"%lld asset classes are off target. The furthest, %@, is below its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est sous la sienne.";
+"%lld asset classes are off target. The furthest, %@, is above its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est au-dessus de la sienne.";
 "%lld asset classes are off target. The furthest, %@, is %@ points below its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points sous la sienne.";
 "%lld asset classes are off target. The furthest, %@, is %@ points above its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points au-dessus de la sienne.";
 

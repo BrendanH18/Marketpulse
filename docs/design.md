@@ -80,7 +80,7 @@ The value line runs the full width of the content area and the net worth figure 
   the ends, Escape returns to today.
 - **VoiceOver:** one adjustable element that speaks the day, its value and what was recorded.
 - **Reduce Motion:** nothing animates. Figures never animate while pointing.
-- **Privacy mode** hides the line and every amount.
+- **[Privacy mode](desktop.md#privacy-mode)** hides the line and every amount.
 
 `ValueLineChart` is the whole of it, for any workspace: give it to a `LedgerPage` as its `line`,
 with one series or two, and a closure that words the caption, the figure and the notes for today or

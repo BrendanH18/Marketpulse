@@ -165,7 +165,7 @@ private struct SecurityDetails: View {
       tint: Studio.change(s.gain, privacy: privacy)
     ).help(missing ?? "")
     if let weight = s.weight, (book.payload.status.netWorth ?? 0) > 0 {
-      LedgerFact(name: String(localized: "Share of net worth"), value: shownPercent(weight))
+      LedgerFact(name: String(localized: "Share of net worth"), value: book.payload.shownShare(weight))
     }
     if quoted || s.incomeTrailing != 0 {
       income(String(localized: "Income, last 12 months"), s.incomeTrailing)
@@ -510,7 +510,7 @@ private struct CashDetails: View {
           LedgerFact(name: String(localized: "Exchange rate"), value: String(localized: "\(rate) per \(currency)"))
         }
         if let weight = cash.weight {
-          LedgerFact(name: String(localized: "Share of net worth"), value: shownPercent(weight))
+          LedgerFact(name: String(localized: "Share of net worth"), value: book.payload.shownShare(weight))
         }
       }
     } actions: {

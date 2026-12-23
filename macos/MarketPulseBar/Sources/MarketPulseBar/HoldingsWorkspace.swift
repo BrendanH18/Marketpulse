@@ -265,10 +265,10 @@ struct HoldingsWorkspace: View {
 
   private func valueCell(_ row: HoldingsRow) -> some View {
     let value = Format.money(row.value, status.base, privacy: status.privacy)
-    let share = row.weight.map(shownPercent)
+    let share = row.weight.map(book.payload.shownShare)
     return LedgerCell(
       value, detail: row.missing?.label ?? share, tint: row.value == nil ? Studio.muted : Studio.text,
-      spoken: share.map { String(localized: "\(value), \($0) of net worth") }
+      spoken: status.privacy ? nil : share.map { String(localized: "\(value), \($0) of net worth") }
     ).help(row.missing?.explanation(row.id.symbol ?? row.detail) ?? "")
   }
 

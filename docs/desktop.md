@@ -114,8 +114,7 @@ entry, import, export, back up, set targets, hide amounts, open Settings.
 - **Before you type**, it lists the last five things you opened from it, then the workspaces. The
   app remembers which ones in its own preferences (`paletteRecents`): symbols, accounts and
   commands, never an amount or what you typed. The demo neither reads nor changes them.
-- In privacy mode it leaves amounts out. While the portfolio can't be changed, as in the demo, it
-  leaves out the commands that would.
+- While the portfolio can't be changed, as in the demo, it leaves out the commands that would.
 
 ## Menu bar
 
@@ -123,7 +122,7 @@ The waveform in the menu bar shows the day's change (or what you pick in **Setti
 Click it for a glance at your portfolio: net worth, today's change and the last 30 days, each account
 with its change today and its value, ruled off with their total, the three holdings that moved your
 portfolio most today, in dollars, triggered alerts, and up to five watched symbols you don't own. Point
-at the line and the figure becomes that day's. Privacy mode hides the line and every amount.
+at the line and the figure becomes that day's.
 
 The last row opens the window (**Open MarketPulse**), hides amounts and refreshes. Its **…** menu
 records a transaction, finds anything, and has the terminal, Settings and **Quit MarketPulse**.
@@ -138,7 +137,7 @@ opens the Settings window. Every change applies straight away, without a restart
 | --- | --- | --- |
 | General | How often prices refresh, launch at login, [update checks](#update-checks), what the menu bar shows (day change, net worth, or a symbol's price), an optional [fallback provider](data.md#market-data-and-stale-prices) of prices and its key, the terminal app and the ⌥⌘M shortcut | App preferences; the menu bar display is `menubar_display` / `menubar_symbol` in the config file; the provider is `quote_provider` / `quote_api_key`, saved with `marketpulse provider key` (the key goes to standard input, never into the command line) |
 | Appearance | System, Light, or Dark for the portfolio and Settings windows and their sheets | App preferences (`appearance`) |
-| Portfolio | The currency totals are shown in, the account chosen first in a new transaction, and privacy mode | Config file: `base_currency`, `default_account`, `privacy` |
+| Portfolio | The currency totals are shown in, the account chosen first in a new transaction, and [privacy mode](#privacy-mode) | Config file: `base_currency`, `default_account`, `privacy` |
 | Data | Where the portfolio and the settings file are, with **Show in Finder**, the backups kept, and archived accounts to unarchive | — |
 
 Config-file settings are saved with `marketpulse config set`, so the CLI and TUI see
@@ -249,8 +248,7 @@ design](design.md) explains how the window is laid out.
 
   Double-click, Return or Space opens the details, and Space or ⌥⌘I closes them again; Escape clears the
   selection. In a window narrower than 960 points they open over the table, and the table leaves
-  out the gain on cost when there's no room for it. Privacy mode masks quantities, costs and amounts;
-  prices, percentages and shares of net worth stay.
+  out the gain on cost when there's no room for it.
 
   **Add asset** adds what the market can't price (`marketpulse asset`): a **GIC or
   bond**, valued by the interest it earns from its start date to maturity, or a
@@ -278,8 +276,7 @@ design](design.md) explains how the window is laid out.
     than 100%, the part without a class is on a row of its own. **Record a buy…** opens the transaction form
     for you to fill in. Escape clears the amount. It's `marketpulse allocation --invest` in the app.
   - These are suggestions only; MarketPulse never places trades. When a negative balance, such as overdrawn
-    cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. Privacy
-    mode hides all of it.
+    cash, puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay.
 - **Activity:** every transaction, newest first, a line each: its date, type, symbol, quantity and
   price, account, note, and amount in the currency it was in, with the exchange rate your broker
   charged under it when one was recorded. **+** is money that came into the account (sells, deposits,
@@ -316,7 +313,7 @@ design](design.md) explains how the window is laid out.
     in another window, or the portfolio restored from a backup, since the sheet opened, the change is
     refused and nothing is saved.
   - **Contribution room** shows what's left for a TFSA, RRSP and FHSA, over a bar of what was used since
-    January 1 of the year you entered. It's red when you've over-contributed, and privacy mode hides it.
+    January 1 of the year you entered. It's red when you've over-contributed.
     **Set…** or **Update…** enters the room CRA reported for January 1 of a year (`marketpulse accounts
     room`), in Canadian dollars. Foreign-currency cash contributions and eligible TFSA withdrawals use
     historical CAD exchange rates; if one is missing, Accounts and Tax say so instead of showing room.
@@ -346,7 +343,7 @@ design](design.md) explains how the window is laid out.
   a year with foreign property and no sale is listed too. Then, each starting with its answer:
   - **Sales left out**, when there are any: a sale without an exchange rate or a transfer price isn't in the
     totals. It lists the transactions behind it, what each one needs, and **Edit…** for those the
-    app can edit. Privacy mode shows only what's missing.
+    app can edit.
   - **Sales by security:** click one for each of its sales, with its full fractional quantity and rate.
   - **Denied losses**, when there are any, with the reason: what was bought back and still held.
   - **Before year end:** what selling everything you hold in a taxable account today would do, as
@@ -363,8 +360,7 @@ design](design.md) explains how the window is laid out.
   **Export CSV…** saves the year's sales for your accountant (`marketpulse tax --year YYYY --csv FILE`).
   The report loads when you open the workspace and again after the portfolio changes; **Recalculate**
   fetches exchange rates and the plan's prices again. Sales in archived accounts still count, as they do
-  for CRA, but the account is shown only as "Archived account". Privacy mode hides every amount and unit
-  count, and whether a T1135 is due. The figures are
+  for CRA, but the account is shown only as "Archived account". The figures are
   estimates, not tax advice: check them against your T5008, T3, and T5 slips.
 - **Automation:** whether prices are current, today's value and a backup are saved and price alerts are
   on, then where prices come from, the latest runs and the backups. What went wrong comes first.
@@ -424,7 +420,7 @@ force-quit during an uncertain save, check Activity before entering it in a new 
 First come the numbers: how many transactions are new, how many are already in your ledger, how many
 lines can't be read, and the accounts it would create. Then each line that's skipped, with the field at fault,
 its value and the reason, and the ones that are duplicates, with a one-line summary of the entry you
-already have. With privacy on, values and summaries are hidden.
+already have.
 
 The preview runs the real import against a temporary copy of your
 ledger, so it reports exactly what Import will do. The app imports its own copy
@@ -435,7 +431,24 @@ format it used; changing either previews again. See [Import and export](usage.md
 what each broker profile reads and skips. Importing adds the new entries, leaves out the ones it can't
 read, and takes a safety backup first. **⌘E** exports the ledger.
 
-## Archived accounts, edits and privacy
+## Privacy mode
+
+⇧⌘H, the eye in the toolbar or the popover, or **Settings › Portfolio** hides how much you have, for
+when someone can see your screen. The rule is the same in every workspace and its details, in ⌘K, the menu
+bar and its popover, tooltips, and what VoiceOver reads:
+
+- **Hidden**, as "••••": amounts, quantities, what you paid, contribution room, and shares of net worth or of
+  your income, since one known amount and its share give away the rest. The price of a GIC or of an asset you
+  value yourself is hidden too: it's all of what you have in it.
+- **Still shown:** market prices, percentage changes, returns, gains in percent and yields, dates, and names.
+- What would draw or tell the hidden figures isn't there at all: the lines on Overview, Performance and the
+  popover, the bars of Income and of contribution room, Allocation and Overview's mix, what the ledger checks found,
+  whether a T1135 is due, and the values in a CSV's skipped lines.
+
+The form that edits an entry shows that entry's own figures, so you can correct them. The setting is the
+terminal's too, which masks its amounts. CSV and JSON exports always contain the original data.
+
+## Archived accounts and edits
 
 Archived accounts never appear in the app: not in lists, pickers, holdings,
 activity, totals, or the menu bar. Their history stays in the ledger, and income,
@@ -464,11 +477,6 @@ without fetching prices. Reusing an ID with a different command or arguments is 
 Receipts are stored atomically with entries in SQLite's existing `meta` table, retained
 even if an entry is edited/deleted, and included in backups. No schema migration is
 required. Commands without a request ID keep their existing output and exit behavior.
-
-Privacy mode masks portfolio amounts and quantities, and hides amount-bearing
-charts. Quotes and percentage changes remain visible, and so do Holdings' shares of net worth. The form that
-edits an entry shows the entry's own figures. CSV and JSON exports contain the original data. The portfolio window has light and dark palettes
-(**Settings › Appearance**); the menu bar continues to follow configured Omarchy themes.
 
 Advanced asset definitions, editing a transfer's accounts, symbol, quantity or date,
 editing DRIPs, splits, and returns of capital (the app records and deletes them), and historical backfills

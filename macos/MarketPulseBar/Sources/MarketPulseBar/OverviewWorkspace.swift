@@ -314,7 +314,7 @@ struct OverviewWorkspace: View {
       if s.privacy || payload.allocation.isEmpty {
         EmptyLine(
           s.privacy
-            ? String(localized: "Allocation values hidden")
+            ? String(localized: "Allocation hidden in privacy mode")
             : String(localized: "Your allocation will appear after your first transaction."))
       } else {
         let targets = Dictionary((payload.targets ?? []).map { ($0.bucket, $0.weight) }) { first, _ in first }
