@@ -17,10 +17,8 @@ struct OverviewWorkspace: View {
   var body: some View {
     LedgerPage {
       NetWorthLine(
-        history: payload.accounts.isEmpty ? [] : s.history, netWorth: payload.accounts.isEmpty ? 0 : s.netWorth,
-        dayChange: s.dayChange, dayChangePct: s.dayChangePct,
-        money: MoneyMoved(flows: payload.flows, late: payload.lateFlows),
-        recorded: draft.recordedDays(payload.activity, ledger: ledger), base: s.base, privacy: s.privacy, draft: draft)
+        status: s, empty: payload.accounts.isEmpty, money: payload.moneyMoved,
+        recorded: draft.recordedDays(payload.activity, ledger: ledger), notes: payload.figureNotes, draft: draft)
     } content: {
       if payload.accounts.isEmpty {
         EmptyLine(
@@ -150,7 +148,8 @@ struct OverviewWorkspace: View {
             case .today: LedgerCell.change(account.dayChange, line.today, privacy: s.privacy).unknown(account.dayChange)
             case .gain: LedgerCell.change(account.gain, line.gain, privacy: s.privacy).unknown(account.gain)
             case .share: LedgerCell(line.share)
-            case .value: LedgerCell(line.worth).unknown(line.value)
+            case .value:
+              LedgerCell(line.worth).help(payload.countsAll(account) ? "" : DesktopPayload.incompleteNote)
             }
           }
         }
@@ -163,7 +162,7 @@ struct OverviewWorkspace: View {
           case .today: LedgerCell.change(s.dayChange, total.today, privacy: s.privacy).unknown(s.dayChange)
           case .gain: LedgerCell.change(s.unrealized, total.gain, privacy: s.privacy).unknown(s.unrealized)
           case .share: LedgerCell(total.share)
-          case .value: LedgerCell(total.value).unknown(s.netWorth)
+          case .value: LedgerCell(total.value).help(payload.complete ? "" : DesktopPayload.incompleteNote)
           }
         }.padding(.top, gap)
       }
@@ -205,9 +204,8 @@ struct OverviewWorkspace: View {
       LedgerSection(String(localized: "What moved today"), columns: columns) {
         if moved.rows.isEmpty {
           EmptyLine(
-            held.contains(where: \.stale)
-              ? String(localized: "Prices are from the last refresh that worked, so today's changes aren't known yet.")
-              : String(localized: "Nothing you hold has moved today."))
+            moved.others == nil
+              ? LedgerCell.whyUnknown : String(localized: "The prices of what you hold haven't moved today."))
         } else {
           ForEach(moved.rows) { security in
             LedgerLink(security.name.isEmpty ? security.symbol : security.name) {
@@ -224,14 +222,16 @@ struct OverviewWorkspace: View {
               }
             }
           }
-          if let rest = moved.others, others > 0 || rest != 0 {
+          if others > 0 || moved.others != 0 {
             LedgerRow(columns) { column in
               switch column {
-              case .symbol: LedgerCell(otherMoves(others, rest))
+              case .symbol: LedgerCell(otherMoves(others))
               case .price: LedgerCell("")
-              case .holding: LedgerCell.change(rest, money(rest, sign: true), privacy: s.privacy)
+              case .holding:
+                LedgerCell.change(moved.others, money(moved.others, sign: true), privacy: s.privacy)
+                  .unknown(moved.others)
               }
-            }.help(String(localized: "The rest of today's change, with exchange rates and interest."))
+            }.help(String(localized: "Smaller moves, and the interest on GICs and bonds."))
           }
           LedgerTotalRow(columns) { column in
             switch column {
@@ -243,18 +243,19 @@ struct OverviewWorkspace: View {
           }
           .help(
             String(
-              localized: "Since the markets' last close. On a weekend or a holiday, it's the last trading day's change."
+              localized:
+                "Since the markets' last close, without what exchange rates did. On a weekend or a holiday, it's the last trading day's change."
             ))
+          if !payload.justBought().isEmpty { LedgerNote(DesktopPayload.justBoughtNote) }
         }
       }
     }
   }
 
   /// What the rest of the day's change comes from.
-  private func otherMoves(_ holdings: Int, _ amount: Double) -> String {
+  private func otherMoves(_ holdings: Int) -> String {
     switch holdings {
-    case 0 where abs(amount) < 0.05: String(localized: "Rounding")
-    case 0: String(localized: "Exchange rates and cash")
+    case 0: String(localized: "Rounding")
     case 1: String(localized: "1 other")
     default: String(localized: "\(holdings) others")
     }

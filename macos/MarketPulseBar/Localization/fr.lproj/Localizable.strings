@@ -66,15 +66,14 @@
 "Show this account in Accounts" = "Afficher ce compte dans Comptes";
 "Not known: a price or an exchange rate is missing." = "Inconnu : il manque un cours ou un taux de change.";
 "Your holding" = "Votre position";
-"Nothing you hold has moved today." = "Rien de ce que vous détenez n’a bougé aujourd’hui.";
-"Prices are from the last refresh that worked, so today's changes aren't known yet." = "Les cours datent de la dernière actualisation réussie; les variations du jour ne sont donc pas encore connues.";
+"The prices of what you hold haven't moved today." = "Les cours de vos placements n’ont pas bougé aujourd’hui.";
 "1 other" = "1 autre";
 "%lld others" = "%lld autres";
-"Exchange rates and cash" = "Taux de change et espèces";
 "Rounding" = "Arrondi";
-"The rest of today's change, with exchange rates and interest." = "Le reste de la variation du jour, y compris les taux de change et les intérêts.";
+"Smaller moves, and the interest on GICs and bonds." = "Les plus petites variations, et les intérêts des CPG et des obligations.";
 "Total today" = "Total du jour";
-"Since the markets' last close. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";
+"Since the markets' last close, without what exchange rates did. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés, sans l’effet des taux de change. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";
+"Today's change for what you just bought starts from the previous close, not from the price you paid." = "La variation du jour de ce que vous venez d’acheter part de la clôture précédente, et non du prix payé.";
 "Show this transaction in Activity" = "Afficher cette opération dans Activité";
 "target %@" = "cible %@";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
@@ -641,13 +640,8 @@
 "MarketPulse took more than 2 minutes to answer, so it was stopped. Try again." = "MarketPulse a mis plus de 2 minutes à répondre et a été arrêté. Réessayez.";
 
 /* Accessibility.swift */
-"up %@" = "en hausse de %@";
-"down %@" = "en baisse de %@";
-"unchanged" = "inchangé";
-"up" = "en hausse";
-"down" = "en baisse";
 "Not enough history yet" = "Pas encore assez d’historique";
-"%@ on %@ to %@ on %@, %@." = "De %@ le %@ à %@ le %@, %@.";
+"%@ on %@ to %@ on %@." = "De %@ le %@ à %@ le %@.";
 "Low %@, high %@." = "Minimum %@, maximum %@.";
 "No income recorded in these months" = "Aucun revenu durant ces mois";
 "%@ over %lld months." = "%@ sur %lld mois.";
@@ -945,6 +939,7 @@
 "Off target" = "Écart";
 "Show in Holdings" = "Afficher dans Placements";
 "What has no price or no exchange rate isn't counted here." = "Ce qui n’a ni cours ni taux de change n’est pas compté ici.";
+"Some prices are out of date, so these amounts may be too." = "Certains cours ne sont pas à jour, et ces montants ne le sont peut-être pas non plus.";
 "Give each asset class a target, and MarketPulse shows how far your portfolio is from it and where new money should go." = "Donnez une cible à chaque catégorie d’actif : MarketPulse montre l’écart de votre portefeuille et où investir une nouvelle somme.";
 "Put new money to work" = "Investir une nouvelle somme";
 "Amount to invest" = "Montant à investir";
@@ -1109,7 +1104,6 @@
 "Hide amounts (⇧⌘H)" = "Masquer les montants (⇧⌘H)";
 "Open MarketPulse" = "Ouvrir MarketPulse";
 "What moved today" = "Variations du jour";
-"Today’s change isn’t known: a price is missing." = "La variation du jour est inconnue : il manque un cours.";
 
 /* ==== Activity, income, accounts and the watchlist (their *Workspace.swift, LedgerList.swift) ==== */
 "Dates" = "Dates";
@@ -1175,7 +1169,6 @@
 "%lld archived accounts" = "%lld comptes archivés";
 "Not tracked" = "Non suivies";
 "Record transaction…" = "Inscrire une opération…";
-"A price or an exchange rate is missing." = "Il manque un cours ou un taux de change.";
 "Net worth leaves out what has no price or no exchange rate." = "La valeur nette exclut ce qui n’a pas de cours ou de taux de change.";
 "In Canadian dollars. Deposits to your accounts of each type are subtracted from the room you entered. Check CRA My Account before you contribute." = "En dollars canadiens. Les dépôts dans vos comptes de chaque type sont soustraits des droits que vous avez saisis. Vérifiez Mon dossier de l’ARC avant de cotiser.";
 "%@ at today's rate" = "%@ au taux du jour";

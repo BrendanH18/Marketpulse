@@ -23,6 +23,8 @@ struct ValuePoint: Equatable {
 
 /// Calendar days as whole numbers, in the calendar the ledger is written in.
 enum DayNumber {
+  static var today: Int { of(LedgerDate.string(.now)) ?? 0 }
+
   static func of(_ date: String) -> Int? {
     guard let parts = LedgerDate.components(Array(date.utf8)[...]), let year = parts.year, let month = parts.month,
       let day = parts.day

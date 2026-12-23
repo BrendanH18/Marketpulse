@@ -259,40 +259,15 @@ final class StatusModel: ObservableObject {
 
   var palette: Palette { Palette(status?.theme) }
   var menuTitle: String {
-    let title = localizedTitle ?? status?.title ?? (errorMessage == nil ? "MarketPulse" : "MarketPulse ⚠︎")
+    // The setting may have changed since a title that didn't come with it.
+    let display = statusFromSnapshot ? desktop?.settings?.menubarDisplay : nil
+    let title = status?.menuTitle(for: display) ?? (errorMessage == nil ? "MarketPulse" : "MarketPulse ⚠︎")
     // Fictional numbers in the menu bar must never pass for the user's own.
     return demo ? String(localized: "Demo \(title)") : title
   }
 
   /// `status` is the current snapshot's, not a `status --json` fallback beside an older one.
   private(set) var statusFromSnapshot = false
-
-  /// The engine formats the title in English ("▲ +5.25%"). In another language, rebuild the
-  /// numeric displays from the payload (5,25 %). A symbol's quote, a masked title, English, and
-  /// a status that didn't come with the current snapshot (whose display setting may be stale)
-  /// keep the engine's.
-  private var localizedTitle: String? {
-    guard !Loc.english, statusFromSnapshot, let s = status, !s.privacy,
-      let display = desktop?.settings?.menubarDisplay
-    else { return nil }
-    switch display {
-    case "day_pct":
-      return "\(Format.arrow(s.dayChange)) \(Format.pct(s.dayChangePct))"
-    case "day_change":
-      return
-        "\(Format.arrow(s.dayChange)) \(Format.money(s.dayChange, s.base, privacy: false, decimals: 0, sign: true))"
-    case "net_worth":
-      return s.netWorth.map { value in
-        // "412,5 k $": a compact number where the locale puts an amount (currency
-        // notation needs macOS 15).
-        let compact = abs(value).formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
-        let one = Format.money(1, s.base, privacy: false, decimals: 0)
-        return (value < 0 ? "-" : "") + one.replacingOccurrences(of: "1", with: compact)
-      }
-    default:
-      return nil
-    }
-  }
 
   func schedule() {
     timer?.invalidate()

@@ -177,14 +177,18 @@ private func checkAxes() {
   for (low, high) in [(84_000.0, 96_000.0), (0, 1), (-5_000, 7_000), (1_234_567, 1_234_999), (99.5, 99.5), (0, 0)] {
     let line = history(60) { $0 % 2 == 0 ? low : high }
     let geometry = ValueLineGeometry([line], shown: 0..<60, size: size, block: block)
-    let labels = geometry.gridlines.map { Format.axis($0.value) }
+    let labels = Format.axis(geometry.gridlines.map(\.value))
     precondition((1...6).contains(labels.count) && Set(labels).count == labels.count, "\(low) to \(high): \(labels)")
     // The ones behind the figures start after them.
     for line in geometry.gridlines where line.start == 0 { precondition(line.y >= geometry.block.maxY + 16) }
     let edges = (geometry.plot.minY - 1)...(geometry.plot.maxY + 1)
     precondition(geometry.gridlines.allSatisfy { edges.contains($0.y) }, "\(low) to \(high): \(geometry)")
   }
-  precondition([95_000, 1_250_000, -5_000, 0].map(Format.axis) == ["95K", "1.25M", "-5K", "0"])
+  // Every label in a unit has the decimals that one of them needs.
+  precondition(Format.axis([95_000, 1_250_000, -5_000, 0]) == ["95K", "1.25M", "-5K", "0"])
+  precondition(Format.axis([10_750, 10_500, 10_250]) == ["10.75K", "10.50K", "10.25K"])
+  precondition(Format.axis([0, 750_000, 1_000_000, 1_500_000]) == ["0", "750K", "1.0M", "1.5M"])
+  precondition(Format.axis([]).isEmpty && Format.axis(10_500) == "10.5K")
 
   // Two lines are named where they're furthest apart, the upper one over it.
   let money = points.map { ValuePoint(date: $0.date, value: 70_000)! }
@@ -218,7 +222,8 @@ private func checkChanges() {
   precondition(change(0, 500, 500) == "Up CA$500.00 over 1 year, with CA$500 added")
   precondition(change(0, 500, 0) == "Up CA$500.00 over 1 year")
   precondition(change(80_000, 88_000, nil) == "Up CA$8,000.00 over 1 year")
-  precondition(change(-1_000, -500, 0) == "Up CA$500.00 (50.00%) over 1 year")
+  // A share of a debt says nothing.
+  precondition(change(-1_000, -500, 0) == "Up CA$500.00 over 1 year")
   precondition(change(80_000, 80_000.004, 0) == "No change over 1 year")
   func today(_ amount: Double?, _ percent: Double?, privacy: Bool = false) -> ValueChange {
     ValueChange(amount, percent: percent, period: "today", currency: "CAD", privacy: privacy)
@@ -269,4 +274,10 @@ private func checkTold() {
   // A weekend's entries are all in Monday's value.
   precondition(days.told == "\(shownDay("2025-11-03")): 4 transactions" && [LedgerDay]().told == nil)
   precondition(days[1].entries.map(\.told) == ["CA$12.34 dividend from XEQT.TO", "deposited CA$500.00"])
+  // A small quantity and a small price never read as none.
+  let coins = [
+    entry("2025-11-04", "BUY", "BTC-CAD", 0.00004, 130_000, 0), entry("2025-11-04", "BUY", "SHIB-CAD", 5e6, 1.83e-5, 0),
+  ]
+  precondition(
+    coins.map(\.told) == ["bought 0.00004 BTC-CAD at CA$130,000.00", "bought 5,000,000 SHIB-CAD at CA$0.0000183"])
 }

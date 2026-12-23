@@ -20,10 +20,8 @@ struct PopoverView: View {
             Gate(key: shown) {
               Glance(
                 status: status, palette: p, demo: model.demo, offline: model.showsStaleQuotes,
-                // An older snapshot's, once only `status --json` answers.
-                securities: model.statusFromSnapshot ? model.desktop?.securities : nil,
-                accounts: model.statusFromSnapshot ? model.desktop?.accounts ?? [] : [],
-                alerts: model.desktop?.alerts ?? [])
+                // An older snapshot, once only `status --json` answers.
+                desktop: model.statusFromSnapshot ? model.desktop : nil, alerts: model.desktop?.alerts ?? [])
             }.equatable()
           } else if model.refreshError == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(32)
@@ -76,20 +74,19 @@ private struct Glance: View {
   let palette: Palette
   let demo: Bool
   let offline: Bool
+  /// The snapshot `status` is from, which knows more: whose change today isn't known, and what money was added.
   /// nil when only `status --json` answered.
-  let securities: [DesktopSecurity]?
-  /// The window's accounts, whose change today is unknown when a price is missing; empty then too.
-  let accounts: [DesktopAccount]
+  let desktop: DesktopPayload?
   /// The window's alerts, which carry what `status --json` words in English.
   let alerts: [DesktopAlert]
 
   var body: some View {
     let triggered = status.alerts.filter(\.triggered)
     let notOwned = status.watchlist.filter { quote in
-      securities?.contains { $0.held && $0.symbol == quote.symbol } != true
+      desktop?.securities?.contains { $0.held && $0.symbol == quote.symbol } != true
     }
     VStack(alignment: .leading, spacing: 18) {
-      GlanceValue(status: status, palette: palette, demo: demo, offline: offline)
+      GlanceValue(status: status, desktop: desktop, palette: palette, demo: demo, offline: offline)
       if !status.accounts.isEmpty { accountRows }
       movers
       if !triggered.isEmpty {
@@ -120,7 +117,7 @@ private struct Glance: View {
       String(localized: "Accounts"), [String(localized: "Today"), String(localized: "Value")], palette: palette
     ) {
       ForEach(status.accounts) { account in
-        let change = accounts.isEmpty ? account.dayChange : accounts.first { $0.name == account.name }?.dayChange
+        let change = desktop.map { $0.accounts.first { $0.name == account.name }?.dayChange } ?? account.dayChange
         PopoverRow(
           account.name, money(change, sign: true), money(account.value), palette: palette,
           tint: palette.change(change, privacy: status.privacy)
@@ -136,7 +133,7 @@ private struct Glance: View {
 
   /// In dollars, as they add up to today's change. `status --json` has only each price's move.
   @ViewBuilder private var movers: some View {
-    if let securities {
+    if let securities = desktop?.securities {
       let rows = Movers(securities, total: status.dayChange, limit: 3).rows
       if !rows.isEmpty {
         PopoverTable(
@@ -170,7 +167,7 @@ private struct Glance: View {
     ) {
       ForEach(quotes.prefix(5)) { quote in
         PopoverRow(
-          quote.symbol, Format.pct(quote.changePct), Format.price(quote.price), palette: palette,
+          quote.symbol, Format.pct(quote.changePct), Format.unitPrice(quote.price), palette: palette,
           tint: palette.change(quote.changePct, privacy: false)
         ).help(quote.name)
       }
@@ -199,16 +196,28 @@ private struct GlanceValue: View {
   let palette: Palette
   let demo: Bool
   let offline: Bool
-  private let days: GlanceHistory
+  /// Something isn't in net worth.
+  private let partial: Bool
+  /// A purchase counts for the whole day's change.
+  private let justBought: Bool
+  private let today: ValueChange
+  private let days: GlanceDays
+  /// The longest thing a day says, whose room is kept: pointing at one moves nothing under it.
+  private let longest: String
   @StateObject private var pointed = PointedDay()
 
-  init(status: StatusPayload, palette: Palette, demo: Bool, offline: Bool) {
+  init(status: StatusPayload, desktop: DesktopPayload?, palette: Palette, demo: Bool, offline: Bool) {
     self.status = status
     self.palette = palette
     self.demo = demo
     self.offline = offline
-    // Privacy mode hides the line, like every amount.
-    days = GlanceHistory(status.privacy ? [] : status.history)
+    partial = desktop?.complete == false
+    justBought = desktop?.justBought().isEmpty == false
+    today = ValueChange(todayIn: status)
+    days = GlanceDays(status, money: desktop?.moneyMoved ?? MoneyMoved(flows: nil, late: nil))
+    longest =
+      ([today] + days.shown.compactMap(\.change)).map(\.words)
+      .max { Studio.width(of: $0, size: 12) < Studio.width(of: $1, size: 12) } ?? ""
   }
 
   var body: some View {
@@ -222,63 +231,36 @@ private struct GlanceValue: View {
         }.foregroundStyle(palette.muted)
         Text(verbatim: Format.money(day?.value ?? status.netWorth, status.base, privacy: status.privacy))
           .font(Studio.panelFigure).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-        change(day)
+        ZStack(alignment: .topLeading) {
+          Text(verbatim: longest).hidden().accessibilityHidden(true)
+          if let change = day == nil ? today : day?.change { words(change) }
+        }.monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        if partial {
+          Text(verbatim: DesktopPayload.incompleteNote).font(Studio.note).foregroundStyle(palette.muted)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
       }
       .padding(.horizontal, PopoverView.margin)
       .accessibilityElement(children: .combine)
+      .help(justBought ? DesktopPayload.justBoughtNote : "")
       if days.shown.count > 1 {
-        GlanceLine(days: days, palette: palette, pointed: pointed).padding(.top, 10)
+        GlanceLine(days: days.shown, palette: palette, pointed: pointed).padding(.top, 10)
           .accessibilityElement(children: .ignore)
           .accessibilityLabel("Net worth, last 30 days")
-          .accessibilityValue(Spoken.history(days.shown, base: status.base))
+          .accessibilityValue(days.spoken)
       }
     }
   }
 
   private var title: String { demo ? String(localized: "Demo portfolio") : String(localized: "Net worth") }
 
-  /// "Down $218.32 (0.23%) today". The words carry the direction, so it never depends on colour alone.
-  private func change(_ day: HistoryPoint?) -> Text {
-    let when = Text(day == nil ? String(localized: "today") : String(localized: "that day")).foregroundStyle(
-      palette.muted)
-    let (change, percent): (Double?, Double?) =
-      day.map { days.change(on: $0) } ?? (status.dayChange, status.dayChangePct)
-    guard let change else {
-      return Text(day == nil ? String(localized: "Today’s change isn’t known: a price is missing.") : " ")
-        .foregroundStyle(palette.muted)
-    }
-    // Nothing to the cent.
-    guard abs(change) >= 0.005 else { return Text("No change") + Text(verbatim: " ") + when }
-    let size = (abs(percent ?? 0) / 100).formatted(.percent.precision(.fractionLength(2)))
-    let amount = Format.money(abs(change), status.base, privacy: false)
-    let words =
-      status.privacy
-      ? (change > 0 ? String(localized: "Up \(size)") : String(localized: "Down \(size)"))
-      : (change > 0 ? String(localized: "Up \(amount) (\(size))") : String(localized: "Down \(amount) (\(size))"))
-    return Text(verbatim: words).foregroundStyle(change > 0 ? palette.up : palette.down) + Text(verbatim: " ") + when
-  }
-}
-
-/// The last 30 days of net worth.
-private struct GlanceHistory {
-  /// The day saved before the first one shown, for that one's change.
-  private let before: HistoryPoint?
-  let shown: [HistoryPoint]
-
-  init(_ history: [HistoryPoint]) {
-    let since = Format.isoDay(Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now)
-    let first = history.firstIndex { $0.date >= since } ?? history.endIndex
-    shown = Array(history[first...])
-    before = first > 0 ? history[first - 1] : nil
-  }
-
-  /// From the day saved before it. nil when there's none.
-  func change(on day: HistoryPoint) -> (Double?, Double?) {
-    guard let index = shown.firstIndex(of: day), let last = index > 0 ? shown[index - 1] : before else {
-      return (nil, nil)
-    }
-    let change = day.value - last.value
-    return (change, last.value == 0 ? nil : change / abs(last.value) * 100)
+  /// "Down $218.32 (0.23%) today". The words carry the direction, so it never depends on colour alone, and a change
+  /// that's mostly money added isn't green.
+  private func words(_ change: ValueChange) -> Text {
+    let tint =
+      change.moved || change.direction == 0 ? palette.foreground : change.direction > 0 ? palette.up : palette.down
+    return Text(verbatim: change.amount).foregroundStyle(tint)
+      + Text(verbatim: " " + change.period).foregroundStyle(palette.muted)
   }
 }
 
@@ -292,7 +274,7 @@ private final class PointedDay: ObservableObject {
 }
 
 private struct GlanceLine: View {
-  let days: GlanceHistory
+  let days: [GlanceDays.Day]
   let palette: Palette
   @ObservedObject var pointed: PointedDay
 
@@ -303,7 +285,7 @@ private struct GlanceLine: View {
   private static let inset: CGFloat = 5
 
   var body: some View {
-    let values = days.shown.map(\.value)
+    let values = days.map(\.value)
     let area = CGRect(x: 0, y: Self.inset, width: Self.width, height: Self.height - 2 * Self.inset)
     let points = ValueLine.points(values, in: area)
     let at = min(pointed.index ?? points.count - 1, points.count - 1)
@@ -330,9 +312,9 @@ private struct GlanceLine: View {
         }
       }
       HStack {
-        Text(verbatim: shownDay(days.shown[0].date))
+        Text(verbatim: shownDay(days[0].date))
         Spacer()
-        Text(verbatim: shownDay(days.shown[days.shown.count - 1].date))
+        Text(verbatim: shownDay(days[days.count - 1].date))
       }.font(Studio.caption).foregroundStyle(palette.muted).padding(.horizontal, PopoverView.margin)
     }
   }
@@ -400,12 +382,25 @@ private struct PopoverTable<Rows: View>: View {
             .frame(width: Self.figure, alignment: .trailing)
         }
       }.lineLimit(1).minimumScaleFactor(0.8).padding(.bottom, 5)
-      rows
+      rows.environment(\.popoverColumns, columns)
     }.padding(.horizontal, PopoverView.margin)
   }
 }
 
+private struct PopoverColumnsKey: EnvironmentKey {
+  static let defaultValue: [String] = []
+}
+
+extension EnvironmentValues {
+  /// The names over a table's figures, for its rows to say.
+  fileprivate var popoverColumns: [String] {
+    get { self[PopoverColumnsKey.self] }
+    set { self[PopoverColumnsKey.self] = newValue }
+  }
+}
+
 private struct PopoverRow: View {
+  @Environment(\.popoverColumns) private var columns
   let name: String
   let change: String
   let value: String
@@ -446,7 +441,13 @@ private struct PopoverRow: View {
         }
       }
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText).accessibilityLabel(spoken)
+  }
+
+  /// "US Investing, Today, +$405.86, Value, $42,023.29", as the window's tables say it.
+  private var spoken: String {
+    let figures = zip(columns, [change, value]).filter { !$1.isEmpty }.map { [$0, $1] }
+    return ([name] + figures.joined()).filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
   private func figure(_ text: String, _ color: Color) -> some View {

@@ -87,7 +87,7 @@ struct PerformanceWorkspace: View {
   private func page(_ figures: PerformanceFigures) -> some View {
     LedgerPage {
       GainLine(
-        figures: figures, netWorth: s.netWorth,
+        figures: figures, netWorth: s.netWorth, moneyMoved: payload.moneyMoved,
         recorded: draft.moneyMoved(payload.activity, payload.flows, ledger: ledger),
         base: s.base, privacy: s.privacy, draft: draft)
     } content: {
@@ -146,6 +146,7 @@ struct PerformanceWorkspace: View {
 private struct GainLine: View {
   let figures: PerformanceFigures
   let netWorth: Double?
+  let moneyMoved: MoneyMoved
   let recorded: [LedgerDay]
   let base: String
   let privacy: Bool
@@ -154,14 +155,14 @@ private struct GainLine: View {
   var body: some View {
     // Privacy mode has no line at all: its shape says a lot.
     let (worth, putIn) = privacy ? ([], []) : (figures.lines.worth, figures.lines.putIn)
-    let span = ValueSpan(worth, days: draft.days, today: DayNumber.of(LedgerDate.string(.now)) ?? 0)
+    let span = ValueSpan(worth, days: draft.days, today: DayNumber.today)
     ValueLineChart(
       [ValueLineSeries(name: String(localized: "Net worth"), color: Studio.gain, points: worth)]
         + (putIn.isEmpty
           ? [] : [ValueLineSeries(name: String(localized: "Money you put in"), color: Studio.muted, points: putIn)]),
       span: span, range: $draft.days, pointer: draft.pointer, recorded: recorded,
       summary: Spoken.history(
-        span.shown.map { HistoryPoint(date: worth[$0].date, value: worth[$0].value) }, base: base),
+        worth[span.shown], change: span.change(worth, money: moneyMoved, currency: base), base: base),
       help: gain == nil
         ? "" : String(localized: "Your net worth less the money you put in, at today's prices and exchange rates")
     ) { index in

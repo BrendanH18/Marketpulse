@@ -101,11 +101,7 @@ struct AccountsWorkspace: View {
         Button("Show in Activity") { show(.activity, a.id) }
       }
       LedgerTotalRow(columns) { total($0) }
-      // An account's value leaves out the same, so it can have one while its holdings don't.
-      if payload.accounts.contains(where: { payload.value(of: $0) == nil || ($0.value != nil && $0.holdings == nil) }) {
-        LedgerNote(
-          String(localized: "Net worth leaves out what has no price or no exchange rate."), tint: Studio.caution)
-      }
+      if !payload.complete { LedgerNote(DesktopPayload.incompleteNote, tint: Studio.caution) }
     }
     .accessibilityElement(children: .contain).accessibilityLabel("Accounts")
   }
@@ -125,21 +121,26 @@ struct AccountsWorkspace: View {
     case .today:
       LedgerCell.change(
         a.dayChange, Format.money(a.dayChange, base, privacy: privacy, sign: true),
-        detail: payload.dayPct(of: a).map(Format.pct), privacy: privacy)
+        detail: payload.dayPct(of: a).map(Format.pct), privacy: privacy
+      ).unknown(a.dayChange)
     case .gain:
       LedgerCell.change(
         a.gain, Format.money(a.gain, base, privacy: privacy, sign: true), detail: a.gainPct.map(Format.pct),
-        privacy: privacy)
+        privacy: privacy
+      ).unknown(a.gain)
     case .share: LedgerCell(payload.share(of: a) ?? "—")
-    case .value: figure(payload.value(of: a), base, privacy: privacy)
+    case .value:
+      figure(
+        payload.value(of: a), base, privacy: privacy,
+        note: payload.countsAll(a) ? "" : DesktopPayload.incompleteNote)
     }
   }
 
   /// Red below zero, as overdrawn cash is.
-  private func figure(_ value: Double?, _ base: String, privacy: Bool) -> some View {
+  private func figure(_ value: Double?, _ base: String, privacy: Bool, note: String = "") -> some View {
     let tint = value.map { $0 < 0 && !privacy ? Studio.loss : Studio.text } ?? Studio.muted
     return LedgerCell(Format.money(value, base, privacy: privacy), tint: tint)
-      .help(value == nil ? String(localized: "A price or an exchange rate is missing.") : "")
+      .help(value == nil ? LedgerCell.whyUnknown : note)
   }
 
   @ViewBuilder private func total(_ column: AccountsColumn) -> some View {
@@ -153,7 +154,8 @@ struct AccountsWorkspace: View {
     case .today:
       LedgerCell.change(
         s.dayChange, Format.money(s.dayChange, s.base, privacy: s.privacy, sign: true),
-        detail: s.dayChange == nil ? nil : Format.pct(s.dayChangePct), privacy: s.privacy)
+        detail: s.dayPct.map(Format.pct), privacy: s.privacy
+      ).help(payload.justBought().isEmpty ? "" : DesktopPayload.justBoughtNote)
     case .gain:
       LedgerCell.change(
         s.unrealized, Format.money(s.unrealized, s.base, privacy: s.privacy, sign: true),
@@ -324,6 +326,11 @@ struct AccountDetails: View {
         ) {
           if let change = a.dayChange {
             DayChangeLine(change: change, percent: payload.dayPct(of: a), base: s.base, privacy: s.privacy)
+          }
+          if !payload.countsAll(a) {
+            DetailsNote(
+              text: String(localized: "What has no price or no exchange rate isn't counted here."),
+              tint: Studio.caution)
           }
         }
         VStack(spacing: 0) { facts(a) }

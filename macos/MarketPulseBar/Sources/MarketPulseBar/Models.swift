@@ -26,6 +26,41 @@ struct StatusPayload: Decodable, Hashable {
   let errors: [String]
 }
 
+extension StatusPayload {
+  /// Today's change in percent, or nil when there's none to give.
+  var dayPct: Double? { dayPercent(dayChangePct, of: dayChange, to: netWorth) }
+
+  /// What the menu bar shows: `title`, which the engine formats in English ("▲ +5.25%"). In another language the
+  /// numbers are formatted here (5,25 %). `display` is the setting the title was made with. When that isn't known,
+  /// the title stays as it is, and so does a symbol's quote or a masked one.
+  func menuTitle(for display: String?, english: Bool = Loc.english) -> String {
+    if display == "day_pct" && dayPct == nil && title != Format.mask { return "\(Format.arrow(dayChange)) —" }
+    guard !english, !privacy, let display else { return title }
+    switch display {
+    case "day_pct":
+      return "\(Format.arrow(dayChange)) \(Format.pct(dayChangePct))"
+    case "day_change":
+      return "\(Format.arrow(dayChange)) \(Format.money(dayChange, base, privacy: false, decimals: 0, sign: true))"
+    case "net_worth":
+      guard let netWorth else { return title }
+      // "412,5 k $": a compact number where the locale puts an amount (currency
+      // notation needs macOS 15).
+      let compact = abs(netWorth).formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
+      let one = Format.money(1, base, privacy: false, decimals: 0)
+      return (netWorth < 0 ? "-" : "") + one.replacingOccurrences(of: "1", with: compact)
+    default:
+      return title
+    }
+  }
+}
+
+/// The engine's `percent` for today's `change` to `value`. nil when the value before it wasn't over zero, as in an
+/// account in debt: a share of that says nothing, and comes out with the wrong sign.
+func dayPercent(_ percent: Double, of change: Double?, to value: Double?) -> Double? {
+  guard let change, let value, value - change > 0 else { return nil }
+  return percent
+}
+
 struct AccountRow: Decodable, Identifiable, Hashable {
   var id: String { name }
   let name: String
@@ -215,15 +250,17 @@ enum Format {
     return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
   }
 
-  static func money(_ value: Double?, _ currency: String, privacy: Bool, decimals: Int = 2, sign: Bool = false)
-    -> String
-  {
+  /// `upTo` lets a small price have the decimals it needs.
+  static func money(
+    _ value: Double?, _ currency: String, privacy: Bool, decimals: Int = 2, upTo most: Int? = nil, sign: Bool = false
+  ) -> String {
     guard let value else { return "—" }
     if privacy { return mask }
-    let f = formatter("\(currency)|\(decimals)") { f in
+    let most = most ?? decimals
+    let f = formatter("\(currency)|\(decimals)|\(most)") { f in
       f.numberStyle = .currency
       f.currencyCode = currency
-      f.maximumFractionDigits = decimals
+      f.maximumFractionDigits = most
       f.minimumFractionDigits = decimals
     }
     let body = f.string(from: NSNumber(value: abs(value))) ?? decimal("%.2f", abs(value))
@@ -237,30 +274,38 @@ enum Format {
     return f.positivePrefix + (value > 0 ? "+" : "") + decimal("%.2f", value) + f.positiveSuffix
   }
 
-  static func price(_ value: Double?) -> String {
-    guard let value else { return "—" }
-    return decimal(value >= 1 ? "%.2f" : "%.4f", value)
-  }
-
-  /// What one unit costs, for the tables and the details: a price with its thousands grouped, since a GIC or
-  /// a house is one unit.
+  /// What one unit costs: "132.96", or "0.3450" under one. Thousands are grouped, since a GIC or a house is one
+  /// unit.
   static func unitPrice(_ value: Double?) -> String {
     guard let value else { return "—" }
-    return grouped(value, decimals: abs(value) >= 1 ? 2 : 4)
+    return abs(value) >= 1 ? grouped(value, decimals: 2) : grouped(value, decimals: 4, upTo: places(value))
   }
 
-  /// "1.3840": a rate has four decimals whatever its size.
-  static func rate(_ value: Double) -> String { grouped(value, decimals: 4) }
+  /// The same in a sentence, with its currency: "$132.96", "$0.345".
+  static func unitMoney(_ value: Double, _ currency: String, privacy: Bool) -> String {
+    money(value, currency, privacy: privacy, upTo: abs(value) >= 1 ? nil : places(value))
+  }
 
-  /// How many: "40", "12.5", at most four decimals.
+  /// "1.3840", or "0.009245" for a yen.
+  static func rate(_ value: Double) -> String { grouped(value, decimals: 4, upTo: places(value)) }
+
+  /// How many: "40", "12.5", "0.00004".
   static func units(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(0...4)))
+    value.formatted(.number.precision(.fractionLength(0...places(value))))
   }
 
-  static func grouped(_ value: Double, decimals: Int) -> String {
-    let f = formatter("decimal|\(decimals)") { f in
+  /// The decimals a quantity, a price or a rate needs at most: four, or as many as show four digits of a small
+  /// one, which would read as zero otherwise.
+  private static func places(_ value: Double) -> Int {
+    let size = abs(value)
+    return size > 0 && size < 0.1 ? min(12, 3 - Int(log10(size).rounded(.down))) : 4
+  }
+
+  static func grouped(_ value: Double, decimals: Int, upTo most: Int? = nil) -> String {
+    let most = most ?? decimals
+    let f = formatter("decimal|\(decimals)|\(most)") { f in
       f.numberStyle = .decimal
-      f.maximumFractionDigits = decimals
+      f.maximumFractionDigits = most
       f.minimumFractionDigits = decimals
     }
     return f.string(from: NSNumber(value: value)) ?? decimal("%.\(decimals)f", value)

@@ -375,6 +375,7 @@ with tempfile.TemporaryDirectory(prefix="marketpulse-bridge-") as tmp:
         "ValueLineWords",
         "PerformanceFigures",
         "AllocationFigures",
+        "Accessibility",
     )
     subprocess.run(
         [

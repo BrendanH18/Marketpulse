@@ -22,32 +22,33 @@ final class OverviewDraft: ObservableObject {
 
 /// Net worth over time, with the figure on its line: today's, or the day's pointed at.
 struct NetWorthLine: View {
-  let history: [HistoryPoint]
-  let netWorth: Double?
-  let dayChange: Double?
-  let dayChangePct: Double
+  let status: StatusPayload
+  /// There are no accounts yet.
+  let empty: Bool
   let money: MoneyMoved
   let recorded: [LedgerDay]
-  let base: String
-  let privacy: Bool
+  /// What the figure and today's change don't say by themselves.
+  let notes: String
   @ObservedObject var draft: OverviewDraft
 
   var body: some View {
     // Privacy mode has no line at all: its shape says a lot.
-    let points = privacy ? [] : ValuePoint.all(history)
-    let now = DayNumber.of(LedgerDate.string(.now)) ?? 0
+    let points = status.privacy || empty ? [] : ValuePoint.all(status.history)
+    let now = DayNumber.today
     let span = ValueSpan(points, days: draft.days, today: now)
+    let change = span.change(points, money: money, currency: status.base)
     ValueLineChart(
       [ValueLineSeries(name: String(localized: "Net worth"), color: Studio.gain, points: points)],
       span: span, range: $draft.days, pointer: draft.pointer, recorded: recorded,
-      summary: Spoken.history(span.shown.map { history[$0] }, base: base), help: help(points, span)
+      summary: Spoken.history(points[span.shown], change: change, base: status.base),
+      help: [notes, unexplained(points, span)].filter { !$0.isEmpty }.joined(separator: "\n")
     ) { index in
-      index.map { pointed($0, points, span, now: now) } ?? today(points, span)
+      index.map { pointed($0, points, span, now: now) } ?? today(points, change)
     }
   }
 
-  private func help(_ points: [ValuePoint], _ span: ValueSpan) -> String {
-    if netWorth == nil || dayChange == nil { return LedgerCell.whyUnknown }
+  /// Why the changes don't say how much of them is money added.
+  private func unexplained(_ points: [ValuePoint], _ span: ValueSpan) -> String {
     guard span.isLine, let first = span.shown.first, let last = span.shown.last else { return "" }
     if money.flows == nil {
       return String(
@@ -64,57 +65,41 @@ struct NetWorthLine: View {
     )
   }
 
-  private func today(_ points: [ValuePoint], _ span: ValueSpan) -> ValueLineText {
+  private func today(_ points: [ValuePoint], _ change: ValueChange?) -> ValueLineText {
     var notes: [ValueLineText.Note] = []
-    if netWorth != nil && !history.isEmpty { notes.append(todaysChange) }
-    if let first = span.shown.first, let last = span.shown.last, span.isLine {
-      notes.append(note(change(points[first], points[last], period: span.period(points))))
-    } else if privacy {
+    if !empty && !status.history.isEmpty { notes.append(note(ValueChange(todayIn: status))) }
+    if let change {
+      notes.append(note(change))
+    } else if status.privacy {
       notes.append(.init(rest: String(localized: "Chart hidden in privacy mode")))
     } else if points.count > 1 {
       notes.append(.init(rest: String(localized: "Not enough history yet")))
     }
     return ValueLineText(
-      caption: String(localized: "Net worth"), figure: Format.money(netWorth, base, privacy: privacy), notes: notes)
+      caption: String(localized: "Net worth"), figure: figure(empty ? 0 : status.netWorth), notes: notes)
   }
 
-  /// What today's prices did, as in the tables under the line.
-  private var todaysChange: ValueLineText.Note {
-    note(
-      ValueChange(
-        dayChange, percent: dayChange == nil ? nil : dayChangePct, period: String(localized: "today"),
-        currency: base, privacy: privacy))
-  }
+  private func figure(_ value: Double?) -> String { Format.money(value, status.base, privacy: status.privacy) }
 
   /// That day's value, its change from the value saved before it, and the change since the range began.
   private func pointed(_ index: Int, _ points: [ValuePoint], _ span: ValueSpan, now: Int) -> ValueLineText {
     let point = points[index]
     var value = point.value
     var notes: [ValueLineText.Note] = []
-    if let netWorth, point.day == now {
+    if let netWorth = status.netWorth, point.day == now {
       // Today reads as it does at rest. Its saved value can be a few minutes old, and the one saved
       // yesterday isn't yesterday's close.
       value = netWorth
-      notes.append(todaysChange)
+      notes.append(note(ValueChange(todayIn: status)))
     } else if index > 0 {
-      let before = points[index - 1]
-      let period =
-        point.day - before.day == 1
-        ? String(localized: "that day") : String(localized: "since \(shownDay(before.date))")
-      notes.append(note(change(before, point, period: period)))
+      notes.append(note(ValueChange(on: point, after: points[index - 1], money: money, currency: status.base)))
     }
     if let first = span.shown.first, index > first + 1 {
       let start = points[first]
-      notes.append(note(change(start, point, period: String(localized: "since \(shownDay(start.date))"))))
+      let period = String(localized: "since \(shownDay(start.date))")
+      notes.append(note(ValueChange(from: start, to: point, money: money, period: period, currency: status.base)))
     }
-    return ValueLineText(
-      caption: LedgerDate.full(point.date), figure: Format.money(value, base, privacy: privacy), notes: notes)
-  }
-
-  private func change(_ from: ValuePoint, _ to: ValuePoint, period: String) -> ValueChange {
-    ValueChange(
-      from: from.value, to: to.value, added: money.added(after: from.date, at: from.value, through: to.date),
-      period: period, currency: base)
+    return ValueLineText(caption: LedgerDate.full(point.date), figure: figure(value), notes: notes)
   }
 
   /// Green or red for a change the markets made. One that's mostly a deposit or a withdrawal, or may be, is ink.

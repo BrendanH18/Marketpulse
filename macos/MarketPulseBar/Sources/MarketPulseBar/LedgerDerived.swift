@@ -7,21 +7,22 @@ import Foundation
 struct Movers: Equatable {
   /// Largest move first, up or down.
   let rows: [DesktopSecurity]
-  /// The rest of the day's change, so the rows and this add up to it: smaller moves, exchange rates,
-  /// interest, and rounding. nil when the day's change is unknown.
+  /// The rest of the day's change, so the rows and this add up to it: smaller moves, the interest on GICs and
+  /// bonds, and rounding. nil when it isn't known, as when something held has no price.
   let others: Double?
 
-  /// `total` is the portfolio's change today, which the list adds up to. Leaves out prices from the
-  /// offline cache, and anything without a market price: neither moved today.
+  /// `total` is the portfolio's change today, which the list adds up to: what prices did, without what
+  /// exchange rates did. A GIC or a bond has no price that moves.
   init(_ securities: [DesktopSecurity], total: Double?, limit: Int) {
-    let moved = securities.filter { $0.held && $0.kind == "market" && !$0.stale && ($0.dayChange ?? 0) != 0 }
+    let held = securities.filter(\.held)
+    let moved = held.filter { $0.kind == "market" && ($0.dayChange ?? 0) != 0 }
     let ranked = moved.sorted {
       let (a, b) = (abs($0.dayChange ?? 0), abs($1.dayChange ?? 0))
       return a == b ? $0.symbol < $1.symbol : a > b
     }
     rows = Array(ranked.prefix(limit))
     let shown = rows.reduce(0) { $0 + ($1.dayChange ?? 0) }
-    others = total.map { cents($0 - shown) }
+    others = held.contains { $0.dayChange == nil } ? nil : total.map { cents($0 - shown) }
   }
 }
 
@@ -36,9 +37,14 @@ extension DesktopPayload {
   /// `status` do without it. An older engine has no others.
   func value(of account: DesktopAccount) -> Double? { account.value ?? row(account)?.value }
 
-  /// Today's change in percent, or nil when the change isn't known.
+  /// Everything in the account has a price and an exchange rate. When something doesn't, `value(of:)` and net worth
+  /// leave it out, and the engine gives the account no value of its own. An older engine gives none to any account.
+  func countsAll(_ account: DesktopAccount) -> Bool { securities == nil || account.value != nil }
+  var complete: Bool { accounts.allSatisfy(countsAll) }
+
+  /// Today's change in percent, or nil when there's none to give.
   func dayPct(of account: DesktopAccount) -> Double? {
-    account.dayChange == nil ? nil : row(account)?.dayChangePct
+    row(account).flatMap { dayPercent($0.dayChangePct, of: account.dayChange, to: value(of: account)) }
   }
 
   private func row(_ account: DesktopAccount) -> AccountRow? { status.accounts.first { $0.name == account.name } }
@@ -76,6 +82,38 @@ extension DesktopPayload {
   }
 }
 
+// What net worth and today's change are made of, for the words beside them.
+extension DesktopPayload {
+  var moneyMoved: MoneyMoved { MoneyMoved(flows: flows, late: lateFlows) }
+
+  static var incompleteNote: String {
+    String(localized: "Net worth leaves out what has no price or no exchange rate.")
+  }
+
+  static var justBoughtNote: String {
+    String(
+      localized: "Today's change for what you just bought starts from the previous close, not from the price you paid.")
+  }
+
+  /// What's held and was bought on the day its price change is of. The change is the whole day's, whatever was paid.
+  func justBought(today: Int = DayNumber.today) -> Set<String> {
+    // Before the market opens, and over a weekend, it's still the last trading day's.
+    var day = status.marketState == "PRE" ? today - 1 : today
+    while (day - 4) % 7 > 4 { day -= 1 }  // January 5, 1970 was a Monday
+    let since = DayNumber.text(day)
+    let bought = Set(activity.prefix { $0.date >= since }.filter { ["BUY", "DRIP"].contains($0.type) }.map(\.symbol))
+    guard !bought.isEmpty else { return [] }
+    return bought.intersection(
+      (securities ?? []).filter { $0.held && $0.kind == "market" && ($0.dayChange ?? 0) != 0 }.map(\.symbol))
+  }
+
+  /// What the figures don't say by themselves, for their tooltip.
+  var figureNotes: String {
+    [complete ? nil : Self.incompleteNote, justBought().isEmpty ? nil : Self.justBoughtNote].compactMap { $0 }
+      .joined(separator: "\n")
+  }
+}
+
 extension ContributionRoom {
   /// The room there was before any of it was used: "$14,000.00 on Jan 1, 2025 + $7,000.00 of new limits". With
   /// `used`, less what was, so that it comes to what's left.
@@ -88,10 +126,10 @@ extension ContributionRoom {
       words += " + " + String(localized: "\(money(back)) of withdrawals added back")
     }
     if let forfeited, forfeited > 0.005 {
-      words += " − " + String(localized: "\(money(forfeited)) above the plan's limits")
+      words += " - " + String(localized: "\(money(forfeited)) above the plan's limits")
     }
     if used, let contributions, contributions > 0 {
-      words += " − " + String(localized: "\(money(contributions)) contributed")
+      words += " - " + String(localized: "\(money(contributions)) contributed")
     }
     return words
   }

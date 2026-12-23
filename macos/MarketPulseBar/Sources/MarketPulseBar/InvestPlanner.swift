@@ -164,5 +164,10 @@ struct InvestPlanner: View {
       }
     }
     if let leftOver = plan.leftOver { LedgerNote(leftOver) }
+    if !plan.complete { IncompleteNote() }
+    if plan.stale {
+      LedgerNote(
+        String(localized: "Some prices are out of date, so these amounts may be too."), tint: Studio.caution)
+    }
   }
 }

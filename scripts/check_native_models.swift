@@ -433,7 +433,8 @@ private func checkDerived(_ data: Data) throws {
     return try decoder.decode(T.self, from: JSONEncoder().encode(json))
   }
 
-  // The day's movers and the rest add up to the day's change, to the cent.
+  // The day's movers and the rest add up to the day's change, to the cent. A saved price moved as much as net worth
+  // says it did.
   let securities: [DesktopSecurity] = try [
     ("UP", 20.1), ("DOWN", -150.35), ("SMALL", 0.2), ("FLAT", 0), ("MID", 20.1),
   ].map { symbol, change in
@@ -446,10 +447,15 @@ private func checkDerived(_ data: Data) throws {
   let sold: DesktopSecurity = try make(
     holdings[0], ["symbol": .text("SOLD"), "day_change": .null, "held": .bool(false), "stale": .bool(false)])
   let movers = Movers(securities + [gic, cached, sold], total: 800.15, limit: 3)
-  precondition(movers.rows.map(\.symbol) == ["DOWN", "MID", "UP"] && movers.others == 910.3)
+  precondition(movers.rows.map(\.symbol) == ["CACHED", "DOWN", "MID"] && movers.others == 30.4)
   precondition(Movers(securities, total: nil, limit: 3).others == nil)
   let none = Movers(securities, total: 12.5, limit: 0)
   precondition(none.rows.isEmpty && none.others == 12.5)
+  // Without one of the prices, what the rest did isn't known.
+  let unpriced: DesktopSecurity = try make(
+    holdings[0], ["symbol": .text("GONE"), "day_change": .null, "held": .bool(true)])
+  let some = Movers(securities + [unpriced], total: 800.15, limit: 1)
+  precondition(some.rows.map(\.symbol) == ["DOWN"] && some.others == nil)
 
   // Holdings by account: the accounts' order, the rows' own order, cash after them, and what they add up to.
   let accounts: [DesktopAccount] = try [(1, "Everyday TFSA"), (2, "Fictional Empty"), (3, "Fictional Margin")].map {
@@ -898,6 +904,119 @@ private func checkHoldings(_ data: Data) throws {
   }
 }
 
+/// Net worth, today's change and the last 30 days, in the window, the popover and the menu bar.
+private func checkToday(_ data: Data) throws {
+  let decoder = JSONDecoder()
+  decoder.keyDecodingStrategy = .convertFromSnakeCase
+  var json = try JSONDecoder().decode(JSON.self, from: data)
+  guard case .array(let entries) = json["activity"], case .array(let holdings) = json["securities"] else {
+    preconditionFailure("The payload has no activity or securities")
+  }
+  func payload(_ status: [String: JSON] = [:], _ more: [String: JSON] = [:]) throws -> DesktopPayload {
+    var json = more.reduce(into: json) { $0[$1.key] = $1.value }
+    json["status"] = status.reduce(into: json["status"]) { $0[$1.key] = $1.value }
+    return try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
+  }
+  func point(_ date: String, _ value: Double) -> JSON { .object(["date": .text(date), "value": .number(value)]) }
+  var status = json["status"]
+  for (key, value) in [
+    "base": .text("CAD"), "privacy": .bool(false), "net_worth": .number(15_100), "day_change": .number(100),
+    "day_change_pct": .number(0.6667), "title": .text("▲ +0.67%"), "market_state": .text("REGULAR"),
+    "history": .array([
+      point("2026-11-20", 9_000), point("2026-11-30", 9_900), point("2026-12-11", 10_000), point("2026-12-21", 15_000),
+      point("2026-12-22", 14_950), point("2026-12-23", 15_090),
+    ]),
+  ] as [String: JSON] {
+    status[key] = value
+  }
+  json["status"] = status
+  json["flows"] = .array([point("2026-12-21", 5_000)])
+  json["late_flows"] = .array([])
+  let now = DayNumber.of("2026-12-23")!
+
+  // Each day in the popover says what the window says: money added is no gain, a change over days isn't that day's,
+  // and today is today's.
+  let usual = try payload()
+  let days = GlanceDays(usual.status, money: usual.moneyMoved, now: now)
+  precondition(
+    days.shown.map { $0.change?.words } == [
+      "Up CA$900.00 (10.00%) since \(shownDay("2026-11-20"))", "Up CA$100.00 (1.01%) since \(shownDay("2026-11-30"))",
+      "Up CA$5,000.00 since \(shownDay("2026-12-11")), with CA$5,000 added", "Down CA$50.00 (0.33%) that day",
+      "Up CA$100.00 (0.67%) today",
+    ], "\(days.shown)")
+  precondition(days.shown.map { $0.change?.moved } == [false, false, true, false, false])
+  precondition(days.shown.map(\.value) == [9_900, 10_000, 15_000, 14_950, 15_100])
+  let ends = "\(Spoken.day("2026-11-30")) to CA$15,090 on \(Spoken.day("2026-12-23"))"
+  precondition(
+    days.spoken
+      == "CA$9,900 on \(ends). Up CA$5,190.00 since \(shownDay("2026-11-30")), with CA$5,000 added. Low CA$9,900, high CA$15,090.",
+    days.spoken)
+  // From `status --json`, which doesn't know what was added.
+  let alone = GlanceDays(usual.status, money: MoneyMoved(flows: nil, late: nil), now: now)
+  precondition(alone.shown[2].change?.words == "Up CA$5,000.00 since \(shownDay("2026-12-11"))")
+  precondition(alone.shown[2].change?.moved == true && alone.shown[4].change?.moved == false)
+  // The first day ever saved changed nothing, and privacy mode has no line.
+  let fresh = try payload(["history": .array([point("2026-12-22", 100), point("2026-12-23", 101)])]).status
+  precondition(GlanceDays(fresh, money: usual.moneyMoved, now: now).shown.map { $0.change == nil } == [true, false])
+  let hidden = try payload(["privacy": .bool(true)]).status
+  precondition(GlanceDays(hidden, money: usual.moneyMoved, now: now).shown.isEmpty)
+  precondition(ValueChange(todayIn: hidden).words == "Up 0.67% today")
+
+  // More owed than held: a gain has no percentage, in the account, the total or the menu bar.
+  let debt = try payload([
+    "net_worth": .number(-3_780), "day_change": .number(110), "day_change_pct": .number(-2.8278),
+    "title": .text("▲ -2.83%"),
+  ]).status
+  precondition(debt.dayPct == nil && ValueChange(todayIn: debt).words == "Up CA$110.00 today")
+  precondition(debt.menuTitle(for: "day_pct") == "▲ —" && debt.menuTitle(for: "day_pct", english: false) == "▲ —")
+  precondition(debt.menuTitle(for: nil) == "▲ -2.83%" && debt.menuTitle(for: "net_worth") == "▲ -2.83%")
+  precondition(dayPercent(-0.2, of: 10, to: -5_000) == nil && dayPercent(1, of: 10, to: 10) == nil)
+  precondition(dayPercent(0.2, of: 10, to: 5_000) == 0.2 && dayPercent(0, of: nil, to: 5_000) == nil)
+  precondition(usual.status.dayPct == 0.6667 && usual.status.menuTitle(for: "day_pct") == "▲ +0.67%")
+  precondition(usual.status.menuTitle(for: "day_pct", english: false) == "▲ +0.67%")
+  precondition(usual.status.menuTitle(for: "net_worth", english: false) == "CA$15.1K")
+  var masked = debt
+  masked.title = Format.mask
+  precondition(masked.menuTitle(for: "day_pct") == Format.mask)
+
+  // Bought on the day today's change is of, and only that: Friday's over a weekend, the day before's until the market
+  // opens. December 23, 2026 is a Wednesday.
+  func bought(_ date: String, _ type: String = "BUY", today: String, state: String = "REGULAR", change: Double = 5)
+    throws -> Set<String>
+  {
+    let entry = ["date": JSON.text(date), "type": .text(type), "symbol": .text("XEQT.TO")]
+    let holding: [String: JSON] = [
+      "symbol": .text("XEQT.TO"), "kind": .text("market"), "held": .bool(true), "day_change": .number(change),
+    ]
+    return try payload(
+      ["market_state": .text(state)],
+      [
+        "activity": .array([entry.reduce(into: entries[0]) { $0[$1.key] = $1.value }]),
+        "securities": .array([holding.reduce(into: holdings[0]) { $0[$1.key] = $1.value }]),
+      ]
+    ).justBought(today: DayNumber.of(today)!)
+  }
+  for (date, today, state, expected) in [
+    ("2026-12-23", "2026-12-23", "REGULAR", true), ("2026-12-22", "2026-12-23", "REGULAR", false),
+    ("2026-12-22", "2026-12-23", "PRE", true), ("2026-12-18", "2026-12-20", "CLOSED", true),
+    ("2026-12-18", "2026-12-21", "PRE", true), ("2026-12-18", "2026-12-21", "REGULAR", false),
+  ] {
+    let found = try bought(date, today: today, state: state)
+    precondition(found == (expected ? ["XEQT.TO"] : []), "\(date), \(today), \(state)")
+  }
+  let (sold, still) = try (
+    bought("2026-12-23", "SELL", today: "2026-12-23"), bought("2026-12-23", today: "2026-12-23", change: 0)
+  )
+  precondition(sold.isEmpty && still.isEmpty)
+
+  // Four digits of a small number, wherever it is.
+  precondition([40, 12.34567, 0.12346, 0.00004].map(Format.units) == ["40", "12.3457", "0.1235", "0.00004"])
+  precondition([132.956, 0.345, 0.0000183, 0].map(Format.unitPrice) == ["132.96", "0.3450", "0.0000183", "0.0000"])
+  precondition([1.384, 0.009245, 0.00097].map(Format.rate) == ["1.3840", "0.009245", "0.00097"])
+  precondition(Format.unitMoney(0.1, "CAD", privacy: false) == "CA$0.10")
+  precondition(Format.unitMoney(1_500, "CAD", privacy: false) == "CA$1,500.00")
+}
+
 private func checkTypedEntries(_ data: Data) throws {
   let decoder = JSONDecoder()
   decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -1111,6 +1230,7 @@ func checkModels(demo: Data, full: Data) throws {
   try checkDerived(full)
   try checkRecords(full)
   try checkHoldings(full)
+  try checkToday(full)
   try checkTypedEntries(full)
   try checkPalette(full)
   checkTheme()

@@ -49,7 +49,7 @@ extension HoldingsRow.ID {
 }
 
 /// A line under a figure, about it.
-private struct DetailsNote: View {
+struct DetailsNote: View {
   let text: String
   var tint = Studio.muted
 
@@ -97,6 +97,7 @@ private struct SecurityDetails: View {
         DetailsNote(text: missing)
       } else if let change = s.dayChange, s.dayChangePct != nil {
         DayChangeLine(change: change, percent: s.dayChangePct, base: base, privacy: privacy)
+        if book.payload.justBought().contains(s.symbol) { DetailsNote(text: DesktopPayload.justBoughtNote) }
       }
       if let note = subject.positions.first.flatMap(book.payload.quoteNote) {
         DetailsNote(text: note, tint: s.stale ? Studio.caution : Studio.muted)

@@ -11,8 +11,7 @@ import SwiftUI
 //     range: $draft.days,
 //     pointer: draft.pointer,
 //     recorded: draft.recorded(payload.activity, ledger: ledgerVersion),
-//     axis: Format.axis,
-//     summary: Spoken.history(shown, base: base)
+//     summary: Spoken.history(points[span.shown], change: change, base: base)
 //   ) { index in
 //     // What the figures say at rest (nil), or for the first line's point at `index`.
 //     ValueLineText(caption: …, figure: …, notes: [.init(lead: "Up $5.00", tint: Studio.gain, rest: "today")])
@@ -73,7 +72,6 @@ struct ValueLineChart: View {
   @Binding private var range: Int
   private let pointer: ValueLinePointer
   private let recorded: [LedgerDay]
-  private let axis: (Double) -> String
   private let summary: String
   private let help: String
   private let text: (Int?) -> ValueLineText
@@ -81,8 +79,8 @@ struct ValueLineChart: View {
 
   init(
     _ series: [ValueLineSeries], span: ValueSpan, range: Binding<Int>, pointer: ValueLinePointer,
-    recorded: [LedgerDay] = [], axis: @escaping (Double) -> String = Format.axis, summary: String = "",
-    help: String = "", text: @escaping (Int?) -> ValueLineText
+    recorded: [LedgerDay] = [], summary: String = "", help: String = "",
+    text: @escaping (Int?) -> ValueLineText
   ) {
     // Each day pointed at is one place in all of them.
     self.series = series.filter { $0.points.count == series.first?.points.count }
@@ -90,7 +88,6 @@ struct ValueLineChart: View {
     _range = range
     self.pointer = pointer
     self.recorded = recorded
-    self.axis = axis
     self.summary = summary
     self.help = help
     self.text = text
@@ -133,7 +130,7 @@ struct ValueLineChart: View {
     let days = marked(geometry)
     return ZStack(alignment: .topLeading) {
       if span.isLine {
-        ValueLineAxes(geometry: geometry, axis: axis, dates: dates)
+        ValueLineAxes(geometry: geometry, dates: dates)
           .id(range).transition(.opacity)
         ValueLineTicks(geometry: geometry, days: days).id("ticks \(range)").transition(.opacity)
         ValueLineFade(pointer: pointer, span: span, x: { geometry.x(points[$0].day) }) {
@@ -144,7 +141,7 @@ struct ValueLineChart: View {
       ValueLineDots(
         series: series, span: span, geometry: geometry, dates: dates, days: days, pointer: pointer)
       ValueLineFigures(
-        layout: figures, rest: text(nil), text: text, days: days, series: series, span: span, axis: axis,
+        layout: figures, rest: text(nil), text: text, days: days, series: series, span: span,
         summary: summary, help: help, pointer: pointer, move: move
       )
       .offset(x: geometry.block.minX, y: geometry.block.minY)
@@ -327,7 +324,6 @@ private struct ValueLineFigures: View {
   let days: [MarkedDay]
   let series: [ValueLineSeries]
   let span: ValueSpan
-  let axis: (Double) -> String
   let summary: String
   let help: String
   @ObservedObject var pointer: ValueLinePointer
@@ -363,7 +359,7 @@ private struct ValueLineFigures: View {
         place: Double((index ?? span.shown.upperBound - 1) - span.shown.lowerBound)
           / Double(max(1, span.shown.count - 1)),
         line: span.isLine
-          ? ValueLineAudio(title: rest.caption, summary: summary, series: series, shown: span.shown, axis: axis) : nil,
+          ? ValueLineAudio(title: rest.caption, summary: summary, series: series, shown: span.shown) : nil,
         move: move)
     )
     .help(help)
@@ -422,13 +418,11 @@ private struct ValueLineAudio: AXChartDescriptorRepresentable {
   let summary: String
   let series: [ValueLineSeries]
   let shown: Range<Int>
-  let axis: (Double) -> String
 
   func makeChartDescriptor() -> AXChartDescriptor {
     let lines = series.map { (name: $0.name, points: $0.points[shown]) }
     let days = lines.first?.points.map(\.day) ?? []
     let values = lines.flatMap { $0.points.map(\.value) }
-    let axis = axis
     return AXChartDescriptor(
       title: title, summary: summary,
       xAxis: AXNumericDataAxisDescriptor(
@@ -437,7 +431,7 @@ private struct ValueLineAudio: AXChartDescriptorRepresentable {
       ) { shownDay(DayNumber.text(Int($0))) },
       yAxis: AXNumericDataAxisDescriptor(
         title: title, range: (values.min() ?? 0)...(values.max() ?? 0), gridlinePositions: []
-      ) { axis($0) },
+      ) { Format.axis($0) },
       additionalAxes: [],
       series: lines.map { name, points in
         AXDataSeriesDescriptor(
@@ -611,17 +605,17 @@ private struct DateLabel: Identifiable {
 /// The gridlines with their values, and the dates.
 private struct ValueLineAxes: View {
   let geometry: ValueLineGeometry
-  let axis: (Double) -> String
   let dates: [DateLabel]
 
   var body: some View {
+    let labels = Format.axis(geometry.gridlines.map(\.value))
     ZStack(alignment: .topLeading) {
-      ForEach(geometry.gridlines, id: \.value) { line in
+      ForEach(Array(zip(geometry.gridlines, labels)), id: \.0.value) { line, label in
         // Where there's a debt, zero is the line that matters.
         Rectangle().fill(line.value == 0 && geometry.scale.low < 0 ? Studio.rule : Studio.line)
           .frame(width: max(0, geometry.plot.maxX - line.start), height: 1)
           .position(x: (line.start + geometry.plot.maxX) / 2, y: line.y + 0.5)
-        Text(verbatim: axis(line.value)).monospacedDigit().fixedSize()
+        Text(verbatim: label).monospacedDigit().fixedSize()
           .frame(width: 60, alignment: .trailing)
           .position(x: geometry.size.width - Studio.margin - 30, y: line.y)
       }

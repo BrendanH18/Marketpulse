@@ -32,7 +32,7 @@ struct AllocationWorkspace: View {
           lead(rows)
           if rows.fitBars { bars(rows) }
         }
-        ClassTable(rows: rows, complete: s.netWorth != nil, base: s.base, width: width - 2 * Studio.margin, show: show)
+        ClassTable(rows: rows, complete: payload.complete, base: s.base, width: width - 2 * Studio.margin, show: show)
         VStack(alignment: .leading, spacing: 8) {
           InvestPlanner(
             classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin, ledger: ledger,
@@ -100,7 +100,7 @@ struct AllocationWorkspace: View {
     if payload.allocation.isEmpty {
       EmptyLine(ask) { chooseTargets }
     } else {
-      MixTable(mix: payload.allocation, complete: s.netWorth != nil, base: s.base, show: show)
+      MixTable(mix: payload.allocation, complete: payload.complete, base: s.base, show: show)
       LedgerSection(String(localized: "Put new money to work")) {
         EmptyLine(ask) { chooseTargets }
       }
@@ -147,9 +147,9 @@ private struct ClassLink<Row: View>: View {
 }
 
 /// Under a total that isn't the whole net worth.
-private struct IncompleteNote: View {
+struct IncompleteNote: View {
   var body: some View {
-    LedgerNote(String(localized: "What has no price or no exchange rate isn't counted here."))
+    LedgerNote(String(localized: "What has no price or no exchange rate isn't counted here."), tint: Studio.caution)
   }
 }
 
@@ -158,7 +158,7 @@ private struct IncompleteNote: View {
 private struct ClassTable: View {
   private enum Column { case name, value, now, target, drift, suggestion }
   let rows: [RebalanceRow]
-  /// Everything held has a price, so the classes add up to the net worth.
+  /// Everything held has a price and an exchange rate, so the classes add up to the net worth.
   let complete: Bool
   let base: String
   let width: CGFloat

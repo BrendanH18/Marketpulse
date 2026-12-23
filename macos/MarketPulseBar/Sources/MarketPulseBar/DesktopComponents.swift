@@ -219,10 +219,10 @@ func unitCount(_ value: Double, _ shown: String, privacy: Bool) -> String {
 func activityAmount(_ t: DesktopTransaction, privacy: Bool) -> String {
   if t.type == "SPLIT" { return t.ratio > 0 ? "×\(t.ratio.formatted())" : "—" }
   // What one unit is worth, which is all a valuation records.
-  if t.type == "VALUATION" { return Format.money(t.price, t.currency, privacy: privacy) }
+  if t.type == "VALUATION" { return Format.unitMoney(t.price, t.currency, privacy: privacy) }
   // Without a market price a transfer has no value to show, only what moved.
   if t.type == "TRANSFER" && t.price == 0 {
-    return unitCount(t.quantity, t.quantity.formatted(.number.precision(.fractionLength(0...4))), privacy: privacy)
+    return unitCount(t.quantity, Format.units(t.quantity), privacy: privacy)
   }
   return Format.money(t.signedValue, t.currency, privacy: privacy, sign: t.direction != 0)
 }

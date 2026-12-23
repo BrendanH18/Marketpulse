@@ -3,14 +3,6 @@ import Foundation
 /// What VoiceOver says for charts, which otherwise read as a list of unlabelled marks. Each summary
 /// names the direction in words, so gains and losses never depend on colour alone.
 enum Spoken {
-  /// "up 4.20%", "down 1.05%", or "unchanged".
-  static func change(_ pct: Double) -> String {
-    let size = (abs(pct) / 100).formatted(.percent.precision(.fractionLength(2)))
-    if pct > 0.005 { return String(localized: "up \(size)") }
-    if pct < -0.005 { return String(localized: "down \(size)") }
-    return String(localized: "unchanged")
-  }
-
   /// "March 4, 2026" from a snapshot's `YYYY-MM-DD`.
   static func day(_ raw: String) -> String {
     guard let date = Format.noon(raw) else { return raw }
@@ -25,23 +17,17 @@ enum Spoken {
     return date.formatted(.dateTime.month(.wide).year())
   }
 
-  /// The value history: where it started and ended, the change, and the range.
-  static func history(_ points: [HistoryPoint], base: String) -> String {
-    guard let first = points.first, let last = points.last, points.count > 1 else {
+  /// The value history: where it started and ended, the change as the screen words it, and the range.
+  static func history(_ points: ArraySlice<ValuePoint>, change: ValueChange?, base: String) -> String {
+    guard let first = points.first, let last = points.last, let change else {
       return String(localized: "Not enough history yet")
     }
     let (start, end) = (day(first.date), day(last.date))
-    // From zero there's no percentage, only a direction.
-    let delta = last.value - first.value
-    let direction =
-      first.value != 0
-      ? change(delta / abs(first.value) * 100)
-      : delta > 0 ? String(localized: "up") : delta < 0 ? String(localized: "down") : String(localized: "unchanged")
     func money(_ v: Double) -> String { Format.money(v, base, privacy: false, decimals: 0) }
     let values = points.map(\.value)
     let (from, to) = (money(first.value), money(last.value))
     let (low, high) = (money(values.min() ?? 0), money(values.max() ?? 0))
-    return String(localized: "\(from) on \(start) to \(to) on \(end), \(direction).") + " "
+    return String(localized: "\(from) on \(start) to \(to) on \(end).") + " \(change.words). "
       + String(localized: "Low \(low), high \(high).")
   }
 
