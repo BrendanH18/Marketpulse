@@ -212,10 +212,10 @@ design](design.md) explains how the window is laid out.
     fees. Past sales use today's exchange rate, so their gain isn't the one in Tax, which uses each
     trade's own.
   - **Returns and risk:** your *money-weighted* return is what your own money earned, counting when you
-    added it. Your *time-weighted* return ignores when you added it, as funds report theirs, so it's the one to
-    compare with a fund. Both are per year once there's a full year, and since the start before that. Your
-    largest drop comes with its dates and whether it has been made up, and volatility is how far your
-    returns swing around their average.
+    added it. Your *time-weighted* return ignores when you added it, as funds report theirs, so it's the
+    one to compare with a fund. Both are per year once there's a full year, and since the start before
+    that. Your largest drop comes with its dates and whether it has been made up, and volatility is how
+    far your returns swing around their average.
   - **Month by month** gives the time-weighted return of each month and year. A star marks one that's only
     partly covered, and ≈ one with no value saved close to its start or its end.
   - A figure that can't be worked out is a dash with its reason: too few saved values, a missing exchange

@@ -165,6 +165,9 @@ private func checkCalendar() throws {
   precondition(calendar.month(4, of: 2026)?.shown == "≈ +0.5%" && calendar.total(2025)?.period.partial == true)
   // February had no value. November 2025 is before the first one, and May 2026 is still to come.
   precondition(calendar.skips(2, of: 2026) && !calendar.skips(11, of: 2025) && !calendar.skips(5, of: 2026))
+  // One that reads 0.0% is neither up nor down.
+  let flat = PerformanceFigures(try report(months: "[\(period("2026-01", -0.04))]")).calendar.month(1, of: 2026)
+  precondition(flat?.shown == "0.0%" && flat?.change == 0)
   let new = PerformanceFigures(try report())
   precondition(new.calendar.years.isEmpty)
 }

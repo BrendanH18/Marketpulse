@@ -394,7 +394,7 @@ private struct PeriodCell: View {
       period.approximate ? String(localized: "approximate") : nil,
     ].compactMap { $0 }
     LedgerCell(
-      cell.shown, tint: Studio.change(period.returnPct), spoken: ([cell.shown] + about).joined(separator: ", ")
+      cell.shown, tint: Studio.change(cell.change), spoken: ([cell.shown] + about).joined(separator: ", ")
     )
     .environment(
       \.ledgerPlace, LedgerPlace(column: name, alignment: place.alignment, strong: strong || place.strong)

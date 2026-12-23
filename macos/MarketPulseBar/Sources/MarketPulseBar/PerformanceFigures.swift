@@ -258,9 +258,12 @@ struct ReturnCalendar {
     let period: PerformanceReport.Period
     /// "+9.1%", or "≈ +9.1%" for an approximate one.
     let shown: String
+    /// The return as it's shown, to a tenth: a month that reads 0.0% is neither up nor down.
+    let change: Double
 
     fileprivate init(_ period: PerformanceReport.Period) {
       self.period = period
+      change = (period.returnPct * 10).rounded() / 10
       let percent = (period.returnPct / 100).formatted(
         .percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
       shown = period.approximate ? "≈ " + percent : percent
