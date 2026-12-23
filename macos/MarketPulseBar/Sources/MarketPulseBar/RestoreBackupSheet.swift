@@ -27,7 +27,9 @@ struct RestoreBackupSheet: View {
             try Task.checkCancellation()
             draft.state = .ready(preview)
           } catch {
-            if !Task.isCancelled { draft.state = .failed(error.localizedDescription) }
+            guard !Task.isCancelled else { return }
+            draft.state = .failed(error.localizedDescription)
+            announce(error.localizedDescription)
           }
         }
       case .ready(let preview):

@@ -1,4 +1,3 @@
-import Accessibility
 import AppKit
 import Combine
 import Foundation
@@ -27,7 +26,9 @@ final class StatusModel: ObservableObject {
   let menu = MenuState()
   private var menuUpdates: AnyCancellable?
   private var menuUpdateQueued = false
-  @Published private var operationFailure: (detail: String, privateDetail: String?)?
+  @Published private var operationFailure: (detail: String, privateDetail: String?)? {
+    didSet { announce(operationError) }
+  }
   var operationError: String? {
     get {
       guard let failure = operationFailure else { return nil }
@@ -35,7 +36,10 @@ final class StatusModel: ObservableObject {
     }
     set { operationFailure = newValue.map { ($0, nil) } }
   }
-  @Published private(set) var refreshError: String?
+  @Published private(set) var refreshError: String? { didSet { if refreshAsked { announce(refreshError) } } }
+  /// Someone waits for the refresh that's running. The ones that run by themselves fail every minute without a
+  /// network, and VoiceOver would say so each time.
+  private var refreshAsked = false
   var errorMessage: String? { operationError ?? refreshError }
   private enum Confirmation {
     case text(String)
@@ -84,7 +88,7 @@ final class StatusModel: ObservableObject {
   }
   /// Read when Settings opens: asking macOS takes a call to another process.
   @Published var loginEnabled = false
-  @Published var loginError: String?
+  @Published var loginError: String? { didSet { announce(loginError) } }
   @Published var importURL: URL?
   @Published var importName = ""
   @Published var importPreview: ImportPreview?
@@ -300,7 +304,7 @@ final class StatusModel: ObservableObject {
     let interval = TimeInterval(max(refreshSeconds, 15))
     timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
       Task { @MainActor in
-        self?.refresh()
+        self?.refresh(asked: false)
         self?.checkForUpdatesIfDue()
       }
     }
@@ -309,11 +313,12 @@ final class StatusModel: ObservableObject {
   }
 
   func refreshIfStale() {
-    guard let lastUpdated else { return refresh() }
-    if Date().timeIntervalSince(lastUpdated) > 20 { refresh() }
+    guard let lastUpdated else { return refresh(asked: false) }
+    if Date().timeIntervalSince(lastUpdated) > 20 { refresh(asked: false) }
   }
 
-  func refresh() {
+  func refresh(asked: Bool = true) {
+    if asked { refreshAsked = true }
     guard !loading && !saving && !showImport else { return }
     startRefresh()
   }
@@ -325,7 +330,7 @@ final class StatusModel: ObservableObject {
     try? await Task.sleep(nanoseconds: 5_000_000_000)
     guard !demo else { return }
     // One the sleep interrupted may have given up on the network, so another runs right after it.
-    if refreshing { refreshAgain = true } else { refresh() }
+    if refreshing { refreshAgain = true } else { refresh(asked: false) }
   }
 
   /// Shows the ledger as it is now, with the prices already saved, then refreshes in the
@@ -366,6 +371,7 @@ final class StatusModel: ObservableObject {
         resumeWaiting()
       } while refreshAgain
       refreshing = false
+      refreshAsked = false
       // Otherwise a reload is reading the ledger and starts the next refresh, so it isn't over:
       // a window with nothing to show yet would say it couldn't load.
       if generation == reloadGeneration { loading = false }
@@ -526,7 +532,7 @@ final class StatusModel: ObservableObject {
       return
     }
     // VoiceOver users hear it even though it doesn't take the focus, and before it goes away.
-    AccessibilityNotification.Announcement(text).post()
+    announce(text)
     scheduleConfirmationDismissal()
   }
 
@@ -992,7 +998,9 @@ final class StatusModel: ObservableObject {
       let decoder = JSONDecoder()
       decoder.keyDecodingStrategy = .convertFromSnakeCase
       let added = (try? decoder.decode(ImportPreview.self, from: data))?.added ?? preview.added
-      return String(localized: "Imported \(added) entries. A safety backup was created first.")
+      return added == 1
+        ? String(localized: "Imported 1 entry. A safety backup was created first.")
+        : String(localized: "Imported \(added) entries. A safety backup was created first.")
     }
     // On failure the error stays on screen, and the stale preview must be redone.
     if imported { closeImport() } else { importPreview = nil }

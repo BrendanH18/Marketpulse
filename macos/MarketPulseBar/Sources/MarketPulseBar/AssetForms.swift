@@ -1,4 +1,3 @@
-import Accessibility
 import SwiftUI
 
 /// A GIC or bond (`asset fixed`), an asset valued by hand (`asset manual`), or a new valuation
@@ -250,7 +249,7 @@ struct AssetSheet: View {
     // An uncertain save always retries as it was, even once a refresh shows the asset it added.
     if draft.request == nil, let field = Field.allCases.first(where: { problems[$0] != nil }) {
       draft.attempted = true
-      AccessibilityNotification.Announcement(problems[field] ?? "").post()
+      announce(problems[field])
       focus = field
       return
     }

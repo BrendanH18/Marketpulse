@@ -1859,6 +1859,27 @@ enum EngineMessage {
     )
   }
 
+  /// What a command that failed says, without the "Error: " the CLI starts it with, and the refusals people
+  /// meet most in the user's language. The others come without a code, in English.
+  static func refusal(_ output: String, locale: Locale = .current) -> String {
+    let message = output.trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("Error: ")
+    if let sale = message.wholeMatch(
+      of: #/Cannot sell ([0-9.,]+) (.+) — only ([0-9.,]+) held in this account on (\d{4}-\d{2}-\d{2})\./#)
+    {
+      func units(_ text: Substring) -> String {
+        Double(text.replacing(",", with: "")).map {
+          $0.formatted(.number.locale(locale).precision(.fractionLength(0...4)))
+        } ?? String(text)
+      }
+      let (sold, held, day) = (units(sale.1), units(sale.3), shownDay(String(sale.4), locale: locale))
+      return String(localized: "Can’t sell \(sold) \(String(sale.2)): only \(held) held in this account on \(day).")
+    }
+    if let account = message.wholeMatch(of: #/An account named '(.+)' already exists\./#) {
+      return String(localized: "An account named “\(String(account.1))” already exists.")
+    }
+    return String(message)
+  }
+
   /// Two listings sent as "A B".
   private static func pair(_ arg: MessageArg?) -> (String, String)? {
     let symbols = (arg?.text ?? "").split(separator: " ").map(String.init)

@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 
 // The pieces every form is made of (docs/design.md, "Forms"):
@@ -168,6 +169,11 @@ struct FormText: View {
     // Without a prompt of its own, a field that's empty shows its name again.
     TextField(name, text: $text, prompt: Text(verbatim: prompt)).accessibilityLabel(name)
   }
+}
+
+/// Has VoiceOver say what shows up away from where the reader is: an error, or what a form still needs.
+@MainActor func announce(_ text: String?) {
+  if let text, !text.isEmpty { AccessibilityNotification.Announcement(text).post() }
 }
 
 /// Something a form shows but doesn't change.

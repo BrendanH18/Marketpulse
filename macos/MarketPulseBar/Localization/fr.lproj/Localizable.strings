@@ -614,6 +614,7 @@
 "Fallback quote provider removed" = "Fournisseur de cours de secours retiré";
 "Demo is read-only. Privacy mode is available in your real portfolio." = "La démo est en lecture seule. Le mode confidentialité est offert dans votre vrai portefeuille.";
 "Couldn't read %@: %@" = "Impossible de lire %@ : %@";
+"Imported 1 entry. A safety backup was created first." = "1 opération importée. Une sauvegarde de sécurité a d’abord été créée.";
 "Imported %lld entries. A safety backup was created first." = "%lld opérations importées. Une sauvegarde de sécurité a d’abord été créée.";
 "Unsupported tax report version. Reinstall the app." = "Version du rapport fiscal non prise en charge. Réinstallez l’application.";
 "Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
@@ -784,6 +785,8 @@
 /* Ledger and tax issues (EngineMessage.issue) */
 "Sell of %@ %@ exceeds %@ held" = "La vente de %@ %@ dépasse les %@ détenus";
 "Transfer of %@ %@ exceeds %@ held" = "Le transfert de %@ %@ dépasse les %@ détenus";
+"Can’t sell %@ %@: only %@ held in this account on %@." = "Vente de %1$@ %2$@ impossible : ce compte n’en détenait que %3$@ le %4$@.";
+"An account named “%@” already exists." = "Un compte nommé « %@ » existe déjà.";
 "transaction #%@ on %@ would no longer add up (%@)" = "l’opération nº %@ du %@ ne serait plus cohérente (%@)";
 "line %@ on %@ would no longer add up (%@)" = "la ligne %@, datée du %@, ne serait plus cohérente (%@)";
 "Split of %@ with nothing held" = "Fractionnement de %@ sans titres détenus";

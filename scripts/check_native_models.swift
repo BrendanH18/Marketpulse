@@ -303,6 +303,18 @@ private func checkReports() throws {
 private func checkMessages() throws {
   let decoder = JSONDecoder()
   let locale = Locale(identifier: "en_US")
+  // What a refused command prints. In privacy mode a form says none of it (`TransactionSaveResult`).
+  for (output, shown) in [
+    (
+      "Error: Cannot sell 1,234.5 XEQT.TO — only 20 held in this account on 2026-10-01.\n",
+      "Can’t sell 1,234.5 XEQT.TO: only 20 held in this account on \(shownDay("2026-10-01", locale: locale))."
+    ),
+    ("Error: An account named 'Bob's TFSA' already exists.", "An account named “Bob's TFSA” already exists."),
+    ("Error: Something the app doesn't know.\n", "Something the app doesn't know."), ("  No prefix ", "No prefix"),
+  ] {
+    let message = EngineMessage.refusal(output, locale: locale)
+    precondition(message == shown, message)
+  }
   func money(_ value: Double, _ currency: String) -> String { Format.money(value, currency, privacy: false) }
   for (code, args, shown, inPrivate) in [
     (
