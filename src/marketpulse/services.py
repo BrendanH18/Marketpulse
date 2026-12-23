@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from bisect import bisect_right
@@ -23,7 +24,7 @@ from .analytics import (
     performance,
 )
 from .config import Config
-from .db import Snapshot, Store
+from .db import Snapshot, Store, transactions_from
 from .ledger import (
     CashFlow,
     Holding,
@@ -40,7 +41,7 @@ from .ledger import (
     sort_key,
     transaction_currency,
 )
-from .market import MarketData, MarketError, epoch_seconds, positive
+from .market import CachedMarket, MarketData, MarketError, epoch_seconds, positive
 from .models import (
     Account,
     AccountType,
@@ -70,13 +71,23 @@ SNAPSHOT_UNSAVED = "snapshot"  # the key in `PortfolioView.errors` when today's 
 class LedgerRead:
     """One read of the ledger and its replay, shared by everything computed from it.
 
-    `restore_id` was read first, so anything derived from this read can tell whether a restore
-    has replaced the ledger since."""
+    `version` and `restore_id` were read first, so anything derived from this read can tell whether
+    another process has written to the ledger, or a restore has replaced it, since."""
 
+    version: int  # `Store.data_version`
     restore_id: str
-    transactions: list[Transaction]
+    rows: list[tuple]  # every transaction as stored (`Store.transaction_rows`), oldest first
     accounts: dict[int, Account]
     identical: dict[str, str]  # linked symbols (`Store.identical_property`)
+
+    @cached_property
+    def transactions(self) -> list[Transaction]:
+        return transactions_from(self.rows)
+
+    @cached_property
+    def digest(self) -> str:
+        """Changes whenever any field of any transaction does, or one is added or removed."""
+        return hashlib.sha256(json.dumps(self.rows).encode()).hexdigest()
 
     @cached_property
     def state(self) -> LedgerState:
@@ -149,6 +160,12 @@ class Tracker:
         config = config or Config.load()
         store = Store.open_default(backup=backup)
         return cls(store, MarketData(store=store, fallback=make_fallback(config)), config)
+
+    def offline(self) -> Tracker:
+        """This tracker on the prices already saved, so that nothing it does waits for the network."""
+        if self.market.offline:
+            return self
+        return Tracker(self.store, CachedMarket(store=self.store, fallback=self.market.fallback), self.config)
 
     @property
     def base(self) -> str:
@@ -249,7 +266,7 @@ class Tracker:
             self._refuse_if_restored(restore_id, retry="try again")
             if self.store.get_account(txn.account_id) is None:
                 raise ValueError("Unknown account.")
-            before = self._stored(txn_id, revision)
+            before = self._stored(txn_id, revision, txn.symbol)
             stored = next(t for t in before if t.id == txn_id)
             carried = stored.fx_rate is not None and txn.fx_rate == stored.fx_rate and not fx_rate_given
             if carried and txn.currency != stored.currency:
@@ -302,10 +319,11 @@ class Tracker:
                 f"{done}. Check the portfolio and {retry}."
             )
 
-    def _stored(self, txn_id: int, revision: str | None) -> list[Transaction]:
-        """Every transaction, after checking `txn_id` is one of them and still at `revision`."""
-        txns = self.store.transactions()
-        stored = next((t for t in txns if t.id == txn_id), None)
+    def _stored(self, txn_id: int, revision: str | None, *symbols: str) -> list[Transaction]:
+        """The entries that decide whether a change to `txn_id` adds up, after checking it's saved and
+        still at `revision`: those for its own symbol and for `symbols`, such as the one an edit gives it.
+        No entry spans two symbols, and `new_issues` replays each symbol on its own."""
+        stored = self.store.get_transaction(txn_id)
         if stored is None:
             raise ValueError(f"No transaction #{txn_id}. It may have been deleted in another window.")
         if revision is not None and stored.revision(self.store.restore_id) != revision:
@@ -313,7 +331,10 @@ class Tracker:
                 f"Transaction #{txn_id} has changed since it was loaded, perhaps in another window. "
                 "Nothing was changed. Check it and try again."
             )
-        return txns
+        found = [] if stored.symbol else [stored]  # cash entries can't break one another
+        for symbol in sorted({stored.symbol, *symbols} - {""}):
+            found += self.store.transactions(symbol=symbol)
+        return found
 
     def _refuse_new_issues(
         self, before: list[Transaction], after: list[Transaction], changed_id: int, verb: str
@@ -343,13 +364,17 @@ class Tracker:
     # ── valuation ─────────────────────────────────────────────────────────────
 
     def read_ledger(self) -> LedgerRead:
-        restore_id = self.store.restore_id
+        store = self.store  # arguments are read in this order
         return LedgerRead(
-            restore_id, self.store.transactions(), self.store.account_map(), self.store.identical_property()
+            store.data_version,
+            store.restore_id,
+            store.transaction_rows(),
+            store.account_map(),
+            store.identical_property(),
         )
 
     @staticmethod
-    def _currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
+    def currencies(ledger: LedgerRead, quotes: Iterable[Quote] = ()) -> set[str]:
         """Every currency a valuation converts."""
         state = ledger.state
         currencies = {h.currency for h in state.open_holdings()} | {q.currency for q in quotes}
@@ -362,7 +387,7 @@ class Tracker:
         exchange rates, the watchlist and active alerts. A listing in a currency the ledger doesn't
         use adds its exchange rate once the listing's quote is in."""
         base = self.base
-        currencies = sorted({c.upper() for c in self._currencies(ledger) if c and c.upper() != base})
+        currencies = sorted({c.upper() for c in self.currencies(ledger) if c and c.upper() != base})
         return [
             *market_symbols(ledger.state.symbols(), self.store.assets()),
             *(f"{c}{base}=X" for c in currencies),
@@ -386,7 +411,7 @@ class Tracker:
         assets = self.store.assets()
         symbols = market_symbols(state.symbols(), assets)
         quotes, errors = self.market.quotes(symbols, use_cache=use_cache) if symbols else ({}, {})
-        currencies = self._currencies(ledger, quotes.values())
+        currencies = self.currencies(ledger, quotes.values())
         fx, fx_errors = self.market.fx_rates(currencies, self.base)
         errors.update({f"FX {k}": v for k, v in fx_errors.items()})
         view = build_view(state, accounts, assets, quotes, fx, errors=errors, account_id=account_id)
@@ -423,7 +448,14 @@ class Tracker:
     def record_snapshot(
         self, view: PortfolioView, fx: FxRates, flows: list[tuple[str, float, str]] | None = None
     ) -> None:
-        """Upsert today's snapshot.
+        """Upsert today's snapshot, unless a rate it needs is missing."""
+        if snapshot := self.todays_snapshot(view, fx, flows):
+            self.store.upsert_snapshot(snapshot)
+
+    def todays_snapshot(
+        self, view: PortfolioView, fx: FxRates, flows: list[tuple[str, float, str]] | None = None
+    ) -> Snapshot | None:
+        """What `record_snapshot` saves for `view`.
 
         `contributions` is cumulative money in, each flow converted at the FX rate of
         its own day, so consecutive snapshots differ only by that day's real flows
@@ -440,7 +472,7 @@ class Tracker:
             newer = [(a, c) for d, a, c in flows if d > prev.date]
             converted = [fx.convert(a, c) for a, c in newer]
             if any(v is None for v in converted):
-                return  # a rate is missing: don't write a snapshot we know is wrong
+                return None  # a rate is missing: don't write a snapshot we know is wrong
             # (the `is not None` filter is a no-op after the check above; it tells the type checker)
             contributions = prev.contributions + sum(v for v in converted if v is not None)
         else:
@@ -449,16 +481,7 @@ class Tracker:
             "accounts": {b.label: round(b.value, 2) for b in view.by_account},
             "classes": {b.key: round(b.value, 2) for b in view.by_class},
         }
-        self.store.upsert_snapshot(
-            Snapshot(
-                date.today().isoformat(),
-                view.net_worth,
-                view.invested + view.cash_total,
-                contributions,
-                view.base,
-                detail,
-            )
-        )
+        return Snapshot(today, view.net_worth, view.invested + view.cash_total, contributions, view.base, detail)
 
     def performance(self, view: PortfolioView) -> Performance:
         snaps = [(s.date, s.net_worth, s.contributions) for s in self.store.snapshots() if s.currency == view.base]
@@ -760,10 +783,10 @@ class Tracker:
 
     def losses_cancelled(self, purchase: Transaction) -> list[tax.Disposition]:
         """Recent losses the saved `purchase` makes superficial."""
-        ledger = self.read_ledger()
-        txns, accounts, identical = ledger.transactions, ledger.accounts, ledger.identical
+        accounts, identical = self.store.account_map(), self.store.identical_property()
         pool = tax.pool_symbol(purchase.symbol, identical)
-        same = [t for t in txns if tax.pool_symbol(t.symbol, identical) == pool]
+        symbols = {purchase.symbol, pool, *(symbol for symbol, linked in identical.items() if linked == pool)}
+        same = [t for symbol in symbols for t in self.store.transactions(symbol=symbol)]
         rates = cache(lambda: self._tax_fx(same, accounts, self.base, budget=LOSS_CHECK_FX_BUDGET))
         return taxplan.losses_cancelled(
             same,
@@ -929,11 +952,7 @@ class Tracker:
             title = f"{fmt.arrow(view.day_change)} {fmt.pct(view.day_change_pct)}"
 
         since = (date.today() - timedelta(days=history_days)).isoformat() if history_days is not None else None
-        history = [
-            {"date": s.date, "value": round(s.net_worth, 2)}
-            for s in self.store.snapshots(since)
-            if s.currency == view.base
-        ]
+        history = [{"date": d, "value": round(v, 2)} for d, v in self.store.net_worth_history(view.base, since)]
 
         def money(v: float | None) -> float | None:
             return None if v is None else round(v, 2)

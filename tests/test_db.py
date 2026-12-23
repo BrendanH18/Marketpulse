@@ -1,5 +1,8 @@
 import json
 import time
+from contextlib import closing
+from dataclasses import fields
+from pathlib import Path
 
 import pytest
 
@@ -231,3 +234,94 @@ def test_backup_inside_a_transaction_must_come_before_writes(store):
         store.add_account(Account(name="A"))
         with pytest.raises(RuntimeError, match="before writing"):
             store.backup(reason="import")
+
+
+def every_kind_of_entry(store):
+    """One saved entry of each type, with every field filled in for one of them."""
+    first, second = (store.add_account(Account(name=f"Fictional {n}")).saved_id for n in (1, 2))
+    for n, kind in enumerate(TxnType):
+        store.add_transaction(
+            Transaction(
+                first,
+                kind,
+                f"2024-02-{n + 1:02d}",
+                symbol="xeqt.to" if kind.needs_symbol or kind.uses_quantity else "",
+                quantity=5 if kind.uses_quantity else 0,
+                price=30.125,
+                amount=12.5 if kind.uses_amount else 0,
+                fees=0.25,
+                currency="usd",
+                note="Fictional épargne 🪴",
+                ratio=2 if kind is TxnType.SPLIT else 1,
+                target_account_id=second if kind is TxnType.TRANSFER else None,
+                fx_rate=1.3 if kind is TxnType.BUY else None,
+            )
+        )
+
+
+def test_reading_transactions_gives_what_their_constructor_would(store):
+    # Reading skips the constructor. A field it left out or misplaced would differ here.
+    every_kind_of_entry(store)
+    assert [t.id for t in store.transactions(symbol="xeqt.to")] == [t.id for t in store.transactions() if t.symbol]
+    # A ledger edited by hand can hold lower case, which the constructor puts right.
+    store._exec("UPDATE transactions SET symbol = 'xeqt.to', currency = 'usd' WHERE id = 1")
+    assert [t.id for t in store.transactions(symbol="XEQT.TO")] == [t.id for t in store.transactions() if t.symbol]
+    names = [f.name for f in fields(Transaction)]
+    rows = store._query("SELECT * FROM transactions ORDER BY date, id")
+    assert store.transactions() == [Transaction(**{name: row[name] for name in names}) for row in rows]
+    assert {t.type for t in store.transactions()} == set(TxnType)
+    for t in store.transactions():
+        assert vars(t).keys() == set(names)  # `==` would also pass over a default the class supplies
+        assert type(t.type) is TxnType and t.symbol == t.symbol.upper() and t.currency == "USD"
+        assert store.get_transaction(t.saved_id) == t
+
+
+def test_an_entry_of_an_unknown_type_is_refused_when_read(store):
+    every_kind_of_entry(store)
+    store._exec("UPDATE transactions SET type = 'BARTER' WHERE id = 1")
+    with pytest.raises(ValueError, match="'BARTER' is not a valid TxnType"):
+        store.transactions()
+
+
+def test_an_id_no_entry_can_have_finds_nothing(store):
+    assert store.get_transaction(1) is None
+    assert store.get_transaction(10**30) is None  # larger than SQLite's integers
+
+
+def test_data_version_sees_another_connection_and_not_its_own(store):
+    before = store.data_version
+    store.add_account(Account(name="Fictional"))
+    store.set_meta("fictional", "1")
+    assert store.data_version == before
+    with closing(Store(store.path)) as other:
+        assert store.data_version == before  # opening writes nothing
+        other.add_watch(["XEQT.TO"])
+    assert store.data_version != before
+
+
+def test_net_worth_history_is_the_snapshots_of_one_currency(store):
+    for day, currency in (("2025-01-01", "CAD"), ("2025-01-02", "USD"), ("2025-01-03", "CAD"), ("2025-01-04", "CAD")):
+        store.upsert_snapshot(Snapshot(day, int(day[-1]) * 1000.0, 500, 500, currency, {}))
+    saved = [(s.date, s.net_worth) for s in store.snapshots() if s.currency == "CAD"]
+    assert store.net_worth_history("CAD") == saved and len(saved) == 3
+    assert store.net_worth_history("CAD", "2025-01-03") == saved[1:]
+    assert store.net_worth_history("EUR") == []
+
+
+@pytest.mark.parametrize(
+    ("name", "taken"),
+    [
+        ("marketpulse-20250203-040506.db", "2025-02-03T04:05:06"),
+        ("marketpulse-20250203-040506-daily.db", "2025-02-03T04:05:06"),
+        ("marketpulse-20250203-240000.db", None),
+        ("marketpulse-20250203-040560.db", None),
+        ("marketpulse-20250230-040506.db", None),
+        ("marketpulse-2025-02-03-0405.db", None),
+        ("marketpulse-20250203-0405.db", None),
+        ("marketpulse-２０２５0203-040506.db", None),
+        ("notes.db", None),
+    ],
+)
+def test_a_backup_is_dated_only_from_a_whole_timestamp(name, taken):
+    found = Store.backup_time(Path(name))
+    assert (found and found.isoformat()) == taken

@@ -10,8 +10,11 @@ from collections import Counter
 from datetime import date, timedelta
 
 import pytest
+from click.testing import CliRunner
+from conftest import add_txn
 
 from marketpulse import csvio, desktop, ledger, tax, taxplan
+from marketpulse.cli import main
 from marketpulse.csvio import import_transactions
 from marketpulse.ledger import new_issues, replay, sort_key
 from marketpulse.models import Account, AccountType, Transaction, TxnType
@@ -176,8 +179,8 @@ def test_desktop_tax_reads_the_ledger_once(tracker, foreign_holdings, count, mon
     tracker.config.base_currency = base
     alone = (tracker.tax_years(), tracker.foreign_property(), tracker.tax_plan())
     reads = []
-    real = tracker.store.transactions
-    monkeypatch.setattr(tracker.store, "transactions", lambda *a, **kw: reads.append(a) or real(*a, **kw))
+    real = tracker.store.transaction_rows
+    monkeypatch.setattr(tracker.store, "transaction_rows", lambda *a, **kw: reads.append(a) or real(*a, **kw))
     count(tax, "compute")
     monkeypatch.setattr(taxplan, "compute", tax.compute)
     payload = desktop.tax_report(tracker)
@@ -308,3 +311,72 @@ def test_an_account_an_import_creates_changes_what_later_rows_find(store):
     assert result.accounts_created == ["Second TFSA", "tfsa"]
     names = {a.saved_id: a.name for a in store.accounts()}
     assert [names[t.account_id] for t in store.transactions()] == ["Fictional Savings", "Second TFSA", "tfsa"]
+
+
+# ── writes ────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def read_symbols(tracker, store, fake, monkeypatch):
+    """Run a command, and get the symbols of the entries it read."""
+    monkeypatch.setattr("marketpulse.services.Tracker.open", classmethod(lambda cls, config=None: tracker))
+    margin = store.add_account(Account(name="Fictional Margin"))
+    for symbol in ("AAA", "BBB", "CCC", "DDD"):
+        fake.set_quote(symbol, 20, currency="CAD")
+        for n in range(3):
+            add_txn(store, margin, TxnType.BUY, on(n), symbol, 10, 20)
+    add_txn(store, margin, TxnType.DEPOSIT, on(1), amount=50)
+    seen: set[str] = set()
+    rows = store.transaction_rows
+
+    def recorded(*args, **kwargs):
+        found = rows(*args, **kwargs)
+        seen.update(row[3] for row in found)
+        return found
+
+    monkeypatch.setattr(store, "transaction_rows", recorded)
+
+    def command(*args):
+        seen.clear()
+        result = CliRunner().invoke(main, [str(a) for a in args], catch_exceptions=False)
+        assert result.exit_code == 0, result.output
+        return set(seen)
+
+    return command
+
+
+def test_a_write_reads_only_the_entries_it_can_affect(read_symbols, store):
+    ids = {t.symbol: t.saved_id for t in store.transactions()}
+    assert read_symbols("buy", "AAA", 1, 20, "-d", on(5)) == {"AAA"}
+    assert read_symbols("sell", "BBB", 1, 25, "-d", on(5)) == {"BBB"}
+    assert read_symbols("txn", "edit", ids["CCC"], "--quantity", 11) == {"CCC"}
+    assert read_symbols("txn", "edit", ids["CCC"], "--symbol", "DDD") == {"CCC", "DDD"}
+    assert read_symbols("txn", "edit", ids["AAA"], "--quantity", 9, "--dry-run") == {"AAA"}
+    assert read_symbols("txn", "delete", ids[""], "--yes") == {""}
+    assert read_symbols("txn", "delete", ids["AAA"], ids["BBB"], "--yes") == {"AAA", "BBB"}
+
+
+def test_a_purchase_reads_the_symbols_linked_to_it(read_symbols, store):
+    store.link_identical("AAA", "CCC")
+    assert read_symbols("buy", "AAA", 1, 20) == {"AAA", "CCC"}
+
+
+def test_a_write_still_refuses_what_would_not_add_up_in_either_symbol(read_symbols, store):
+    add_txn(store, store.accounts()[0], TxnType.SELL, on(9), "AAA", 30, 25)
+    first = next(t for t in store.transactions(symbol="AAA"))
+    # Moving a purchase to another symbol leaves the later sale of all 30 without 10 of its shares.
+    with pytest.raises(AssertionError, match="AAA"):
+        read_symbols("txn", "edit", first.saved_id, "--symbol", "BBB")
+    with pytest.raises(AssertionError, match="AAA"):
+        read_symbols("txn", "delete", next(t.saved_id for t in store.transactions(symbol="BBB")), first.saved_id, "-y")
+    assert store.get_transaction(first.saved_id) == first
+
+
+def test_a_symbol_edited_by_hand_to_lower_case_is_still_the_same_one(read_symbols, store):
+    first, second, _ = store.transactions(symbol="AAA")
+    store._exec("UPDATE transactions SET symbol = 'aaa' WHERE id IN (?, ?)", (first.saved_id, second.saved_id))
+    add_txn(store, store.accounts()[0], TxnType.SELL, on(9), "AAA", 30, 25)
+    read_symbols("txn", "edit", first.saved_id, "--quantity", 11)
+    with pytest.raises(AssertionError, match="AAA"):
+        read_symbols("txn", "delete", second.saved_id, "--yes")
+    assert store.get_transaction(first.saved_id).quantity == 11 and store.get_transaction(second.saved_id)

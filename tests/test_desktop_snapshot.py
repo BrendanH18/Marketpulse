@@ -269,7 +269,8 @@ def test_snapshot_reuses_rows_and_keeps_archived_transactions_in_ledger_revision
     txns = store.transactions()
     parts = [
         date.today().isoformat(),
-        *(legacy_revision(t, generation) for t in txns),
+        generation,
+        hashlib.sha256(json.dumps(store.transaction_rows()).encode()).hexdigest(),
         *(legacy_revision(a, generation) for a in store.accounts(include_archived=True)),
         json.dumps(sorted(store.rooms().items())),
         tracker.base,
@@ -278,7 +279,7 @@ def test_snapshot_reuses_rows_and_keeps_archived_transactions_in_ledger_revision
     expected = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
     reads = []
     serializations = []
-    transactions = store.transactions
+    transactions = store.transaction_rows
     original_fields = Transaction.fields
     run_cycle = desktop.run_cycle
 
@@ -292,7 +293,7 @@ def test_snapshot_reuses_rows_and_keeps_archived_transactions_in_ledger_revision
 
     def cycle_then_count(*args, **kwargs):
         cycle = run_cycle(*args, **kwargs)
-        monkeypatch.setattr(store, "transactions", read_transactions)
+        monkeypatch.setattr(store, "transaction_rows", read_transactions)
         return cycle
 
     monkeypatch.setattr(desktop, "run_cycle", cycle_then_count)
@@ -301,10 +302,115 @@ def test_snapshot_reuses_rows_and_keeps_archived_transactions_in_ledger_revision
     assert payload["ledger_revision"] == expected
     assert [t["id"] for t in payload["activity"]] == [txns[0].saved_id]
     assert payload["activity"][0]["revision"] == legacy_revision(txns[0], generation)
-    # One shared read for snapshot rows/replay. No contribution-room baseline means no extra read.
-    assert len(reads) == 1
-    assert sorted(serializations) == [t.saved_id for t in txns]
+    # The cycle's own read serves the rows and the replay. No contribution-room baseline means no extra read.
+    assert len(reads) == 0
+    assert serializations == [txns[0].saved_id]
 
     # A second refresh must not reuse an old row or hash, even for hidden transactions.
     store.update_transaction(replace(txns[1], amount=6))
     assert desktop.snapshot(tracker)["ledger_revision"] != expected
+
+
+# ── the ledger the app already has ────────────────────────────────────────────
+
+
+def without_activity(payload):
+    return {key: value for key, value in payload.items() if key not in ("activity", "activity_unchanged")}
+
+
+def test_a_known_revision_leaves_out_only_the_activity(tracker, store, notifications):
+    watched_usd_ledger(store)
+    full = desktop.snapshot(tracker, fresh=True)
+    revision = full["ledger_revision"]
+    assert full["activity_unchanged"] is False and len(full["activity"]) == 2
+    for read in (desktop.cached_snapshot, lambda *a, **kw: desktop.snapshot(*a, fresh=True, **kw)):
+        whole, known = read(tracker), read(tracker, known_revision=revision)
+        assert known["activity"] == [] and known["activity_unchanged"] is True
+        assert comparable(without_activity(known)) == comparable(without_activity(whole))
+        for other in ("", "0" * 16):
+            sent = read(tracker, known_revision=other)
+            assert sent["activity"] == full["activity"] and sent["activity_unchanged"] is False
+
+
+def edit_entry(store):
+    store.update_transaction(replace(store.transactions()[0], note="Fictional change"))
+
+
+def rename_account(store):
+    store.update_account(replace(store.accounts()[0], name="Fictional renamed"))
+
+
+def archive_account(store):
+    store.update_account(replace(store.accounts()[0], archived=True))
+
+
+def restore_backup(store):
+    store.restore(store.backup(reason="manual"))
+
+
+@pytest.mark.parametrize("change", [edit_entry, rename_account, archive_account, restore_backup])
+def test_a_known_revision_from_before_a_change_gets_the_rows_again(tracker, store, change):
+    watched_usd_ledger(store)
+    before = desktop.cached_snapshot(tracker)
+    change(store)
+    after = desktop.cached_snapshot(tracker, known_revision=before["ledger_revision"])
+    assert after["activity_unchanged"] is False
+    assert after["activity"] == desktop.cached_snapshot(tracker)["activity"]
+
+
+def test_an_entry_saved_by_another_window_during_the_refresh_is_shown(tracker, store, fake, monkeypatch):
+    watched_usd_ledger(store)
+    fake.set_quote("SHOP.TO", 90.0, 91.0, "CAD", "Shopify Inc.")
+    known = desktop.snapshot(tracker)["ledger_revision"]
+    check, reads = tracker.check_alerts, []
+    rows = store.transaction_rows
+    monkeypatch.setattr(store, "transaction_rows", lambda *a: reads.append(a) or rows(*a))
+
+    def checked_while_another_window_saves(*args, **kwargs):
+        with closing(Store(store.path)) as other:
+            other.add_transaction(
+                Transaction(store.accounts()[0].saved_id, TxnType.BUY, "2025-02-01", "SHOP.TO", quantity=2, price=80)
+            )
+        return check(*args, **kwargs)
+
+    with monkeypatch.context() as during:
+        during.setattr(tracker, "check_alerts", checked_while_another_window_saves)
+        payload = desktop.snapshot(tracker, known_revision=known)
+    assert payload["activity"][0]["symbol"] == "SHOP.TO" and len(reads) == 2
+    # Everything is about the same ledger: a purchase beside the holdings from before it would look sold.
+    (bought,) = [s for s in payload["securities"] if s["symbol"] == "SHOP.TO"]
+    assert (bought["held"], bought["quantity"], bought["value"]) == (True, 2.0, 180.0)
+    assert "SHOP.TO" in {p["symbol"] for p in payload["positions"]}
+    assert payload["ledger_revision"] == desktop.cached_snapshot(tracker)["ledger_revision"] != known
+    # With nobody else writing, what the refresh itself records isn't a reason to read the ledger again.
+    reads.clear()
+    assert desktop.snapshot(tracker, known_revision=payload["ledger_revision"])["activity_unchanged"] is True
+    assert len(reads) == 1
+
+
+@pytest.mark.parametrize("mode", ["--cached", "--fresh"])
+def test_the_known_revision_option(mode, tracker, monkeypatch):
+    answer = tracker.market.transport.get_json
+    monkeypatch.setattr(CurlTransport, "get_json", lambda self, url, params, **timeout: answer(url, params))
+    with closing(Store()) as store:  # the ledger the CLI opens
+        watched_usd_ledger(store)
+
+    def read(*args):
+        result = CliRunner().invoke(main, ["desktop", "snapshot", mode, *args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.stdout)
+
+    first = read()
+    again = read("--known-revision", first["ledger_revision"])
+    assert (len(first["activity"]), first["activity_unchanged"]) == (2, False)
+    assert (again["activity"], again["activity_unchanged"]) == ([], True)
+    assert again["ledger_revision"] == first["ledger_revision"]
+
+
+def test_the_demo_ignores_a_known_revision():
+    def read(*args):
+        return json.loads(CliRunner().invoke(main, ["desktop", "snapshot", "--demo", *args]).stdout)
+
+    first = read()
+    again = read("--known-revision", first["ledger_revision"])
+    assert again["activity"] and again["activity_unchanged"] is False

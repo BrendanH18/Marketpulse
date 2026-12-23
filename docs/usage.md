@@ -506,6 +506,8 @@ marketpulse perf
 marketpulse income
 marketpulse allocation --target etf=80 --target fixed_income=15 --target cash=5
 marketpulse allocation --clear-targets --target etf=90 --target cash=10 --quiet   # replace them; don't price holdings
+marketpulse allocation --invest 2500              # where new money gets you nearest your targets
+marketpulse allocation --invest 2500 --from-cash  # the same for cash you already hold
 marketpulse chart NVDA --period 1y --vs QQQ
 marketpulse compare XEQT.TO VEQT.TO VFV.TO --period 5y
 marketpulse backfill
@@ -525,6 +527,14 @@ once in the total, even when it appears under several reasons. Earlier prices
 and rates still carry forward, so days such as weekends may have enough data.
 Add `--json` for a `diagnostics` object with the skipped-day count and exact dates
 in ISO format.
+
+`allocation --invest AMOUNT` divides new money over the asset classes so that each ends as
+near its target as it can without selling. The classes furthest short of their targets, in
+money, are filled first. New money alone may not reach the targets, so the table shows each
+class's weight before and after. When your targets add up to less than 100%, what has no
+target is listed apart. It assumes the money isn't in your ledger yet; for a deposit you've
+already recorded, add `--from-cash`. With `--json`, the plan is under `invest`. It's
+arithmetic on your own targets, not advice, and MarketPulse never places a trade.
 
 ## Keyboard reference
 
@@ -581,6 +591,34 @@ Add a custom module to your Waybar configuration, then include
 `marketpulse status --short` prints a compact line for tmux, SketchyBar, or a
 shell prompt. `marketpulse status --json` returns the structured payload used
 by the menu bar. JSON contains portfolio amounts even when privacy mode is on.
+
+The Mac app reads versioned JSON from the `marketpulse desktop` commands, which scripts can
+use too. These read the prices already saved: they make no requests and record nothing.
+
+| Command | JSON |
+| --- | --- |
+| `desktop snapshot --cached` | The whole portfolio: accounts, holdings, activity, what each security has earned, and what needs attention. |
+| `desktop performance` | Your returns, where the portfolio's value came from, and returns by month and year. |
+| `desktop invest -- 2500` | The plan `allocation --invest` shows. Put `--from-cash` before the `--`. |
+
+A figure that can't be worked out is `null`, never a guess, and `notes` says why in a `code`,
+its `args` and an English `text`. In `desktop performance`:
+
+- `money_weighted` is the return on your money while it was in the portfolio (XIRR, as in
+  `marketpulse perf`). It needs 30 days, and `annual_pct` a year.
+- `time_weighted` is the return of the investments themselves, whatever you added and when. It
+  covers only the latest part of the saved history that agrees with your ledger, and `since`
+  says where that starts. An entry made after its date, a stock split in a history rebuilt by
+  `backfill`, or a change of base currency makes the values on either side impossible to
+  compare, so the return starts after it. `marketpulse perf` uses the whole history and can be
+  wrong in those cases. `marketpulse backfill` rebuilds the saved values from the ledger as it is
+  now, after which the return reaches back to the start, or to the latest split.
+- `statement` adds up to the portfolio's value: `contributed - withdrawn + held_gain +
+  sold_gain + income + fees + other`.
+
+A program that keeps the last snapshot can pass its `ledger_revision` back, with
+`desktop snapshot --known-revision REVISION`. If the ledger is still the same,
+`activity_unchanged` is `true` and `activity` is empty, which leaves out most of the output.
 
 ### Alerts
 

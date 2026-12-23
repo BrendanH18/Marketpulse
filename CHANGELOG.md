@@ -27,6 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   price was found for, so a mistyped symbol can be removed.
 - `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
   requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
+- `marketpulse allocation --invest AMOUNT` shows how to divide new money over your asset
+  classes to get nearest your targets without selling, and `--from-cash` does it for cash you
+  already hold.
+- `marketpulse desktop performance` prints your returns as JSON, with where the portfolio's
+  value came from and returns by month and year. The time-weighted return covers only the part
+  of the saved history that agrees with your ledger, and says since when. `desktop invest`
+  prints the `--invest` plan.
+- The desktop JSON gains what each security has earned (`securities`, `income_other`), cash by
+  account, money added and taken out by day (`flows`), what needs attention, and each
+  account's and holding's gain, cost and change today. `desktop snapshot --known-revision
+  REVISION` leaves out the activity a program already has.
 - Point at the Mac app's charts for details: the value chart shows a day's date and value,
   and the income chart a month's amount. Above the
   value chart, the change in net worth over the chosen range (deposits and withdrawals
@@ -56,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export, the terminal and Settings moved to a **…** menu in the toolbar. The menu bar popover
   is narrower and unboxed, lists an alert only once it has triggered, and keeps the terminal,
   Settings and Quit in its own **…** menu.
+- The Mac app's engine reads the ledger once per command and stops as soon as it has answered.
+  With 5,000 transactions a save takes about half as long, and showing the portfolio about a
+  third less.
+- The demo portfolio's history now follows its transactions and prices.
 - Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
   together, instead of up to four in turn.
 - The tax report, the year-end plan and CSV imports do much less work on long ledgers,
@@ -87,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The desktop JSON no longer names an archived account that a transfer went to.
 - The Mac app's Activity names cost base increases "Cost base increase" instead of
   "Acb_Increase".
 - The Mac app's Tax workspace now says whether an excluded sale is missing an

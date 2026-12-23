@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import platform
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -67,18 +68,25 @@ def seed(root: Path) -> None:
 
 
 class FixtureTransport:
-    """Fixed spark responses, optionally delayed per request. Unexpected URLs fail closed."""
+    """Fixed spark responses, optionally delayed per request. Unexpected URLs fail closed.
 
-    def __init__(self, delay_ms: float):
+    Each request is counted in `metrics` at once: the CLI ends the process without returning here."""
+
+    def __init__(self, delay_ms: float, metrics: Path):
         self.delay_ms = delay_ms
-        self.calls = 0
+        self.metrics = metrics
+        self.record(0)
+
+    def record(self, calls: int, **measured: float) -> None:
+        self.calls = calls
+        self.metrics.write_text(json.dumps({"requests": calls, **measured}), encoding="utf-8")
 
     def get_json(self, url: str, params: dict) -> dict:
         from marketpulse.market import SPARK_URL
 
         if url != SPARK_URL:
             raise AssertionError(f"Benchmark has no fixture for {url}")
-        self.calls += 1
+        self.record(self.calls + 1)
         time.sleep(self.delay_ms / 1000)
         result = []
         for symbol in params["symbols"].split(","):
@@ -104,18 +112,16 @@ class FixtureTransport:
         return {"spark": {"result": result, "error": None}}
 
 
-def worker(root: Path, delay_ms: float, operation: str) -> None:
+def worker(root: Path, delay_ms: float, operation: str, revision: str = "") -> None:
     # Override inherited paths before importing the application. No user ledger or config is read.
     os.environ["MARKETPULSE_DATA"] = str(root / "data")
     os.environ["MARKETPULSE_CONFIG"] = str(root / "config.toml")
     if not (root / "config.toml").is_file() or not (root / "data" / "marketpulse.db").is_file():
         raise RuntimeError("Worker requires a seeded scratch ledger")
-    from marketpulse.cli import main
     from marketpulse.market import CurlTransport
 
-    fixture = FixtureTransport(delay_ms)
+    fixture = FixtureTransport(delay_ms, root / "worker-metrics.json")
     CurlTransport.get_json = lambda self, url, params: fixture.get_json(url, params)
-    measured_ms = None
     if operation.startswith("reused_"):
         from marketpulse.desktop import snapshot
         from marketpulse.services import Tracker
@@ -123,10 +129,10 @@ def worker(root: Path, delay_ms: float, operation: str) -> None:
         tracker = Tracker.open()
         try:
             snapshot(tracker)  # untimed warm-up, including the 15-second in-memory quote cache
-            fixture.calls = 0
+            fixture.record(0)
             start = time.perf_counter()
             payload = json.dumps(snapshot(tracker, fresh=operation == "reused_fresh"), allow_nan=False)
-            measured_ms = (time.perf_counter() - start) * 1000
+            fixture.record(fixture.calls, body_ms=(time.perf_counter() - start) * 1000)
             print(payload)
         finally:
             tracker.store.close()
@@ -137,19 +143,21 @@ def worker(root: Path, delay_ms: float, operation: str) -> None:
             "refresh": ["desktop", "snapshot"],
             # What the app waits for at launch and after a save: the ledger with saved prices.
             "cached": ["desktop", "snapshot", "--cached"],
+            # The same two once the app holds this ledger's transactions, as after any refresh.
+            "refresh_known": ["desktop", "snapshot", "--known-revision", revision],
+            "cached_known": ["desktop", "snapshot", "--cached", "--known-revision", revision],
             # Edit a price, exercising the real replay validation without changing the row count.
             "edit": ["txn", "edit", "2", "--price", "21"],
         }
-        main.main(args=commands[operation], standalone_mode=False)
-    (root / "worker-metrics.json").write_text(
-        json.dumps({"requests": fixture.calls, "body_ms": measured_ms}), encoding="utf-8"
-    )
+        # As the app's bundled backend runs it, `python -m marketpulse`, up to the end of the process.
+        sys.argv = ["marketpulse", *commands[operation]]
+        runpy.run_module("marketpulse", run_name="__main__")
 
 
-def invoke(root: Path, delay_ms: float, operation: str) -> tuple[dict, bytes]:
+def invoke(root: Path, delay_ms: float, operation: str, revision: str = "") -> tuple[dict, bytes]:
     start = time.perf_counter()
     result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--worker", str(root), str(delay_ms), operation],
+        [sys.executable, str(Path(__file__).resolve()), "--worker", str(root), str(delay_ms), operation, revision],
         capture_output=True,
         check=True,
         timeout=120,
@@ -159,10 +167,11 @@ def invoke(root: Path, delay_ms: float, operation: str) -> tuple[dict, bytes]:
     return {**metrics, "process_ms": elapsed, "stdout_bytes": len(result.stdout)}, result.stdout
 
 
-def validate_snapshot(output: bytes, *, cached: bool = False) -> dict:
+def validate_snapshot(output: bytes, *, cached: bool = False, known: bool = False) -> dict:
     payload = json.loads(output)
     if (
-        len(payload["activity"]) != ROWS
+        len(payload["activity"]) != (0 if known else ROWS)
+        or payload["activity_unchanged"] is not known
         or len(payload["positions"]) != 12
         or payload["warnings"]
         or payload["automation"]["errors"]
@@ -207,7 +216,7 @@ def benchmark(samples: int, delay_ms: float) -> dict:
         seed(baseline)
         # Record a fresh backup and today's snapshot once; routine samples retain those real paths.
         _, output = invoke(baseline, 0, "refresh")
-        validate_snapshot(output)
+        revision = validate_snapshot(output)["ledger_revision"]
         for delay in dict.fromkeys((0.0, delay_ms)):
             measurements: dict[str, list[dict]] = {
                 name: []
@@ -215,6 +224,8 @@ def benchmark(samples: int, delay_ms: float) -> dict:
                     "startup",
                     "refresh",
                     "cached",
+                    "refresh_known",
+                    "cached_known",
                     "edit",
                     "edit_refresh",
                     "edit_cached",
@@ -227,6 +238,8 @@ def benchmark(samples: int, delay_ms: float) -> dict:
                     "startup",
                     "refresh",
                     "cached",
+                    "refresh_known",
+                    "cached_known",
                     "edit_refresh",
                     "edit_cached",
                     "reused_fresh",
@@ -249,9 +262,10 @@ def benchmark(samples: int, delay_ms: float) -> dict:
                             }
                         )
                     else:
-                        measured, output = invoke(work, delay, operation)
+                        measured, output = invoke(work, delay, operation, revision)
                         if operation != "startup":
-                            validate_snapshot(output, cached=operation == "cached")
+                            known = operation.endswith("_known")
+                            validate_snapshot(output, cached=operation.startswith("cached"), known=known)
                         measurements[operation].append(measured)
             report["scenarios"][str(delay)] = {
                 "delay_per_request_ms": delay,
@@ -264,8 +278,8 @@ def benchmark(samples: int, delay_ms: float) -> dict:
 
 
 def main() -> None:
-    if len(sys.argv) == 5 and sys.argv[1] == "--worker":
-        worker(Path(sys.argv[2]).resolve(), float(sys.argv[3]), sys.argv[4])
+    if len(sys.argv) == 6 and sys.argv[1] == "--worker":
+        worker(Path(sys.argv[2]).resolve(), float(sys.argv[3]), *sys.argv[4:])
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=7, help="Measured repetitions per case (default: 7).")

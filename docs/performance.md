@@ -87,11 +87,15 @@ series, watchlist, import, tax report, or app rendering in this workload.
 | `startup` | Fresh Python process running `desktop transaction-status` with an unused UUID. Includes imports, CLI initialization, opening SQLite, backup-age check, and the receipt lookup; no ledger replay or quote request. This is a readiness proxy, not pure interpreter startup. |
 | `refresh` | Fresh process running the real `desktop snapshot` CLI, including full activity, revision hashes, replay, valuation, FX, maintenance, JSON encoding and stdout capture. |
 | `cached` | Fresh process running `desktop snapshot --cached`: the same payload from saved prices, with no request, alert check, snapshot or maintenance. It's what the app shows first at launch. |
+| `refresh_known`, `cached_known` | The same two commands with `--known-revision`, given the ledger's own revision: what the app runs once it holds the activity, which the output then leaves out. |
 | `edit` | Fresh process running `txn edit 2 --price 21`, including chronological replay validation. No quote lookup is needed. |
 | `edit_refresh` | Sum of the edit and the immediately following refresh subprocess times. The edit is verified in the returned activity. These two processes share the edited scratch ledger; other samples start from the original 5,000 rows. Parent scheduling between the processes is excluded. |
 | `edit_cached` | Sum of the edit and the following `desktop snapshot --cached`: what a save in the app waits for before it closes the form. |
 | `reused_fresh` | One `snapshot(tracker, fresh=True)` plus JSON encoding on an already opened Tracker after an untimed snapshot. Measures `body_ms`, excluding worker startup and warm-up. Prices are fetched again; FX may remain in memory. |
 | `reused_cached` | Same boundary, with the normal 15-second process quote cache enabled. Request counts show whether that cache was still usable. |
+
+Each worker runs the CLI as the app's bundled backend does, `python -m marketpulse`, to the end
+of its process. Until 2026-12-22 it called the CLI and then left as Python does by default.
 
 Subprocess times use a monotonic clock from launch to exit. Reused-Tracker times
 exclude stdout printing; their samples also record the whole worker time as
@@ -329,3 +333,57 @@ case ([before](benchmarks/desktop-overhaul-before-linux-x64.json),
 | Edit + saved prices | 271 (249–299) | 260 (233–352) | 286 (255–312) | 278 (244–350) |
 
 These are engine and CLI times on Linux. The Mac app and the terminal app weren't timed.
+
+## Ending sooner, and sending less
+
+Measured 2026-12-22. Much of what was left in a command wasn't its answer. Python freed every
+object and unloaded every module before it ended, a refresh and an edit each read the ledger
+twice, every command loaded modules it didn't use, and the app was sent the whole activity list
+again on each refresh. Now `python -m marketpulse` ends as soon as the output is written and the
+ledger closed, a command reads the ledger once and a purchase only its own security's entries,
+and the app can say which ledger it already has (`--known-revision`). The snapshot also gained
+figures for each security and account, which take about 3 ms on 1,000 entries and 8 ms on 5,000.
+
+Both versions ran on the same 4-vCPU x86_64 Linux sandbox with Python 3.14.6. "Before" is
+`0f9d7f9`, and both were run by this version of the script, without `--known-revision` for the
+older one. Each ran four times with five samples per case, taking turns, so there are 20 samples
+per case. They ran from scratch checkouts, so the commits the reports record exist only there.
+Raw samples: [before](benchmarks/desktop-revamp-before-linux-x64.json) and
+[after](benchmarks/desktop-revamp-after-linux-x64.json). Times are median milliseconds
+(observed min–max).
+
+| Case | Zero delay, before | Zero delay, after | 100 ms/request, before | 100 ms/request, after |
+| --- | ---: | ---: | ---: | ---: |
+| CLI readiness | 103 (89–123) | 71 (62–102) | 109 (84–173) | 74 (59–103) |
+| Refresh | 223 (197–746) | 151 (133–554) | 347 (272–838) | 262 (222–602) |
+| Refresh, activity already held | — | 117 (95–494) | — | 221 (190–413) |
+| Saved prices only | 176 (149–204) | 138 (116–176) | 179 (149–271) | 136 (107–164) |
+| Saved prices only, activity already held | — | 100 (83–137) | — | 103 (75–121) |
+| Edit | 188 (149–526) | 98 (79–297) | 193 (158–416) | 98 (68–253) |
+| Edit + refresh | 402 (343–1003) | 247 (220–904) | 533 (443–799) | 363 (280–649) |
+| Edit + saved prices | 379 (305–589) | 239 (196–438) | 372 (323–621) | 232 (181–378) |
+| Reused Tracker, fresh prices | 107 (87–210) | 64 (49–241) | 208 (182–511) | 163 (148–244) |
+| Reused Tracker, cached prices | 93 (79–132) | 62 (50–104) | 105 (75–140) | 60 (43–83) |
+
+With the activity already held, the output is 70 KB instead of 1.7 MB. That also saves the app
+decoding it, which isn't in these times.
+
+The same comparison was made with the app's bundled Python, started as the app starts it
+(`python3 -I -B -m marketpulse`), on fictional ledgers nearer a real one: a value saved for each
+day of five years, a watchlist, alerts, targets, notes, and assets priced by hand. 15 samples
+per case, taking turns, with prices from a server on the same machine that answers at once
+([raw samples](benchmarks/desktop-revamp-bundle-linux-x64.json)).
+
+| Command | 1,000 entries, before | after | 5,000 entries, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| CLI readiness | 98 (79–173) | 66 (51–82) | 133 (118–153) | 78 (66–112) |
+| `desktop snapshot --cached` | 168 (137–200) | 106 (89–113) | 246 (216–284) | 164 (144–181) |
+| the same, activity already held | — | 93 (82–105) | — | 119 (96–145) |
+| `desktop snapshot --fresh` | 259 (243–319) | 183 (170–207) | 327 (273–401) | 231 (210–292) |
+| the same, activity already held | — | 173 (149–205) | — | 181 (157–215) |
+| `buy` | 181 (134–213) | 91 (79–109) | 239 (193–327) | 100 (84–127) |
+| `txn edit` | 169 (146–237) | 96 (84–115) | 238 (184–294) | 107 (91–124) |
+| `desktop performance` | — | 102 (94–111) | — | 141 (128–151) |
+| `desktop invest` | — | 75 (68–83) | — | 91 (83–97) |
+
+These are engine times on Linux. The Mac app, its decoding and its drawing weren't timed.
