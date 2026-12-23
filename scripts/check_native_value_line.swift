@@ -165,7 +165,7 @@ private func checkAxes() {
         precondition(next.x - one.x >= 55, "Dates \(next.x - one.x) apart for \(count) days at \(width)")
       }
       precondition(count < 12 || dates.count > 1, "\(count) days at \(width): \(dates.count) dates")
-      precondition(dates.allSatisfy { $0.x >= 30 && $0.x <= geometry.plot.maxX - 16 })
+      precondition(dates.allSatisfy { $0.x >= 0 && $0.x <= geometry.plot.maxX - 16 })
     }
   }
   let points = history(397) { 84_000 + 25 * Double($0) }
@@ -173,6 +173,10 @@ private func checkAxes() {
   precondition(year.dates.map { DayNumber.parts($0.day).day }.allSatisfy { $0 == 1 })
   let named = year.dates.filter { $0.kind == .monthAndYear }.map { DayNumber.text($0.day) }
   precondition(named == ["2026-01-01"], "\(named)")
+  // A month that starts at the very edge has its name too.
+  let first = points.lastIndex { $0.date.hasSuffix("-07-01") }!
+  let half = ValueLineGeometry([points], shown: (first - 2)..<397, size: size, block: block)
+  precondition(half.dates.first?.day == points[first].day, "\(half.dates)")
 
   for (low, high) in [(84_000.0, 96_000.0), (0, 1), (-5_000, 7_000), (1_234_567, 1_234_999), (99.5, 99.5), (0, 0)] {
     let line = history(60) { $0 % 2 == 0 ? low : high }

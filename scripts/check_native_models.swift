@@ -351,8 +351,8 @@ private func checkMessages() throws {
     ),
     (
       "off_target", #"{"bucket":"etf","drift":17.6378,"classes":3}"#,
-      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its own.",
-      "3 asset classes are off target. The furthest, ETF, is above its own."
+      "3 asset classes are off target. The furthest, ETF, is 17.6 points above its target.",
+      "3 asset classes are off target. The furthest, ETF, is above its target."
     ),
     ("later", #"{"amount":5}"#, "English 5.00", "Ledger warning details are hidden in privacy mode."),
     ("room_exceeded", "{}", "English 5.00", nil),

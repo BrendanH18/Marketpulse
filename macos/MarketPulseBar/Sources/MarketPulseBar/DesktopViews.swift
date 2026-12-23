@@ -128,8 +128,9 @@ struct PortfolioWindow: View {
       .background(Studio.background)
       .inspector(isPresented: detailsShown) {
         detailsPanel.foregroundStyle(Studio.text).background(Studio.background)
-          // No narrower than its buttons, and than it opens: SwiftUI opens it again at its narrowest.
-          .inspectorColumnWidth(min: 300, ideal: 300, max: 380)
+          // No narrower than its buttons, and than it opens: SwiftUI opens it again at its narrowest. At this
+          // width its edge falls between the search and the buttons after it, which don't move for the panel.
+          .inspectorColumnWidth(min: 294, ideal: 294, max: 380)
       }
       .modifier(WindowTitle(model: model, section: section))
       .toolbar { toolbar }

@@ -235,7 +235,8 @@ design](design.md) explains how the window is laid out.
   account when they're grouped; Today sorts in dollars. The app remembers the sort and the grouping.
   A holding without a price reads "No price" and one without an exchange rate "No exchange rate":
   it's never counted as zero, it stays at the bottom however the table is sorted, and the total says
-  how many aren't counted. A price from the offline cache is marked "cached".
+  how many aren't counted. A price from the offline cache is marked "cached". A choice that leaves rows
+  out is in bold, with **Clear filters** (✕) after it.
 
   **Details:** select a row to see more beside the table, and move with ↑ and ↓. For a security, across
   every account that has it: its value and today's change, where today's price stands between the
@@ -285,10 +286,11 @@ design](design.md) explains how the window is laid out.
   income) and **−** money that left it (buys, withdrawals, fees). Reinvested dividends and transfers move
   shares rather than cash, so they have no sign. A narrower window leaves out the note, and the
   narrowest puts each transaction on two lines. With one account, or filtered to one, its name isn't
-  repeated on every line.
-  - Filter by account, by type and by date (this year, the last 12 months, or any year with an entry),
-    or search by symbol, type, note, account name, or date (as displayed or YYYY-MM-DD). Capital letters
-    and accents make no difference. Click the Date, Type, Symbol or Account header to sort.
+  repeated on every line. Beside the details there's room for the quantity alone: its tooltip has the price.
+  - Filter by account, by type and by date (this year, the last 12 months, or any year with an entry), or
+    search by symbol, type, note, account name, or date (as displayed or YYYY-MM-DD). Capital letters and
+    accents make no difference. **Clear filters** (✕) brings everything back. Click the Date, Type, Symbol
+    or Account header to sort.
   - The line under the table counts what's listed, and adds up the money in and out when it's all in one
     currency. Select several rows with ⇧ or ⌘ to add up only those.
   - Select a transaction for its details: everything recorded about it, and links to its holding and to

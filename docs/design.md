@@ -15,7 +15,8 @@ panel), `ValueLineChart.swift` (the figure on the line), `FormLayout.swift` (for
    in a table is ink with a plus sign. Red means value was lost, so a purchase, a withdrawal or a
    fee in Activity stays ink.
 2. **Green is MarketPulse's own colour, used sparingly:** your line on a chart, the headline change
-   when it's up, the gained part of a bar, and the one prominent button. Never a whole column.
+   when it's up, the gained part of a bar, the bars of your income, and the one prominent button. Never a whole
+   column.
 3. **Rules, not cards.** Sections are separated by space and a hairline. No filled panels, no
    shadows and no borders around content.
 4. **A total is ruled off as in a book:** one darker line above, two below. Only for a row that
@@ -174,6 +175,8 @@ spinner (`InvestPlanner`).
 - A table of any length that has the page to itself is a `LedgerTable`. One short enough to draw whole, on a
   page with other sections, is a `LedgerList`: the same keys, selection colours and context menu, inside the
   page's own scrolling. Its rows can also be put in another order.
+- A `LedgerTable`'s total stays at the bottom, and the last rows shown fade into it while there are more under
+  them: ruled off right under a row, it would read as the total of the rows in sight.
 - What's selected in Holdings, Activity or Accounts has details: on the content's background beside the
   table from 960 points of window, in a sheet over it below that. `DetailsPage` lays them out. A
   `DetailsHeading` has the name and one figure at 28 points; then come `LedgerFact`s, and sections whose
@@ -229,10 +232,10 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   workspace takes only the values it shows, not `payload`: comparing two of those goes through every entry.
 - A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
   redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
-- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to and a
-  `LedgerSearchField`. Another line of controls that has to wrap in a narrow
-  window goes in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
-  which is slow with pickers in it.
+- The controls over a table go in a `FilterBar`, as `FilterMenu`s that read as what they're set to, in semibold
+  when that leaves rows out, and a `LedgerSearchField`. **Clear filters** follows the menus while one does.
+  Another line of controls that has to wrap in a narrow window goes in `SideBySide`. `ViewThatFits` measures
+  every arrangement again with each redraw of the window, which is slow with pickers in it.
 - A menu behind an icon alone, like **More** (…) in a `DetailsFooter`, is an `IconMenu`: it's as high as
   the buttons beside it, which the system's isn't.
 - A report that takes long loads when its workspace opens, and stays on screen while a new one loads

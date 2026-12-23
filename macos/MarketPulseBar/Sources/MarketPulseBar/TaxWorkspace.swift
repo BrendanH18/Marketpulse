@@ -185,6 +185,11 @@ struct TaxWorkspace: View {
     return transfers.count == 1 ? transfers[0] : nil
   }
 
+  /// The order of Accounts, then the types it doesn't have.
+  private func order(_ room: ContributionRoom) -> Int {
+    ContributionRoom.types.firstIndex(of: room.accountType) ?? ContributionRoom.types.count
+  }
+
   private func room(_ tax: TaxPayload, _ page: TaxPage) -> some View {
     LedgerSection(String(localized: "Contribution room")) {
       if tax.room.isEmpty {
@@ -192,7 +197,7 @@ struct TaxWorkspace: View {
           Button("Open Accounts") { model.showWorkspace(.accounts) }
         }
       }
-      ForEach(tax.room) { room in
+      ForEach(tax.room.sorted { order($0) < order($1) }) { room in
         LedgerLine {
           VStack(alignment: .leading, spacing: 3) {
             LedgerLabel(

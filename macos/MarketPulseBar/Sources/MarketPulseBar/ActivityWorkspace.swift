@@ -106,8 +106,8 @@ struct ActivityWorkspace: View {
   @Binding var accountFilter: Int
   let actions: ActivityActions
 
-  /// How a row is laid out: each part of an entry in a column; its type and symbol in one, without the note;
-  /// or, in the narrowest windows, two lines.
+  /// How a row is laid out: each part of an entry in a column; its type and symbol in one, without the price
+  /// and the note; or, in the narrowest windows, two lines.
   private enum Shape { case columns, short, folded }
 
   private var shape: Shape {
@@ -122,15 +122,16 @@ struct ActivityWorkspace: View {
     let room = width - 2 * Studio.margin
     let date = LedgerColumn<ActivityColumn>.text(.date, String(localized: "Date"), width: 84, sorts: .reverse)
     let entry = LedgerColumn<ActivityColumn>.text(.type, String(localized: "Entry"), sorts: .forward)
-    let quantity: [LedgerColumn<ActivityColumn>] =
-      shown.counted ? [.figure(.quantity, String(localized: "Quantity"), width: 112)] : []
+    func quantity(_ width: CGFloat) -> [LedgerColumn<ActivityColumn>] {
+      shown.counted ? [.figure(.quantity, String(localized: "Quantity"), width: width)] : []
+    }
     let amount = LedgerColumn<ActivityColumn>.figure(.amount, String(localized: "Amount"), width: 112)
     func account(_ width: CGFloat?) -> [LedgerColumn<ActivityColumn>] {
       shown.placed ? [.text(.account, String(localized: "Account"), width: width, sorts: .forward)] : []
     }
     switch shape {
     case .folded: return LedgerColumns([date, entry, amount])
-    case .short: return LedgerColumns([date, entry] + account(112) + quantity + [amount])
+    case .short: return LedgerColumns([date, entry] + account(104) + quantity(76) + [amount])
     case .columns:
       // The last one with words takes what the others leave: the note, else the account, else the type.
       let noted = shown.noted && room >= 900
@@ -140,7 +141,7 @@ struct ActivityWorkspace: View {
         .symbol, String(localized: "Symbol"), width: 72, sorts: .forward)
       let note: [LedgerColumn<ActivityColumn>] = noted ? [.text(.note, String(localized: "Note"))] : []
       return LedgerColumns(
-        [date, type, symbol] + quantity + account(noted ? min(200, max(112, room * 0.13)) : nil) + note + [amount])
+        [date, type, symbol] + quantity(128) + account(noted ? min(200, max(112, room * 0.13)) : nil) + note + [amount])
     }
   }
 
@@ -153,17 +154,14 @@ struct ActivityWorkspace: View {
         Spacer(minLength: 0)
       } else {
         let shown = draft.shown(payload, model: model, account: accountFilter)
-        FilterBar {
+        FilterBar(clear: accountFilter != 0 || draft.kind != .all || draft.period != .all ? clear : nil) {
           filters
         } trailing: {
           LedgerSearchField(prompt: String(localized: "Search activity"), text: $draft.search)
         }.padding(.horizontal, Studio.margin).padding(.top, 12).padding(.bottom, 8)
         if shown.rows.isEmpty {
           EmptyLine(String(localized: "No transactions match.")) {
-            Button("Clear filters") {
-              draft.show()
-              accountFilter = 0
-            }
+            Button("Clear filters", action: clear)
           }.padding(.horizontal, Studio.margin)
           Spacer(minLength: 0)
         } else {
@@ -193,6 +191,11 @@ struct ActivityWorkspace: View {
     }
     // Coming back finds the table where it was left.
     .onDisappear { draft.revealed = nil }
+  }
+
+  private func clear() {
+    (draft.search, draft.shownSearch, draft.kind, draft.period) = ("", "", .all, .all)
+    accountFilter = 0
   }
 
   @ViewBuilder private var filters: some View {
@@ -288,7 +291,7 @@ struct ActivityWorkspace: View {
       case .short:
         // A long type is cut short, not the symbol after it.
         HStack(spacing: 4) {
-          LedgerCell(TransactionEntry.label(t.type), spoken: t.title)
+          LedgerCell(TransactionEntry.column(t.type), spoken: t.title)
           if !t.symbol.isEmpty { LedgerCell(t.symbol).layoutPriority(1).accessibilityHidden(true) }
         }.help(t.title)
       case .folded:
@@ -297,7 +300,12 @@ struct ActivityWorkspace: View {
         LedgerCell(t.title, detail: detail).help(detail)
       }
     case .symbol: LedgerCell(t.symbol)
-    case .quantity: LedgerCell(t.shownQuantity(privacy: privacy))
+    case .quantity:
+      if shape == .short {
+        LedgerCell(t.shownQuantity(privacy: privacy, priced: false)).help(t.shownQuantity(privacy: privacy))
+      } else {
+        LedgerCell(t.shownQuantity(privacy: privacy))
+      }
     case .account: LedgerCell(t.accounts(payload), tint: Studio.muted).help(t.accounts(payload))
     case .note: LedgerCell(t.note, tint: Studio.muted).help(t.note)
     case .amount:
@@ -442,6 +450,10 @@ struct ActivityDetails: View {
 
   /// Every decimal recorded.
   private static func exact(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...8))) }
+  private static func exact(_ price: Double, _ currency: String) -> String {
+    // A transfer can have a price without a currency.
+    currency.isEmpty ? exact(price) : price.formatted(.currency(code: currency).precision(.fractionLength(2...8)))
+  }
 
   @ViewBuilder private func facts(_ t: DesktopTransaction) -> some View {
     let privacy = payload.status.privacy
@@ -456,8 +468,8 @@ struct ActivityDetails: View {
     if t.price != 0 && t.type != "VALUATION" {
       // Part of what it cost, so masked with it.
       LedgerFact(
-        name: String(localized: "Price"),
-        value: privacy ? Format.mask : [Self.exact(t.price), t.currency].filter { !$0.isEmpty }.joined(separator: " "))
+        name: t.type == "TRANSFER" ? String(localized: "Market price") : String(localized: "Price"),
+        value: privacy ? Format.mask : Self.exact(t.price, t.currency))
     } else if t.type == "TRANSFER" {
       LedgerFact(name: String(localized: "Market price"), value: String(localized: "Not recorded"))
     }
@@ -506,8 +518,8 @@ extension DesktopTransaction {
     return type == "TRANSFER" ? "\(source) → \(shownTarget)" : source
   }
 
-  /// "12 at 107.54", or a split's "2 for 1".
-  func shownQuantity(privacy: Bool) -> String {
+  /// "12 at 107.54", or "12" alone, or a split's "2 for 1".
+  func shownQuantity(privacy: Bool, priced: Bool = true) -> String {
     if type == "SPLIT" {
       let shares = TransactionEntry.shareCounts(ratio)
       return shares.new.isEmpty ? "—" : String(localized: "\(shares.new) for \(shares.old)")
@@ -515,7 +527,7 @@ extension DesktopTransaction {
     guard quantity != 0 else { return "" }
     if privacy { return Format.mask }
     let shown = Format.units(quantity)
-    return price == 0 ? shown : String(localized: "\(shown) at \(Format.unitPrice(price))")
+    return price == 0 || !priced ? shown : String(localized: "\(shown) at \(Format.unitPrice(price))")
   }
 
   /// `activityAmount` without the quantity, which has a place of its own: empty for what has no value.

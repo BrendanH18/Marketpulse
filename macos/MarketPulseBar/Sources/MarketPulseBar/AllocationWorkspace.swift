@@ -35,8 +35,9 @@ struct AllocationWorkspace: View {
         ClassTable(rows: rows, complete: s.netWorth != nil, base: s.base, width: width - 2 * Studio.margin, show: show)
         VStack(alignment: .leading, spacing: 8) {
           InvestPlanner(
-            classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin, ledger: ledger,
-            values: values, model: model, draft: draft, record: record)
+            classes: rows.map(\.bucket), base: s.base, width: width - 2 * Studio.margin,
+            last: ClassTable.lastColumn(rows, base: s.base), ledger: ledger, values: values, model: model, draft: draft,
+            record: record)
           LedgerNote(
             String(
               localized:
@@ -173,7 +174,7 @@ private struct ClassTable: View {
         .figure(.now, String(localized: "Now"), width: 64),
         .figure(.target, String(localized: "Target"), width: 64),
         .figure(.drift, String(localized: "Off target"), width: 84),
-        .figure(.suggestion, String(localized: "To reach the target"), fitting: rows.map(suggestion)),
+        .figure(.suggestion, String(localized: "To reach the target"), width: Self.lastColumn(rows, base: base)),
       ], in: width, text: 130, dropping: [.value])
     let folded = !columns.contains(.value)
     LedgerSection(String(localized: "Asset class"), columns: columns) {
@@ -188,7 +189,7 @@ private struct ClassTable: View {
               row.target > 0
                 ? LedgerCell(shownPercent(row.target)) : LedgerCell(String(localized: "None"), tint: Studio.muted)
             case .drift: LedgerCell(OffTarget.signed(row.drift))
-            case .suggestion: LedgerCell(suggestion(row))
+            case .suggestion: LedgerCell(Self.suggestion(row, base: base))
             }
           }
         }
@@ -218,10 +219,17 @@ private struct ClassTable: View {
   private func value(_ row: RebalanceRow) -> String { Format.money(row.value, base, privacy: false) }
 
   /// The amount to buy or sell, or nothing once it's within a rounding error.
-  private func suggestion(_ row: RebalanceRow) -> String {
+  private static func suggestion(_ row: RebalanceRow, base: String) -> String {
     if abs(row.delta) < 1 { return String(localized: "On target") }
     let amount = Format.money(abs(row.delta), base, privacy: false, decimals: 0)
     return row.delta > 0 ? String(localized: "Add \(amount)") : String(localized: "Reduce by \(amount)")
+  }
+
+  /// How wide the last column is, here and in the plan: the figures of one are then under the other's.
+  static func lastColumn(_ rows: [RebalanceRow], base: String) -> CGFloat {
+    let title = Studio.width(of: String(localized: "To reach the target"), size: 11, weight: .medium)
+    let texts = rows.map { suggestion($0, base: base) } + [InvestPlanner.buy]
+    return texts.reduce(title) { max($0, Studio.width(of: $1, size: 13)) } + 2
   }
 }
 

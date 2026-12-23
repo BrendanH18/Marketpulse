@@ -127,11 +127,12 @@ struct DetailsFooter<Actions: View>: View {
   var body: some View {
     HStack(spacing: 8) {
       actions
-      Spacer(minLength: 0)
       if let close {
+        Spacer(minLength: 0)
         Button("Done", action: close).keyboardShortcut(.defaultAction).tint(Studio.fill)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 20).padding(.vertical, 12)
     .overlay(alignment: .top) { Hairline(color: Studio.line) }
   }
@@ -238,11 +239,14 @@ struct FilterMenu<Value: Hashable>: View {
   /// What it chooses, for the tooltip and VoiceOver.
   let name: String
   let options: [Option]
+  /// Any choice but the first one leaves rows out, and stands out for it.
+  let narrows: Bool
   @Binding var selection: Value
 
-  init(_ name: String, selection: Binding<Value>, options: [Option]) {
+  init(_ name: String, selection: Binding<Value>, options: [Option], narrows: Bool = true) {
     self.name = name
     self.options = options
+    self.narrows = narrows
     _selection = selection
   }
 
@@ -257,6 +261,7 @@ struct FilterMenu<Value: Hashable>: View {
     } label: {
       HStack(spacing: 4) {
         Text(verbatim: shown).font(Studio.body).foregroundStyle(Studio.text)
+          .fontWeight(narrows && selection != options.first?.id ? .semibold : .regular)
         Image(systemName: "chevron.up.chevron.down").font(Studio.caption).imageScale(.small)
           .foregroundStyle(Studio.muted)
       }.padding(.vertical, 4).contentShape(Rectangle())
@@ -266,7 +271,8 @@ struct FilterMenu<Value: Hashable>: View {
   }
 }
 
-/// A menu behind an icon, as high as the buttons beside it. The system makes one only as high as its icon.
+/// A menu behind an icon, as high as the buttons beside it and of their grey. The system makes one only as high as
+/// its icon.
 struct IconMenu<Items: View>: View {
   let name: String
   let icon: String
@@ -279,7 +285,7 @@ struct IconMenu<Items: View>: View {
       items
     } label: {
       Image(systemName: icon).foregroundStyle(Studio.text).frame(width: 36, height: 24)
-        .background(Studio.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
+        .background(Studio.text.opacity(0.2), in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     .help(about ?? name).accessibilityLabel(name)
@@ -341,12 +347,21 @@ struct SideBySide: Layout {
 /// The controls over a table: what narrows it on the left, the search and the button at the end of the line,
 /// or under them in a narrow window.
 struct FilterBar<Filters: View, Trailing: View>: View {
+  /// Shows every row again. nil while the filters leave none out.
+  let clear: (() -> Void)?
   @ViewBuilder let filters: Filters
   @ViewBuilder let trailing: Trailing
 
   var body: some View {
     SideBySide(gap: 36) {
-      HStack(spacing: 12) { filters }.frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 12) {
+        filters
+        if let clear {
+          Button(action: clear) {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Studio.muted)
+          }.buttonStyle(.plain).help("Clear filters").accessibilityLabel("Clear filters")
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 12) { trailing }
     }
   }

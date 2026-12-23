@@ -51,12 +51,16 @@ struct InvestPlanner: View {
   let base: String
   /// Inside the page's margins.
   let width: CGFloat
+  /// The last column's width, as in the table above.
+  let last: CGFloat
   let ledger: Int
   let values: Int
   /// Not observed: for actions only.
   let model: StatusModel
   @ObservedObject var draft: AllocationDraft
   let record: (TransactionEntry) -> Void
+
+  static var buy: String { String(localized: "Record a purchase…") }
 
   var body: some View {
     LedgerSection(String(localized: "Put new money to work")) {
@@ -84,7 +88,8 @@ struct InvestPlanner: View {
   private var amount: some View {
     HStack(spacing: 6) {
       TextField("Amount to invest", text: $draft.amount, prompt: Text("Amount"))
-        .textFieldStyle(.plain).monospacedDigit().labelsHidden().accessibilityLabel("Amount to invest")
+        .textFieldStyle(.plain).monospacedDigit().multilineTextAlignment(.trailing).labelsHidden()
+        .accessibilityLabel("Amount to invest")
         .onExitCommand { draft.amount = "" }
       Text(verbatim: base).foregroundStyle(Studio.muted).accessibilityHidden(true)
     }
@@ -107,15 +112,15 @@ struct InvestPlanner: View {
 
   @ViewBuilder private func table(_ plan: InvestPlan) -> some View {
     let rows = plan.rows(like: classes)
-    let buy = String(localized: "Record a purchase…")
     let columns = LedgerColumns<Column>(
       [
         .text(.name, String(localized: "Asset class")),
         .figure(.invest, String(localized: "Put in"), fitting: rows.map { money($0.invest) } + [money(plan.amount)]),
         .figure(.now, String(localized: "Now"), width: 64),
         .figure(.after, String(localized: "After"), width: 64),
-        .figure(.target, String(localized: "Target"), width: 64),
-        .figure(.record, "", width: Studio.width(of: buy, size: 13) + 2),
+        // As wide as the column over it.
+        .figure(.target, String(localized: "Target"), width: 84),
+        .figure(.record, "", width: last),
       ], in: width, text: 130, dropping: [.now])
     LedgerHeader(columns).padding(.top, 4)
     ForEach(rows) { row in
@@ -131,8 +136,8 @@ struct InvestPlanner: View {
         case .record:
           // Cash isn't bought.
           if row.invest > 0 && row.bucket != "cash" {
-            Button(buy) { record(TransactionEntry(type: "BUY")) }.linkButton().needsEditing()
-              .accessibilityLabel("\(buy) \(row.localizedLabel)")
+            Button(Self.buy) { record(TransactionEntry(type: "BUY")) }.linkButton().needsEditing()
+              .accessibilityLabel("\(Self.buy) \(row.localizedLabel)")
           }
         }
       }

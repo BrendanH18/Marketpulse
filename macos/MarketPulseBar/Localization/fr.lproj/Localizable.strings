@@ -757,14 +757,14 @@
 "%@ matures tomorrow." = "%@ arrive à échéance demain.";
 "%@ matures on %@, in %lld days." = "%@ arrive à échéance le %@, dans %lld jours.";
 "%@ was last valued on %@." = "La dernière évaluation de %@ date du %@.";
-"%@ is %@ points below its target." = "%@ : %@ points sous la cible.";
-"%@ is %@ points above its target." = "%@ : %@ points au-dessus de la cible.";
-"%@ is below its target." = "%@ : sous la cible.";
-"%@ is above its target." = "%@ : au-dessus de la cible.";
-"%lld asset classes are off target. The furthest, %@, is below its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est sous la sienne.";
-"%lld asset classes are off target. The furthest, %@, is above its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est au-dessus de la sienne.";
-"%lld asset classes are off target. The furthest, %@, is %@ points below its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points sous la sienne.";
-"%lld asset classes are off target. The furthest, %@, is %@ points above its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points au-dessus de la sienne.";
+"%@ is %@ points below its target." = "%@ : %@ points sous la cible.";
+"%@ is %@ points above its target." = "%@ : %@ points au-dessus de la cible.";
+"%@ is below its target." = "%@ : sous la cible.";
+"%@ is above its target." = "%@ : au-dessus de la cible.";
+"%lld asset classes are off target. The furthest, %@, is below its target." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est sous sa cible.";
+"%lld asset classes are off target. The furthest, %@, is above its target." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est au-dessus de sa cible.";
+"%lld asset classes are off target. The furthest, %@, is %@ points below its target." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points sous sa cible.";
+"%lld asset classes are off target. The furthest, %@, is %@ points above its target." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points au-dessus de sa cible.";
 
 /* Performance report notes (PerformanceNote) and investment plan (InvestPlan) */
 "Your time-weighted return appears once MarketPulse has saved enough daily values: %lld of %lld so far." = "Votre rendement pondéré dans le temps s’affichera quand MarketPulse aura enregistré assez de valeurs quotidiennes : %lld sur %lld jusqu’ici.";

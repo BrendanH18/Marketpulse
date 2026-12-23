@@ -148,8 +148,8 @@ struct AttentionItem: Decodable, Identifiable, Hashable {
       let count = args["classes"]?.number.map { Int($0) } ?? 1
       if privacy && count > 1 {
         return drift < 0
-          ? String(localized: "\(count) asset classes are off target. The furthest, \(label), is below its own.")
-          : String(localized: "\(count) asset classes are off target. The furthest, \(label), is above its own.")
+          ? String(localized: "\(count) asset classes are off target. The furthest, \(label), is below its target.")
+          : String(localized: "\(count) asset classes are off target. The furthest, \(label), is above its target.")
       }
       if privacy {
         return drift < 0
@@ -159,10 +159,10 @@ struct AttentionItem: Decodable, Identifiable, Hashable {
         return drift < 0
           ? String(
             localized:
-              "\(count) asset classes are off target. The furthest, \(label), is \(points) points below its own.")
+              "\(count) asset classes are off target. The furthest, \(label), is \(points) points below its target.")
           : String(
             localized:
-              "\(count) asset classes are off target. The furthest, \(label), is \(points) points above its own.")
+              "\(count) asset classes are off target. The furthest, \(label), is \(points) points above its target.")
       }
       return drift < 0
         ? String(localized: "\(label) is \(points) points below its target.")
