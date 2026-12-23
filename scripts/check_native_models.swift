@@ -854,9 +854,10 @@ private func checkTypedEntries(_ data: Data) throws {
   }
   let mine = try accounts([(1, "Everyday", "TFSA"), (2, "Everyday USD", "NONREG"), (3, "Épargne-retraite", "RRSP")])
   let symbols = ["XEQT.TO", "VFV.TO", "BRK-B", "RY.TO", "RY", "ABC.TO", "ABC.V"]
-  /// The fields filled in, in this order: type, quantity, symbol, price, amount, currency, account, date.
-  func parse(_ text: String, _ language: String = "en_CA") -> [String]? {
-    TypedEntry.parse(text, accounts: mine, symbols: symbols, locale: Locale(identifier: language)).map {
+  /// The fields filled in for each way it can be read, in this order: type, quantity, symbol, price, amount,
+  /// currency, account, date.
+  func parse(_ text: String, _ language: String = "en_CA", _ accounts: [DesktopAccount]? = nil) -> [[String]] {
+    TypedEntry.parse(text, accounts: accounts ?? mine, symbols: symbols, locale: Locale(identifier: language)).map {
       [$0.type, $0.quantity, $0.symbol, $0.price, $0.amount, $0.currency, $0.account, $0.date]
     }
   }
@@ -872,22 +873,60 @@ private func checkTypedEntries(_ data: Data) throws {
     ("dividend xeqt 12.34", ["DIVIDEND", "", "XEQT.TO", "", "12.34", "", "", ""]),
     ("withdraw", ["WITHDRAWAL", "", "", "", "", "", "", ""]),
     ("drip 0.5 vfv 140", ["DRIP", "0.5", "VFV.TO", "140", "", "", "", ""]),
+    ("buy 10 120 xeqt", ["BUY", "10", "XEQT.TO", "120", "", "", "", ""]),  // no thousands with a space here
+    ("buy de 10", ["BUY", "10", "DE", "", "", "", "", ""]),
+    ("deposit 500 $", ["DEPOSIT", "", "", "", "500", "", "", ""]),
+    // The app's own words for an entry (`sentence`).
+    ("dividend 50 from xeqt", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "", ""]),
+    ("dividend of 50 from xeqt in everyday", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend xeqt 50 from everyday", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend 50 from everyday xeqt", ["DIVIDEND", "", "XEQT.TO", "", "50", "", "1", ""]),
+    ("dividend of 50", ["DIVIDEND", "", "", "", "50", "", "", ""]),
+    ("dividende de 50", ["DIVIDEND", "", "", "", "50", "", "", ""]),
+    ("interest of 12", ["INTEREST", "", "", "", "12", "", "", ""]),
+    ("fee of 5", ["FEE", "", "", "", "5", "", "", ""]),
+    // Account types have both languages' names in either.
+    ("deposit 500 reer", ["DEPOSIT", "", "", "", "500", "", "3", ""]),
+    ("deposit 500 in celi", ["DEPOSIT", "", "", "", "500", "", "1", ""]),
   ] {
-    precondition(parse(text) == fields, "\(text): \(parse(text) ?? [])")
+    precondition(parse(text) == [fields], "\(text): \(parse(text))")
   }
   for (text, fields) in [
     ("acheter 10 actions de xeqt à 35,10", ["BUY", "10", "XEQT.TO", "35,10", "", "", "", ""]),
     ("Vendre 5 vfv 120,5 dans epargne-retraite", ["SELL", "5", "VFV.TO", "120,5", "", "", "3", ""]),
     ("dépôt 250 le 2026-11-05", ["DEPOSIT", "", "", "", "250", "", "", "2026-11-05"]),
+    ("dépôt 500 $ everyday", ["DEPOSIT", "", "", "", "500", "", "1", ""]),
+    ("dépôt 500$", ["DEPOSIT", "", "", "", "500", "", "", ""]),
+    ("acheter 10 xeqt à 35,10 $", ["BUY", "10", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("dépôt 500 rrsp", ["DEPOSIT", "", "", "", "500", "", "3", ""]),
+    // Thousands are written with a space: joined when what follows can't be another number.
+    ("dépôt 1 000", ["DEPOSIT", "", "", "", "1000", "", "", ""]),
+    ("dépôt 1\u{a0}250\u{202f}000,50 $", ["DEPOSIT", "", "", "", "1250000,50", "", "", ""]),
+    ("acheter 1 000 xeqt", ["BUY", "1000", "XEQT.TO", "", "", "", "", ""]),
+    ("acheter 1 050 xeqt 35,10", ["BUY", "1050", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("vendre 1 250 xeqt à 35,10", ["SELL", "1250", "XEQT.TO", "35,10", "", "", "", ""]),
+    ("vendre 10 xeqt à 1 250 $", ["SELL", "10", "XEQT.TO", "1250", "", "", "", ""]),
+    ("acheter 1250 120 xeqt", ["BUY", "1250", "XEQT.TO", "120", "", "", "", ""]),
   ] {
-    precondition(parse(text, "fr_CA") == fields, "\(text): \(parse(text, "fr_CA") ?? [])")
+    precondition(parse(text, "fr_CA") == [fields], "\(text): \(parse(text, "fr_CA"))")
   }
+  // One entry for each way it can be meant: a number of thousands or a quantity and a price, and either TFSA.
+  let numbers = parse("vendre 1 250 xeqt", "fr_CA")
+  precondition(
+    numbers == [["SELL", "1250", "XEQT.TO", "", "", "", "", ""], ["SELL", "1", "XEQT.TO", "250", "", "", "", ""]],
+    "\(numbers)")
+  precondition(parse("dépôt" + String(repeating: " 111", count: 40), "fr_CA").count <= 1)
+  let twice = try accounts([(1, "At one", "TFSA"), (2, "Elsewhere", "TFSA"), (3, "Savings", "RRSP")])
+  for text in ["deposit 500 in tfsa", "deposit 500 celi"] {
+    precondition(parse(text, "en_CA", twice).map { $0[6] } == ["1", "2"], "\(text): \(parse(text, "en_CA", twice))")
+  }
+  precondition(parse("deposit 500 in savings", "en_CA", twice).map { $0[6] } == ["3"])
   for text in [
     "", "   ", "xeqt", "holdings", "10 xeqt", "split 2 xeqt", "buy 10 xeqt 35 40", "buy 10 xeqt in nowhere",
     "deposit 500 at 5", "deposit 500 lunch", "buy 10 xeqt 35 on 2026-02-30", "buy 10 xeqt at", "buy 10 @ xeqt",
-    "deposit 5 cad usd", "deposit 5 in everyday tfsa",
+    "deposit 5 cad usd", "deposit 5 in everyday tfsa", "deposit 500 from xeqt", "$ 500 deposit",
   ] {
-    precondition(parse(text) == nil, "\(text): \(parse(text) ?? [])")
+    precondition(parse(text).isEmpty, "\(text): \(parse(text))")
   }
 }
 
@@ -1309,11 +1348,15 @@ private func checkPalette(_ data: Data) throws {
     ("interest 3 on 2026-11-05", "Interest of 3 on \(shownDay("2026-11-05", locale: locale))"), ("fee 10", "Fee of 10"),
     ("drip 0.5 xeqt 34", "Reinvest 0.5 XEQT.TO at 34"), ("deposit in \(name)", "Deposit in \(name)"),
   ] {
-    let entry = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
-    precondition(
-      entry?.sentence(accounts: accounts, locale: locale) == sentence, "\(text): \(String(describing: entry))")
+    let entries = TypedEntry.parse(text, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
+    let said = entries.map { $0.sentence(accounts: accounts, locale: locale) }
+    precondition(said == [sentence], "\(text): \(said)")
+    // It can be typed again as it's said.
+    let again = TypedEntry.parse(sentence, accounts: accounts, symbols: ["XEQT.TO", "NVDA"], locale: locale)
+    let readable = ["Buy", "Sell", "Dividend", "Deposit", "Withdraw"].contains { sentence.hasPrefix($0) }
+    precondition(!readable || again.map { $0.sentence(accounts: accounts, locale: locale) } == [sentence], sentence)
   }
-  precondition(TypedEntry.parse("buy", accounts: [], symbols: [])?.sentence(accounts: []) == nil)
+  precondition(TypedEntry.parse("buy", accounts: [], symbols: []).map { $0.sentence(accounts: []) } == [nil])
 }
 
 // MARK: Dates and numbers

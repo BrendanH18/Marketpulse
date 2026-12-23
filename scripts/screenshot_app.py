@@ -391,6 +391,13 @@ STATES = [
     State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
     State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,), usual=1200),
     State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
+    State(  # two entries in French, which can write 1250 that way
+        "palette-numbers",
+        ["workspace Holdings", FIND, 'type "vendre 1 250 xeqt"'],
+        ["key escape"],
+        widths=(1200,),
+        once=True,
+    ),
     State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, usual=1440),
 ]
 # The same on other ledgers (`seed_other`), each in a launch of its own.

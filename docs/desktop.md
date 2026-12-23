@@ -104,8 +104,10 @@ entry, import, export, back up, set targets, hide amounts, open Settings.
 - **Type an entry** and the first row reads it back: `buy 10 xeqt 35.10`, `sell 5 nvda`,
   `deposit 500 in tfsa`, `dividend 12.40 vfv`. Return opens the transaction form with that filled
   in and the rest left blank. Nothing is saved until you save the form. A trade's first number is
-  its quantity and the second its price; the account comes last or after "in". French verbs work
-  too, whichever language the app is in: `acheter 10 xeqt 35,10`, `vendre`, `dépôt`, `retrait`.
+  its quantity and the second its price; the account comes last or after "in". When that can be more than one
+  account, such as either of two TFSAs, there's a row for each. French works too, whichever language the app is
+  in: `acheter 10 xeqt 35,10`, `vendre`, `dépôt 500 celi`, `retrait`. Where your system puts a space between
+  thousands, `1 000` is one number, and `1 250`, which can also be two, gives a row for each reading.
 - **Type a symbol** to go to its details, record a purchase or a sale of it, or create an alert.
 - **Matches** at the start of a word come first, in a row's title before the rest of it, then matches
   inside a word. Letters in order (`hldg` for Holdings) count when nothing else fits. Of equal

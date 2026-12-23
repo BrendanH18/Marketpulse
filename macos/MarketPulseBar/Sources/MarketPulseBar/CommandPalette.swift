@@ -217,9 +217,9 @@ private struct PalettePanel: View {
     // A verb, but with something in it that isn't a symbol, an account or a number.
     let entry =
       model.canEdit
-      && palette.typed.split(separator: " ").first.flatMap {
-        TypedEntry.parse(String($0), accounts: [], symbols: [])
-      } != nil
+      && palette.typed.split(separator: " ").first.map {
+        TypedEntry.parse(String($0), accounts: [], symbols: []).isEmpty
+      } == false
     return VStack(alignment: .leading, spacing: 4) {
       Text(
         entry
