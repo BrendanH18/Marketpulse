@@ -41,7 +41,7 @@ from .ledger import (
     sort_key,
     transaction_currency,
 )
-from .market import MarketData, MarketError, epoch_seconds, positive
+from .market import CachedMarket, MarketData, MarketError, epoch_seconds, positive
 from .models import (
     Account,
     AccountType,
@@ -160,6 +160,12 @@ class Tracker:
         config = config or Config.load()
         store = Store.open_default(backup=backup)
         return cls(store, MarketData(store=store, fallback=make_fallback(config)), config)
+
+    def offline(self) -> Tracker:
+        """This tracker on the prices already saved, so that nothing it does waits for the network."""
+        if self.market.offline:
+            return self
+        return Tracker(self.store, CachedMarket(store=self.store, fallback=self.market.fallback), self.config)
 
     @property
     def base(self) -> str:

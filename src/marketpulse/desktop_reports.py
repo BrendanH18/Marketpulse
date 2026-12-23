@@ -29,7 +29,6 @@ from .analytics import (
 )
 from .db import Snapshot
 from .desktop_portfolio import money, percent, rounded, untracked_deposits
-from .market import CachedMarket
 from .models import FxRates, TxnType
 from .services import LedgerRead, Tracker
 from .valuation import PortfolioView
@@ -44,14 +43,6 @@ STARTS_LATER = {
     LARGE_FLOW: "More money was added or taken out that day than the portfolio was worth.",
     SPLIT: "Values from before a split can't be compared with later ones.",
 }
-
-
-def offline(tracker: Tracker) -> Tracker:
-    """`tracker` on the prices already saved, so nothing it does waits for the network."""
-    if tracker.market.offline:
-        return tracker
-    market = CachedMarket(store=tracker.store, fallback=tracker.market.fallback)
-    return Tracker(tracker.store, market, tracker.config)
 
 
 class Notes:
@@ -70,7 +61,7 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
     The time-weighted figures cover only the latest part of the history that agrees with the ledger
     (`analytics.agreed_since`), and say since when. A figure that can't be worked out is None, and a
     note says why."""
-    tracker = offline(tracker)
+    tracker = tracker.offline()
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
     today = date.today()
@@ -251,7 +242,7 @@ def coverage(saved: list[Snapshot], other_currency: int) -> dict:
 def invest_report(tracker: Tracker, amount: float, *, from_cash: bool = False, demo: bool = False) -> dict:
     """How to divide `amount` over the asset classes to get nearest the targets without selling, for
     `marketpulse desktop invest`. A suggestion: MarketPulse never trades."""
-    view = offline(tracker).valuation(record=False)
+    view = tracker.offline().valuation(record=False)
     return {"version": 1, "demo": demo, **invest_payload(view, tracker.store.targets(), amount, from_cash=from_cash)}
 
 

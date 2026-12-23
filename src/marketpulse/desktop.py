@@ -37,7 +37,7 @@ from .desktop_portfolio import (
 )
 from .files import open_private_text
 from .ledger import LedgerIssue
-from .market import CachedMarket, MarketData, MarketError
+from .market import MarketData, MarketError
 from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
 from .providers import PROVIDERS
 from .services import LedgerRead, Tracker
@@ -76,17 +76,19 @@ def snapshot(tracker: Tracker, *, fresh: bool = False, known_revision: str = "")
     # revisions stale, so nothing shown from the replaced ledger can be edited or deleted.
     generation = tracker.store.restore_id
     cycle = run_cycle(tracker, fresh=fresh, trigger=TRIGGER_APP)
-    # Read again if another process wrote anything while the cycle waited for quotes. What the cycle
-    # itself writes is never an entry or an account.
-    ledger = cycle.ledger
+    # Read again if another process wrote anything while the cycle waited for quotes, and value that:
+    # beside the old holdings, a purchase just made would look sold. What the cycle itself writes is
+    # never an entry or an account.
+    ledger, view = cycle.ledger, cycle.view
     if tracker.store.data_version != ledger.version:
         ledger = tracker.read_ledger()
+        view = tracker.valuation(record=False, ledger=ledger)
     # Alerts were already evaluated by the cycle; report what it fired, as `status --json` does.
     return _payload(
         tracker,
         generation,
         ledger,
-        cycle.view,
+        view,
         cycle.report,
         fired=cycle.report["fired"],
         cached=False,
@@ -100,8 +102,7 @@ def cached_snapshot(tracker: Tracker, *, known_revision: str = "") -> dict:
 
     Reads only: it runs no automation cycle, so it records no snapshot, checks no alert, makes no
     request, and doesn't wait for a refresh that's running. `cached` is true in the payload."""
-    market = CachedMarket(store=tracker.store, fallback=tracker.market.fallback)
-    tracker = Tracker(tracker.store, market, tracker.config)
+    tracker = tracker.offline()
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
     return _payload(

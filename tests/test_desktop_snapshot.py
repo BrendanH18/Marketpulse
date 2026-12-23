@@ -358,24 +358,29 @@ def test_a_known_revision_from_before_a_change_gets_the_rows_again(tracker, stor
     assert after["activity"] == desktop.cached_snapshot(tracker)["activity"]
 
 
-def test_an_entry_saved_by_another_window_during_the_refresh_is_shown(tracker, store, monkeypatch):
+def test_an_entry_saved_by_another_window_during_the_refresh_is_shown(tracker, store, fake, monkeypatch):
     watched_usd_ledger(store)
+    fake.set_quote("SHOP.TO", 90.0, 91.0, "CAD", "Shopify Inc.")
     known = desktop.snapshot(tracker)["ledger_revision"]
-    value, reads = tracker.valuation, []
+    check, reads = tracker.check_alerts, []
     rows = store.transaction_rows
     monkeypatch.setattr(store, "transaction_rows", lambda *a: reads.append(a) or rows(*a))
 
-    def valued_while_another_window_saves(*args, **kwargs):
+    def checked_while_another_window_saves(*args, **kwargs):
         with closing(Store(store.path)) as other:
             other.add_transaction(
-                Transaction(store.accounts()[0].saved_id, TxnType.DEPOSIT, "2025-02-01", amount=5, note="Other window")
+                Transaction(store.accounts()[0].saved_id, TxnType.BUY, "2025-02-01", "SHOP.TO", quantity=2, price=80)
             )
-        return value(*args, **kwargs)
+        return check(*args, **kwargs)
 
     with monkeypatch.context() as during:
-        during.setattr(tracker, "valuation", valued_while_another_window_saves)
+        during.setattr(tracker, "check_alerts", checked_while_another_window_saves)
         payload = desktop.snapshot(tracker, known_revision=known)
-    assert payload["activity"][0]["note"] == "Other window" and len(reads) == 2
+    assert payload["activity"][0]["symbol"] == "SHOP.TO" and len(reads) == 2
+    # Everything is about the same ledger: a purchase beside the holdings from before it would look sold.
+    (bought,) = [s for s in payload["securities"] if s["symbol"] == "SHOP.TO"]
+    assert (bought["held"], bought["quantity"], bought["value"]) == (True, 2.0, 180.0)
+    assert "SHOP.TO" in {p["symbol"] for p in payload["positions"]}
     assert payload["ledger_revision"] == desktop.cached_snapshot(tracker)["ledger_revision"] != known
     # With nobody else writing, what the refresh itself records isn't a reason to read the ledger again.
     reads.clear()
