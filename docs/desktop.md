@@ -189,6 +189,7 @@ design](design.md) explains how the window is laid out.
   puts a class below 0% or above 100%, the bars are left out with a note; the numbers stay. These are suggestions only; MarketPulse never places trades. Targets can't add
   up to more than 100%; saving replaces them all, and clearing every field removes them.
 - **Activity:** search by symbol, transaction type, note, account name, or date (as displayed or YYYY-MM-DD).
+  Capital letters and accents make no difference.
   Filter by type (buys and sells; income; deposits, withdrawals and fees; transfers and
   adjustments), and click the Date, Type, Symbol or Account header to sort. **Clear
   filters** on an empty result also resets the type. In a narrow window the table keeps

@@ -113,17 +113,33 @@ enum AppAppearance: String, CaseIterable, Identifiable {
   }
 }
 
-/// Keep short panels at their natural height and let tall content scroll on smaller displays.
+/// Keep short panels at their natural height and let tall content scroll on smaller displays. Give a
+/// width to the panel, not to its content: scroll bars that always show take their room from the content.
 struct BoundedPanel<Content: View>: View {
   let reservedHeight: CGFloat
   @ViewBuilder let content: Content
 
   var body: some View {
     let available = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
-    let limit = max(220, available - reservedHeight)
-    ViewThatFits(in: .vertical) {
-      content.fixedSize(horizontal: false, vertical: true)
-      ScrollView { content.fixedSize(horizontal: false, vertical: true) }.frame(height: limit)
-    }.frame(maxHeight: limit).fixedSize(horizontal: false, vertical: true)
+    HeightLimit(max(220, available - reservedHeight)) {
+      ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+    }
+  }
+}
+
+/// Its one subview at its natural height, up to a limit. A form redraws with every letter typed in it, so
+/// the content is there once, not once per height it could have.
+private struct HeightLimit: Layout {
+  let limit: CGFloat
+  init(_ limit: CGFloat) { self.limit = limit }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    // A scroll view given no height is as tall as its content.
+    let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+    return CGSize(width: natural.width, height: min(natural.height, limit))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
   }
 }

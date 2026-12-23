@@ -94,7 +94,9 @@ struct PortfolioWindow: View {
   @StateObject private var draft = PortfolioWindowDraft()
   /// The details panel opens with the selection until it's closed, and then stays closed.
   @AppStorage("showsDetails") private var showsDetails = true
-  @ObservedObject var model: StatusModel
+  /// Not observed: it publishes several times per refresh, and this body lays out the whole window. The
+  /// parts that follow it are views of their own, under this one.
+  let model: StatusModel
   /// The narrowest window with room for the details beside a workspace.
   static let wide: CGFloat = 960
 
@@ -106,33 +108,18 @@ struct PortfolioWindow: View {
         .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 240)
     } detail: {
       VStack(spacing: 0) {
-        banners
+        ShellBanners(model: model)
         DetailColumn(metrics: draft.detail) {
-          if let payload = model.desktop {
-            Gate(key: workspaceKey) { workspace(payload) }.equatable()
-          } else if model.loading {
-            ProgressView("Opening your portfolio…")
-          } else {
-            ContentUnavailableView {
-              Label("Couldn’t load your portfolio", systemImage: "chart.xyaxis.line")
-            } description: {
-              Text("Check the error above, then try refreshing your portfolio.")
-            } actions: {
-              Button("Try again") { model.refresh() }
-            }
+          PortfolioPart(model: model, section: section, account: draft.accountFilter, content: workspace) {
+            NoPortfolio(model: model)
           }
         }
       }
       // On the content alone: over the whole window it also coloured the sidebar's selected row.
       .foregroundStyle(Studio.text)
       .background(Studio.background)
-      .inspector(isPresented: detailsShown) {
-        if let payload = model.desktop {
-          details(payload).inspectorColumnWidth(min: 260, ideal: 300, max: 380)
-        }
-      }
-      .navigationTitle(section.title)
-      .navigationSubtitle(model.desktop.map(section.subtitle) ?? "")
+      .inspector(isPresented: detailsShown) { detailsPanel.inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
+      .modifier(WindowTitle(model: model, section: section))
       .toolbar { toolbar }
     }
     // Every workspace lays out in a 560-point detail column: 800 less the widest sidebar.
@@ -163,8 +150,7 @@ struct PortfolioWindow: View {
       case .assetClass: AssetClassSheet(model: model, symbol: draft.assetSymbol)
       case .foreignProperty: ForeignPropertySheet(model: model, symbol: draft.assetSymbol)
       case .targets: TargetsSheet(model: model)
-      case .details:
-        if let payload = model.desktop { DetailsSheet { details(payload) } }
+      case .details: DetailsSheet { detailsPanel }
       case .restoreBackup:
         if let selection = draft.pendingRestore {
           RestoreBackupSheet(model: model, backup: selection.backup, path: selection.path)
@@ -191,34 +177,7 @@ struct PortfolioWindow: View {
           })
       }
     }
-    .onChange(of: model.welcomeRequest, initial: true) { _, _ in presentWelcome() }
-    .onChange(of: model.desktop?.accounts.map(\.id)) { _, ids in
-      // An archived account no longer filters Holdings and Activity.
-      if draft.accountFilter != 0 && ids?.contains(draft.accountFilter) != true { draft.accountFilter = 0 }
-    }
-    .onChange(of: model.workspaceRequest, initial: true) { _, request in
-      guard let request else { return }
-      draft.section = request
-      model.workspaceRequest = nil
-    }
-    .onChange(of: model.transactionRequest, initial: true) { _, requested in
-      guard requested else { return }
-      model.transactionRequest = false
-      if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
-    }
-    .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
-      // A confirmation shown behind a sheet starts its countdown once the sheet has closed.
-      model.holdMessage(.sheet, covered)
-    }
-    .sheet(
-      isPresented: $model.showImport,
-      onDismiss: {
-        model.closeImport()
-        presentWelcome()
-      }
-    ) {
-      ImportSheet(model: model)
-    }
+    .modifier(WindowRequests(model: model, draft: draft, presentWelcome: presentWelcome))
   }
 
   /// Shows a requested welcome, or leaves the request pending until the open sheet closes:
@@ -235,62 +194,9 @@ struct PortfolioWindow: View {
     draft.sheet = .welcome
   }
 
-  @ViewBuilder private var banners: some View {
-    if let error = model.errorMessage {
-      ShellBanner(
-        text: error, icon: "exclamationmark.triangle", tint: Studio.loss,
-        dismiss: model.operationError == nil ? nil : { model.operationError = nil })
-    }
-    if let message = model.message {
-      // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
-      ShellBanner(text: message, icon: "checkmark.circle", dismiss: { model.message = nil })
-        .onHover { model.holdMessage(.pointer, $0) }
-    }
-    if model.showUpdateBanner, let update = model.availableUpdate {
-      ShellBanner(
-        text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
-        actions: [
-          ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
-          ShellBannerAction(
-            String(localized: "Copy Install Command"),
-            help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
-          ) { model.copyInstallCommand() },
-        ],
-        dismissHelp: String(localized: "Hide until the next version"),
-        dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
-    }
-    if let payload = model.desktop {
-      if payload.demo {
-        ShellBanner(
-          text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
-          actions: model.demoOnly
-            ? []
-            : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
-      }
-      if model.showsStaleQuotes {
-        ShellBanner(
-          text: String(localized: "Cached quotes are in use. Values may be out of date."),
-          icon: "wifi.exclamationmark", tint: Studio.caution)
-      }
-      if !payload.warnings.isEmpty {
-        ShellBanner(
-          text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
-          tint: Studio.caution)
-      }
-    }
-  }
-
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     ToolbarItemGroup {
-      let privacy = model.status?.privacy ?? false
-      Button {
-        model.togglePrivacy()
-      } label: {
-        Image(systemName: privacy ? "eye.slash" : "eye")
-      }
-      .help("Toggle privacy mode")
-      .accessibilityLabel(privacy ? String(localized: "Show amounts") : String(localized: "Hide amounts"))
-      .disabled(!model.canEdit)
+      PrivacyButton(model: model, menu: model.menu)
       Button {
         model.refresh()
       } label: {
@@ -300,9 +206,9 @@ struct PortfolioWindow: View {
       .help("Refresh portfolio (⌘R)").accessibilityLabel("Refresh portfolio")
       // Menu bar installs have no File menu, so the window offers the same commands.
       Menu {
-        Button("Import CSV…") { model.chooseImport() }.disabled(!model.canEdit)
-        Button("Export Ledger…") { model.exportLedger() }.disabled(!model.canEdit)
-        Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
+        Button("Import CSV…") { model.chooseImport() }.needsEditing(model.menu)
+        Button("Export Ledger…") { model.exportLedger() }.needsEditing(model.menu)
+        TerminalButton(model: model, menu: model.menu)
         Divider()
         Button("Settings…") { model.showSettingsWindow() }
       } label: {
@@ -317,7 +223,7 @@ struct PortfolioWindow: View {
       } label: {
         Label("Record", systemImage: "plus").labelStyle(.titleAndIcon)
       }
-      .help("Record transaction (⌘N)").accessibilityLabel("Record transaction").disabled(!model.canEdit)
+      .help("Record transaction (⌘N)").accessibilityLabel("Record transaction").needsEditing(model.menu)
     }
     if let selected = draft.hasDetails {
       groupGap
@@ -362,12 +268,16 @@ struct PortfolioWindow: View {
     if draft.wide { showsDetails = true } else { draft.sheet = .details }
   }
 
+  private var detailsPanel: some View {
+    PortfolioPart(model: model, section: section, content: details) { EmptyView() }
+  }
+
   /// What the open workspace says about its selection.
   @ViewBuilder private func details(_ p: DesktopPayload) -> some View {
     switch section {
     case .holdings:
       HoldingDetails(
-        payload: p, draft: draft.holdings, canEdit: model.canEdit,
+        payload: p, menu: model.menu, draft: draft.holdings,
         showSheet: { sheet, symbol in
           draft.assetSymbol = symbol
           draft.sheet = sheet
@@ -378,40 +288,24 @@ struct PortfolioWindow: View {
 
   private var section: Workspace { draft.section ?? .overview }
 
-  /// Everything a workspace shows that isn't its own state, or the model's where it observes that.
-  private struct WorkspaceKey: Equatable, Sendable {
-    let section: Workspace
-    let revision: Int
-    let canEdit: Bool
-    let search: String
-    let account: Int
-  }
-
-  private var workspaceKey: WorkspaceKey {
-    WorkspaceKey(
-      section: section, revision: model.revision, canEdit: model.canEdit,
-      search: section == .activity ? draft.activitySearch : section == .holdings ? draft.holdingsSearch : "",
-      account: draft.accountFilter)
-  }
-
   @ViewBuilder private func workspace(_ p: DesktopPayload) -> some View {
     switch section {
     case .overview:
       OverviewWorkspace(
         payload: p, draft: draft.overview, newAccount: { draft.sheet = .account },
         newTransaction: { draft.sheet = .transaction }, welcome: { draft.sheet = .welcome },
-        show: { draft.section = $0 }, canEdit: model.canEdit)
+        show: { draft.section = $0 })
     case .performance: PerformanceWorkspace(payload: p, draft: draft.performance)
     case .holdings:
       HoldingsWorkspace(
-        payload: p, draft: draft.holdings, accountFilter: $draft.accountFilter, canEdit: model.canEdit,
+        payload: p, menu: model.menu, draft: draft.holdings, accountFilter: $draft.accountFilter,
         showSheet: { sheet, symbol in
           draft.assetSymbol = symbol
           draft.sheet = sheet
         }, openDetails: openDetails)
     case .allocation:
       AllocationWorkspace(
-        payload: p, draft: draft.allocation, canEdit: model.canEdit, setTargets: { draft.sheet = .targets },
+        payload: p, draft: draft.allocation, setTargets: { draft.sheet = .targets },
         showHoldings: { draft.section = .holdings })
     case .watchlist:
       WatchlistWorkspace(
@@ -422,15 +316,14 @@ struct PortfolioWindow: View {
         })
     case .activity:
       ActivityWorkspace(
-        payload: p, model: model, draft: draft.activity, canEdit: model.canEdit,
-        accountFilter: $draft.accountFilter,
+        payload: p, model: model, draft: draft.activity, accountFilter: $draft.accountFilter,
         edit: { t in
           draft.editing = t
           draft.sheet = .editTransaction
         })
     case .accounts:
       AccountsWorkspace(
-        payload: p, draft: draft.accounts, canEdit: model.canEdit, add: { draft.sheet = .account },
+        payload: p, draft: draft.accounts, add: { draft.sheet = .account },
         edit: { account in
           draft.editingAccount = account
           draft.sheet = .editAccount
@@ -472,5 +365,139 @@ private struct DetailsSheet<Content: View>: View {
     }
     .foregroundStyle(Studio.text).background(Studio.background)
     .frame(width: 400, height: 560)
+  }
+}
+
+// MARK: - What follows the model
+
+/// A part of the window made from the portfolio: the open workspace, or its details. It runs each time the
+/// model publishes and only compares keys; `content` is drawn again when what it shows has changed.
+private struct PortfolioPart<Content: View, Missing: View>: View {
+  @ObservedObject var model: StatusModel
+  let section: Workspace
+  /// The account Holdings and Activity are filtered by, or 0.
+  var account = 0
+  @ViewBuilder let content: (DesktopPayload) -> Content
+  /// While there's no portfolio to show.
+  @ViewBuilder let missing: Missing
+
+  /// Everything a workspace shows that isn't its own state. `canEdit` is in the environment instead.
+  private struct Key: Equatable, Sendable {
+    let section: Workspace
+    let versions: [Int]
+    /// Switched before the engine has saved it, so no version covers it.
+    let privacy: Bool
+    let account: Int
+  }
+
+  /// The model's versions of what each workspace shows, so none redraws for what only another does.
+  private var versions: [Int] {
+    switch section {
+    case .performance: [model.ledgerVersion, model.valuesVersion, model.performanceVersion]
+    case .activity: [model.ledgerVersion]
+    case .tax: [model.ledgerVersion, model.taxVersion]
+    case .watchlist: [model.ledgerVersion, model.valuesVersion, model.awaitsWatchlistPrices ? 1 : 0]
+    // Its run list, provider attempts and backups are new with every refresh.
+    case .automation: [model.revision, model.refreshSeconds]
+    default: [model.ledgerVersion, model.valuesVersion]
+    }
+  }
+
+  var body: some View {
+    if let payload = model.desktop {
+      let key = Key(section: section, versions: versions, privacy: payload.status.privacy, account: account)
+      Gate(key: key) { content(payload) }.equatable().environment(\.canEdit, model.canEdit)
+    } else {
+      missing
+    }
+  }
+}
+
+private struct NoPortfolio: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    if model.loading {
+      ProgressView("Opening your portfolio…")
+    } else {
+      ContentUnavailableView {
+        Label("Couldn’t load your portfolio", systemImage: "chart.xyaxis.line")
+      } description: {
+        Text("Check the error above, then try refreshing your portfolio.")
+      } actions: {
+        Button("Try again") { model.refresh() }
+      }
+    }
+  }
+}
+
+private struct WindowTitle: ViewModifier {
+  @ObservedObject var model: StatusModel
+  let section: Workspace
+
+  func body(content: Content) -> some View {
+    content.navigationTitle(section.title).navigationSubtitle(model.desktop.map(section.subtitle) ?? "")
+  }
+}
+
+/// What the rest of the app asks of the window, and the import sheet.
+private struct WindowRequests: ViewModifier {
+  @ObservedObject var model: StatusModel
+  @ObservedObject var draft: PortfolioWindowDraft
+  let presentWelcome: () -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: model.welcomeRequest, initial: true) { _, _ in presentWelcome() }
+      .onChange(of: model.desktop?.accounts.map(\.id)) { _, ids in
+        // An archived account no longer filters Holdings and Activity.
+        if draft.accountFilter != 0 && ids?.contains(draft.accountFilter) != true { draft.accountFilter = 0 }
+      }
+      .onChange(of: model.workspaceRequest, initial: true) { _, request in
+        guard let request else { return }
+        draft.section = request
+        model.workspaceRequest = nil
+      }
+      .onChange(of: model.transactionRequest, initial: true) { _, requested in
+        guard requested else { return }
+        model.transactionRequest = false
+        if draft.sheet == nil && !model.showImport { draft.sheet = .transaction }
+      }
+      .onChange(of: draft.sheet != nil || model.showImport, initial: true) { _, covered in
+        // A confirmation shown behind a sheet starts its countdown once the sheet has closed.
+        model.holdMessage(.sheet, covered)
+      }
+      .sheet(
+        isPresented: $model.showImport,
+        onDismiss: {
+          model.closeImport()
+          presentWelcome()
+        }, content: { ImportSheet(model: model) })
+  }
+}
+
+private struct PrivacyButton: View {
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
+
+  var body: some View {
+    let privacy = menu.values.privacy
+    Button {
+      model.togglePrivacy()
+    } label: {
+      Image(systemName: privacy ? "eye.slash" : "eye")
+    }
+    .help("Toggle privacy mode")
+    .accessibilityLabel(privacy ? String(localized: "Show amounts") : String(localized: "Hide amounts"))
+    .needsEditing(menu)
+  }
+}
+
+private struct TerminalButton: View {
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
+
+  var body: some View {
+    Button("Open in Terminal") { model.openTUI() }.disabled(menu.values.demo)
   }
 }

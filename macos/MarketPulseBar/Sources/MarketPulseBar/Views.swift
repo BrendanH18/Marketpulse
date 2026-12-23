@@ -9,59 +9,62 @@ struct MarketPulseBarApp: App {
     MenuBarExtra {
       PopoverView(model: delegate.model)
     } label: {
-      MenuBarLabel(model: delegate.model)
+      MenuBarLabel(menu: delegate.model.menu)
     }
     .menuBarExtraStyle(.window)
     .commands {
       CommandGroup(after: .appInfo) {
-        UpdateCommands(model: delegate.model)
+        UpdateCommands(model: delegate.model, menu: delegate.model.menu)
       }
       CommandGroup(replacing: .appSettings) {
         Button("Settings…") { delegate.model.showSettingsWindow() }.keyboardShortcut(",")
       }
       CommandGroup(after: .newItem) {
-        LedgerFileCommands(model: delegate.model)
+        LedgerFileCommands(model: delegate.model, menu: delegate.model.menu)
       }
       SidebarCommands()
       CommandMenu("Workspace") {
-        WorkspaceCommands(model: delegate.model)
+        WorkspaceCommands(model: delegate.model, menu: delegate.model.menu)
       }
       CommandGroup(replacing: .help) {
-        HelpCommands(model: delegate.model)
+        HelpCommands(model: delegate.model, menu: delegate.model.menu)
       }
     }
   }
 }
 
 struct MenuBarLabel: View {
-  @ObservedObject var model: StatusModel
+  @ObservedObject var menu: MenuState
 
   var body: some View {
     HStack(spacing: 4) {
       Image(systemName: "waveform.path.ecg")
-      Text(model.menuTitle).monospacedDigit()
+      Text(menu.values.title).monospacedDigit()
     }
   }
 }
 
-/// Menu items that track whether editing is currently possible.
+/// Menu items that track whether editing is currently possible. Like the ones below, they follow only
+/// what the menus show.
 struct LedgerFileCommands: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
 
   var body: some View {
     Button("Open Portfolio") { model.showPortfolio() }.keyboardShortcut("0")
-    Button("Record Transaction…") { model.newTransaction() }.keyboardShortcut("n").disabled(!model.canEdit)
+    Button("Record Transaction…") { model.newTransaction() }.keyboardShortcut("n").disabled(!menu.values.canEdit)
     Divider()
-    Button("Import CSV…") { model.chooseImport() }.keyboardShortcut("i").disabled(!model.canEdit)
-    Button("Export Ledger…") { model.exportLedger() }.keyboardShortcut("e").disabled(!model.canEdit)
+    Button("Import CSV…") { model.chooseImport() }.keyboardShortcut("i").disabled(!menu.values.canEdit)
+    Button("Export Ledger…") { model.exportLedger() }.keyboardShortcut("e").disabled(!menu.values.canEdit)
     Divider()
-    Button("Open in Terminal") { model.openTUI() }.disabled(model.demo)
+    Button("Open in Terminal") { model.openTUI() }.disabled(menu.values.demo)
   }
 }
 
 /// ⌘1 to ⌘9 open the first nine workspaces, in sidebar order, from anywhere in the app.
 struct WorkspaceCommands: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
 
   var body: some View {
     ForEach(Workspace.allCases) { workspace in
@@ -69,44 +72,46 @@ struct WorkspaceCommands: View {
     }
     Divider()
     Button("Refresh") { model.refresh() }.keyboardShortcut("r")
-    Button((model.status?.privacy ?? false) ? String(localized: "Show Amounts") : String(localized: "Hide Amounts")) {
+    Button(menu.values.privacy ? String(localized: "Show Amounts") : String(localized: "Hide Amounts")) {
       model.togglePrivacy()
     }
-    .keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!model.canEdit)
+    .keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!menu.values.canEdit)
   }
 }
 
 /// "Update Available" when the last check found a newer release, and a way to check now.
 struct UpdateCommands: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
 
   var body: some View {
     if StatusModel.updatesSupported {
-      if model.showUpdateBanner, let update = model.availableUpdate {
-        Button("Update Available: MarketPulse \(update.version)…") { model.openReleaseNotes() }
+      if let version = menu.values.update {
+        Button("Update Available: MarketPulse \(version)…") { model.openReleaseNotes() }
         Button("Copy Install Command") { model.copyInstallCommand() }
       }
       Button("Check for Updates…") {
         model.showSettingsWindow(tab: 0)
         model.checkForUpdatesNow()
-      }.disabled(!model.checkForUpdates || model.demo)
+      }.disabled(!menu.values.canCheckForUpdates)
     }
   }
 }
 
 /// The way back to the welcome and the demo after the first run.
 struct HelpCommands: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
+  @ObservedObject var menu: MenuState
 
   var body: some View {
     Button("Welcome to MarketPulse") { model.showWelcome() }
-    if model.demo {
-      Button("Leave the Demo") { model.leaveDemo() }.disabled(model.demoOnly || model.saving)
+    if menu.values.demo {
+      Button("Leave the Demo") { model.leaveDemo() }.disabled(!menu.values.canLeaveDemo)
     } else {
       Button("Explore a Demo Portfolio") {
         model.showPortfolio()
         model.enterDemo()
-      }.disabled(!model.canEnterDemo)
+      }.disabled(!menu.values.canEnterDemo)
     }
   }
 }
@@ -124,7 +129,10 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 0) {
           if let status = model.status {
             let alerts = model.desktop?.alerts ?? []
-            Gate(key: [model.revision, model.showsStaleQuotes ? 1 : 0]) {
+            let shown = [
+              model.ledgerVersion, model.valuesVersion, model.showsStaleQuotes ? 1 : 0, status.privacy ? 1 : 0,
+            ]
+            Gate(key: shown) {
               Dashboard(
                 status: status, palette: p, demo: model.demo, offline: model.showsStaleQuotes, alerts: alerts)
             }.equatable()

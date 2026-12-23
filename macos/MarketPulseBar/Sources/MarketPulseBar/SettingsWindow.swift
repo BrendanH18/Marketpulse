@@ -70,8 +70,9 @@ private struct SettingsPage<Content: View>: View {
         content.disabled(writes && model.demo)
       }
       .formStyle(.grouped)
-      .frame(width: 520)
+      .frame(maxWidth: .infinity)
     }
+    .frame(width: 520)
   }
 }
 

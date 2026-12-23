@@ -8,7 +8,6 @@ struct AccountsWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
   @ObservedObject var draft: AccountsDraft
-  let canEdit: Bool
   let add: () -> Void
   let edit: (DesktopAccount) -> Void
   let setRoom: (String) -> Void
@@ -46,7 +45,7 @@ struct AccountsWorkspace: View {
             .linkButton().help("Archived accounts are listed in Settings › Data, to unarchive them")
           }
           Spacer()
-          Button("Add account", systemImage: "plus", action: add).disabled(!canEdit)
+          Button("Add account", systemImage: "plus", action: add).needsEditing()
         }
         accounts(privacy: privacy)
       }
@@ -55,7 +54,7 @@ struct AccountsWorkspace: View {
           let room = payload.room.first { $0.accountType == type }
           roomRow(type, room, privacy: privacy) {
             Button(room == nil ? String(localized: "Set…") : String(localized: "Update…")) { setRoom(type) }
-              .disabled(!canEdit).controlSize(.small)
+              .needsEditing().controlSize(.small)
               .accessibilityLabel(
                 room == nil
                   ? String(localized: "Set \(DesktopAccount.typeLabel(type)) room")
@@ -95,13 +94,11 @@ struct AccountsWorkspace: View {
           case .share: LedgerCell(netWorthShare(row).map { privacy ? Format.mask : $0 } ?? "—")
           case .value: LedgerCell(Format.money(row?.value ?? 0, base, privacy: privacy))
           case .edit:
-            Button("Edit…") { edit(a) }.disabled(!canEdit).controlSize(.small).accessibilityLabel("Edit \(a.name)")
+            Button("Edit…") { edit(a) }.needsEditing().controlSize(.small).accessibilityLabel("Edit \(a.name)")
           }
         }
         .contentShape(Rectangle())
-        .contextMenu {
-          Button("Edit Account…") { edit(a) }.disabled(!canEdit)
-        }
+        .modifier(AccountMenu { edit(a) })
       }
       if !payload.accounts.isEmpty {
         LedgerTotalRow(columns) { column in
@@ -153,6 +150,18 @@ struct AccountsWorkspace: View {
       payload.status.accounts.allSatisfy({ (-0.05...100.05).contains($0.weight) })
     else { return nil }
     return shownPercent(row.weight)
+  }
+}
+
+/// Reads `canEdit` itself: a menu takes what's disabled in it from the view it's attached to.
+private struct AccountMenu: ViewModifier {
+  @Environment(\.canEdit) private var canEdit
+  let edit: () -> Void
+
+  init(edit: @escaping () -> Void) { self.edit = edit }
+
+  func body(content: Content) -> some View {
+    content.contextMenu { Button("Edit Account…", action: edit).disabled(!canEdit) }
   }
 }
 

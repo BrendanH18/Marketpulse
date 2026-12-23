@@ -674,6 +674,10 @@
 "Imported %lld entries. A safety backup was created first." = "%lld opérations importées. Une sauvegarde de sécurité a d’abord été créée.";
 "Unsupported tax report version. Reinstall the app." = "Version du rapport fiscal non prise en charge. Réinstallez l’application.";
 "Unexpected tax report (%@). Update MarketPulse and reinstall the app." = "Rapport fiscal inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
+"Unsupported performance report version. Reinstall the app." = "Version du rapport de rendement non prise en charge. Réinstallez l’application.";
+"Unexpected performance report (%@). Update MarketPulse and reinstall the app." = "Rapport de rendement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
+"Unsupported investment plan version. Reinstall the app." = "Version du plan de placement non prise en charge. Réinstallez l’application.";
+"Unexpected investment plan (%@). Update MarketPulse and reinstall the app." = "Plan de placement inattendu (%@). Mettez MarketPulse à jour et réinstallez l’application.";
 "Ledger exported" = "Registre exporté";
 "Couldn't open the terminal app: %@" = "Impossible d’ouvrir l’app de terminal : %@";
 "it didn't answer within 2 minutes." = "elle n’a pas répondu en 2 minutes.";
@@ -811,6 +815,42 @@
 "Excluded from totals: %@ cash (%@, archived)" = "Exclu des totaux : espèces de %@ (%@, archivé)";
 "Excluded from totals: %@ cash (%@)" = "Exclu des totaux : espèces de %@ (%@)";
 "Archived account %@ still holds investments or cash. They're left out of your totals, and daily snapshots are paused. Move or sell them, or unarchive the account." = "Le compte archivé %@ détient encore des placements ou des espèces. Ils sont exclus de vos totaux, et les instantanés quotidiens sont suspendus. Transférez-les ou vendez-les, ou désarchivez le compte.";
+
+/* What needs attention (AttentionItem) */
+"Your %@ contributions are over your room." = "Vos cotisations %@ dépassent vos droits.";
+"Your %@ contributions are %@ over your room." = "Vos cotisations %@ dépassent vos droits de %@.";
+"Your price alert for %@ has triggered." = "Votre alerte de cours pour %@ s’est déclenchée.";
+"%@ is overdrawn." = "%@ est à découvert.";
+"%@ is overdrawn by %@." = "%@ est à découvert de %@.";
+"%@ matured on %@." = "%@ est arrivé à échéance le %@.";
+"%@ matures tomorrow." = "%@ arrive à échéance demain.";
+"%@ matures on %@, in %lld days." = "%@ arrive à échéance le %@, dans %lld jours.";
+"%@ was last valued on %@." = "La dernière évaluation de %@ date du %@.";
+"%@ is %@ points below its target." = "%@ : %@ points sous la cible.";
+"%@ is %@ points above its target." = "%@ : %@ points au-dessus de la cible.";
+"%lld asset classes are off target. The furthest, %@, is %@ points below its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points sous la sienne.";
+"%lld asset classes are off target. The furthest, %@, is %@ points above its own." = "%lld catégories d’actif s’écartent de leur cible. La plus éloignée, %@, est à %@ points au-dessus de la sienne.";
+
+/* Performance report notes (PerformanceNote) and investment plan (InvestPlan) */
+"Your time-weighted return appears once MarketPulse has saved enough daily values: %lld of %lld so far." = "Votre rendement pondéré dans le temps s’affichera quand MarketPulse aura enregistré assez de valeurs quotidiennes : %lld sur %lld jusqu’ici.";
+"Your time-weighted return needs %lld days of saved values that match your ledger." = "Votre rendement pondéré dans le temps demande %lld jours de valeurs enregistrées qui correspondent à votre registre.";
+"Your money-weighted return appears %lld days after your first entry." = "Votre rendement pondéré en dollars s’affichera %lld jours après votre première opération.";
+"There's no exchange rate for %@, so your returns can't be worked out." = "Il n’y a pas de taux de change pour %@, donc vos rendements ne peuvent pas être calculés.";
+"1 holding has no price, so your money-weighted return can't be worked out." = "1 position n’a pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"%lld holdings have no price, so your money-weighted return can't be worked out." = "%lld positions n’ont pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"Deposits or withdrawals are recorded in %@, but the cash there isn't tracked. Turn on cash tracking, or delete them, to see your money-weighted return." = "Des dépôts ou des retraits sont inscrits dans %@, mais les espèces n’y sont pas suivies. Activez le suivi du solde en espèces, ou supprimez ces opérations, pour voir votre rendement pondéré en dollars.";
+"Daily values aren't being saved, because archived account %@ still holds investments or cash." = "Les valeurs quotidiennes ne sont plus enregistrées, car le compte archivé %@ détient encore des placements ou des espèces.";
+"Time-weighted returns start on %@." = "Les rendements pondérés dans le temps commencent le %@.";
+"Time-weighted returns start on %@: the values saved before then don't match the deposits and withdrawals in your ledger." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date ne correspondent pas aux dépôts et retraits de votre registre.";
+"Time-weighted returns start on %@: the values saved before then are in another currency." = "Les rendements pondérés dans le temps commencent le %@ : les valeurs enregistrées avant cette date sont dans une autre devise.";
+"Time-weighted returns start on %@, when more money was added or taken out than the portfolio was worth." = "Les rendements pondérés dans le temps commencent le %@, jour où les sommes ajoutées ou retirées ont dépassé la valeur du portefeuille.";
+"Time-weighted returns start on %@: a stock split makes the values saved before then unreliable." = "Les rendements pondérés dans le temps commencent le %@ : un fractionnement d’actions fausse les valeurs enregistrées avant cette date.";
+"Deposits or withdrawals are recorded in an archived account that doesn't track its cash, so your money-weighted return can't be worked out." = "Des dépôts ou des retraits sont inscrits dans un compte archivé dont les espèces ne sont pas suivies, donc votre rendement pondéré en dollars ne peut pas être calculé.";
+"That's more than your cash." = "C’est plus que votre solde en espèces.";
+"You have %@ in cash. Enter an amount up to that." = "Vous avez %@ en espèces. Saisissez un montant égal ou inférieur.";
+"Enter an amount above zero." = "Saisissez un montant supérieur à zéro.";
+"Set allocation targets first." = "Fixez d’abord des cibles de répartition.";
+"Your portfolio's value has to be above zero." = "La valeur de votre portefeuille doit être supérieure à zéro.";
 
 /* Ledger and tax issues (EngineMessage.issue) */
 "Sell of %@ %@ exceeds %@ held" = "La vente de %@ %@ dépasse les %@ détenus";

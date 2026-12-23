@@ -1242,8 +1242,9 @@ private struct SheetLayout<Content: View>: View {
           ).textSelection(.enabled)
         }
         content
-      }.padding(Studio.margin).frame(width: 520).foregroundStyle(Studio.text)
+      }.padding(Studio.margin).frame(maxWidth: .infinity).foregroundStyle(Studio.text)
     }
+    .frame(width: 520)
     .background(Studio.background)
     .interactiveDismissDisabled(model.saving)
     .onAppear { model.operationError = nil }

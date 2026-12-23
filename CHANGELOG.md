@@ -13,9 +13,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cards, figures in columns under their headers, and totals ruled off. The sidebar puts your
   portfolio first and its records under it, says when prices were updated and when the
   portfolio was backed up, and can be hidden. ⌘1 to ⌘9 follow its new order.
-- Select a holding in the Mac app to see its details beside the table, or over it in a narrow
-  window. Holdings are grouped by account with a subtotal for each, or shown as one list.
+- Holdings in the Mac app are grouped by account with a subtotal for each, or shown as one list,
+  with each holding's share of net worth and a total. Select one to see its details beside the
+  table, or over it in a narrow window.
+- Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
+  your choice. Activity filters by type: buys and sells, income, deposits, withdrawals and fees,
+  or transfers and adjustments.
 - A **Performance** workspace in the Mac app, for now with the gain on cost.
+- Point at the Mac app's charts for details: the value chart shows a day's date and value,
+  and the income chart a month's amount. Above the value chart, the change in net worth over
+  the chosen range (deposits and withdrawals included, so it isn't a return). Income adds the
+  12-month total and monthly average, with the current month drawn lighter as month to date.
+- Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
+  the contribution room used against the room available, and each account's share of net
+  worth.
+- The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
+  last run failed or any price or exchange rate came from the offline cache.
+- Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
+  XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
+  price alert forms suggest symbols you hold, watch or have traded as you type, without going
+  online.
 - Set a transfer's market price in the Mac app: **Edit…** on a transfer in Activity, or
   on a transfer an excluded sale lists in Tax, changes its price, the price's currency
   and the FX rate, in English and French. Its accounts, symbol, quantity, date and note
@@ -25,8 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the portfolio window closed, and **Workspace › Refresh** (⌘R) joins the menu.
 - The Mac app's Watchlist lists a symbol as soon as you add it, and keeps listing one no
   price was found for, so a mistyped symbol can be removed.
-- `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
-  requests, alert checks, snapshots or daily backup. The desktop JSON gains a `cached` field.
 - `marketpulse allocation --invest AMOUNT` shows how to divide new money over your asset
   classes to get nearest your targets without selling, and `--from-cash` does it for cash you
   already hold.
@@ -34,71 +49,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value came from and returns by month and year. The time-weighted return covers only the part
   of the saved history that agrees with your ledger, and says since when. `desktop invest`
   prints the `--invest` plan.
+- `marketpulse desktop snapshot --cached` prints the desktop JSON from saved prices only: no
+  requests, alert checks, snapshots or daily backup. `--known-revision REVISION` leaves out the
+  activity a program already has.
 - The desktop JSON gains what each security has earned (`securities`, `income_other`), cash by
-  account, money added and taken out by day (`flows`), what needs attention, and each
-  account's and holding's gain, cost and change today. `desktop snapshot --known-revision
-  REVISION` leaves out the activity a program already has.
-- Point at the Mac app's charts for details: the value chart shows a day's date and value,
-  and the income chart a month's amount. Above the
-  value chart, the change in net worth over the chosen range (deposits and withdrawals
-  included, so it isn't a return). Income adds the 12-month total and monthly average, with
-  the current month drawn lighter as month to date.
-- Sort Holdings and Activity in the Mac app by clicking a column header; Holdings remembers
-  your choice. Holdings gains each position's share of net worth and a row totalling
-  the value and gain of the positions shown. Activity filters by type: buys and sells,
-  income, deposits, withdrawals and fees, or transfers and adjustments.
-- Record transaction in the Mac app says what it will save, with the total, such as "Buy 10
-  XEQT.TO at 42.00 CAD + 9.99 fee = 429.99 CAD in Everyday TFSA", and the transaction and
-  price alert forms suggest symbols you hold, watch or have traded as you type, without going
-  online.
-- Allocation in the Mac app compares your mix with your targets in two bars, and Accounts shows
-  the contribution room used against the room available, and each account's share of net
-  worth.
-- The Mac app's sidebar counts triggered alerts on Watchlist, and marks Automation when its
-  last run failed or any price or exchange rate came from the offline cache.
+  account, money added and taken out by day (`flows`), what needs attention, and each account's
+  and holding's gain, cost and change today. A `cached` field says when its prices are saved
+  ones.
 
 ### Changed
 
 - The Mac app no longer waits for the network. It opens on your portfolio with the prices it
   already has and refreshes them in the background, and a form closes as soon as its entry is
-  saved. Amounts hide the moment you ask. Charts, tables and search do much less work on
-  each redraw.
-- Simpler menus in the Mac app. The sidebar is just the workspaces; import,
-  export, the terminal and Settings moved to a **…** menu in the toolbar. The menu bar popover
-  is narrower and unboxed, lists an alert only once it has triggered, and keeps the terminal,
-  Settings and Quit in its own **…** menu.
+  saved. Amounts hide the moment you ask.
+- The Mac app does much less work while it runs. A refresh that finds nothing new redraws no
+  chart or table, entries already on screen aren't read again, and searching Activity keeps up
+  with your typing in a ledger of thousands of entries. The search ignores accents: "epargne"
+  finds "Épargne".
 - The Mac app's engine reads the ledger once per command and stops as soon as it has answered.
   With 5,000 transactions a save takes about half as long, and showing the portfolio about a
   third less.
-- The demo portfolio's history now follows its transactions and prices.
-- Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
-  together, instead of up to four in turn.
-- The tax report, the year-end plan and CSV imports do much less work on long ledgers,
-  above all ones with many losses.
-- A refresh during an outage gives up sooner and shows the saved prices.
-- Commands start with less work, and long tables such as `activity --all` and `realized`
-  take far less work to print. Their output is unchanged.
+- Simpler menus in the Mac app. The sidebar is just the workspaces; import, export, the terminal
+  and Settings moved to a **…** menu in the toolbar. The menu bar popover is narrower and
+  unboxed, lists an alert only once it has triggered, and keeps the terminal, Settings and Quit
+  in its own **…** menu.
 - The Mac app's portfolio window can be made narrower, down to 800 points wide (from 980):
   sections and filter bars rearrange instead of clipping, and Tax's tables show each
   row's amounts under the security's name. In a narrow window Holdings and Activity show
   fewer columns, so value and amount stay in sight: Holdings leaves the gain on cost to a
-  holding's details, and Activity puts the account and note under
-  the entry and the FX rate under the amount. Income's month labels name the year only at
-  January.
+  holding's details, and Activity puts the account and note under the entry and the FX rate
+  under the amount. Income's month labels name the year only at January.
 - The Mac app's watchlist is a compact list with a right-click menu, whose **Create Alert…**
-  fills in the symbol. Every notice above a
-  workspace has the same look, and long ones wrap.
+  fills in the symbol. Every notice above a workspace has the same look, and long ones wrap.
 - Confirmations in the Mac app, such as "Transaction recorded", close by themselves after a
   few seconds and are read out by VoiceOver; errors stay until you close them.
 - The Mac app's forms open with the cursor in the first field you need, and the price alert
   and account forms say what's missing before you can save.
-- The terminal app opens on your saved ledger and prices straight away, then refreshes in the
-  background. Filtering, refreshing and saving no longer rebuild the whole activity list, and
-  a refresh keeps your scroll position, selected holding and open chart.
 - The Mac app refreshes shortly after the Mac wakes. When a command takes too long, it says
   so, and after a save that timed out it reloads the ledger and asks you to check whether the
   change was saved. It also says why a terminal couldn't be opened or a privacy change couldn't
   be saved, and Import and Export open the portfolio window so you see the result.
+- The terminal app opens on your saved ledger and prices straight away, then refreshes in the
+  background. Filtering, refreshing and saving no longer rebuild the whole activity list, and
+  a refresh keeps your scroll position, selected holding and open chart.
+- Refreshes make one quote request for holdings, exchange rates, the watchlist and alerts
+  together, instead of up to four in turn.
+- A refresh during an outage gives up sooner and shows the saved prices.
+- The tax report, the year-end plan and CSV imports do much less work on long ledgers,
+  above all ones with many losses.
+- Commands start with less work, and long tables such as `activity --all` and `realized`
+  take far less work to print. Their output is unchanged.
+- The demo portfolio's history now follows its transactions and prices.
 
 ### Fixed
 

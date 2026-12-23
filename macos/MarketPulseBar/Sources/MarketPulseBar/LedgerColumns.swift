@@ -236,12 +236,6 @@ struct LedgerTotalRow<ID: Hashable, Cell: View>: View {
   }
 }
 
-/// Which column a table is sorted by, and which way.
-struct LedgerSort<ID: Hashable>: Equatable {
-  var column: ID
-  var order: SortOrder
-}
-
 /// The columns' names over their rows. A section's title can stand in for the first one's.
 struct LedgerHeader<ID: Hashable>: View {
   let columns: LedgerColumns<ID>

@@ -89,3 +89,53 @@ struct ShellBanner: View {
     }
   }
 }
+
+/// The notices above the workspace.
+struct ShellBanners: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    if let error = model.errorMessage {
+      ShellBanner(
+        text: error, icon: "exclamationmark.triangle", tint: Studio.loss,
+        dismiss: model.operationError == nil ? nil : { model.operationError = nil })
+    }
+    if let message = model.message {
+      // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
+      ShellBanner(text: message, icon: "checkmark.circle", dismiss: { model.message = nil })
+        .onHover { model.holdMessage(.pointer, $0) }
+    }
+    if model.showUpdateBanner, let update = model.availableUpdate {
+      ShellBanner(
+        text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
+        actions: [
+          ShellBannerAction(String(localized: "Release Notes")) { model.openReleaseNotes() },
+          ShellBannerAction(
+            String(localized: "Copy Install Command"),
+            help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
+          ) { model.copyInstallCommand() },
+        ],
+        dismissHelp: String(localized: "Hide until the next version"),
+        dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
+    }
+    if let payload = model.desktop {
+      if payload.demo {
+        ShellBanner(
+          text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
+          actions: model.demoOnly
+            ? []
+            : [ShellBannerAction(String(localized: "Leave demo"), disabled: model.saving) { model.leaveDemo() }])
+      }
+      if model.showsStaleQuotes {
+        ShellBanner(
+          text: String(localized: "Cached quotes are in use. Values may be out of date."),
+          icon: "wifi.exclamationmark", tint: Studio.caution)
+      }
+      if !payload.warnings.isEmpty {
+        ShellBanner(
+          text: payload.localizedWarnings.joined(separator: " · "), icon: "exclamationmark.circle",
+          tint: Studio.caution)
+      }
+    }
+  }
+}

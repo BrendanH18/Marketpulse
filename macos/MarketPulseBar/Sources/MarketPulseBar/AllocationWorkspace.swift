@@ -9,7 +9,6 @@ struct AllocationWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
   @ObservedObject var draft: AllocationDraft
-  let canEdit: Bool
   let setTargets: () -> Void
   let showHoldings: () -> Void
   private var s: StatusPayload { payload.status }
@@ -25,7 +24,7 @@ struct AllocationWorkspace: View {
             localized:
               "Give each asset class a target percentage, and MarketPulse shows how far your portfolio is from it.")
         ) {
-          Button("Set targets…", action: setTargets).prominentButton().disabled(!canEdit)
+          Button("Set targets…", action: setTargets).prominentButton().needsEditing()
         }
       } else {
         if !s.privacy && barsFit { bars }
@@ -51,7 +50,7 @@ struct AllocationWorkspace: View {
         } trailing: {
           HStack(spacing: 12) {
             Text("Allocated: \(shownPercent(payload.targets?.map(\.weight).reduce(0, +) ?? 0))")
-            Button("Change targets…", action: setTargets).foregroundStyle(Studio.text).disabled(!canEdit)
+            Button("Change targets…", action: setTargets).foregroundStyle(Studio.text).needsEditing()
           }
         }
       }

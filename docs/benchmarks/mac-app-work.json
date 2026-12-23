@@ -1,0 +1,513 @@
+{
+ "schema_version": 1,
+ "source": {
+  "before": "24d1617",
+  "after": "the commit that added this file"
+ },
+ "run": {
+  "date": "2026-12-22",
+  "url": "https://github.com/BrendanH18/Marketpulse/actions/runs/51203487660"
+ },
+ "model_code": {
+  "environment": "Swift 6.2 -O, Linux x86_64, 4 vCPU, Boat sandbox",
+  "each_value": "median of 11 samples in one run; runs alternate",
+  "runs": {
+   "before": [
+    {
+     "5k snapshot, first (ms)": 71.003,
+     "5k snapshot, each refresh (ms)": 71.022,
+     "5k search, first letter (ms)": 13.539,
+     "5k search b (ms)": 5.732,
+     "5k search bench03 (ms)": 6.691,
+     "5k search zzz (ms)": 6.953,
+     "5k text of 78 tax rows (ms)": 2.68,
+     "20k snapshot, first (ms)": 265.709,
+     "20k snapshot, each refresh (ms)": 292.147,
+     "20k search, first letter (ms)": 52.801,
+     "20k search b (ms)": 26.574,
+     "20k search bench03 (ms)": 35.994,
+     "20k search zzz (ms)": 32.53,
+     "20k text of 292 tax rows (ms)": 10.557,
+     "editable(10) (us)": 29.894,
+     "editable(1234.5678) (us)": 79.37,
+     "BridgeDate.parse (us)": 92.616
+    },
+    {
+     "5k snapshot, first (ms)": 75.212,
+     "5k snapshot, each refresh (ms)": 81.786,
+     "5k search, first letter (ms)": 13.384,
+     "5k search b (ms)": 6.149,
+     "5k search bench03 (ms)": 7.216,
+     "5k search zzz (ms)": 7.358,
+     "5k text of 78 tax rows (ms)": 2.738,
+     "20k snapshot, first (ms)": 285.719,
+     "20k snapshot, each refresh (ms)": 273.23,
+     "20k search, first letter (ms)": 47.725,
+     "20k search b (ms)": 24.282,
+     "20k search bench03 (ms)": 27.838,
+     "20k search zzz (ms)": 27.403,
+     "20k text of 292 tax rows (ms)": 10.199,
+     "editable(10) (us)": 27.957,
+     "editable(1234.5678) (us)": 74.369,
+     "BridgeDate.parse (us)": 64.48
+    },
+    {
+     "5k snapshot, first (ms)": 69.635,
+     "5k snapshot, each refresh (ms)": 70.384,
+     "5k search, first letter (ms)": 13.368,
+     "5k search b (ms)": 6.142,
+     "5k search bench03 (ms)": 7.024,
+     "5k search zzz (ms)": 6.969,
+     "5k text of 78 tax rows (ms)": 3.024,
+     "20k snapshot, first (ms)": 277.033,
+     "20k snapshot, each refresh (ms)": 291.935,
+     "20k search, first letter (ms)": 52.207,
+     "20k search b (ms)": 31.691,
+     "20k search bench03 (ms)": 44.179,
+     "20k search zzz (ms)": 39.107,
+     "20k text of 292 tax rows (ms)": 15.726,
+     "editable(10) (us)": 35.805,
+     "editable(1234.5678) (us)": 81.995,
+     "BridgeDate.parse (us)": 69.505
+    },
+    {
+     "5k snapshot, first (ms)": 76.672,
+     "5k snapshot, each refresh (ms)": 97.276,
+     "5k search, first letter (ms)": 14.862,
+     "5k search b (ms)": 7.232,
+     "5k search bench03 (ms)": 7.536,
+     "5k search zzz (ms)": 7.152,
+     "5k text of 78 tax rows (ms)": 2.85,
+     "20k snapshot, first (ms)": 310.692,
+     "20k snapshot, each refresh (ms)": 327.478,
+     "20k search, first letter (ms)": 59.729,
+     "20k search b (ms)": 29.051,
+     "20k search bench03 (ms)": 36.155,
+     "20k search zzz (ms)": 32.261,
+     "20k text of 292 tax rows (ms)": 11.699,
+     "editable(10) (us)": 34.397,
+     "editable(1234.5678) (us)": 89.673,
+     "BridgeDate.parse (us)": 73.977
+    },
+    {
+     "5k snapshot, first (ms)": 80.163,
+     "5k snapshot, each refresh (ms)": 75.275,
+     "5k search, first letter (ms)": 14.041,
+     "5k search b (ms)": 6.212,
+     "5k search bench03 (ms)": 7.13,
+     "5k search zzz (ms)": 6.88,
+     "5k text of 78 tax rows (ms)": 2.748,
+     "20k snapshot, first (ms)": 294.293,
+     "20k snapshot, each refresh (ms)": 309.082,
+     "20k search, first letter (ms)": 51.95,
+     "20k search b (ms)": 27.552,
+     "20k search bench03 (ms)": 34.769,
+     "20k search zzz (ms)": 30.253,
+     "20k text of 292 tax rows (ms)": 14.929,
+     "editable(10) (us)": 28.843,
+     "editable(1234.5678) (us)": 79.713,
+     "BridgeDate.parse (us)": 71.548
+    }
+   ],
+   "after": [
+    {
+     "5k snapshot, first (ms)": 86.568,
+     "5k snapshot, each refresh (ms)": 12.047,
+     "5k snapshot, each refresh, entries left out (ms)": 5.901,
+     "5k search, first letter (ms)": 13.257,
+     "5k search b (ms)": 0.269,
+     "5k search bench03 (ms)": 0.084,
+     "5k search zzz (ms)": 0.107,
+     "5k text of 78 tax rows (ms)": 0.776,
+     "20k snapshot, first (ms)": 340.114,
+     "20k snapshot, each refresh (ms)": 32.104,
+     "20k snapshot, each refresh, entries left out (ms)": 5.47,
+     "20k search, first letter (ms)": 26.699,
+     "20k search b (ms)": 0.776,
+     "20k search bench03 (ms)": 0.231,
+     "20k search zzz (ms)": 0.219,
+     "20k text of 292 tax rows (ms)": 2.915,
+     "editable(10) (us)": 2.75,
+     "editable(1234.5678) (us)": 58.837,
+     "BridgeDate.parse (us)": 1.317
+    },
+    {
+     "5k snapshot, first (ms)": 76.546,
+     "5k snapshot, each refresh (ms)": 11.428,
+     "5k snapshot, each refresh, entries left out (ms)": 5.132,
+     "5k search, first letter (ms)": 7.947,
+     "5k search b (ms)": 0.171,
+     "5k search bench03 (ms)": 0.049,
+     "5k search zzz (ms)": 0.05,
+     "5k text of 78 tax rows (ms)": 0.699,
+     "20k snapshot, first (ms)": 311.408,
+     "20k snapshot, each refresh (ms)": 31.317,
+     "20k snapshot, each refresh, entries left out (ms)": 5.159,
+     "20k search, first letter (ms)": 24.882,
+     "20k search b (ms)": 0.726,
+     "20k search bench03 (ms)": 0.211,
+     "20k search zzz (ms)": 0.212,
+     "20k text of 292 tax rows (ms)": 2.691,
+     "editable(10) (us)": 2.589,
+     "editable(1234.5678) (us)": 53.555,
+     "BridgeDate.parse (us)": 1.307
+    },
+    {
+     "5k snapshot, first (ms)": 88.263,
+     "5k snapshot, each refresh (ms)": 14.225,
+     "5k snapshot, each refresh, entries left out (ms)": 7.254,
+     "5k search, first letter (ms)": 10.484,
+     "5k search b (ms)": 0.181,
+     "5k search bench03 (ms)": 0.052,
+     "5k search zzz (ms)": 0.053,
+     "5k text of 78 tax rows (ms)": 0.721,
+     "20k snapshot, first (ms)": 326.464,
+     "20k snapshot, each refresh (ms)": 33.372,
+     "20k snapshot, each refresh, entries left out (ms)": 5.686,
+     "20k search, first letter (ms)": 26.47,
+     "20k search b (ms)": 0.763,
+     "20k search bench03 (ms)": 0.238,
+     "20k search zzz (ms)": 0.359,
+     "20k text of 292 tax rows (ms)": 4.456,
+     "editable(10) (us)": 4.245,
+     "editable(1234.5678) (us)": 80.859,
+     "BridgeDate.parse (us)": 1.347
+    },
+    {
+     "5k snapshot, first (ms)": 85.87,
+     "5k snapshot, each refresh (ms)": 12.727,
+     "5k snapshot, each refresh, entries left out (ms)": 5.679,
+     "5k search, first letter (ms)": 10.138,
+     "5k search b (ms)": 0.187,
+     "5k search bench03 (ms)": 0.071,
+     "5k search zzz (ms)": 0.096,
+     "5k text of 78 tax rows (ms)": 0.741,
+     "20k snapshot, first (ms)": 316.178,
+     "20k snapshot, each refresh (ms)": 40.43,
+     "20k snapshot, each refresh, entries left out (ms)": 5.33,
+     "20k search, first letter (ms)": 31.189,
+     "20k search b (ms)": 0.766,
+     "20k search bench03 (ms)": 0.214,
+     "20k search zzz (ms)": 0.218,
+     "20k text of 292 tax rows (ms)": 2.747,
+     "editable(10) (us)": 2.572,
+     "editable(1234.5678) (us)": 56.158,
+     "BridgeDate.parse (us)": 1.297
+    },
+    {
+     "5k snapshot, first (ms)": 87.667,
+     "5k snapshot, each refresh (ms)": 14.247,
+     "5k snapshot, each refresh, entries left out (ms)": 6.913,
+     "5k search, first letter (ms)": 8.486,
+     "5k search b (ms)": 0.179,
+     "5k search bench03 (ms)": 0.052,
+     "5k search zzz (ms)": 0.074,
+     "5k text of 78 tax rows (ms)": 0.919,
+     "20k snapshot, first (ms)": 342.552,
+     "20k snapshot, each refresh (ms)": 30.777,
+     "20k snapshot, each refresh, entries left out (ms)": 5.323,
+     "20k search, first letter (ms)": 24.477,
+     "20k search b (ms)": 0.756,
+     "20k search bench03 (ms)": 0.208,
+     "20k search zzz (ms)": 0.205,
+     "20k text of 292 tax rows (ms)": 2.658,
+     "editable(10) (us)": 2.589,
+     "editable(1234.5678) (us)": 54.839,
+     "BridgeDate.parse (us)": 1.34
+    }
+   ]
+  }
+ },
+ "window": {
+  "environment": "Swift -O, macos-26 GitHub runner, arm64, 5,000 fictional entries, a 1,024 x 680 point window",
+  "each_value": "median processor time of the main thread over 5 to 7 samples in one run; runs alternate",
+  "runs": {
+   "before": [
+    {
+     "overview": {
+      "same_payload_ms": 39.8,
+      "refresh_ms": 62.0,
+      "switch_ms": 10.4
+     },
+     "holdings": {
+      "same_payload_ms": 68.7,
+      "refresh_ms": 212.8,
+      "switch_ms": 433.2
+     },
+     "allocation": {
+      "same_payload_ms": 32.0,
+      "refresh_ms": 56.6,
+      "switch_ms": 97.2
+     },
+     "activity": {
+      "same_payload_ms": 144.8,
+      "refresh_ms": 240.2,
+      "switch_ms": 470.4
+     },
+     "accounts": {
+      "same_payload_ms": 15.3,
+      "refresh_ms": 45.3,
+      "switch_ms": 132.5
+     },
+     "watchlist": {
+      "same_payload_ms": 29.1,
+      "refresh_ms": 74.8,
+      "switch_ms": 133.0
+     },
+     "income": {
+      "same_payload_ms": 25.3,
+      "refresh_ms": 41.2,
+      "switch_ms": 59.3
+     },
+     "tax": {
+      "same_payload_ms": 93.8,
+      "refresh_ms": 284.2,
+      "switch_ms": 512.8
+     },
+     "automation": {
+      "same_payload_ms": 31.7,
+      "refresh_ms": 99.8,
+      "switch_ms": 189.2
+     }
+    },
+    {
+     "overview": {
+      "same_payload_ms": 47.3,
+      "refresh_ms": 70.9,
+      "switch_ms": 12.0
+     },
+     "holdings": {
+      "same_payload_ms": 58.3,
+      "refresh_ms": 135.8,
+      "switch_ms": 479.1
+     },
+     "allocation": {
+      "same_payload_ms": 19.0,
+      "refresh_ms": 46.5,
+      "switch_ms": 67.8
+     },
+     "activity": {
+      "same_payload_ms": 82.2,
+      "refresh_ms": 175.5,
+      "switch_ms": 329.3
+     },
+     "accounts": {
+      "same_payload_ms": 11.0,
+      "refresh_ms": 40.0,
+      "switch_ms": 75.3
+     },
+     "watchlist": {
+      "same_payload_ms": 15.3,
+      "refresh_ms": 59.1,
+      "switch_ms": 84.4
+     },
+     "income": {
+      "same_payload_ms": 14.3,
+      "refresh_ms": 44.9,
+      "switch_ms": 37.9
+     },
+     "tax": {
+      "same_payload_ms": 81.3,
+      "refresh_ms": 202.8,
+      "switch_ms": 364.4
+     },
+     "automation": {
+      "same_payload_ms": 20.7,
+      "refresh_ms": 79.4,
+      "switch_ms": 113.8
+     }
+    },
+    {
+     "overview": {
+      "same_payload_ms": 34.1,
+      "refresh_ms": 63.7,
+      "switch_ms": 14.2
+     },
+     "holdings": {
+      "same_payload_ms": 59.2,
+      "refresh_ms": 131.6,
+      "switch_ms": 339.6
+     },
+     "allocation": {
+      "same_payload_ms": 17.5,
+      "refresh_ms": 44.4,
+      "switch_ms": 59.8
+     },
+     "activity": {
+      "same_payload_ms": 90.7,
+      "refresh_ms": 183.7,
+      "switch_ms": 316.7
+     },
+     "accounts": {
+      "same_payload_ms": 10.3,
+      "refresh_ms": 27.4,
+      "switch_ms": 76.8
+     },
+     "watchlist": {
+      "same_payload_ms": 22.8,
+      "refresh_ms": 55.7,
+      "switch_ms": 88.8
+     },
+     "income": {
+      "same_payload_ms": 13.6,
+      "refresh_ms": 32.7,
+      "switch_ms": 47.4
+     },
+     "tax": {
+      "same_payload_ms": 73.0,
+      "refresh_ms": 191.0,
+      "switch_ms": 267.4
+     },
+     "automation": {
+      "same_payload_ms": 25.4,
+      "refresh_ms": 76.5,
+      "switch_ms": 118.8
+     }
+    }
+   ],
+   "after": [
+    {
+     "overview": {
+      "same_payload_ms": 6.7,
+      "refresh_ms": 15.4,
+      "switch_ms": 15.7
+     },
+     "holdings": {
+      "same_payload_ms": 6.7,
+      "refresh_ms": 19.3,
+      "switch_ms": 275.6
+     },
+     "allocation": {
+      "same_payload_ms": 5.9,
+      "refresh_ms": 18.7,
+      "switch_ms": 65.8
+     },
+     "activity": {
+      "same_payload_ms": 6.3,
+      "refresh_ms": 15.8,
+      "switch_ms": 230.6
+     },
+     "accounts": {
+      "same_payload_ms": 5.7,
+      "refresh_ms": 18.3,
+      "switch_ms": 88.7
+     },
+     "watchlist": {
+      "same_payload_ms": 5.3,
+      "refresh_ms": 18.1,
+      "switch_ms": 103.3
+     },
+     "income": {
+      "same_payload_ms": 5.2,
+      "refresh_ms": 19.4,
+      "switch_ms": 43.0
+     },
+     "tax": {
+      "same_payload_ms": 7.5,
+      "refresh_ms": 20.2,
+      "switch_ms": 263.9
+     },
+     "automation": {
+      "same_payload_ms": 11.2,
+      "refresh_ms": 32.3,
+      "switch_ms": 110.5
+     }
+    },
+    {
+     "overview": {
+      "same_payload_ms": 5.5,
+      "refresh_ms": 17.3,
+      "switch_ms": 15.0
+     },
+     "holdings": {
+      "same_payload_ms": 6.4,
+      "refresh_ms": 20.1,
+      "switch_ms": 231.3
+     },
+     "allocation": {
+      "same_payload_ms": 5.3,
+      "refresh_ms": 18.3,
+      "switch_ms": 58.7
+     },
+     "activity": {
+      "same_payload_ms": 7.0,
+      "refresh_ms": 22.6,
+      "switch_ms": 209.5
+     },
+     "accounts": {
+      "same_payload_ms": 8.5,
+      "refresh_ms": 15.3,
+      "switch_ms": 92.4
+     },
+     "watchlist": {
+      "same_payload_ms": 6.7,
+      "refresh_ms": 18.7,
+      "switch_ms": 98.8
+     },
+     "income": {
+      "same_payload_ms": 8.1,
+      "refresh_ms": 20.6,
+      "switch_ms": 42.9
+     },
+     "tax": {
+      "same_payload_ms": 5.8,
+      "refresh_ms": 20.7,
+      "switch_ms": 263.9
+     },
+     "automation": {
+      "same_payload_ms": 10.6,
+      "refresh_ms": 35.3,
+      "switch_ms": 109.5
+     }
+    },
+    {
+     "overview": {
+      "same_payload_ms": 5.5,
+      "refresh_ms": 18.2,
+      "switch_ms": 10.2
+     },
+     "holdings": {
+      "same_payload_ms": 6.6,
+      "refresh_ms": 21.9,
+      "switch_ms": 239.5
+     },
+     "allocation": {
+      "same_payload_ms": 7.2,
+      "refresh_ms": 20.7,
+      "switch_ms": 59.5
+     },
+     "activity": {
+      "same_payload_ms": 6.4,
+      "refresh_ms": 24.2,
+      "switch_ms": 242.1
+     },
+     "accounts": {
+      "same_payload_ms": 5.4,
+      "refresh_ms": 18.5,
+      "switch_ms": 76.2
+     },
+     "watchlist": {
+      "same_payload_ms": 7.6,
+      "refresh_ms": 17.4,
+      "switch_ms": 142.3
+     },
+     "income": {
+      "same_payload_ms": 5.6,
+      "refresh_ms": 20.5,
+      "switch_ms": 47.1
+     },
+     "tax": {
+      "same_payload_ms": 6.7,
+      "refresh_ms": 23.1,
+      "switch_ms": 318.3
+     },
+     "automation": {
+      "same_payload_ms": 17.7,
+      "refresh_ms": 36.3,
+      "switch_ms": 117.8
+     }
+    }
+   ]
+  }
+ }
+}

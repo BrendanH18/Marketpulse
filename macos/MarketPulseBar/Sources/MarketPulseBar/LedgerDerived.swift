@@ -1,0 +1,289 @@
+import Foundation
+
+// What the workspaces work out from a payload, without a view, so scripts/check_native_bridge.swift can
+// check it. Each goes through its rows once: ask once per payload, not once per row or per pointer move.
+
+/// The holdings that moved the portfolio most today, in money, and what everything else adds up to.
+struct Movers: Equatable {
+  /// Largest move first, up or down.
+  let rows: [DesktopSecurity]
+  /// The rest of the day's change, so the rows and this add up to it: smaller moves, exchange rates,
+  /// interest, and rounding. nil when the day's change is unknown.
+  let others: Double?
+
+  /// `total` is the portfolio's change today, which the list adds up to. Leaves out prices from the
+  /// offline cache, and anything without a market price: neither moved today.
+  init(_ securities: [DesktopSecurity], total: Double?, limit: Int) {
+    let moved = securities.filter { $0.held && $0.kind == "market" && !$0.stale && ($0.dayChange ?? 0) != 0 }
+    let ranked = moved.sorted {
+      let (a, b) = (abs($0.dayChange ?? 0), abs($1.dayChange ?? 0))
+      return a == b ? $0.symbol < $1.symbol : a > b
+    }
+    rows = Array(ranked.prefix(limit))
+    let shown = rows.reduce(0) { $0 + ($1.dayChange ?? 0) }
+    others = total.map { cents($0 - shown) }
+  }
+}
+
+/// The sum of some rows of the Holdings table, in the base currency.
+struct HoldingsTotal: Equatable {
+  var value = 0.0
+  var book = 0.0
+  var gain = 0.0
+  /// nil when no row has a change today.
+  var dayChange: Double?
+  /// Percent of net worth.
+  var weight = 0.0
+  /// Rows without a value, such as a holding without a price: left out of the sums.
+  var unvalued = 0
+
+  mutating func add(_ position: DesktopPosition) {
+    guard let value = position.value else {
+      unvalued += 1
+      return
+    }
+    self.value += value
+    book += position.book ?? 0
+    gain += position.gain ?? 0
+    weight += position.weight
+    if let change = position.dayChange { dayChange = (dayChange ?? 0) + change }
+  }
+
+  /// Cash has a value and a share, but no gain. `netWorth` gives its share.
+  mutating func add(_ cash: DesktopCash, netWorth: Double?) {
+    guard let value = cash.value else {
+      unvalued += 1
+      return
+    }
+    self.value += value
+    if let netWorth, netWorth > 0 { weight += value / netWorth * 100 }
+  }
+}
+
+/// One account's rows in the Holdings table: what it holds, its cash, and their total.
+struct AccountHoldings: Identifiable {
+  var id: Int { account.id }
+  let account: DesktopAccount
+  let positions: [DesktopPosition]
+  let cash: [DesktopCash]
+  let total: HoldingsTotal
+
+  /// In the accounts' order, without those that have no row. `positions` keep the order they come in, so
+  /// filter and sort them first. `cash` is every balance to show: none under a search for a symbol.
+  static func grouped(
+    _ positions: [DesktopPosition], cash: [DesktopCash], accounts: [DesktopAccount], netWorth: Double?
+  ) -> [AccountHoldings] {
+    let held = Dictionary(grouping: positions, by: \.accountId)
+    // An account that tracks cash has a row of zero for a currency it has spent.
+    let balances = Dictionary(grouping: cash.filter { $0.amount != 0 }, by: \.accountId)
+    return accounts.compactMap { account in
+      let (positions, cash) = (held[account.id] ?? [], balances[account.id] ?? [])
+      guard !positions.isEmpty || !cash.isEmpty else { return nil }
+      var total = HoldingsTotal()
+      for position in positions { total.add(position) }
+      for balance in cash { total.add(balance, netWorth: netWorth) }
+      return AccountHoldings(account: account, positions: positions, cash: cash, total: total)
+    }
+  }
+}
+
+/// What was recorded on one day.
+struct LedgerDay: Identifiable {
+  /// How the value chart marks a day: money that moved or a trade stands taller than income.
+  enum Kind {
+    case activity, income
+  }
+
+  var id: String { date }
+  let date: String
+  /// Latest recorded first, as in Activity.
+  let entries: [DesktopTransaction]
+  var kind: Kind { entries.allSatisfy { ActivityKind.of($0.type) == .income } ? .income : .activity }
+}
+
+extension [DesktopTransaction] {
+  /// One symbol's entries, in the same order.
+  func of(symbol: String) -> [DesktopTransaction] { filter { $0.symbol == symbol } }
+
+  /// The entries with these ids. For a few of them: one pass, whatever the ledger's length.
+  func withIDs(_ ids: Set<Int>) -> [Int: DesktopTransaction] {
+    guard !ids.isEmpty else { return [:] }
+    return Dictionary(filter { ids.contains($0.id) }.map { ($0.id, $0) }) { first, _ in first }
+  }
+
+  /// The days with an entry from `first` to `last`, both included, oldest first.
+  func byDay(from first: String, through last: String) -> [LedgerDay] {
+    // ISO days compare as text, and the same day's entries keep their order.
+    Dictionary(grouping: filter { first <= $0.date && $0.date <= last }, by: \.date)
+      .map { LedgerDay(date: $0.key, entries: $0.value) }
+      .sorted { $0.date < $1.date }
+  }
+}
+
+extension [LedgerFlow] {
+  /// The net money added between two saved values: after the day of `first`, whose value already has that
+  /// day's, through the day of `last`.
+  func added(after first: String, through last: String) -> Double {
+    cents(reduce(0) { first < $1.date && $1.date <= last ? $0 + $1.value : $0 })
+  }
+}
+
+/// Rounded as the engine rounds money, so sums of cents don't end in 0.30000000000000004.
+private func cents(_ value: Double) -> Double {
+  let rounded = (value * 100).rounded() / 100
+  return rounded == 0 ? 0 : rounded  // never "-$0.00"
+}
+
+/// An entry typed as a sentence: "buy 10 xeqt 35.10", "deposit 500 in tfsa", "vendre 5 vfv à 120,50".
+struct TypedEntry {
+  /// The transaction form filled in with what was typed. A field that wasn't typed stays blank, and a
+  /// word that can't be placed gives nil: it never guesses. The form checks the rest.
+  ///
+  /// A trade's first number is its quantity and the second its price, as in the CLI; "at" or "@" marks a
+  /// price. The account comes after "in", or last. `symbols` are the ones the user has: "xeqt" is
+  /// XEQT.TO when that's the only one it can be.
+  static func parse(
+    _ text: String, accounts: [DesktopAccount], symbols: [String], locale: Locale = .current
+  ) -> TransactionEntry? {
+    var words = text.split(whereSeparator: \.isWhitespace).map(String.init)[...]
+    guard let verb = words.popFirst(), let type = types[plain(verb)] else { return nil }
+    var typed = TypedEntry(accounts: accounts, symbols: symbols, locale: locale)
+    typed.entry.type = type
+    while let word = words.popFirst() {
+      guard typed.place(word, before: &words) else { return nil }
+    }
+    return typed.finished()
+  }
+
+  private let accounts: [DesktopAccount]
+  private let symbols: [String]
+  private let locale: Locale
+  private var entry = TransactionEntry()
+  /// The numbers typed so far, without a price marked as one.
+  private var numbers: [String] = []
+
+  private init(accounts: [DesktopAccount], symbols: [String], locale: Locale) {
+    self.accounts = accounts
+    self.symbols = symbols
+    self.locale = locale
+  }
+
+  private var priced: Bool { entry.trade || entry.type == "DRIP" }
+  private var needsSymbol: Bool { entry.needsSymbol && entry.symbol.isEmpty }
+
+  /// Puts `word` in its field, with the ones after it that belong to it. False when it has none.
+  private mutating func place(_ word: String, before rest: inout ArraySlice<String>) -> Bool {
+    let lower = word.lowercased()
+    if word.hasPrefix("@") || ["at", "à"].contains(lower) {
+      let price = word.count > 1 && word.hasPrefix("@") ? String(word.dropFirst()) : rest.popFirst()
+      guard priced, entry.price.isEmpty, let number = price.flatMap(number) else { return false }
+      entry.price = number
+      return true
+    }
+    if ["in", "into", "from", "dans"].contains(lower) {
+      return place(account: rest, after: &rest)
+    }
+    if ["on", "le"].contains(lower), let date = rest.first, LedgerDate.date(date) != nil {
+      return true
+    }
+    if LedgerDate.date(word) != nil {
+      guard entry.date.isEmpty else { return false }
+      entry.date = word
+      return true
+    }
+    if let number = number(word) {
+      numbers.append(number)
+      return true
+    }
+    if needsSymbol {
+      // "10 shares of XEQT", "10 actions de XEQT". DE is also a symbol, so "de" only before another one.
+      if ["shares", "units", "actions", "parts"].contains(lower) { return true }
+      if ["of", "de"].contains(lower), let next = rest.first, isSymbol(next) { return true }
+      guard isSymbol(word) else { return false }
+      entry.symbol = symbol(word)
+      return true
+    }
+    let currency = (!numbers.isEmpty || !entry.price.isEmpty) && Self.currencies.contains(word.uppercased())
+    var after = rest
+    let account = place(account: ([word] + rest)[...], after: &after)
+    // An account named "USD": there's no telling which one is meant.
+    if account && currency { return false }
+    if account {
+      rest = after
+      return true
+    }
+    guard currency, entry.currency.isEmpty else { return false }
+    entry.currency = word.uppercased()
+    return true
+  }
+
+  /// The one account the first of `words` name, by its name or else its type.
+  private mutating func place(account words: ArraySlice<String>, after rest: inout ArraySlice<String>) -> Bool {
+    let typed = words.map(Self.plain)
+    func length(_ name: String) -> Int? {
+      let name = Self.plain(name).split(whereSeparator: \.isWhitespace).map(String.init)
+      return !name.isEmpty && typed.starts(with: name) ? name.count : nil
+    }
+    var found = accounts.compactMap { account in length(account.name).map { (account, $0) } }
+    if found.isEmpty {
+      found = accounts.compactMap { account in
+        (length(account.type) ?? length(DesktopAccount.typeLabel(account.type))).map { (account, $0) }
+      }
+    }
+    // The longest name wins: "TFSA USD" over "TFSA".
+    let longest = found.map(\.1).max()
+    found.removeAll { $0.1 != longest }
+    guard entry.account.isEmpty, found.count == 1 else { return false }
+    entry.account = String(found[0].0.id)
+    rest = words.dropFirst(found[0].1)
+    return true
+  }
+
+  private func finished() -> TransactionEntry? {
+    var (entry, numbers) = (entry, numbers)
+    if priced && numbers.count == 2 && entry.price.isEmpty { entry.price = numbers.removeLast() }
+    guard numbers.count <= 1 else { return nil }
+    if priced { entry.quantity = numbers.first ?? "" } else { entry.amount = numbers.first ?? "" }
+    return entry
+  }
+
+  /// `word` as typed, without a dollar sign, when it reads as a number.
+  private func number(_ word: String) -> String? {
+    let text = word.trimmingCharacters(in: ["$"])
+    guard let first = text.first, first.isNumber || first == "." || first == ",",
+      NumberInput.parse(text, locale: locale) != nil
+    else { return nil }
+    return text
+  }
+
+  private func isSymbol(_ word: String) -> Bool {
+    let characters = word.lowercased()
+    return characters.allSatisfy { "abcdefghijklmnopqrstuvwxyz0123456789.-^=".contains($0) }
+      && characters.contains(where: \.isLetter) && !["at", "in", "into", "from", "dans"].contains(characters)
+  }
+
+  private func symbol(_ word: String) -> String {
+    let code = word.uppercased()
+    if symbols.contains(code) { return code }
+    let listings = symbols.filter { $0.hasPrefix(code + ".") }
+    return listings.count == 1 ? listings[0] : code
+  }
+
+  /// In English and French, whichever language the app is in, without accents.
+  private static let types = [
+    "buy": "BUY", "bought": "BUY", "acheter": "BUY", "achat": "BUY",
+    "sell": "SELL", "sold": "SELL", "vendre": "SELL", "vente": "SELL",
+    "deposit": "DEPOSIT", "deposer": "DEPOSIT", "depot": "DEPOSIT",
+    "withdraw": "WITHDRAWAL", "withdrawal": "WITHDRAWAL", "retirer": "WITHDRAWAL", "retrait": "WITHDRAWAL",
+    "dividend": "DIVIDEND", "dividende": "DIVIDEND",
+    "interest": "INTEREST", "interet": "INTEREST", "interets": "INTEREST",
+    "fee": "FEE", "fees": "FEE", "frais": "FEE",
+    "drip": "DRIP",
+  ]
+  private static let currencies = Set(Locale.commonISOCurrencyCodes)
+
+  /// Lower case, without accents.
+  private static func plain(_ word: String) -> String {
+    word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+  }
+}

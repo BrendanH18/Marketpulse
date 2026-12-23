@@ -1,5 +1,11 @@
 import Foundation
 
+/// Which column a table is sorted by, and which way.
+struct LedgerSort<ID: Hashable>: Equatable {
+  var column: ID
+  var order: SortOrder
+}
+
 /// Saved as text ("value:reverse"), so a sort can be kept across launches.
 extension LedgerSort: RawRepresentable where ID: RawRepresentable, ID.RawValue == String {
   init?(rawValue: String) {

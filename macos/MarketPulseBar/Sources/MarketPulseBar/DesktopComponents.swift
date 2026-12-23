@@ -13,6 +13,37 @@ struct Gate<Key: Equatable & Sendable, Content: View>: View, Equatable {
   nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
 }
 
+private struct CanEditKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  /// The app can write to the ledger: not the demo, and nothing is being saved. Set outside the window's
+  /// `Gate`, so a save greys out buttons without redrawing the workspace around them.
+  var canEdit: Bool {
+    get { self[CanEditKey.self] }
+    set { self[CanEditKey.self] = newValue }
+  }
+}
+
+private struct NeedsEditing: ViewModifier {
+  @Environment(\.canEdit) private var canEdit
+  func body(content: Content) -> some View { content.disabled(!canEdit) }
+}
+
+private struct NeedsEditingFromMenu: ViewModifier {
+  @ObservedObject var menu: MenuState
+  func body(content: Content) -> some View { content.disabled(!menu.values.canEdit) }
+}
+
+extension View {
+  /// Disables a control while the app can't write to the ledger. A workspace that read `canEdit` itself
+  /// would redraw whole.
+  func needsEditing() -> some View { modifier(NeedsEditing()) }
+  /// The same where the window's environment may not reach: the toolbar, and a menu on a table's selection.
+  func needsEditing(_ menu: MenuState) -> some View { modifier(NeedsEditingFromMenu(menu: menu)) }
+}
+
 /// A workspace that scrolls: sections one under the other, inside the page's margins.
 struct LedgerPage<Content: View>: View {
   @ViewBuilder let content: Content
@@ -183,6 +214,72 @@ struct AccountFilter: View {
       Text("All accounts").tag(0)
       ForEach(accounts) { Text($0.name).tag($0.id) }
     }.labelsHidden().fixedSize()
+  }
+}
+
+/// Two views on one line when both fit at their natural width, else the second under the first. The second
+/// may grow into the room the first leaves, as a search field does. Make the first one fill the line to push
+/// the second to the end of it.
+///
+/// `ViewThatFits` builds every arrangement, and measures them all again whenever the window around them
+/// redraws. With pickers in them that took most of a refresh.
+struct SideBySide: Layout {
+  var gap: CGFloat = 8
+  var lineSpacing: CGFloat = 8
+
+  /// The second one's width beside the first; nil when it goes under it.
+  private func beside(_ offered: ProposedViewSize, _ subviews: Subviews) -> CGFloat? {
+    let natural = subviews.map { $0.sizeThatFits(.unspecified).width }
+    guard let width = offered.width else { return natural[1] }
+    guard natural[0] + gap + natural[1] <= width else { return nil }
+    return subviews[1].sizeThatFits(ProposedViewSize(width: width - gap - natural[0], height: offered.height)).width
+  }
+
+  /// The height offered goes to them too, as in `ShellBanner`: measured at no width for the window's smallest
+  /// size, a text at its full height stands a letter to a line and pushes the window's content past its edges.
+  private func sizes(_ offered: ProposedViewSize, _ subviews: Subviews) -> (CGSize, CGSize, oneLine: Bool) {
+    let (width, height) = (offered.width, offered.height)
+    if let second = beside(offered, subviews) {
+      let first = width.map { $0 - gap - second }
+      return (
+        subviews[0].sizeThatFits(ProposedViewSize(width: first, height: height)),
+        subviews[1].sizeThatFits(ProposedViewSize(width: second, height: height)), true
+      )
+    }
+    let first = subviews[0].sizeThatFits(offered)
+    let left = height.map { max(0, $0 - first.height - lineSpacing) }
+    return (first, subviews[1].sizeThatFits(ProposedViewSize(width: width, height: left)), false)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let (first, second, oneLine) = sizes(proposal, subviews)
+    return oneLine
+      ? CGSize(width: first.width + gap + second.width, height: max(first.height, second.height))
+      : CGSize(width: max(first.width, second.width), height: first.height + lineSpacing + second.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let (first, second, oneLine) = sizes(proposal, subviews)
+    let anchor: UnitPoint = oneLine ? .leading : .topLeading
+    let top = oneLine ? bounds.midY : bounds.minY
+    let start = oneLine ? CGPoint(x: first.width + gap, y: 0) : CGPoint(x: 0, y: first.height + lineSpacing)
+    subviews[0].place(at: CGPoint(x: bounds.minX, y: top), anchor: anchor, proposal: ProposedViewSize(first))
+    subviews[1].place(
+      at: CGPoint(x: bounds.minX + start.x, y: top + start.y), anchor: anchor, proposal: ProposedViewSize(second))
+  }
+}
+
+/// The controls over a table: what narrows it on the left, the search and the button at the end of the line,
+/// or under them in a narrow window.
+struct FilterBar<Filters: View, Trailing: View>: View {
+  @ViewBuilder let filters: Filters
+  @ViewBuilder let trailing: Trailing
+
+  var body: some View {
+    SideBySide(gap: 36) {
+      HStack(spacing: 12) { filters }.frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 12) { trailing }
+    }
   }
 }
 

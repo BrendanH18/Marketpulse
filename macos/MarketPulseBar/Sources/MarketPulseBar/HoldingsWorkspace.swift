@@ -48,9 +48,9 @@ private struct HoldingsSum {
 struct HoldingsWorkspace: View {
   @Environment(\.detailWidth) private var width
   let payload: DesktopPayload
+  let menu: MenuState
   @ObservedObject var draft: HoldingsDraft
   @Binding var accountFilter: Int
-  let canEdit: Bool
   /// Opens an asset sheet, for the given symbol where it needs one.
   let showSheet: (DesktopSheet, String) -> Void
   let openDetails: () -> Void
@@ -101,20 +101,11 @@ struct HoldingsWorkspace: View {
   var body: some View {
     let positions = matching(query)
     VStack(alignment: .leading, spacing: 0) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) {
-          filters
-          Spacer(minLength: 12)
-          search
-          addAsset
-        }
-        VStack(alignment: .leading, spacing: 8) {
-          HStack(spacing: 12) { filters }
-          HStack(spacing: 12) {
-            search
-            addAsset
-          }
-        }
+      FilterBar {
+        filters
+      } trailing: {
+        search
+        addAsset
       }.padding(.horizontal, Studio.margin).padding(.top, 12).padding(.bottom, 8)
       if positions.isEmpty {
         empty.padding(.horizontal, Studio.margin)
@@ -143,7 +134,7 @@ struct HoldingsWorkspace: View {
       Button("Property or other asset…") { showSheet(.manualAsset, "") }
     } label: {
       Label("Add asset", systemImage: "plus")
-    }.fixedSize().disabled(!canEdit || payload.accounts.isEmpty || payload.assets == nil)
+    }.fixedSize().disabled(payload.accounts.isEmpty || payload.assets == nil).needsEditing()
       .help(
         "Add something the market can't price: a GIC or bond valued by its interest, or an asset you value yourself."
       )
@@ -177,7 +168,7 @@ struct HoldingsWorkspace: View {
     }
     .contextMenu(forSelectionType: String.self) { ids in
       if ids.count == 1, let p = positions.first(where: { ids.contains($0.id) }) {
-        HoldingActions(payload: payload, position: p, canEdit: canEdit, showSheet: showSheet)
+        HoldingActions(payload: payload, menu: menu, position: p, showSheet: showSheet)
       }
     } primaryAction: { _ in
       openDetails()
@@ -259,26 +250,26 @@ struct HoldingsWorkspace: View {
 /// What can be changed about a holding's asset: in the table's context menu and in the details.
 struct HoldingActions: View {
   let payload: DesktopPayload
+  let menu: MenuState
   let position: DesktopPosition
-  let canEdit: Bool
   let showSheet: (DesktopSheet, String) -> Void
 
   var body: some View {
     if payload.asset(position.symbol)?.manual == true {
-      Button("Record a valuation…") { showSheet(.valuation, position.symbol) }.disabled(!canEdit)
+      Button("Record a valuation…") { showSheet(.valuation, position.symbol) }.needsEditing(menu)
     }
     Button("Change asset class…") { showSheet(.assetClass, position.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
+      .disabled(payload.assets == nil).needsEditing(menu)
     Button("Foreign property (T1135)…") { showSheet(.foreignProperty, position.symbol) }
-      .disabled(!canEdit || payload.assets == nil)
+      .disabled(payload.assets == nil).needsEditing(menu)
   }
 }
 
 /// The selected holding, beside the table or over it.
 struct HoldingDetails: View {
   let payload: DesktopPayload
+  let menu: MenuState
   @ObservedObject var draft: HoldingsDraft
-  let canEdit: Bool
   let showSheet: (DesktopSheet, String) -> Void
 
   var body: some View {
@@ -301,7 +292,7 @@ struct HoldingDetails: View {
           }.textSelection(.enabled)
           VStack(spacing: 0) { facts(p) }
           VStack(alignment: .leading, spacing: 8) {
-            HoldingActions(payload: payload, position: p, canEdit: canEdit, showSheet: showSheet)
+            HoldingActions(payload: payload, menu: menu, position: p, showSheet: showSheet)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20)

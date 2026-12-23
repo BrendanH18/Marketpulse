@@ -4,12 +4,15 @@ import SwiftUI
 final class AutomationDraft: ObservableObject {
   @Published var showsAllRuns = false
   @Published var showsAllBackups = false
+  @Published var backupFolderExists = false
 }
 
 struct AutomationWorkspace: View {
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace after each refresh.
+  let model: StatusModel
   @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
+  @StateObject private var opened = AutomationOpened()
 
   var body: some View {
     LedgerPage {
@@ -19,7 +22,7 @@ struct AutomationWorkspace: View {
           "arrow.clockwise", String(localized: "Quote refresh"),
           String(localized: "Every \(model.refreshSeconds) seconds. Cached quotes remain available offline.")
         ) {
-          Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+          RefreshNowButton(model: model)
         }
         row(
           "chart.xyaxis.line", String(localized: "Daily snapshots"),
@@ -41,7 +44,7 @@ struct AutomationWorkspace: View {
             Task {
               await model.perform(["backup", "now"], success: String(localized: "Safety backup created"))
             }
-          }.disabled(!model.canEdit)
+          }.needsEditing()
         }
         LedgerNote(
           String(
@@ -59,7 +62,7 @@ struct AutomationWorkspace: View {
       QuoteProvidersPanel(model: model)
       BackupsPanel(model: model, draft: draft, previewRestore: previewRestore)
       LedgerSection(String(localized: "Backup check")) {
-        BackupVerificationPanel(model: model, verifier: model.backupVerifier)
+        BackupVerificationPanel(demo: model.demo, verifier: model.backupVerifier)
       } trailing: {
         Text("Read-only")
       }
@@ -80,8 +83,8 @@ struct AutomationWorkspace: View {
           name: String(localized: "Backend"),
           value: model.desktop?.backend.map { "MarketPulse \($0.version) · Python \($0.python)" }
             ?? String(localized: "Version unavailable until the first refresh"))
-        LedgerFact(name: String(localized: "Runs"), value: CLI.resolved.source.label)
-        Text(CLI.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
+        LedgerFact(name: String(localized: "Runs"), value: opened.engine.source.label)
+        Text(opened.engine.path).font(.system(size: 11, design: .monospaced)).foregroundStyle(Studio.muted)
           .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -130,9 +133,24 @@ struct AutomationWorkspace: View {
   }
 }
 
+/// What's looked up once for each time the workspace opens.
+private final class AutomationOpened: ObservableObject {
+  /// The engine the app runs, which it looks for on disk.
+  let engine = CLI.resolved
+}
+
+/// Follows the model by itself: a refresh changes this button twice, and nothing else here until it ends.
+private struct RefreshNowButton: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    Button("Refresh now") { model.refresh() }.disabled(model.loading || model.saving)
+  }
+}
+
 /// Where quotes come from and how the last refresh went, plus how old any cached prices are.
 private struct QuoteProvidersPanel: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
 
   var body: some View {
     let payload = model.desktop
@@ -251,7 +269,7 @@ private struct QuoteProvidersPanel: View {
 
 /// The backups folder, with a restore preview for each backup.
 private struct BackupsPanel: View {
-  @ObservedObject var model: StatusModel
+  let model: StatusModel
   @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
   private static let collapsedCount = 6
@@ -272,9 +290,10 @@ private struct BackupsPanel: View {
             ))
       }
       ForEach(draft.showsAllBackups ? backups : Array(backups.prefix(Self.collapsedCount))) { backup in
+        let when = backup.when
         LedgerLine {
           LedgerLabel(
-            backup.when,
+            when,
             detail:
               "\(backup.reasonLabel) · \(ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file))"
           )
@@ -284,12 +303,12 @@ private struct BackupsPanel: View {
           } label: {
             Image(systemName: "magnifyingglass").foregroundStyle(Studio.muted)
           }.buttonStyle(.plain).help("Show \(backup.name) in Finder")
-            .accessibilityLabel("Show the backup from \(backup.when) in Finder")
+            .accessibilityLabel("Show the backup from \(when) in Finder")
           Button("Restore…") {
             guard let folder else { return }
             previewRestore(backup, URL(fileURLWithPath: folder).appendingPathComponent(backup.name).path)
-          }.disabled(!model.canEdit || folder == nil)
-            .accessibilityLabel("Restore the backup from \(backup.when)")
+          }.disabled(folder == nil).needsEditing()
+            .accessibilityLabel("Restore the backup from \(when)")
         }
       }
       HStack(spacing: 12) {
@@ -302,7 +321,7 @@ private struct BackupsPanel: View {
         }
         Button("Show in Finder") {
           if let folder { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
-        }.disabled(folder.map { !FileManager.default.fileExists(atPath: $0) } ?? true)
+        }.disabled(!draft.backupFolderExists)
       }.padding(.top, 8)
       LedgerNote(
         String(
@@ -311,6 +330,10 @@ private struct BackupsPanel: View {
         ))
     } trailing: {
       Text("Kept on this Mac")
+    }
+    // Read from disk, so only when the list may have changed.
+    .onChange(of: [folder ?? ""] + backups.map(\.name), initial: true) { _, _ in
+      draft.backupFolderExists = folder.map { FileManager.default.fileExists(atPath: $0) } ?? false
     }
   }
 

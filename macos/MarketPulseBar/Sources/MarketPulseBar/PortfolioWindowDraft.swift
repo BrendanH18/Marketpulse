@@ -55,9 +55,6 @@ final class PortfolioWindowDraft: ObservableObject {
     default: nil
     }
   }
-
-  var holdingsSearch: String { holdings.search }
-  var activitySearch: String { activity.search }
 }
 
 /// How wide the open workspace is. Apart from the draft, so resizing redraws only what reads it.

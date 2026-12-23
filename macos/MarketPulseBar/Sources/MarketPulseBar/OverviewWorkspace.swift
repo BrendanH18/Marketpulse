@@ -10,7 +10,6 @@ struct OverviewWorkspace: View {
   let newTransaction: () -> Void
   let welcome: () -> Void
   let show: (Workspace) -> Void
-  let canEdit: Bool
   private var s: StatusPayload { payload.status }
   private var wide: Bool { width >= Studio.twoColumns }
   /// How wide one section is: half the page beside another one, or all of it.
@@ -26,7 +25,7 @@ struct OverviewWorkspace: View {
           String(localized: "Create an account, then record a transaction or import your broker's CSV.")
         ) {
           HStack(spacing: 12) {
-            Button("Create an account", action: newAccount).prominentButton().disabled(!canEdit)
+            Button("Create an account", action: newAccount).prominentButton().needsEditing()
             Button("Other ways to start…", action: welcome)
           }
         }
@@ -144,7 +143,7 @@ struct OverviewWorkspace: View {
     return LedgerSection(String(localized: "Latest activity")) {
       if payload.activity.isEmpty {
         EmptyLine(String(localized: "Nothing recorded yet.")) {
-          Button("Record a transaction", action: newTransaction).disabled(!canEdit || payload.accounts.isEmpty)
+          Button("Record a transaction", action: newTransaction).disabled(payload.accounts.isEmpty).needsEditing()
         }
       }
       ForEach(payload.activity.prefix(4)) { t in

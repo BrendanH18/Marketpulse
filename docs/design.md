@@ -100,3 +100,24 @@ buttons to their label.
 | Automation | Is it all still running? |
 
 An empty state is one sentence and one button where the first row would be, without an illustration.
+
+## What redraws, and when
+
+The app refreshes every minute, and usually only prices have changed, or nothing. Every
+workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swift` does:
+
+- `ledgerVersion` goes up when the ledger changes (an entry, an account, room, the base currency, the
+  day) and `valuesVersion` when anything else on screen does. A workspace lists the ones it needs.
+  Activity, for one, doesn't follow prices.
+- A new field of the desktop JSON belongs to one of the two, in `LedgerSnapshot.swift`.
+  `scripts/check_native_models.swift` changes every field in turn and fails if neither moved.
+- A workspace takes `let model`, never `@ObservedObject var model`, and so does the window: the model
+  publishes several times per refresh. What has to follow it is a small view of its own, such as
+  `RefreshNowButton`, the notices above the workspace, or a toolbar button, which needs only `model.menu`.
+- A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
+  redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
+- The controls over a table go in a `FilterBar`, and another line of controls that has to wrap in a narrow
+  window in `SideBySide`. `ViewThatFits` measures every arrangement again with each redraw of the window,
+  which is slow with pickers in it.
+- A report that takes long loads when its workspace opens, and stays on screen while a new one loads
+  (`OnDemandReport`).

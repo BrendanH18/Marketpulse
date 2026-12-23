@@ -9,7 +9,8 @@ private enum WatchlistColumn { case symbol, line, price, today, remove }
 
 struct WatchlistWorkspace: View {
   @Environment(\.detailWidth) private var width
-  @ObservedObject var model: StatusModel
+  /// Not observed: the window redraws this workspace when what it shows changes.
+  let model: StatusModel
   @ObservedObject var draft: WatchlistDraft
   /// Opens the alert sheet, with this symbol filled in ("" for none).
   let addAlert: (String) -> Void
@@ -58,9 +59,9 @@ struct WatchlistWorkspace: View {
             .frame(minWidth: 150, idealWidth: 240, maxWidth: 240)
             .onSubmit(watch)
           Button("Watch", systemImage: "plus", action: watch)
-            .disabled(!model.canEdit || draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).needsEditing()
           Spacer()
-          Button("Create alert", systemImage: "bell") { addAlert("") }.disabled(!model.canEdit)
+          Button("Create alert", systemImage: "bell") { addAlert("") }.needsEditing()
         }
         symbols
       }
@@ -89,9 +90,9 @@ struct WatchlistWorkspace: View {
           LedgerRow(columns, combined: false) { cell($0, entry) }
             .contentShape(Rectangle())
             .contextMenu {
-              Button("Create Alert…") { addAlert(entry.symbol) }.disabled(!model.canEdit)
+              Button("Create Alert…") { addAlert(entry.symbol) }.needsEditing(model.menu)
               Divider()
-              Button("Remove from Watchlist") { remove(entry.symbol) }.disabled(!model.canEdit)
+              Button("Remove from Watchlist") { remove(entry.symbol) }.needsEditing(model.menu)
             }
         }
       }
@@ -105,7 +106,8 @@ struct WatchlistWorkspace: View {
       LedgerCell(
         entry.symbol,
         detail: quote?.name
-          ?? (model.loading ? String(localized: "Getting its price…") : String(localized: "No price yet")))
+          ?? (model.awaitsWatchlistPrices
+            ? String(localized: "Getting its price…") : String(localized: "No price yet")))
     case .line:
       if let quote { Sparkline(values: quote.spark, color: Studio.text).frame(height: 22) }
     case .price:
@@ -117,7 +119,7 @@ struct WatchlistWorkspace: View {
         remove(entry.symbol)
       } label: {
         Image(systemName: "minus.circle").foregroundStyle(Studio.muted)
-      }.buttonStyle(.plain).disabled(!model.canEdit).help("Remove \(entry.symbol)")
+      }.buttonStyle(.plain).needsEditing().help("Remove \(entry.symbol)")
         .accessibilityLabel("Remove \(entry.symbol) from watchlist")
     }
   }
@@ -134,7 +136,7 @@ struct WatchlistWorkspace: View {
         }
       } label: {
         Image(systemName: "trash").foregroundStyle(Studio.muted)
-      }.buttonStyle(.plain).disabled(!model.canEdit).help("Delete alert")
+      }.buttonStyle(.plain).needsEditing().help("Delete alert")
         .accessibilityLabel("Delete alert: \(a.localizedDescription)")
     }
   }

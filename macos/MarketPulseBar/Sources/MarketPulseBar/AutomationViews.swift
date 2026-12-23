@@ -53,6 +53,7 @@ final class BackupVerifier: ObservableObject {
 
 /// The newest automation runs, each with what started it and what it did.
 struct AutomationHistoryList: View {
+  /// nil until the first refresh.
   let history: AutomationHistory?
   @ObservedObject var draft: AutomationDraft
   private static let collapsedCount = 5
@@ -111,13 +112,13 @@ struct AutomationHistoryList: View {
 
 /// Verify Backups: checks every backup in the folder and lists the result for each.
 struct BackupVerificationPanel: View {
-  @ObservedObject var model: StatusModel
+  let demo: Bool
   @ObservedObject var verifier: BackupVerifier
 
   var body: some View {
     LedgerLine {
       LedgerLabel(
-        model.demo ? String(localized: "The demo has no backups to verify.") : String(localized: "Verify every backup"),
+        demo ? String(localized: "The demo has no backups to verify.") : String(localized: "Verify every backup"),
         detail: String(
           localized:
             "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
@@ -127,10 +128,10 @@ struct BackupVerificationPanel: View {
         ProgressView().controlSize(.small)
         Text("Verifying backups…").font(Studio.detail).foregroundStyle(Studio.muted)
       }
-      Button("Verify backups") { verifier.verify() }.disabled(model.demo || verifier.running)
+      Button("Verify backups") { verifier.verify() }.disabled(demo || verifier.running)
     }
     if let error = verifier.error { LedgerNote(error, tint: Studio.loss) }
-    if let result = verifier.result, !model.demo {
+    if let result = verifier.result, !demo {
       overall(result)
       ForEach(result.backups) { row($0) }
     }
