@@ -533,6 +533,7 @@ private func checkRecords(_ data: Data) throws {
   func moved(_ date: String, _ direction: Double, _ value: Double, _ currency: String) throws -> DesktopTransaction {
     try entry([
       "date": .text(date), "direction": .number(direction), "value": .number(value), "currency": .text(currency),
+      "fees": .number(0),
     ])
   }
   let moves = try [
@@ -547,6 +548,22 @@ private func checkRecords(_ data: Data) throws {
   let mixed = ActivitySum(moves)
   precondition(mixed.currencies == ["CAD", "USD"] && mixed.moneyIn == nil && mixed.moneyOut == nil)
   precondition(ActivitySum([DesktopTransaction]()).currencies.isEmpty)
+  // The fee on a trade moved too, so what's left is the account's cash: $785.02.
+  func traded(_ type: String, _ direction: Double, _ value: Double, fees: Double) throws -> DesktopTransaction {
+    try entry([
+      "type": .text(type), "direction": .number(direction), "value": .number(value), "currency": .text("CAD"),
+      "fees": .number(fees),
+    ])
+  }
+  let trades = try [
+    traded("DEPOSIT", 1, 1_000, fees: 0), traded("BUY", -1, 420, fees: 9.99), traded("SELL", 1, 225, fees: 9.99),
+  ]
+  let withFees = ActivitySum(trades)
+  precondition(abs(withFees.moneyIn! - 1_215.01) < 1e-9 && abs(withFees.moneyOut! - 429.99) < 1e-9)
+  precondition(withFees.withFees && !sum.withFees)
+  // A sale for less than its fee took money out.
+  let small = try ActivitySum([traded("SELL", 1, 5, fees: 9.99)])
+  precondition(small.moneyIn == 0 && abs(small.moneyOut! - 4.99) < 1e-9)
 
   // Duplicating an entry fills the form with what it recorded, but its day and the broker's exchange rate.
   let bought = try entry([

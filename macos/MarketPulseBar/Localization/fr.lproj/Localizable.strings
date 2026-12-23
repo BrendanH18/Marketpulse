@@ -1122,6 +1122,8 @@
 "%lld of %lld selected" = "%lld sur %lld sélectionnées";
 "%@ in" = "%@ en entrées";
 "%@ out" = "%@ en sorties";
+"fees included" = "frais compris";
+"With the fees on your trades." = "Avec les frais de vos achats et de vos ventes.";
 "No transactions match." = "Aucune opération ne correspond.";
 "What you record or import is listed here." = "Ce que vous inscrivez ou importez s’affiche ici.";
 "Duplicate…" = "Dupliquer…";

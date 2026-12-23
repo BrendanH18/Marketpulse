@@ -368,7 +368,7 @@ struct ActivityDetails: View {
           figure: nil
         ) {}
         if let currency = sum.currencies.first, let moneyIn = sum.moneyIn, let moneyOut = sum.moneyOut {
-          VStack(spacing: 0) {
+          VStack(alignment: .leading, spacing: 0) {
             if moneyIn > 0 {
               LedgerFact(
                 name: String(localized: "Money in"),
@@ -379,6 +379,7 @@ struct ActivityDetails: View {
                 name: String(localized: "Money out"),
                 value: Format.money(-moneyOut, currency, privacy: privacy, sign: true))
             }
+            if sum.withFees { LedgerNote(String(localized: "With the fees on your trades.")) }
           }
         } else if sum.currencies.count > 1 {
           Text("They're in more than one currency, so there's no total.").foregroundStyle(Studio.muted)
@@ -469,8 +470,8 @@ struct ActivityDetails: View {
 }
 
 extension ActivitySum {
-  /// "+$1,200.00 in, -$300.00 out", or the one of them there is. nil when no money moved, or in more than one
-  /// currency.
+  /// "+$1,200.00 in, -$300.00 out, fees included", or the one of them there is. nil when no money moved, or in more
+  /// than one currency.
   fileprivate func shown(privacy: Bool) -> String? {
     guard !privacy, let currency = currencies.first, let moneyIn, let moneyOut else { return nil }
     let received = Format.money(moneyIn, currency, privacy: false, sign: true)
@@ -478,7 +479,8 @@ extension ActivitySum {
     let parts = [
       moneyIn > 0 ? String(localized: "\(received) in") : nil, moneyOut > 0 ? String(localized: "\(paid) out") : nil,
     ].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    guard !parts.isEmpty else { return nil }
+    return (parts + (withFees ? [String(localized: "fees included")] : [])).joined(separator: ", ")
   }
 }
 

@@ -35,24 +35,32 @@ enum ActivityPeriod: Hashable {
   }
 }
 
-/// What some entries brought into their accounts and took out of them.
+/// What some entries brought into their accounts and took out of them, with the fees on the trades: an entry's own
+/// amount leaves those out.
 struct ActivitySum: Equatable {
   /// The currencies that moved, in the order they're first met.
   let currencies: [String]
   /// nil unless the entries that moved money are all in one currency: two don't add up.
   let moneyIn: Double?
   let moneyOut: Double?
+  /// A trade had one, so the amounts listed don't add up to these.
+  let withFees: Bool
 
   init(_ entries: some Sequence<DesktopTransaction>) {
     var currencies: [String] = []
     var (moneyIn, moneyOut) = (0.0, 0.0)
+    var withFees = false
     for entry in entries where entry.direction != 0 {
       if entry.currency != currencies.last && !currencies.contains(entry.currency) { currencies.append(entry.currency) }
-      if entry.direction > 0 { moneyIn += entry.value } else { moneyOut += entry.value }
+      let fees = ["BUY", "SELL"].contains(entry.type) ? entry.fees : 0
+      let moved = Double(entry.direction) * entry.value - fees
+      if moved > 0 { moneyIn += moved } else { moneyOut -= moved }
+      withFees = withFees || fees != 0
     }
     self.currencies = currencies
     self.moneyIn = currencies.count == 1 ? moneyIn : nil
     self.moneyOut = currencies.count == 1 ? moneyOut : nil
+    self.withFees = withFees
   }
 }
 
