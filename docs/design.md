@@ -116,7 +116,8 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   `RefreshNowButton`, the notices above the workspace, or a toolbar button, which needs only `model.menu`.
 - In a workspace, that model is for actions only. What it shows comes as values: `payload`, or
   `report: model.taxReport`. SwiftUI skips a view whose inputs are all the same, even once its `Gate` has
-  opened, and the model is always the same one. `tests/test_native_payload.py` checks this.
+  opened, and the model is always the same one. `tests/test_native_payload.py` checks this. A part of a
+  workspace takes only the values it shows, not `payload`: comparing two of those goes through every entry.
 - A button that changes the ledger ends with `.needsEditing()`, so a save greys it out without
   redrawing the workspace. In the toolbar and a table's context menu, use `.needsEditing(model.menu)`.
 - The controls over a table go in a `FilterBar`, and another line of controls that has to wrap in a narrow

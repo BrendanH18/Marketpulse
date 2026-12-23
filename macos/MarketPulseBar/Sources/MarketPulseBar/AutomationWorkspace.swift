@@ -61,8 +61,10 @@ struct AutomationWorkspace: View {
       } trailing: {
         Text("Newest first")
       }
-      QuoteProvidersPanel(payload: payload, model: model)
-      BackupsPanel(payload: payload, draft: draft, previewRestore: previewRestore)
+      QuoteProvidersPanel(
+        demo: payload.demo, providers: payload.providers ?? [], automation: payload.automation,
+        offersFallback: payload.settings?.quoteProvidersAvailable?.isEmpty == false, model: model)
+      BackupsPanel(demo: payload.demo, storage: payload.storage, draft: draft, previewRestore: previewRestore)
       LedgerSection(String(localized: "Backup check")) {
         BackupVerificationPanel(demo: payload.demo, verifier: model.backupVerifier)
       } trailing: {
@@ -155,35 +157,36 @@ private struct RefreshNowButton: View {
 
 /// Where quotes come from and how the last refresh went, plus how old any cached prices are.
 private struct QuoteProvidersPanel: View {
-  let payload: DesktopPayload
+  let demo: Bool
+  let providers: [QuoteProvider]
+  let automation: AutomationReport
+  /// The engine has a second provider that could be set up.
+  let offersFallback: Bool
   /// Not observed: for actions only.
   let model: StatusModel
 
   var body: some View {
-    let providers = payload.providers ?? []
     LedgerSection(String(localized: "Quote providers")) {
       if providers.isEmpty {
         EmptyLine(
-          payload.demo
+          demo
             ? String(localized: "The demo uses fictional prices, so no quote provider is contacted.")
             : String(localized: "Provider status appears here after the next refresh."))
       }
       ForEach(providers) { row($0) }
-      if let count = payload.automation.staleCount, count > 0 {
-        cached(staleText(count, since: payload.automation.staleSinceDate))
-      } else if payload.automation.stale {  // only an exchange rate or watchlist price is cached
+      if let count = automation.staleCount, count > 0 {
+        cached(staleText(count, since: automation.staleSinceDate))
+      } else if automation.stale {  // only an exchange rate or watchlist price is cached
         cached(String(localized: "Some prices or exchange rates are from the offline cache."))
       }
-      if payload.settings?.quoteProvidersAvailable?.isEmpty == false
-        && !providers.contains(where: { !$0.primary })
-      {
+      if offersFallback && !providers.contains(where: { !$0.primary }) {
         LedgerLine {
           LedgerLabel(
             String(localized: "No fallback provider is set up."),
             detail: String(
               localized: "Add one in Settings to keep prices current when the primary can't be reached."))
           Spacer(minLength: 0)
-          Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(payload.demo)
+          Button("Set Up…") { model.showSettingsWindow(tab: 0) }.disabled(demo)
         }
       }
     } trailing: {
@@ -275,16 +278,17 @@ private struct QuoteProvidersPanel: View {
 
 /// The backups folder, with a restore preview for each backup.
 private struct BackupsPanel: View {
-  let payload: DesktopPayload
+  let demo: Bool
+  let storage: StorageInfo?
   @ObservedObject var draft: AutomationDraft
   let previewRestore: (BackupInfo, String) -> Void
   private static let collapsedCount = 6
 
   var body: some View {
-    let backups = payload.storage?.backups ?? []
-    let folder = payload.storage?.backupDir
+    let backups = storage?.backups ?? []
+    let folder = storage?.backupDir
     LedgerSection(String(localized: "Backups")) {
-      if payload.demo {
+      if demo {
         EmptyLine(String(localized: "The demo has no backups. Your own portfolio's backups appear here."))
       } else if backups.isEmpty {
         EmptyLine(
