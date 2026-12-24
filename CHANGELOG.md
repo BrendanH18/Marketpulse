@@ -162,6 +162,9 @@ the command line all do much less work.
   totals when no rows are complete. `tax --superficial` skips unconfirmed losses. The terminal reports also
   hide archived account names and mask quantities in privacy mode.
 - Tax reports can use saved exchange rates written as numeric text without crashing.
+- MarketPulse now skips the first net-worth snapshot if it lacks an exchange rate needed to
+  total contributions. This also applies after a change of base currency. Previously, the incomplete
+  total carried forward to later days ([#295](https://github.com/BrendanH18/Marketpulse/issues/295)).
 - An entry saved while the portfolio was refreshing could briefly count as a gain or loss in returns, and one
   saved while the tax report was loading could appear in the year-end plan but not in the rest of the report.
 - A price that arrives as zero, negative or unreadable is never used; the last saved price is shown as stale

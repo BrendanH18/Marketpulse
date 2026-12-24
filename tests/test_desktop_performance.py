@@ -458,6 +458,26 @@ def test_history_in_another_base_currency_ends_there(tracker, store, days, accou
 # ── F2c: an exchange rate that couldn't be had ────────────────────────────────
 
 
+def test_switching_base_without_a_rate_keeps_todays_snapshot_in_its_currency(tracker, store, fake, days, account):
+    del fake.quotes["USDCAD=X"]
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 30)
+    add_txn(store, account, TxnType.DIVIDEND, days.on(0), "ETF", amount=10, ccy="USD")
+    tracker.config.base_currency = "USD"
+    days.save(0, CADUSD=0.75)
+    original = store.latest_snapshot()
+    assert (original.currency, original.contributions) == ("USD", 2240)
+
+    tracker.config.base_currency = "CAD"
+    days.save(0)
+    assert store.latest_snapshot() == original
+    assert desktop.cached_snapshot(tracker)["status"]["history"] == []
+    assert performance_report(tracker)["points"] == []
+
+    days.save(0, USDCAD=1.35)
+    saved = store.latest_snapshot()
+    assert (saved.currency, saved.contributions) == ("CAD", 2986.5)
+
+
 def test_money_in_a_currency_without_a_rate_leaves_returns_out(tracker, store, fake, days, account):
     del fake.quotes["USDCAD=X"]
     add_txn(store, account, TxnType.BUY, days.on(-90), "AAPL", 10, 100, ccy="USD")
@@ -467,15 +487,15 @@ def test_money_in_a_currency_without_a_rate_leaves_returns_out(tracker, store, f
     assert tracker.performance(tracker.valuation(record=False)).net_contributions == 3000  # 500 USD is missing
     report = performance_report(tracker)
     assert (report["money_weighted"], report["time_weighted"], report["statement"]) == (None, None, None)
-    assert [p["contributions"] for p in report["points"]] == [None]
+    assert report["points"] == []
     assert notes(report)["flows_without_rate"] == {"currency": "USD"}
-    # Once the rate is back, the ledger is right though the saved contributions never will be.
+    # The first saved day is the one with the rate. Later days carry the complete total forward.
     days.save(1, 60, USDCAD=1.35)
     report = performance_report(tracker)
-    assert store.snapshots()[-1].contributions == 3000
+    assert {s.contributions for s in store.snapshots()} == {2325.0}
     assert report["points"][-1]["contributions"] == report["money_weighted"]["net_contributions"] == 2325.0
     assert report["money_weighted"]["gain"] == 1675.0
-    assert shown(report) == (0.0, days.on(0))
+    assert shown(report) == (0.0, days.on(1))
 
 
 def test_a_holding_in_a_currency_without_a_rate_is_the_reason_given(tracker, store, fake, days):
@@ -504,13 +524,20 @@ def test_a_gain_in_a_currency_without_a_rate_leaves_the_statement_out(tracker, s
     assert report["money_weighted"]["value"] == 5000.0
 
 
-def test_an_entry_made_today_in_a_currency_without_a_rate(tracker, store, fake, days, account):
+@pytest.mark.parametrize("today", [0, 40])
+def test_an_entry_made_today_in_a_currency_without_a_rate(tracker, store, fake, days, account, today):
     del fake.quotes["USDCAD=X"]
     add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 100, 40)
-    days.save(0, 40)
-    add_txn(store, account, TxnType.DIVIDEND, days.on(40), "ETF", amount=5, ccy="USD")
+    days.save(0, today)
+    add_txn(store, account, TxnType.DIVIDEND, days.on(today), "ETF", amount=5, ccy="USD")
+    days.save(today, ETF=41)  # A refresh with a new price must leave today's complete snapshot intact.
+    assert store.latest_snapshot().net_worth == 4000
     report = performance_report(tracker)
     assert report["points"][-1]["value"] == 4000.0 and notes(report)["flows_without_rate"] == {"currency": "USD"}
+    assert report["points"][-1]["contributions"] is None
+    days.save(today, USDCAD=1.35)
+    saved = store.latest_snapshot()
+    assert (saved.net_worth, saved.contributions) == (4100, 4000 - 5 * 1.35)
 
 
 # ── F3: more money in than there was ──────────────────────────────────────────

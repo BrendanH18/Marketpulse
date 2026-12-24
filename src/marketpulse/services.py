@@ -432,8 +432,8 @@ class Tracker:
     def flows_base(self, fx: FxRates, flows: list[tuple[str, float, str]] | None = None) -> list[tuple[str, float]]:
         """External flows converted at today's spot rate (a constant-FX view, used for XIRR).
 
-        Snapshot `contributions` convert each flow at the rate on its own date instead,
-        so `Performance.net_contributions` can differ slightly from the latest snapshot.
+        This live figure omits flows without a rate. Snapshots need every rate for the
+        flows they add and keep earlier conversions, so their totals can differ.
         `flows` reuses the ones the caller already has.
         """
         if flows is None:
@@ -457,26 +457,28 @@ class Tracker:
     ) -> Snapshot | None:
         """What `record_snapshot` saves for `view`.
 
-        `contributions` is cumulative money in, each flow converted at the FX rate of
-        its own day, so consecutive snapshots differ only by that day's real flows
-        (which is what time-weighted returns strip out). We extend the most recent
-        earlier snapshot with the flows since then at today's spot; only the very first
-        snapshot converts the whole history at spot. Back-dated entries before that
-        snapshot are picked up by `backfill`.
+        Extend the most recent earlier snapshot's contributions with flows since its
+        date at today's spot rates. This keeps exchange-rate changes on earlier flows
+        out of the contribution difference used for time-weighted returns. For the
+        first snapshot or after a change of base currency, convert the whole history
+        at today's rates. If any required rate is missing, return None. Back-dated
+        entries through the earlier snapshot's date are picked up by `backfill`.
         """
         today = date.today().isoformat()
         if flows is None:
             flows = external_flows(self.store.transactions(), self.store.account_map())
         prev = self.store.latest_snapshot(before=today)
-        if prev is not None and prev.currency == view.base:
-            newer = [(a, c) for d, a, c in flows if d > prev.date]
-            converted = [fx.convert(a, c) for a, c in newer]
-            if any(v is None for v in converted):
-                return None  # a rate is missing: don't write a snapshot we know is wrong
-            # (the `is not None` filter is a no-op after the check above; it tells the type checker)
-            contributions = prev.contributions + sum(v for v in converted if v is not None)
-        else:
-            contributions = sum(a for _, a in self.flows_base(fx, flows))
+        if prev is not None and prev.currency != view.base:
+            prev = None
+        converted = []
+        for day, amount, currency in flows:
+            if prev is not None and day <= prev.date:
+                continue
+            value = fx.convert(amount, currency)
+            if value is None:
+                return None
+            converted.append(value)
+        contributions = (prev.contributions if prev is not None else 0.0) + sum(converted)
         detail = {
             "accounts": {b.label: round(b.value, 2) for b in view.by_account},
             "classes": {b.key: round(b.value, 2) for b in view.by_class},
