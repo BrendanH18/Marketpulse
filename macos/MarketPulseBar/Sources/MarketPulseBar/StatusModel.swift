@@ -254,10 +254,10 @@ final class StatusModel: ObservableObject {
       menuUpdateQueued = false
       menu.show(
         MenuValues(
-          title: menuTitle, canEdit: canEdit, privacy: status?.privacy ?? false, demo: demo,
-          canEnterDemo: canEnterDemo, canLeaveDemo: demo && !demoOnly && !saving,
-          canCheckForUpdates: checkForUpdates && !demo,
+          canEdit: canEdit, privacy: status?.privacy ?? false, demo: demo,
+          canLeaveDemo: demo && !demoOnly && !saving, canCheckForUpdates: checkForUpdates && !demo,
           update: showUpdateBanner ? availableUpdate?.version : nil))
+      menu.refreshed.show(RefreshedValues(title: menuTitle, canEnterDemo: canEnterDemo))
     }
   }
 

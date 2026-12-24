@@ -5,21 +5,39 @@ import SwiftUI
 struct ShellSidebar: View {
   @ObservedObject var model: StatusModel
   @Binding var section: Workspace?
-  @FocusState private var focused: Bool
 
   var body: some View {
     let status = ShellStatus(model: model)
-    let alerts = model.desktop?.alerts.filter { $0.active && !$0.triggeredAt.isEmpty }.count ?? 0
+    ShellWorkspaces(
+      section: $section, alerts: model.desktop?.alerts.filter { $0.active && !$0.triggeredAt.isEmpty }.count ?? 0,
+      problem: status.problem
+    )
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      ShellStatusLines(status: status) { section = .automation }
+    }
+  }
+}
+
+/// The workspaces alone. A refresh changes only the lines under them, so SwiftUI leaves the list and its toolbar
+/// button as they are.
+private struct ShellWorkspaces: View {
+  @Binding var section: Workspace?
+  /// How many have been triggered.
+  let alerts: Int
+  let problem: ShellStatus.Problem?
+  @FocusState private var focused: Bool
+
+  var body: some View {
     List(selection: $section) {
-      ForEach(Workspace.portfolio) { row($0, alerts: alerts, status: status).tag($0) }
+      ForEach(Workspace.portfolio) { row($0).tag($0) }
       Section {
-        ForEach(Workspace.records) { row($0, alerts: alerts, status: status).tag($0) }
+        ForEach(Workspace.records) { row($0).tag($0) }
       } header: {
         // The system's own grey for it is too faint to read.
         Text("Records").foregroundStyle(Studio.muted)
       }
       Section {
-        row(.automation, alerts: alerts, status: status).tag(Workspace.automation)
+        row(.automation).tag(Workspace.automation)
       }
     }
     .listStyle(.sidebar)
@@ -36,18 +54,15 @@ struct ShellSidebar: View {
         }.help("Toggle sidebar (⌃⌘S)")
       }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      ShellStatusLines(status: status) { section = .automation }
-    }
   }
 
   /// A workspace's name, then the number of triggered alerts or a caution sign.
-  @ViewBuilder private func row(_ workspace: Workspace, alerts: Int, status: ShellStatus) -> some View {
+  @ViewBuilder private func row(_ workspace: Workspace) -> some View {
     let label = Label(workspace.title, systemImage: workspace.icon)
     if workspace == .watchlist && alerts > 0 {
       label.badge(alerts).accessibilityValue(
         alerts == 1 ? String(localized: "1 alert triggered") : String(localized: "\(alerts) alerts triggered"))
-    } else if workspace == .automation, let problem = status.problem {
+    } else if workspace == .automation, let problem {
       HStack(spacing: 6) {
         label.layoutPriority(1)
         Spacer(minLength: 4)
@@ -63,7 +78,7 @@ struct ShellSidebar: View {
 
 /// What the lines at the bottom of the sidebar say, worked out from the payload already on screen.
 struct ShellStatus {
-  struct Problem {
+  struct Problem: Equatable {
     /// A few words, to fit the sidebar.
     let title: String
     let detail: String

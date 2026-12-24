@@ -9,7 +9,7 @@ struct MarketPulseBarApp: App {
     MenuBarExtra {
       PopoverView(model: delegate.model)
     } label: {
-      MenuBarLabel(menu: delegate.model.menu)
+      MenuBarLabel(menu: delegate.model.menu.refreshed)
     }
     .menuBarExtraStyle(.window)
     .commands {
@@ -38,14 +38,14 @@ struct MarketPulseBarApp: App {
         Button("Open MarketPulse") { delegate.model.showPortfolio() }.keyboardShortcut("0")
       }
       CommandGroup(replacing: .help) {
-        HelpCommands(model: delegate.model, menu: delegate.model.menu)
+        HelpCommands(model: delegate.model, menu: delegate.model.menu, refreshed: delegate.model.menu.refreshed)
       }
     }
   }
 }
 
 struct MenuBarLabel: View {
-  @ObservedObject var menu: MenuState
+  @ObservedObject var menu: RefreshedState
 
   var body: some View {
     HStack(spacing: 4) {
@@ -125,6 +125,7 @@ struct UpdateCommands: View {
 struct HelpCommands: View {
   let model: StatusModel
   @ObservedObject var menu: MenuState
+  @ObservedObject var refreshed: RefreshedState
 
   var body: some View {
     Button("Welcome to MarketPulse") { model.showWelcome() }
@@ -134,7 +135,7 @@ struct HelpCommands: View {
       Button("Explore a Demo Portfolio") {
         model.showPortfolio()
         model.enterDemo()
-      }.disabled(!menu.values.canEnterDemo)
+      }.disabled(!refreshed.values.canEnterDemo)
     }
   }
 }

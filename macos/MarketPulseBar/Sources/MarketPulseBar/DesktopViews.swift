@@ -626,11 +626,29 @@ private struct RefreshButton: View {
       model.refresh()
     } label: {
       Image(systemName: "arrow.clockwise").opacity(model.loading ? 0 : 1)
-        .overlay { if model.loading { ProgressView().controlSize(.small) } }
+        .overlay { Spinner(spins: model.loading).fixedSize() }
     }
     .help(model.loading ? String(localized: "Refreshing…") : String(localized: "Refresh portfolio (⌘R)"))
     .accessibilityLabel("Refresh portfolio")
     .accessibilityValue(model.loading ? String(localized: "Refreshing…") : "")
+  }
+}
+
+/// The system's small spinner, always there and hidden while it's still. A `ProgressView` that came and went had
+/// the whole toolbar laid out again, twice in each refresh.
+private struct Spinner: NSViewRepresentable {
+  let spins: Bool
+
+  func makeNSView(context: Context) -> NSProgressIndicator {
+    let spinner = NSProgressIndicator()
+    spinner.style = .spinning
+    spinner.controlSize = .small
+    spinner.isDisplayedWhenStopped = false
+    return spinner
+  }
+
+  func updateNSView(_ spinner: NSProgressIndicator, context: Context) {
+    if spins { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
   }
 }
 
