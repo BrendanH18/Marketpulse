@@ -317,7 +317,9 @@ def without_activity(payload):
     return {key: value for key, value in payload.items() if key not in ("activity", "activity_unchanged")}
 
 
-def test_a_known_revision_leaves_out_only_the_activity(tracker, store, notifications):
+def test_a_known_revision_leaves_out_only_the_activity(tracker, store, notifications, monkeypatch):
+    # The two live refreshes can straddle a second. Compare the whole provider status at a fixed time.
+    monkeypatch.setattr(market_module, "_now_iso", lambda: "2025-01-06T12:00:00")
     watched_usd_ledger(store)
     full = desktop.snapshot(tracker, fresh=True)
     revision = full["ledger_revision"]
