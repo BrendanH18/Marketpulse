@@ -38,7 +38,10 @@ final class AllocationDraft: ObservableObject {
   func clear() { (amount, fromCash, plan, problem, answered) = ("", false, nil, nil, nil) }
 
   private func keep(_ plan: InvestPlan?, problem: String?, for question: Question) {
-    (self.plan, self.problem, answered) = (plan, problem, question)
+    answered = question
+    // The page opens with nothing typed and so nothing to say, which isn't worth drawing the planner again for.
+    if plan != nil || self.plan != nil { self.plan = plan }
+    if problem != self.problem { self.problem = problem }
   }
 }
 

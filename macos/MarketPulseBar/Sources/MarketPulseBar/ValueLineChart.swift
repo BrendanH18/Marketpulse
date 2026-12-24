@@ -69,7 +69,7 @@ final class ValueLinePointer: ObservableObject {
 struct ValueLineChart: View {
   private let series: [ValueLineSeries]
   private let span: ValueSpan
-  @Binding private var range: Int
+  @HeldBinding private var range: Int
   private let pointer: ValueLinePointer
   private let recorded: [LedgerDay]
   private let summary: String
@@ -85,7 +85,7 @@ struct ValueLineChart: View {
     // Each day pointed at is one place in all of them.
     self.series = series.filter { $0.points.count == series.first?.points.count }
     self.span = span
-    _range = range
+    _range = HeldBinding(range)
     self.pointer = pointer
     self.recorded = recorded
     self.summary = summary

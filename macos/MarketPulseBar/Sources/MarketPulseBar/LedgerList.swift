@@ -13,7 +13,7 @@ import SwiftUI
 struct LedgerList<Row: Identifiable, ID: Hashable, Cell: View, Menu: View>: View {
   let rows: [Row]
   let columns: LedgerColumns<ID>
-  @Binding var selection: Row.ID?
+  @HeldBinding var selection: Row.ID?
   /// Rows that lead somewhere: one click opens them.
   let opensOnClick: Bool
   let open: (Row) -> Void
@@ -33,7 +33,7 @@ struct LedgerList<Row: Identifiable, ID: Hashable, Cell: View, Menu: View>: View
   ) {
     self.rows = rows
     self.columns = columns
-    _selection = selection
+    _selection = HeldBinding(selection)
     self.opensOnClick = opensOnClick
     self.order = order
     self.open = open

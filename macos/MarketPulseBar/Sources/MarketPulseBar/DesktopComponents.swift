@@ -13,6 +13,21 @@ struct Gate<Key: Equatable & Sendable, Content: View>: View, Equatable {
   nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
 }
 
+/// A `Binding` a view keeps to itself. SwiftUI takes one it finds among a view's properties for changed the next
+/// time it draws anything, and so draws a view that has just opened, or is about to close, all over again. Only
+/// for a view that the owner of the value draws: that's what shows a new value.
+@propertyWrapper
+struct HeldBinding<Value> {
+  let projectedValue: Binding<Value>
+
+  init(_ binding: Binding<Value>) { projectedValue = binding }
+
+  var wrappedValue: Value {
+    get { projectedValue.wrappedValue }
+    nonmutating set { projectedValue.wrappedValue = newValue }
+  }
+}
+
 private struct CanEditKey: EnvironmentKey {
   static let defaultValue = false
 }

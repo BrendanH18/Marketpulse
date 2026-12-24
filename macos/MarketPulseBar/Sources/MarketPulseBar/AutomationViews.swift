@@ -171,7 +171,9 @@ struct BackupsPanel: View {
     }
     // Read from disk, so only when the list may have changed.
     .onChange(of: [storage?.backupDir ?? ""] + backups.map(\.name), initial: true) { _, _ in
-      draft.backupFolderExists = storage?.backupDir.map { FileManager.default.fileExists(atPath: $0) } ?? false
+      let exists = storage?.backupDir.map { FileManager.default.fileExists(atPath: $0) } ?? false
+      // Publishing what's already known would draw the whole page again as it opens.
+      if exists != draft.backupFolderExists { draft.backupFolderExists = exists }
     }
   }
 

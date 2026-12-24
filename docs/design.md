@@ -234,6 +234,10 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
 - A workspace takes `let model`, never `@ObservedObject var model`, and so does the window: the model
   publishes several times per refresh. What has to follow it is a small view of its own, such as
   `RefreshNowButton`, the notices above the workspace, or a toolbar button, which needs only `model.menu`.
+- macOS lays the whole toolbar out again when anything in it comes, goes or changes, so a refresh leaves it
+  alone: the spinner is always there, hidden while it's still, and what changes as a refresh starts and ends is
+  in `model.menu.refreshed`, which only the menus follow. The sidebar's list is likewise apart from the lines
+  under it.
 - In a workspace, that model is for actions only. What it shows comes as values: `payload`, or
   `report: model.taxReport`. SwiftUI skips a view whose inputs are all the same, even once its `Gate` has
   opened, and the model is always the same one. `tests/test_native_payload.py` checks this. A part of a
@@ -244,6 +248,11 @@ workspace is inside a `Gate`, and redraws only when its key in `DesktopViews.swi
   when that leaves rows out, and a `LedgerSearchField`. **Clear filters** follows the menus while one does.
   Another line of controls that has to wrap in a narrow window goes in `SideBySide`. `ViewThatFits` measures
   every arrangement again with each redraw of the window, which is slow with pickers in it.
+- Two parts of a page side by side go in `PageColumns`. An `HStack` measures every row of both some ten times
+  as the page opens, and again as it closes. Our own layouts are a `FixedLayout` for the same reason.
+- A part of a page that writes to a value of the page's, as a table does to its selection, takes it as a
+  `HeldBinding`. With a plain `@Binding`, SwiftUI draws the part twice as the page opens and once more as it
+  closes. For the same reason, what a page looks up as it opens is published only when it changed.
 - A menu behind an icon alone, like **More** (…) in a `DetailsFooter`, is an `IconMenu`: it's as high as
   the buttons beside it, which the system's isn't.
 - A report that takes long loads when its workspace opens, and stays on screen while a new one loads
