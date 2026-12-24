@@ -102,6 +102,9 @@ private let uncovered = [
 
 /// Everything the app read into `value`. Not its description, where a dictionary is in no set order.
 private func contents(_ value: Any) -> String {
+  if let currencies = value as? [String: String] {
+    return currencies.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+  }
   if let arguments = value as? [String: MessageArg] {
     return arguments.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
   }
@@ -1307,7 +1310,7 @@ private func checkForms(_ data: Data) throws {
       accounts[0],
       [
         "id": .number(id), "name": .text(name), "type": .text(type), "currency": .text(currency),
-        "registered": .bool(type != "NONREG"),
+        "registered": .bool(type != "NONREG"), "closed_currencies": .null,
       ])
   }
   func position(_ symbol: String, _ currency: String, _ kind: String = "market", in account: Double = 2) -> JSON {
@@ -1550,6 +1553,23 @@ private func checkForms(_ data: Data) throws {
     precondition(form.mixes == nil)
   }
   precondition(reading(entered("TRANSFER", "MSFT", target: "3")).mixesTarget == nil)
+
+  // The purchase and transfers may all belong to archived accounts. The last sale alone doesn't
+  // establish the book currency. A new purchase, a sale edit and a transfer in all use the ledger's.
+  let previous = json["accounts"]
+  json["accounts"] = .array([
+    made(account(1, "Everyday", "TFSA"), ["closed_currencies": .object(["MSFT": .text("USD")])]),
+    made(account(2, "Trading", "NONREG"), ["closed_currencies": .object(["GOOG": .text("CAD")])]),
+  ])
+  let sale = try trade("SELL", "GOOG", "USD")
+  let received = try with([sale])
+  precondition(reading(entered("BUY", "GOOG", "USD"), in: received).mixes != nil)
+  precondition(reading(entered("BUY", "GOOG", "CAD"), in: received).mixes == nil)
+  let correction = TransactionSheetDraft()
+  correction.load(sale)
+  precondition(reading(correction, sale, in: received).mixes != nil)
+  precondition(reading(entered("TRANSFER", "MSFT", target: "1"), in: received).mixesTarget != nil)
+  json["accounts"] = previous
 
   // The security that paid interest goes with it, but not one left from another type.
   let interest = TransactionSheetDraft()

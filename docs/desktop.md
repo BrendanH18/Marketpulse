@@ -406,7 +406,8 @@ consolidation) and return of capital. The form shows only the fields that type u
   currency is the one in the field's hint: the one the account holds the symbol in, or else the symbol's own. A
   holding has one cost base in one currency, which it keeps after you've sold all of it, so the form warns before
   an entry in another one, which isn't converted. It also warns before a transfer to an account that has the
-  symbol in another currency.
+  symbol in another currency. These warnings still work after shares have passed through several
+  accounts, even if the original account is archived.
 
 The line ruled off above the buttons says what will be saved and what it comes to: "Buy 10 XEQT.TO at 42.00 CAD
 + 9.99 fee", in Everyday TFSA, 429.99 CAD. What it says is exactly what's saved. When the app can't tell the

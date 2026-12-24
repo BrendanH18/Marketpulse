@@ -572,6 +572,11 @@ struct NativeBridgeCheck {
     // Editing a transfer keeps its destination, which the engine's row gives (`target_account_id`).
     let codedCash = coded.accounts.first { $0.name == "Fictional Cash" }?.id
     let codedTfsa = coded.accounts.first { $0.name == "Fictional TFSA" }?.id
+    for snapshot in [coded, saved] {
+      let closed = snapshot.accounts.first { $0.id == codedCash }?.closedCurrencies
+      precondition(closed == ["XEQT.TO": "CAD", "VCN.TO": "CAD"])
+      precondition(snapshot.accounts.first { $0.id == codedTfsa }?.closedCurrencies == ["AAPL": "CAD"])
+    }
     let codedTransfers = coded.activity.filter { $0.type == "TRANSFER" }
     precondition(codedCash != nil && codedTfsa != nil && codedTransfers.count == 3)
     precondition(

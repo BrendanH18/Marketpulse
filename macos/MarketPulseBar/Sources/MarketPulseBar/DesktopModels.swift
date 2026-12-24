@@ -811,6 +811,8 @@ struct DesktopAccount: Decodable, Identifiable, Hashable {
   /// Sent back with an edit or archive, which the engine refuses if the account changed since.
   /// Absent from older engines.
   let revision: String?
+  /// Book currencies by symbol after the last shares were sold or transferred out. Absent from older engines.
+  let closedCurrencies: [String: String]?
   /// What it's worth, today's change, the unrealized gain and the cash, in the base currency. nil when a
   /// price or an exchange rate is missing, and from older engines.
   let value: Double?

@@ -619,6 +619,8 @@ its `args` and an English `text`. In `desktop performance`:
 A program that keeps the last snapshot can pass its `ledger_revision` back, with
 `desktop snapshot --known-revision REVISION`. If the ledger is still the same,
 `activity_unchanged` is `true` and `activity` is empty, which leaves out most of the output.
+Each active account's `closed_currencies` maps symbols it no longer holds to their original
+book currencies. The ledger keeps that currency if the account acquires the symbol again.
 
 ### Alerts
 

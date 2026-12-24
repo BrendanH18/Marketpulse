@@ -175,17 +175,27 @@ extension DesktopPayload {
   fileprivate func bookCurrency(
     of symbol: String, in account: String, besides edited: DesktopTransaction? = nil
   ) -> String? {
-    if edited == nil, let held = position(of: symbol, in: account) { return held.currency }
+    guard !symbol.isEmpty, let id = Int(account) else { return nil }
+    let changingPurchase =
+      edited?.accountId == id && edited?.symbol == symbol && (edited?.type == "BUY" || edited?.type == "DRIP")
+    if !changingPurchase {
+      if let held = position(of: symbol, in: account) { return held.currency }
+      if let closed = accounts.first(where: { $0.id == id })?.closedCurrencies { return closed[symbol] }
+    }
+    // Only an edit to a purchase, or an older engine, needs the activity. A sale or transfer never
+    // changes which currency the ledger uses for an existing holding.
     func bought(_ t: DesktopTransaction, in account: Int) -> Bool {
       t.accountId == account && t.symbol == symbol && ["BUY", "DRIP"].contains(t.type) && t.id != edited?.id
     }
-    guard let account = Int(account),
-      let first = activity.last(where: {
-        bought($0, in: account) || ($0.type == "TRANSFER" && $0.targetAccountId == account && $0.symbol == symbol)
-      })
-    else { return nil }
+    let first = activity.last {
+      bought($0, in: id) || ($0.type == "TRANSFER" && $0.targetAccountId == id && $0.symbol == symbol)
+    }
+    guard let first else { return nil }
     // Shares moved in kind come with the currency they were bought in, whatever their market price is in.
-    let source = first.type == "TRANSFER" ? activity.last { bought($0, in: first.accountId) } : first
+    if first.type != "TRANSFER" { return first.currency.isEmpty ? nil : first.currency }
+    if let held = position(of: symbol, in: String(first.accountId)) { return held.currency }
+    if let closed = accounts.first(where: { $0.id == first.accountId })?.closedCurrencies { return closed[symbol] }
+    let source = activity.last { bought($0, in: first.accountId) }
     return source.flatMap { $0.currency.isEmpty ? nil : $0.currency }
   }
 }

@@ -42,7 +42,18 @@ from .desktop_portfolio import (
 from .files import open_private_text
 from .ledger import LedgerIssue
 from .market import MarketData, MarketError
-from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
+from .models import (
+    EPSILON,
+    Account,
+    AccountType,
+    Asset,
+    AssetClass,
+    AssetKind,
+    Quote,
+    Transaction,
+    TxnType,
+    record_revision,
+)
 from .providers import PROVIDERS
 from .services import LedgerRead, Tracker
 from .tax import (
@@ -159,6 +170,12 @@ def _payload(
     room = [r for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)]
     drifts = rebalance(view.by_class, targets, view.net_worth) if targets else []
     figures = account_figures(view)
+    # A closed holding keeps its book currency. The form can't infer it from visible activity
+    # when shares came through other accounts, especially an archived one.
+    closed: dict[int, dict[str, str]] = {}
+    for h in state.holdings.values():
+        if h.quantity <= EPSILON and h.account_id not in archived:
+            closed.setdefault(h.account_id, {})[h.symbol] = h.currency
     by_symbol, elsewhere = income_and_gains(ledger, archived, today)
     watchlist = tracker.store.watchlist()
     return {
@@ -176,6 +193,7 @@ def _payload(
                 **asdict(a),
                 "registered": a.type.registered,
                 "revision": a.revision(generation),
+                "closed_currencies": closed.get(a.saved_id, {}),
                 **figures.get(a.saved_id, NO_HOLDINGS),
             }
             for a in amap.values()

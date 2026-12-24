@@ -158,6 +158,24 @@ def test_a_security_from_an_archived_account_begins_when_it_arrives(tracker, por
     assert (row["first_date"], row["last_date"]) == (ago(40), ago(40))
 
 
+def test_closed_positions_keep_their_book_currency_after_transfers(tracker, portfolio, store):
+    tfsa, margin, hidden = portfolio
+    add_txn(store, hidden, TxnType.BUY, ago(50), "MOVED", 4, 10, ccy="CAD")
+    for source, target, age in [(hidden, margin, 40), (margin, tfsa, 30)]:
+        add_txn(store, source, TxnType.TRANSFER, ago(age), "MOVED", 4, 12, ccy="USD", target_account_id=target.saved_id)
+    add_txn(store, tfsa, TxnType.SELL, ago(20), "MOVED", 4, 14)
+    full = desktop.snapshot(tracker)
+    cached = desktop.cached_snapshot(tracker, known_revision=full["ledger_revision"])
+    assert not cached["activity"]
+    for payload in (full, cached):
+        currencies = {a["id"]: a["closed_currencies"] for a in payload["accounts"]}
+        assert currencies == {tfsa.saved_id: {"MOVED": "CAD"}, margin.saved_id: {"MOVED": "CAD", "SHOP.TO": "CAD"}}
+    add_txn(store, tfsa, TxnType.BUY, ago(10), "MOVED", 4, 15)
+    reopened = desktop.cached_snapshot(tracker)
+    assert by(reopened["accounts"], "id")[tfsa.saved_id]["closed_currencies"] == {}
+    assert by(reopened["positions"])["MOVED"]["currency"] == "CAD"
+
+
 def test_the_last_twelve_months_leave_out_the_same_date_last_year(tracker, portfolio, store):
     year_ago = same_day_last_year(TODAY)
     for day, amount in ((year_ago, 1000), (year_ago + timedelta(days=1), 7)):
