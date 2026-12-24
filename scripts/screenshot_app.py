@@ -85,7 +85,8 @@ WORKSPACES = [  # in the sidebar's order
 ]  # fmt: skip
 APPEARANCES = ["light", "dark"]
 SIZES = ["800x680", "1200x850", "1440x900"]
-SYSTEM_MENUS = {"File": "Fichier", "Edit": "Édition", "View": "Présentation", "Help": "Aide"}  # macOS's own French
+# macOS's own French, for the menus and the item the app doesn't name itself.
+SYSTEM_MENUS = {"File": "Fichier", "Edit": "Édition", "View": "Présentation", "Help": "Aide", "Close": "Fermer"}
 DAYS = 400  # of price history; the first trade is a little after its start
 NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
 PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these
@@ -430,8 +431,7 @@ OTHER_LEDGERS = {
             usual=1200,
         ),
     ],
-    # The first look at a line after a launch can find the pointer on it.
-    "offline": [State("offline", ["workspace Overview", "hover 0 0"], [], widths=(1200,))],
+    "offline": [State("offline", ["workspace Overview"], [], widths=(1200,))],
     "entries": [
         State("entries", ["workspace Activity"], [], widths=(800, 1200), usual=1200),
         State(
@@ -887,7 +887,7 @@ class Shooter:
             command, *labels = args
             words = [arg if arg in ("up", "down") else translated(arg, self.words) for arg in labels]
             if command == "menu":
-                words[0] = SYSTEM_MENUS.get(labels[0], words[0])
+                words = [SYSTEM_MENUS.get(label, word) for label, word in zip(labels, words, strict=True)]
             args = (command, *words)
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
@@ -1052,6 +1052,8 @@ def shoot(
                         got = shooter.drive("resize", width, height).splitlines()[-1]
                         window = m.group(1) if (m := re.search(r"(\d+x\d+)", got)) else "?"
                         print(f"{appearance} {size}: {got}", flush=True)
+                        # Off the line: the last launch can have left the pointer where this window opened.
+                        shooter.drive("hover", "0", "0")
                         meta = {"appearance": appearance, "asked": size, "window": window}
                         for workspace in workspaces:
                             shooter.drive("workspace", workspace)
