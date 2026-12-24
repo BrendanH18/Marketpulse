@@ -514,8 +514,14 @@ marketpulse backfill
 marketpulse backfill --dry-run --explain
 ```
 
-Portfolio views record net-worth snapshots. `backfill` reconstructs daily history
-from the ledger and historical prices; it makes network requests and may take
+Portfolio views record daily net-worth snapshots. The first snapshot and the first
+after a change of base currency use today's exchange rates for all the money you
+put in or took out. Later snapshots keep the previous total and convert only
+new amounts. If a required rate is missing, MarketPulse skips the snapshot
+until a refresh has the rate, even if you've sold the last holding in that currency.
+
+To correct previously saved totals, `backfill` reconstructs daily history
+from the ledger and historical prices. It makes network requests and may take
 time for long histories. Missing records or prices affect performance estimates.
 Backfill skips any date when a nonzero tracked cash balance has no historical
 exchange rate.

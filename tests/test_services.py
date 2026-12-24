@@ -322,6 +322,50 @@ def test_record_snapshot_is_incremental(tracker, store):
     assert store.latest_snapshot().contributions == pytest.approx(1500 * 1.35)
 
 
+@pytest.mark.parametrize(
+    ("previous", "expected"),
+    [
+        pytest.param(None, 2325, id="first"),
+        pytest.param(Snapshot("2024-01-02", 1000, 1000, 1000, "USD", {}), 2325, id="changed-base"),
+        pytest.param(Snapshot("2024-01-02", 1300, 1300, 1300, "CAD", {}), 2275, id="incremental"),
+    ],
+)
+def test_snapshot_waits_for_fx_on_a_closed_position(tracker, store, fake, previous, expected):
+    account = store.add_account(Account(name="Main"))
+    add_txn(store, account, "BUY", "2024-01-02", "AAPL", 10, 100, ccy="USD")
+    add_txn(store, account, "SELL", "2024-03-01", "AAPL", 10, 150, ccy="USD")
+    add_txn(store, account, "BUY", "2024-03-04", "XEQT.TO", 100, 30)
+    if previous:
+        store.upsert_snapshot(previous)
+    before = store.snapshots()
+
+    del fake.quotes["USDCAD=X"]
+    view = tracker.valuation()
+    assert "FX USD" in view.errors
+    assert view.net_worth == 4000 and not view.excluded
+    assert store.snapshots() == before  # saving just the $3,000 CAD purchase would omit the USD sale
+
+    # At spot, 3,000 + (1,000 - 1,500) × 1.35 = 2,325. A prior CAD snapshot keeps the buy at 1.30.
+    fake.set_quote("USDCAD=X", 1.35, currency="CAD")
+    tracker.valuation()
+    *earlier, today = store.snapshots()
+    assert earlier == before
+    assert (today.date, today.currency, today.net_worth) == (date.today().isoformat(), "CAD", 4000)
+    assert today.contributions == pytest.approx(expected)
+
+
+def test_snapshot_does_not_need_fx_for_flows_already_counted(tracker, store, fake):
+    account = store.add_account(Account(name="Main"))
+    add_txn(store, account, "BUY", "2024-01-02", "XEQT.TO", 100, 30)
+    add_txn(store, account, "DIVIDEND", "2024-03-01", "XEQT.TO", amount=10, ccy="USD")
+    store.upsert_snapshot(Snapshot("2024-03-01", 4000, 3000, 2987, "CAD", {}))  # dividend paid out at 1.30
+    add_txn(store, account, "BUY", "2024-03-04", "XEQT.TO", 1, 30)
+
+    del fake.quotes["USDCAD=X"]
+    tracker.valuation()
+    assert store.latest_snapshot().contributions == pytest.approx(2987 + 30)
+
+
 def test_stale_fx_marks_view_stale(store):
     acct = Account(name="Main", id=1)
     state = replay(
