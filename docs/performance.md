@@ -395,39 +395,49 @@ These are engine times on Linux. The Mac app, its decoding and its drawing weren
 
 ## The Mac app's own work
 
-Measured 2026-12-22. After each refresh, the app decoded the whole ledger again and redrew the window,
+Measured 2026-12-23. After each refresh, the app decoded the whole ledger again and redrew the window,
 and each letter typed in Activity's search went through every entry with Foundation's text search. It
 now keeps the entries for as long as the ledger's revision is the same, redraws only what changed, and
 searches one block of folded text.
 
-Each refresh used the main thread for this long when it found nothing new, with the app open on a
-fictional ledger of 5,000 entries. Before (`24d1617`, the old design) and after (the new one) ran in
-turn on one GitHub `macos-26` runner, three times each, taking the median of five refreshes a run. The
-table shows the median of the three runs in milliseconds of processor time (observed min–max), drawing
-included.
+The first table is the main thread's work, drawing included, with the app open on a fictional ledger of
+5,000 entries: a refresh that finds nothing new, and going to the workspace from Overview (to Overview, from
+Income). Before (`0f9d7f9`, the old design) and after (`d2e21e4`, the new one) took turns on GitHub `macos-26`
+runners, five runs each on two of them, and each run took the median of six. Tax and Performance had their
+reports already, and the sales of one security were showing in Tax. The table shows the median of the ten
+runs in milliseconds of processor time (observed min–max).
 
-| Workspace showing | Before | After |
-| --- | ---: | ---: |
-| Overview | 61 (52–64) | 25 (18–30) |
-| Performance | — | 29 (18–29) |
-| Holdings | 111 (107–167) | 21 (20–31) |
-| Allocation | 38 (32–44) | 27 (22–31) |
-| Activity | 156 (155–208) | 30 (18–31) |
-| Accounts | 39 (26–40) | 32 (20–32) |
-| Watchlist | 54 (50–59) | 31 (24–33) |
-| Income | 35 (30–38) | 27 (27–28) |
-| Tax | 168 (159–292) | 30 (28–37) |
-| Automation | 76 (63–116) | 40 (38–43) |
+| Workspace | Refresh, before | after | Opening, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| Overview | 48 (41–62) | 22 (12–25) | 97 (74–133) | 121 (110–189) |
+| Performance | — | 20 (11–26) | — | 82 (76–116) |
+| Holdings | 99 (83–125) | 19 (17–23) | 222 (192–358) | 245 (185–357) |
+| Allocation | 32 (27–42) | 21 (11–25) | 53 (39–70) | 91 (75–102) |
+| Watchlist | 49 (36–57) | 21 (12–24) | 79 (66–108) | 119 (103–176) |
+| Activity | 152 (132–202) | 20 (12–24) | 242 (209–322) | 201 (148–255) |
+| Accounts | 27 (19–35) | 19 (11–24) | 65 (54–81) | 109 (90–166) |
+| Income | 26 (24–34) | 20 (12–25) | 41 (36–61) | 95 (88–139) |
+| Tax | 167 (144–207) | 24 (14–29) | 237 (214–323) | 179 (164–307) |
+| Automation | 59 (52–77) | 36 (21–44) | 97 (77–129) | 112 (90–275) |
 
-The title, the sidebar and the notices still follow each refresh as it starts and ends, and Automation
-redraws every time, because its list of runs is new. Opening Holdings, Activity or Tax still takes about
-170 to 270 ms at this size. Most of the saving in Holdings and Activity came from `SideBySide`: SwiftUI
-measured each arrangement of the bar above the table again with every redraw of the window.
+The title, the lines at the bottom of the sidebar and the notices still follow each refresh as it starts and
+ends, and Automation redraws every time, because its list of runs is new. Nothing in the toolbar comes or
+goes, since macOS would lay all of it out again. Most of the saving in Holdings and Activity came
+from `SideBySide`: SwiftUI measured each arrangement of the bar above the table again with every redraw of the
+window.
 
-The second table is the work behind that. Reading a refresh happens off the main thread; searching and
-writing out Tax don't. Both versions of the app's model files were compiled with Swift 6.2 `-O` and ran
-on the same 4-vCPU x86_64 Linux sandbox, alternating, five times each on fictional ledgers. Each run
-took the median of 11 samples. The table shows the median of the five runs in milliseconds (observed min–max).
+Activity and Tax open sooner than in the old design, and Holdings takes about as long: with both versions open
+on one runner and asked in turn, 23 times each, it took 372 ms before and 378 after. The other workspaces take
+about 15 to 55 ms longer, because they show more. Income, for one, gained a table of what each holding paid.
+SwiftUI builds and measures every row of a short table as its page opens. Only the rows of Tax's longest
+lists, its sales and its denied losses, wait until they're scrolled to: the page's height is a guess until
+then, so the others don't.
+
+The second table, measured 2026-12-22, is the work behind that. Reading a refresh happens off the main thread;
+searching and writing out Tax don't. Both versions of the app's model files (`24d1617` and `097674f`) were
+compiled with Swift 6.2 `-O` and ran on the same 4-vCPU x86_64 Linux sandbox, alternating, five times each on
+fictional ledgers. Each run took the median of 11 samples. The table shows the median of the five runs in
+milliseconds (observed min–max).
 
 | Work | Entries | Before | After |
 | --- | ---: | ---: | ---: |

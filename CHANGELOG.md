@@ -103,8 +103,8 @@ the command line all do much less work.
   refreshes them in the background, a form closes as soon as its entry is saved, and amounts hide the moment
   you ask. A refresh that finds nothing new redraws no chart or table, and Activity's search keeps up with your
   typing in a ledger of thousands of entries.
-- With 5,000 transactions, a save in the Mac app takes about half as long and showing the portfolio about a third
-  less ([measurements](docs/performance.md)).
+- With 5,000 transactions, a save in the Mac app takes about half as long, showing the portfolio about a third
+  less and opening Tax about a quarter less ([measurements](docs/performance.md)).
 - The terminal app opens on your saved ledger and prices straight away, then refreshes in the background.
   Filtering, refreshing and saving no longer rebuild the whole activity list, and a refresh keeps your
   scroll position, selected holding and open chart.
