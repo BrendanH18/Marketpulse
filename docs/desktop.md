@@ -314,7 +314,7 @@ design](design.md) explains how the window is laid out.
     only its market price, the price's currency and the exchange rate. To change anything else, delete the entry
     and record it again.
   - **Duplicate…** opens the form with the same details, dated today and without that day's exchange
-    rate. Nothing is recorded until you save.
+    rate. A zero price stays zero on a buy, sale or reinvestment. Nothing is recorded until you save.
   - **Delete…**, or the Delete key, removes it after a confirmation. A change that would leave a sale of
     more than was held at the time is refused, with the reason, and nothing is changed. All three are also
     in the row's right-click menu.
@@ -324,7 +324,8 @@ design](design.md) explains how the window is laid out.
   rate is missing. Shares are left out when there's one account, or while an account's balance is
   negative.
   - Select an account for its details: its cash in each currency, the contribution room left for its type,
-    and its largest holdings and latest transactions. Click one of those to open it.
+    and its largest holdings and latest transactions. Click one of those to open it. **Show in Holdings**
+    opens the account with the previous search and asset class cleared.
   - **Edit…** renames it or changes its type, currency, institution, or cash tracking. **Archive…** in the
     same sheet hides an account after a confirmation that says what will happen. If the account was changed
     in another window, or the portfolio restored from a backup, since the sheet opened, the change is
@@ -347,7 +348,8 @@ design](design.md) explains how the window is laid out.
   - **Alerts** are under the list, each in words with its note, the listing's price now, and whether it's being
     watched, was triggered (and when), or is paused. A triggered alert starts watching again by itself once
     the price is back on the other side. Double-click one to change its level or its note, and right-click
-    to pause or delete it. The sidebar counts triggered alerts.
+    to pause or delete it. Set a price alert in the currency the listing trades in, even if you recorded
+    the purchase in another currency. The sidebar counts triggered alerts.
 - **Income:** dividends, reinvested dividends and interest, at today's exchange rates: this year's
   total, the last 12 months' and what that makes a month.
   - The chart has a bar for each of 12 months. The current one is lighter, since it isn't over. Point at a
@@ -655,6 +657,8 @@ The JSON holds the amounts even in privacy mode, as `status --json` does.
   same JSON from saved prices and exchange rates, with `cached` set to `true`. It makes no requests, checks no
   alerts, records no snapshot and takes no daily backup; the refresh does all of that. Prices less than
   10 minutes old count as current. With `--demo`, it's the demo's.
+- **A position** gives its `price` in the holding's `currency`. Its `listing` gives the original quote's
+  `price` and `currency` for alerts, or `null` when no quote is available.
 - **An activity row** has `fx_rate`, the rate the broker charged (CAD per unit) or `null`; `value`, which is
   unsigned; and `direction`, 1 for money that came into the account, -1 for money that left it and 0 for an
   entry that moves none. Its `revision` goes back with an edit or a deletion (`txn edit --revision`, `txn delete

@@ -97,7 +97,7 @@ final class PortfolioWindowDraft: ObservableObject {
 
   /// Holdings or Activity, for one account.
   func show(_ workspace: Workspace, account: Int) {
-    if workspace == .activity { activity.show() } else { holdings.search = "" }
+    if workspace == .activity { activity.show() } else { holdings.clear() }
     accountFilter = account
     show(.workspace(workspace))
   }

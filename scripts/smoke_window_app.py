@@ -16,6 +16,7 @@ this launches the app itself, drives it through the Accessibility API (scripts/d
 6. Return says why an entry can't be edited, in its details;
 7. VoiceOver can open a month of the Income chart;
 8. an engine older than the app is named as the problem.
+9. an account's Show in Holdings link clears a previous asset-class filter.
 
 The app runs from the bundle as built, on a scratch data folder and config, with a small script in place of its
 engine that runs it, delays it or fails. It drives the screen for about two minutes, and needs the Accessibility
@@ -252,6 +253,24 @@ def forgets_alert_for_demo(drive: Command, engine: Command) -> None:
     drive("wait-unselected", "FICT.TO")
 
 
+def opens_account_holdings(drive: Command, engine: Command) -> None:
+    """Show in Holdings showed the account's shares even after filtering Holdings to ETFs"""
+    drive("menu", "Help", "Explore a Demo Portfolio")
+    drive("wait-text", "Demo portfolio")
+    drive("workspace", "Holdings")
+    drive("choose", "Asset class", "ETF")
+    drive("wait-no-text", "AAPL")
+    drive("workspace", "Accounts")
+    drive("press-prefix", "Future RRSP")
+    drive("press", "Show in Holdings")
+    drive("wait-text", "All classes")
+    drive("wait-text", "AAPL")
+    drive("wait-no-text", "XEQT.TO")
+    drive("workspace", "Activity")
+    drive("menu", "Help", "Leave the Demo")
+    drive("wait-text", OLD)
+
+
 def opens_month(drive: Command, engine: Command) -> None:
     """the Income chart opened its month's entries for VoiceOver"""
     drive("workspace", "Income")
@@ -328,6 +347,7 @@ USES = [
     closes_with_entry,
     closes_for_demo,
     forgets_alert_for_demo,
+    opens_account_holdings,
     opens_month,
     names_older_engine,
     sheet_makes_way_for_workspace,

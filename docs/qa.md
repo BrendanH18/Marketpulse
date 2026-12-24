@@ -115,7 +115,8 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    one currency.
 5. **Accounts.** Exactly the two active accounts, ruled off with the net worth, and a "1 archived account"
    link (no name). The columns add up, to a cent or so of rounding. Selecting an account opens its details;
-   its holdings and transactions open from there, selected, and **Show in Holdings** filters by it. Space
+   its holdings and transactions open from there, selected, and **Show in Holdings** filters by it,
+   clearing any earlier search and asset class. Space
    closes the details and opens them again, and Escape clears the selection. A contribution room row with
    room entered shows a bar and "… used of …"; privacy mode hides the bar.
 6. **Watchlist and alerts.** Add then remove a symbol. It's listed straight away, with
@@ -124,7 +125,7 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
    another place: a line shows where it goes, and the order is still there after a refresh and in the menu
    bar. ⌥↑ and ⌥↓ move the selected one. **New alert…** opens with the cursor in Symbol,
    and **Create alert** without one says "Enter the symbol to watch." and creates nothing. With AAPL, the
-   price's name says its currency, "Price (USD)". A price of
+   price's name says its currency, "Price (USD)", even after removing AAPL from the watchlist. A price of
    `12,5` shows "Enter a number, like 12.5." (on an English system); `1,000` shows "Reads as 1,000". Create an
    alert, double-click it, change its level and save: the list and the symbol's "… alert" follow. **Pause** it by
    right-clicking, then delete it. Right-click a symbol for **New alert…**: the form opens with that symbol

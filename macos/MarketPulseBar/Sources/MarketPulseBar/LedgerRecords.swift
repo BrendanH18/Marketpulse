@@ -64,6 +64,14 @@ struct ActivitySum: Equatable {
   }
 }
 
+extension DesktopTransaction {
+  /// A zero price is valid for trades and reinvestments. A transfer stores zero for a missing market price.
+  var formPrice: String {
+    if type == "TRANSFER" && price == 0 { return "" }
+    return ["BUY", "SELL", "DRIP", "TRANSFER"].contains(type) ? NumberInput.editable(price) : ""
+  }
+}
+
 extension TransactionEntry {
   /// A new entry like `t`, for the form: everything it recorded but its day, and the exchange rate the broker
   /// charged that day. nil for a type the form doesn't record.
@@ -73,7 +81,7 @@ extension TransactionEntry {
     self.init(
       type: t.type, account: String(t.accountId), target: t.targetAccountId.map(String.init) ?? "", symbol: t.symbol,
       quantity: t.quantity == 0 ? "" : NumberInput.editable(t.quantity),
-      price: t.price == 0 ? "" : NumberInput.editable(t.price),
+      price: t.formPrice,
       amount: t.amount == 0 ? "" : NumberInput.editable(t.amount), fees: NumberInput.editable(t.fees),
       currency: t.type == "SPLIT" ? "" : t.currency, note: t.note, splitNew: ratio.new, splitOld: ratio.old)
   }

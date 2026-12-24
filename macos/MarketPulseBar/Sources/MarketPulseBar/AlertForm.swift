@@ -54,11 +54,11 @@ struct AlertSheet: View {
         FormNumber(
           percentage
             ? String(localized: "Percentage")
-            : known?.priceCurrency.map { "\(Format.quotedPrice) (\($0))" } ?? Format.quotedPrice,
+            : known?.listing.map { "\(Format.quotedPrice) (\($0.currency))" } ?? Format.quotedPrice,
           text: $draft.threshold, focus: $focus, field: .threshold,
           problem: draft.attempted ? thresholdProblem : nil
         ) {
-          if !percentage, let price = known?.price {
+          if !percentage, let price = known?.listing?.price {
             Text("Now at \(Format.unitPrice(price))").foregroundStyle(Studio.muted)
               .help(
                 known?.stale == true

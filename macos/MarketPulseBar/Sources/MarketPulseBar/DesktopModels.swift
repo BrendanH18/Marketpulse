@@ -838,6 +838,12 @@ struct ArchivedAccount: Decodable, Identifiable, Hashable {
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
+/// A price in the listing's own currency, as checked by price alerts.
+struct ListingQuote: Decodable, Hashable {
+  let price: Double
+  let currency: String
+}
+
 struct DesktopPosition: Decodable, Identifiable, Hashable {
   let id: String
   let accountId: Int
@@ -848,6 +854,8 @@ struct DesktopPosition: Decodable, Identifiable, Hashable {
   let quantity: Double
   let price: Double?
   let currency: String
+  /// Before conversion to the holding's currency. Absent from older engines.
+  let listing: ListingQuote?
   let value: Double?
   let book: Double?
   let gain: Double?

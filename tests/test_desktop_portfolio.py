@@ -424,6 +424,21 @@ def test_an_alert_has_the_price_it_is_checked_against(tracker, store, fake):
     assert by(desktop.cached_snapshot(tracker)["alerts"])["VFV.TO"]["price"] == 150.0
 
 
+def test_new_alert_uses_the_listing_before_a_symbol_is_watched(tracker, store, fake):
+    account = store.add_account(Account(name="Fictional"))
+    store.remove_watch(["AAPL"])
+    add_txn(store, account, TxnType.BUY, ago(10), "AAPL", 1, 260, ccy="CAD")
+    assert desktop.cached_snapshot(tracker)["positions"][0]["listing"] is None
+    live = desktop.snapshot(tracker)
+    fake.calls.clear()
+    for payload in (live, desktop.cached_snapshot(tracker)):
+        assert "AAPL" not in payload["watchlist_symbols"] and not payload["alerts"]
+        (held,) = payload["positions"]
+        assert (held["price"], held["currency"]) == (270.0, "CAD")
+        assert held["listing"] == {"price": 200.0, "currency": "USD"}
+    assert not fake.calls
+
+
 def test_the_price_beside_an_alert_is_never_asked_for(tracker, store, fake):
     store.add_alert(Alert("GONE.TO", "above", 10))  # not listed, so there's no price to find in memory
     desktop.snapshot(tracker)

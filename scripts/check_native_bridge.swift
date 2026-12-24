@@ -16,6 +16,9 @@ struct NativeBridgeCheck {
     precondition(payload.automation.errors.isEmpty && payload.automation.quoteErrors.isEmpty)
     precondition(payload.status.netWorth! > 0)
     precondition(payload.positions.allSatisfy { $0.value != nil })
+    // VFV.TO is held but isn't watched, so the alert sheet gets its listing from the position.
+    precondition(KnownSymbol("VFV.TO", in: payload)?.listing == ListingQuote(price: 143.26, currency: "CAD"))
+    precondition(KnownSymbol("GIC-DEMO", in: payload)?.listing == nil)
     precondition(payload.backend?.version.isEmpty == false && payload.backend?.python.isEmpty == false)
     precondition(payload.ledgerRevision?.count == 16)  // the Tax workspace reloads when it changes
     // The demo's folder is temporary and never shown; a populated ledger never offers the welcome.
@@ -94,6 +97,7 @@ struct NativeBridgeCheck {
         #"{"id":"1:FAKE","account_id":1,"account":"TFSA","symbol":"FAKE","name":"Fictional Co","asset_class":"equity","quantity":1,"price":10,"currency":"CAD","value":10,"book":9,"gain":1,"gain_pct":11.1,"day_change_pct":null,"weight":100,"stale":true,"quote_source":"fictional","quote_age_seconds":5400.0}"#
           .utf8))
     precondition(position.quoteSource == "fictional" && position.quoteAgeSeconds == 5400)
+    precondition(position.listing == nil)
     // Before quote_source, the asset definitions distinguished public quotes from accrued prices.
     var legacyJSON = try JSONSerialization.jsonObject(with: data) as! [String: Any]
     legacyJSON["positions"] = (legacyJSON["positions"] as! [[String: Any]]).map { fields in

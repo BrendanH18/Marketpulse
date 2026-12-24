@@ -137,6 +137,9 @@ the command line all do much less work.
   something you've sold all of, and when a transfer goes to an account that has the symbol in another one.
   When you buy again, the form uses the original currency even offline, after several transfers or
   after archiving the account you bought in.
+- Price alerts in the Mac app show the listing's price and currency even when you hold the shares in
+  another currency. **Duplicate…** keeps a zero price on a buy, sale or reinvestment. **Show in Holdings**
+  from an account clears the previous search and asset class.
 - When the Mac app can't save something, the reason no longer starts with "Error:". Selling more than the account holds
   and a duplicate account name are explained in French too, and importing one transaction says "Imported 1 entry".
   The menu bar popover says why prices are missing in the app's words, no longer the engine's.

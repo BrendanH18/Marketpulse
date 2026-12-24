@@ -1319,7 +1319,7 @@ private func checkForms(_ data: Data) throws {
       [
         "id": .text("\(account):\(symbol)"), "account_id": .number(account), "symbol": .text(symbol),
         "name": .text(symbol), "currency": .text(currency), "kind": .text(kind), "quantity": .number(100),
-        "price": .number(50),
+        "price": .number(50), "listing": .null,
       ])
   }
   json["accounts"] = .array([
@@ -1327,7 +1327,9 @@ private func checkForms(_ data: Data) throws {
   ])
   json["positions"] = .array([
     // Recorded in US dollars and never quoted, and a US listing recorded in Canadian ones.
-    position("TWTR", "USD"), position("MSFT", "CAD"), position("XEQT.TO", "CAD"),
+    position("TWTR", "USD"),
+    made(position("MSFT", "CAD"), ["listing": .object(["price": .number(37), "currency": .text("USD")])]),
+    position("XEQT.TO", "CAD"),
     position("GIC-9", "USD", "fixed_income"),
   ])
   json["assets"] = .array([
@@ -1339,6 +1341,12 @@ private func checkForms(_ data: Data) throws {
     made(quotes[0], ["symbol": .text("SHIB-CAD"), "currency": .text("CAD"), "price": .number(0.00001832)]),
   ])
   let desktop = try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
+  // An alert uses the listing even when a transaction uses the position's converted price.
+  let microsoft = KnownSymbol("MSFT", in: desktop)
+  precondition(microsoft?.listing == ListingQuote(price: 37, currency: "USD"))
+  precondition(microsoft?.price == 50 && microsoft?.priceCurrency == "CAD")
+  precondition(KnownSymbol("AAPL", in: desktop)?.listing == ListingQuote(price: 228.4, currency: "USD"))
+  precondition(KnownSymbol("TWTR", in: desktop)?.listing == nil)
   let names = ["1": "Everyday", "2": "Trading", "3": "Dollars"]
   func reading(
     _ draft: TransactionSheetDraft, _ t: DesktopTransaction? = nil, in payload: DesktopPayload? = nil,
@@ -1435,6 +1443,17 @@ private func checkForms(_ data: Data) throws {
   }
   let moved = try trade(
     "TRANSFER", "XEQT.TO", "CAD", ["target_account_id": .number(1), "target_account": .text("Everyday")])
+  // A zero trade price must survive Duplicate all the way to the command. A transfer can omit its price.
+  for type in ["BUY", "SELL", "DRIP"] {
+    let free = try trade(type, "XEQT.TO", "CAD", ["price": .number(0)])
+    let copy = TransactionSheetDraft()
+    copy.start(TransactionEntry(again: free), in: desktop, accountFilter: 0)
+    let form = reading(copy)
+    precondition(form.problems.isEmpty && form.entry.price == "0")
+    precondition(Recorded(form.entry.arguments()).price == 0)
+  }
+  let unpriced = try trade("TRANSFER", "XEQT.TO", "CAD", ["price": .number(0), "target_account_id": .number(3)])
+  precondition(TransactionEntry(again: unpriced)?.price == "")
   // Its receiving account is archived, so it has no name.
   let away = try trade("TRANSFER", "XEQT.TO", "CAD", ["target_account_id": .number(9)])
   let lent = try paid("INTEREST", "XEQT.TO", "CAD")

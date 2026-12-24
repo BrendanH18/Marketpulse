@@ -212,6 +212,10 @@ def _payload(
                 "average_cost": per_unit(p.avg_cost),  # per unit, in `currency`
                 "price": p.price,
                 "currency": p.currency,
+                # An alert compares the unconverted quote, even when the position is in another currency.
+                "listing": {"price": p.quote.price, "currency": p.quote.currency}
+                if p.kind is AssetKind.MARKET and p.quote and p.quote.currency
+                else None,
                 "value": money(p.value_base),
                 "book": money(p.book_base),
                 "gain": money(p.gain_base),

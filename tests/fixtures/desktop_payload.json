@@ -125,6 +125,7 @@
       "average_cost": 124.3,
       "price": 143.26,
       "currency": "CAD",
+      "listing": {"price": 143.26, "currency": "CAD"},
       "value": 20056.4,
       "book": 17402.0,
       "gain": 2654.4,

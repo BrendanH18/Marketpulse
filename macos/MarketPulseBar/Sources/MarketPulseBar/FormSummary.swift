@@ -166,6 +166,8 @@ struct KnownSymbol: Equatable {
   /// The latest price, in `priceCurrency`; nil for what the market doesn't price.
   let price: Double?
   let priceCurrency: String?
+  /// Alert thresholds use only an actual listing quote. A holding's price may have been converted.
+  let listing: ListingQuote?
   /// The price comes from the offline cache.
   let stale: Bool
 
@@ -174,7 +176,18 @@ struct KnownSymbol: Equatable {
     let position = desktop.positions.first { $0.symbol == symbol }
     let quote = desktop.status.watchlist.first { $0.symbol == symbol && $0.price > 0 }
     let asset = desktop.assets?.first { $0.symbol == symbol }
-    guard position != nil || quote != nil || asset != nil else { return nil }
+    if let quote {
+      listing = ListingQuote(price: quote.price, currency: quote.currency)
+    } else if let held = position?.listing {
+      listing = held
+    } else if let alert = desktop.alerts.first(where: { $0.symbol == symbol }),
+      let price = alert.price, let currency = alert.currency
+    {
+      listing = ListingQuote(price: price, currency: currency)
+    } else {
+      listing = nil
+    }
+    guard listing != nil || position != nil || asset != nil else { return nil }
     let names = [position?.name, quote?.name, asset?.name].compactMap { $0 }
     name = names.first { !$0.isEmpty && $0.caseInsensitiveCompare(symbol) != .orderedSame } ?? ""
     let market = (position?.kind ?? asset?.kind ?? "market") == "market"

@@ -304,8 +304,7 @@ final class TransactionSheetDraft: ObservableObject {
     symbol = t.symbol
     payer = t.symbol
     quantity = NumberInput.editable(t.quantity)
-    // A transfer without a market price stores 0: show the field blank, as when it was recorded.
-    price = t.type == "TRANSFER" && t.price == 0 ? "" : NumberInput.editable(t.price)
+    price = t.formPrice
     amount = NumberInput.editable(t.amount)
     fees = t.fees == 0 ? "" : NumberInput.editable(t.fees)
     currency = t.currency
