@@ -129,6 +129,7 @@ final class PortfolioWindowDraft: ObservableObject {
     holdings.clear()
     activity.show()
     accounts.selection = nil
+    (watchlist.selection, watchlist.alertSelection) = (nil, nil)
     allocation.clear()
     closeDetails()
   }

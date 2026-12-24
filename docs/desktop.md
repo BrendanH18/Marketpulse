@@ -195,9 +195,9 @@ design](design.md) explains how the window is laid out.
   - Net worth also moves when you add or take out money. When that comes to more than 0.5% of the
     value the range started with, the change says how much and gives no percentage: "Up $86,443.47
     since Nov 21, 2025, with $71,472 added". Sometimes that can't be known: an exchange rate is missing,
-    an account with deposits doesn't track its cash, or entries were recorded or changed after their
-    date, such as an older account you add later. Then it gives no percentage and no colour, and the
-    tooltip says why.
+    an account with deposits doesn't track its cash, or money was recorded or corrected after its date,
+    such as an older account you add later. Then it gives no percentage and no colour, and the tooltip
+    says why.
   - **Worth a look** lists what needs attention, if anything does: a triggered alert, an account
     over its contribution room or overdrawn, a GIC about to mature, an old valuation, targets you're
     far from, or something wrong in the ledger. Click one to go where you can put it right.

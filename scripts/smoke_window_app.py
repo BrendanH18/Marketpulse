@@ -240,7 +240,9 @@ def forgets_alert_for_demo(drive: Command, engine: Command) -> None:
     engine("alerts", "pause", "1")  # so no refresh asks for its price
     drive("workspace", "Watchlist")
     drive("menu", "View", "Refresh")
-    drive("select", "FICT.TO")
+    drive("press-prefix", "FICT.TO")
+    drive("press", "Cancel")
+    drive("wait-selected", "FICT.TO")
     drive("menu", "Help", "Explore a Demo Portfolio")
     drive("wait-text", "Demo portfolio")
     drive("wait-no-text", "FICT.TO")

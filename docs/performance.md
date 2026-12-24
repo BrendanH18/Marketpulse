@@ -346,8 +346,9 @@ figures for each security and account, which take about 3 ms on 1,000 entries an
 
 On 2026-12-23 it also began to look for entries made after their date in the saved values, and to work
 out what each unit paid. These took 11 to 18 ms more of `desktop snapshot --cached` on 5,000 entries with a
-value saved for each day of five years, and 2 to 17 ms on 1,000 (medians of 20 samples, taking turns, on a
-4-vCPU x86_64 Linux sandbox). The tables below don't include them.
+value saved for each day of five years, or 33 ms when 250 of the entries were made late, and 2 to 17 ms on
+1,000 (medians of 20 samples, taking turns, on a 4-vCPU x86_64 Linux sandbox). The tables below don't
+include them.
 
 Both versions ran on the same 4-vCPU x86_64 Linux sandbox with Python 3.14.6. "Before" is
 `0f9d7f9`, and both were run by this version of the script, without `--known-revision` for the

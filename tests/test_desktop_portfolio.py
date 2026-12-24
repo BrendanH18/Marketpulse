@@ -306,8 +306,8 @@ def paid(amount, day):
     [
         # Four payments of 0.18 on units that cost 10: a yield of 7.2%, whatever was held since.
         ([buy(100), *(paid(18, day) for day in (280, 200, 100, 10))], 7.2),
-        ([buy(100), *(paid(18, day) for day in (280, 200, 100, 10)), sell(90, 5)], 7.2),  # it said 72
-        ([buy(100), paid(30, 200), buy(100, day=10)], 3.0),  # it said 1.5
+        ([buy(100), *(paid(18, day) for day in (280, 200, 100, 10)), sell(90, 5)], 7.2),  # not over the 10 units left
+        ([buy(100), paid(30, 200), buy(100, day=10)], 3.0),  # not over the 100 bought since
         ([buy(100), paid(30, 200), sell(100, 100), buy(40, day=10)], 3.0),
         # Split two for one: 0.30 on a unit is 0.15 on each of its halves, which cost 5.
         ([buy(100), paid(30, 200), (TxnType.SPLIT, 100, {"ratio": 2}), paid(30, 50)], 6.0),
