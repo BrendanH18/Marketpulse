@@ -771,6 +771,8 @@
 /* Performance report notes (PerformanceNote) and investment plan (InvestPlan) */
 "Your time-weighted return appears once MarketPulse has saved enough daily values: %lld of %lld so far." = "Votre rendement pondéré dans le temps s’affichera quand MarketPulse aura enregistré assez de valeurs quotidiennes : %lld sur %lld jusqu’ici.";
 "Your time-weighted return needs %lld days of saved values that match your ledger." = "Votre rendement pondéré dans le temps demande %lld jours de valeurs enregistrées qui correspondent à votre registre.";
+"By %@, the portfolio had lost its full value or more, excluding deposits and withdrawals." = "Au %@, les pertes avaient atteint ou dépassé la valeur totale du portefeuille, hors dépôts et retraits.";
+"The breakdown is hidden because rounding would show a positive fee or a negative deposit." = "Le détail est masqué, car l’arrondi au cent près ferait apparaître des frais positifs ou un dépôt négatif.";
 "Your money-weighted return appears %lld days after your first entry." = "Votre rendement pondéré en dollars s’affichera %lld jours après votre première opération.";
 "There's no exchange rate for %@, so your returns can't be worked out." = "Il n’y a pas de taux de change pour %@, donc vos rendements ne peuvent pas être calculés.";
 "1 holding has no price, so your money-weighted return can't be worked out." = "1 position n’a pas de cours, donc votre rendement pondéré en dollars ne peut pas être calculé.";

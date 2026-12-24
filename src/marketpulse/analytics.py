@@ -462,8 +462,11 @@ def _split_steps(saved: Sequence[Snapshot], splits: Sequence[tuple[str, float]],
     dates, steps = [s.date for s in saved], set()
     drops: Counter[tuple[int, int]] = Counter()  # splits by the value that dropped, and which way
     for day, ratio in splits:
+        if ratio == 1:
+            continue  # neither the unit count nor historical prices change
         on = bisect_right(dates, (date.fromisoformat(day) - timedelta(days=1)).isoformat())
-        if 0 < on < len(saved) and saved[on - 1].detail.get("backfilled"):
+        detail = saved[on - 1].detail if 0 < on < len(saved) else None
+        if isinstance(detail, dict) and detail.get("backfilled"):
             steps.add(on)
             continue
         first, last = ((date.fromisoformat(day) + timedelta(days=n)).isoformat() for n in (-SPLIT_DAYS, SPLIT_DAYS))

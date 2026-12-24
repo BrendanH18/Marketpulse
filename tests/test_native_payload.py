@@ -27,6 +27,8 @@ ATTENTION = {
 PERFORMANCE_NOTES = {
     "time_weighted_needs_snapshots",
     "time_weighted_needs_days",
+    "time_weighted_total_loss",
+    "statement_rounding",
     "money_weighted_needs_days",
     "flows_without_rate",
     "holdings_excluded",

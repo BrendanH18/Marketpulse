@@ -383,8 +383,9 @@ STATES = [
         sheet=True,
         once=True,
     ),
+    # INTC is the most recent sale, so it's in the selected year even when NVDA sold last year.
     State(
-        "tax-sales", ["workspace Tax", 'press-prefix "NVDA, 1 sale"'], ['press-prefix "NVDA, 1 sale"'], widths=(1200,)
+        "tax-sales", ["workspace Tax", 'press-prefix "INTC, 1 sale"'], ['press-prefix "INTC, 1 sale"'], widths=(1200,)
     ),
     State("settings-general", ['menu MarketPulse "Settings…"'], [], window="General", usual=1440),
     State("settings-appearance", ["press Appearance"], [], window="Appearance", once=True),
@@ -927,6 +928,7 @@ class Shooter:
             self.rows.append({"file": path.name, "note": note, **row})
 
     def missed(self, name: str, why: str, **row: str) -> None:
+        (self.out / f"{name}.png").unlink(missing_ok=True)  # setup can fail before capture runs
         print(f"FAILED {name}: {why}", flush=True)
         self.rows.append({"file": "", "note": f"not captured: {why.splitlines()[0]}", **row})
 

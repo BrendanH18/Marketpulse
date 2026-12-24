@@ -287,7 +287,13 @@ def warning_items(issues: list[LedgerIssue], view: PortfolioView) -> list[dict]:
 
 def issue_row(issue: LedgerIssue) -> dict:
     """A tax report issue: English `message`, and `code` and `args` for the app's translation."""
-    return {"date": issue.date, "message": issue.message, "code": issue.code, "args": issue.args}
+    return {
+        "transaction_id": issue.txn_id,
+        "date": issue.date,
+        "message": issue.message,
+        "code": issue.code,
+        "args": issue.args,
+    }
 
 
 def asset_row(a: Asset, valued: dict[str, str]) -> dict:

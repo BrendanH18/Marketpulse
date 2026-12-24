@@ -142,7 +142,8 @@ def test_a_closed_security_keeps_its_name_and_what_it_made(tracker, portfolio, s
     tracker.market.quotes(["SHOP.TO"])  # looked up once, while it was held
     row = by(desktop.snapshot(tracker)["securities"])["SHOP.TO"]
     assert (row["held"], row["accounts"], row["quantity"], row["name"]) == (False, 0, 0.0, "Shopify Inc.")
-    assert row["realized"] == row["realized_ytd"] == 150.0 or ago(20)[:4] != str(TODAY.year)
+    assert row["realized"] == 150.0
+    assert row["realized_ytd"] == (150.0 if ago(20)[:4] == str(TODAY.year) else 0.0)
     unknown = ("asset_class", "currency", "average_cost", "price", "value", "book", "gain", "gain_pct", "day_change")
     assert all(row[key] is None for key in (*unknown, "day_change_pct", "weight", "yield_on_cost_pct"))
     store.upsert_asset(Asset("SHOP.TO", name="My own name for it"))
@@ -245,6 +246,7 @@ def test_a_missing_exchange_rate_is_said_and_never_counted_as_zero(tracker, port
     payload = desktop.snapshot(tracker)
     row = by(payload["securities"])["XEQT.TO"]
     assert row["unconverted"] == ["NOK"] and row["income_total"] == 55
+    assert row["realized_unconverted"] == []
     assert row["yield_on_cost_pct"] is None  # some of its income is in another currency
     account = by(payload["accounts"], "id")[tfsa.saved_id]
     assert account["cash"] is None and account["value"] is None and account["gain"] is not None
@@ -319,9 +321,10 @@ def test_a_currency_whose_amounts_cancel_needs_no_rate():
 
 def test_a_gain_without_a_rate_says_nothing_about_the_income(tracker, portfolio, store):
     add_txn(store, portfolio[1], TxnType.BUY, ago(50), "FJORD.OL", 5, 100, ccy="NOK")
-    add_txn(store, portfolio[1], TxnType.SELL, ago(40), "FJORD.OL", 5, 120, ccy="NOK")
+    add_txn(store, portfolio[1], TxnType.SELL, ago(40), "FJORD.OL", 4, 120, ccy="NOK")
     rows = by(desktop.snapshot(tracker)["securities"])
     assert (rows["FJORD.OL"]["unconverted"], rows["FJORD.OL"]["income_unconverted"]) == (["NOK"], [])
+    assert rows["FJORD.OL"]["held"] and rows["FJORD.OL"]["realized_unconverted"] == ["NOK"]
     add_txn(store, portfolio[1], TxnType.DIVIDEND, ago(45), "FJORD.OL", amount=7, ccy="NOK")
     assert by(desktop.snapshot(tracker)["securities"])["FJORD.OL"]["income_unconverted"] == ["NOK"]
 

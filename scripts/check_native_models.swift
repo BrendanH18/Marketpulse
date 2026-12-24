@@ -636,8 +636,11 @@ private func checkRecords(_ data: Data) throws {
   let sold: [String: JSON] = [
     "symbol": .text("FJORD.OL"), "income_trailing": .number(0), "income_total": .number(0),
     "unconverted": .array([.text("NOK")]), "income_unconverted": .array([]),
+    "realized_unconverted": .array([.text("NOK")]),
   ]
-  let gain = IncomeSources([try make(holdings[0], sold)], other: [])
+  let unrated: DesktopSecurity = try make(holdings[0], sold)
+  precondition(unrated.realizedUnrated == ["NOK"] && unrated.incomeUnrated.isEmpty)
+  let gain = IncomeSources([unrated], other: [])
   precondition(gain == IncomeSources([], other: []))
   let older = IncomeSources([try make(holdings[0], sold.merging(["income_unconverted": .null]) { $1 })], other: [])
   precondition(older.unconverted == ["NOK"] && older.rows.count == 1)
@@ -659,6 +662,8 @@ private func checkRecords(_ data: Data) throws {
     return try make(alerts[0], common.merging(fields) { $1 })
   }
   let (above, below, move) = (try alert("above", 200), try alert("below", 100), try alert("down_pct", 3))
+  let smallMove = try alert("up_pct", 0.001)
+  precondition(smallMove.words.contains("0.001%"))
   let hit = try alert("above", 150, ["triggered_at": .text("2026-12-22T10:00:00")])
   let paused = try alert("above", 191, ["active": .bool(false)])
   precondition(
@@ -1054,6 +1059,12 @@ private func checkToday(_ data: Data) throws {
   var masked = debt
   masked.title = Format.mask
   precondition(masked.menuTitle(for: "day_pct") == Format.mask)
+  var privateTitle = hidden
+  privateTitle.title = "English"
+  precondition(privateTitle.menuTitle(for: "day_pct", english: false) == "▲ +0.67%")
+  precondition(privateTitle.menuTitle(for: "day_change", english: false) == "English")
+  privateTitle.title = Format.mask
+  precondition(privateTitle.menuTitle(for: "day_pct", english: false) == Format.mask)
 
   // Bought on the day today's change is of, and only that: Friday's over a weekend, the day before's until the market
   // opens. December 23, 2026 is a Wednesday.
@@ -1673,6 +1684,7 @@ private func checkTheme() {
     precondition(contrast >= 4.5 && contrast < 6, "\(ink) on \(paper): \(readable), \(contrast)")
   }
   precondition(theme("#1a1b26").readable("#9ece6a") == "#9ece6a")
+  precondition(ThemeInfo.contrast(theme("#ffffff").readable("#ededed"), "#ffffff") >= 4.5)
   precondition(abs(ThemeInfo.contrast("#000000", "#ffffff") - 21) < 0.001)
 }
 

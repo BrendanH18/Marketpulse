@@ -46,7 +46,7 @@ struct PerformanceWorkspace: View {
 
   var body: some View {
     Group {
-      if payload.activity.isEmpty {
+      if payload.activity.isEmpty && !hasHistory {
         LedgerPage {
           if payload.accounts.isEmpty {
             EmptyLine(
@@ -60,7 +60,7 @@ struct PerformanceWorkspace: View {
             }
           }
         }
-      } else if let figures = draft.figures(report) {
+      } else if let figures = draft.figures(report), figures.report.baseCurrency == s.base {
         page(figures)
       } else {
         LedgerPage {
@@ -83,7 +83,15 @@ struct PerformanceWorkspace: View {
     .onChange(of: [ledger, values]) { _, _ in load() }
   }
 
-  /// The one on screen stays until the new one is here.
+  /// Activity hides archived accounts. Their past contributions and the portfolio's saved values still count.
+  private var hasHistory: Bool {
+    guard let value = report.value, value.baseCurrency == s.base else {
+      return !s.history.isEmpty || payload.archivedAccounts?.isEmpty == false
+    }
+    return value.moneyWeighted != nil || !value.points.isEmpty
+  }
+
+  /// Keep the previous report during a refresh only while its currency still matches.
   private func load() {
     let now = [ledger, values]
     model.loadPerformance(force: draft.asked != now)

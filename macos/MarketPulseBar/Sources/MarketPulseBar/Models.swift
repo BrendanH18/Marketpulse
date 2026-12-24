@@ -35,7 +35,7 @@ extension StatusPayload {
   /// the title stays as it is, and so does a symbol's quote or a masked one.
   func menuTitle(for display: String?, english: Bool = Loc.english) -> String {
     if display == "day_pct" && dayPct == nil && title != Format.mask { return "\(Format.arrow(dayChange)) —" }
-    guard !english, !privacy, let display else { return title }
+    guard !english, title != Format.mask, let display, !privacy || display == "day_pct" else { return title }
     switch display {
     case "day_pct":
       return "\(Format.arrow(dayChange)) \(Format.pct(dayChangePct))"
@@ -127,9 +127,9 @@ extension ThemeInfo {
     let end = Self.contrast([1, 1, 1], paper) > Self.contrast([0, 0, 0], paper) ? 1.0 : 0
     for step in 0..<20 {
       let share = Double(step) / 20
-      let mixed = ink.map { $0 + (end - $0) * share }
-      if Self.contrast(mixed, paper) >= 4.5 {
-        return "#" + mixed.map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+      let mixed = ink.map { Int((($0 + (end - $0) * share) * 255).rounded()) }
+      if Self.contrast(mixed.map { Double($0) / 255 }, paper) >= 4.5 {
+        return "#" + mixed.map { String(format: "%02x", $0) }.joined()
       }
     }
     return end == 1 ? "#ffffff" : "#000000"

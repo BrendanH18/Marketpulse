@@ -113,6 +113,8 @@ private func checkMeasures() throws {
         \(note("money_weighted_needs_days", #"{"needed":30}"#))]
         """))
   precondition(new.measures[0].detail.contains("30 days") && new.measures[1].detail.contains("1 of 2"))
+  let loss = PerformanceFigures(try report(notes: "[\(note("time_weighted_total_loss", #"{"date":"2026-03-02"}"#))]"))
+  precondition(loss.measures[1].shown == "—" && loss.measures[1].detail.contains(shownDay("2026-03-02")))
 
   // Values that don't match the ledger can be worked out again; those from before a large deposit can't.
   func later(_ reason: String) throws -> String? {

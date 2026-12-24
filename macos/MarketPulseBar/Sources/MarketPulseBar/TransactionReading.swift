@@ -141,16 +141,15 @@ struct TransactionReading {
     }
     self.notHeld = notHeld
 
-    if entry.type == "SPLIT", !privacy, let ratio = entry.ratio(), ratio != 1, let held {
+    let today = LedgerDate.string(draft.date) == LedgerDate.string(.now)
+    if entry.type == "SPLIT", today, !privacy, let ratio = entry.ratio(), ratio != 1, let held {
       let (before, after) = (Self.shares(held.quantity), Self.shares(held.quantity * ratio))
       splitResult = String(localized: "\(before) \(held.symbol) become \(after), at the same total cost base.")
     } else {
       splitResult = nil
     }
 
-    if let price = known?.price, let currency = known?.priceCurrency, currency == code,
-      LedgerDate.string(draft.date) == LedgerDate.string(.now)
-    {
+    if today, let price = known?.price, let currency = known?.priceCurrency, currency == code {
       suggestedPrice = price.formatted(
         .number.grouping(.never).precision(.fractionLength(2...(price < 1 ? max(6, Format.places(price)) : 4))))
     } else {

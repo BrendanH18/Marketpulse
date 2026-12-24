@@ -65,6 +65,8 @@ struct InvestPlanner: View {
 
   static var buy: String { String(localized: "Record a purchase…") }
 
+  private var plan: InvestPlan? { draft.plan?.baseCurrency == base ? draft.plan : nil }
+
   var body: some View {
     LedgerSection(String(localized: "Put new money to work")) {
       SideBySide(gap: 20, lineSpacing: 10) {
@@ -77,7 +79,7 @@ struct InvestPlanner: View {
         }
         message
       }.padding(.vertical, 14)
-      if let plan = draft.plan { table(plan) }
+      if let plan { table(plan) }
     }
     .task(id: question) { await draft.answer(question, model: model) }
   }
@@ -103,7 +105,7 @@ struct InvestPlanner: View {
   @ViewBuilder private var message: some View {
     if let problem = draft.problem {
       Text(verbatim: problem).foregroundStyle(Studio.caution).fixedSize(horizontal: false, vertical: true)
-    } else if let plan = draft.plan {
+    } else if let plan {
       Text(verbatim: plan.outcome).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
     } else {
       Text("Shows which classes to buy to get closest to your targets, without selling anything.")

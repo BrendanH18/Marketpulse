@@ -53,6 +53,9 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   /// The ones its income is in: a gain can be in a currency nothing was paid in. Absent from older engines.
   let incomeUnconverted: [String]?
   var incomeUnrated: [String] { incomeUnconverted ?? unconverted }
+  /// A missing rate for income alone doesn't affect gains on sales.
+  let realizedUnconverted: [String]?
+  var realizedUnrated: [String] { realizedUnconverted ?? unconverted }
 
   /// Its class in the user's language, nil once nothing is held.
   var localizedAssetClass: String? { assetClass.map { AssetClassOption.localizedLabel($0) } }
@@ -363,6 +366,13 @@ struct PerformanceNote: Decodable, Hashable, Identifiable {
       guard let needed = count("needed") else { return text }
       return String(
         localized: "Your time-weighted return needs \(needed) days of saved values that match your ledger.")
+    case "time_weighted_total_loss":
+      guard let date = args["date"]?.text.map({ shownDay($0, locale: locale) }) else { return text }
+      return String(
+        localized: "By \(date), the portfolio had lost its full value or more, excluding deposits and withdrawals.")
+    case "statement_rounding":
+      return String(
+        localized: "The breakdown is hidden because rounding would show a positive fee or a negative deposit.")
     case "money_weighted_needs_days":
       guard let needed = count("needed") else { return text }
       return String(localized: "Your money-weighted return appears \(needed) days after your first entry.")

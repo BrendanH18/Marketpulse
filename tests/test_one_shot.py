@@ -47,7 +47,7 @@ def test_every_one_shot_command_exists():
         (["desktop", "transaction-status", "--help"], 0),
         (["txn", "show", "7", "--json"], 0),
         (["txn", "show", "99999"], 1),  # refused by the command
-        (["buy", "XEQT.TO", "--", "-1", "30"], 1),
+        (["buy", "XEQT.TO", "-c", "CAD", "--", "-1", "30"], 1),
         (["desktop", "snapshot", "--cached", "--demo"], 2),  # refused by Click
         (["buy"], 2),
         (["accounts", "nonsense"], 2),

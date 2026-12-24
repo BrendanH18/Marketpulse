@@ -373,16 +373,27 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       section, its column headings and notes, and VoiceOver's reading of a row are in French.
     - **In-kind contribution:** In the scratch ledger, record a purchase of 10 XEQT.TO at CAD 40 in Spending.
       Transfer 3 shares to the TFSA with a CAD 42 market price. Confirm both Accounts and Tax show $126 less
-      room, matching `marketpulse tax --room --details` against the same scratch data. In the same scratch
-      ledger, run `marketpulse transfer XEQT.TO 1 --from Spending --to TFSA --price 0 --currency CAD --quiet`
-      to simulate a transfer saved without a market price. Both views should ask for that price. In
-      **Activity**, or under **Needs attention** in Tax, choose **Edit…** on that transfer: the sheet says
+      room, matching `marketpulse tax --room --details` against the same scratch data. Run this command to
+      simulate a transfer saved without a market price in the QA ledger.
+
+      ```bash
+      MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse transfer XEQT.TO 1 --from Spending --to TFSA --price 0 --currency CAD --quiet
+      ```
+
+      Both views should ask for that price. In **Activity**, or under **Needs attention** in Tax,
+      choose **Edit…** on that transfer. The sheet says
       only the market price, its currency and the exchange rate can change, the accounts, date, symbol,
       quantity and note are text, and **Save changes** asks for a price above zero until there is one. Enter
-      42 and save. Confirm the remaining room reappears with another $42 deducted. Then run
-      `marketpulse transfer XEQT.TO 1 --from TFSA --to Spending --price 0 --currency CAD --quiet` and
-      `marketpulse sell XEQT.TO 1 30 -a Spending -c CAD --quiet`: Tax leaves that sale out of the totals and
-      lists the transfer with **Edit…**. Set its price to 42 and save: the sale is back in the totals.
+      42 and save. Confirm the remaining room reappears with another $42 deducted. Then transfer one
+      share back and sell it in the QA ledger.
+
+      ```bash
+      MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse transfer XEQT.TO 1 --from TFSA --to Spending --price 0 --currency CAD --quiet
+      MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse sell XEQT.TO 1 30 -a Spending -c CAD --quiet
+      ```
+
+      Tax leaves that sale out of the totals and lists the transfer with **Edit…**. Set its price to 42
+      and save. The sale is back in the totals.
     - **Foreign property (T1135):** Add a CAD-denominated buy of a foreign-listed
       security in the scratch taxable account, dated January 2 of the year before the
       sale. Switch to that earlier year. Confirm the estimate appears, the year is
@@ -418,9 +429,10 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     a **Reinvested dividend (DRIP)** in Everyday TFSA of 0.5 `XEQT.TO` at 31: Activity shows "Reinvested
     dividend" and 15.50 CAD with no sign. Record a **Stock split** of XEQT.TO in Everyday TFSA: with 1 and 1,
     Save asks for two different counts; with 2 and 1, the line under them says what the current quantity
-    becomes. Save: Activity shows "2 for 1", and Holdings shows twice the units at the same cost. A split of
-    XEQT.TO in Spending says "Spending holds no XEQT.TO now…", and saving it says "Not recorded: on <date>,
-    split of XEQT.TO with nothing held." Record a **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA:
+    becomes. For an earlier date, that preview disappears. Set the date back to today and save. Activity
+    shows "2 for 1", and Holdings shows twice the units at the same cost. A split of NOHOLD.TO in Spending
+    says "Spending holds no NOHOLD.TO now…", and saving it says "Not recorded: on <date>, split of
+    NOHOLD.TO with nothing held." Record a **Return of capital** of 12.5 on XEQT.TO in Everyday TFSA:
     Activity shows "Return of capital" and +12.50 CAD, and XEQT.TO's cost in Holdings is 12.50 lower.
     Right-click each new entry: **Delete…** is enabled, and **Edit…** is enabled only on the transfer. Edit
     the transfer: only the price, its currency and the exchange rate can change; set the price to 231 and
@@ -448,11 +460,11 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     **Put new money to work:** type 1,000. The rows show how much to put in each class, adding up to
     1,000 with a "No target" row, and the share each would end up with; the sentence says how many
     points off you'd be instead of now. Type another digit: the rows stay until the new ones replace
-    them, with no spinner. Switch to **From my cash**, and enter more than Cash Account holds: it says
+    them, with no spinner. Switch to **From my cash**, and enter more than Spending holds: it says
     how much there is. Letters get "Enter a number, like 12.5." Escape empties the field. **Record a
     purchase…** opens a blank form set to Buy; cancel it, and Activity has nothing new. Privacy mode hides
     the whole workspace but **Change targets…**.
-    Record a withdrawal larger than Cash Account's cash, so Cash goes negative: the bars
+    Record a withdrawal larger than Spending's cash, so Cash goes negative: the bars
     disappear, a note says why, the numbers stay, and no account in
     **Accounts** shows a share of net worth. Delete the withdrawal afterwards. **Clear all** and save: the workspace
     shows the mix alone and offers **Set targets…** again. In the demo, Allocation shows the demo's
@@ -533,9 +545,11 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
     "Since <date>. It's shown per year after a full year."; the time-weighted return, the largest drop and
     the volatility are dashes that say why. In the demo, all four are known, and **Month by month** has a
     star on its first and last month, explained under the table, with the year at its end. Record a
-    deposit in Cash Account: the page keeps its figures until the new ones are in, then the money put in is
+    deposit in Spending: the page keeps its figures until the new ones are in, then the money put in is
     higher and the gain the same. In privacy mode there's no line, amounts are "••••", also in the tooltips,
-    and percentages stay.
+    and percentages stay. Turn privacy off. With Performance open, change **Show totals in** to USD in Settings.
+    While loading or on a refresh error, no CAD figure should appear as USD. Verify the new gain and
+    statement use USD once loaded, then switch back to CAD.
 
 Quit the QA app with ⌘Q when done.
 

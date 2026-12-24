@@ -559,6 +559,7 @@ struct NativeBridgeCheck {
     precondition(payload.warningItems?.isEmpty == true)
     let olderEngine = try decoder.decode(
       TaxIssue.self, from: Data(#"{"date":"2025-01-02","message":"Something new"}"#.utf8))
+    precondition(olderEngine.transactionId == nil)
     precondition(olderEngine.code == nil && olderEngine.localizedMessage == "Something new")
     let unknownCode = try decoder.decode(
       DesktopWarning.self, from: Data(#"{"code":"from_the_future","args":{"x":1},"text":"Later"}"#.utf8))
@@ -611,6 +612,10 @@ struct NativeBridgeCheck {
       Set(codedTax.issues.compactMap(\.code)) == [
         "transfer_to_registered_unpriced", "transfer_from_registered_unpriced",
       ])
+    for issue in codedTax.issues {
+      let source = codedTransfers.first { $0.id == issue.transactionId }
+      precondition(source != nil && source?.date == issue.date && source?.symbol == issue.args?["symbol"]?.text)
+    }
     precondition(codedTax.issues.allSatisfy { $0.localizedMessage(locale: enUS) == $0.message })
     precondition(codedTax.localizedNotes == codedTax.notes)
     let withCodedIssue = TaxExportResult(exported: 1, issues: [codedTax.issues[0]])

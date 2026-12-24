@@ -106,7 +106,7 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
         "stale": view.stale,
         "money_weighted": money_weighted(view, flows, today, notes),
         "time_weighted": time_weighted(index) if index else None,
-        "statement": statement_row(ledger, view) if flows is not None and not view.excluded else None,
+        "statement": statement_row(ledger, view, notes) if flows is not None and not view.excluded else None,
         "points": [
             {
                 "date": s.date,
@@ -200,6 +200,13 @@ def time_weighted_index(
         text = f"The time-weighted return needs {RETURN_DAYS} days of history."
         notes.add("time_weighted_needs_days", text, days=days, needed=RETURN_DAYS)
         return []
+    # twr_index carries the previous level forward across a total loss. Don't show that as a flat
+    # return, or use it for drawdown and period returns. A withdrawal can also take the balance to zero.
+    for old, new in pairwise(run):
+        if old.net_worth > 0 and new.net_worth <= new.contributions - old.contributions:
+            text = f"By {new.date}, the portfolio had lost its full value or more, excluding deposits and withdrawals."
+            notes.add("time_weighted_total_loss", text, date=new.date)
+            return []
     return twr_index([(s.date, s.net_worth, s.contributions) for s in run])
 
 
@@ -231,9 +238,13 @@ def period_rows(index: list[tuple[str, float]], unit: Literal["month", "year"]) 
     return [{**asdict(r), "return_pct": percent(r.return_pct)} for r in period_returns(index, unit)] if index else []
 
 
-def statement_row(ledger: LedgerRead, view: PortfolioView) -> dict | None:
+def statement_row(ledger: LedgerRead, view: PortfolioView, notes: Notes) -> dict | None:
     value = view.value_for_returns
     parts = statement(ledger.state, ledger.transactions, ledger.accounts, ledger.flows, value, view.fx)
+    if parts and (parts.fees > 0 or parts.contributed < 0):
+        text = "The breakdown is hidden because rounding would show a positive fee or a negative deposit."
+        notes.add("statement_rounding", text)
+        return None
     return asdict(parts) if parts else None
 
 

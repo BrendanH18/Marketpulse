@@ -27,6 +27,9 @@ the command line all do much less work.
   the money you put in, and a statement of how that money, your gains, your income and your fees add up to
   what you have. Then your money-weighted and time-weighted returns, your largest drop, your volatility and
   the return of every month, each explained in a line. A figure that can't be worked out says why.
+  After a total loss, Performance shows the date and leaves the time-weighted return blank.
+  When you change currencies, Performance and the investment planner hide old amounts until the new
+  figures arrive.
 - **Holdings** in the Mac app adds up to your net worth: each account with its cash and its total, today's
   change in dollars as well as percent, and each holding's share. Sort it by any column, narrow it to an
   account, an asset class or a search, or list a symbol you hold in several accounts once. Select a holding for

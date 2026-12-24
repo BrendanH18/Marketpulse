@@ -1348,7 +1348,8 @@ struct TaxExportResult: Decodable {
 }
 
 struct TaxIssue: Decodable, Identifiable, Equatable {
-  var id: String { date + message }
+  var id: String { "\(transactionId ?? 0) \(date) \(message)" }
+  let transactionId: Int?
   let date: String
   /// English, as `marketpulse tax` shows it.
   let message: String
@@ -1381,7 +1382,7 @@ struct DesktopAlert: Decodable, Identifiable, Hashable {
   /// engine's own English, for a condition the app doesn't know.
   var words: String {
     let price = Format.unitPrice(threshold)
-    let percent = (threshold / 100).formatted(.percent.precision(.fractionLength(0...2)))
+    let percent = EngineMessage.percent(threshold, .current)
     switch condition {
     case "above": return String(localized: "\(symbol) at or above \(price)")
     case "below": return String(localized: "\(symbol) at or below \(price)")

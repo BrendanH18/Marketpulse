@@ -343,21 +343,17 @@ extension AlertDistance {
     case .reached(let alert):
       return ["above", "below"].contains(alert.condition)
         ? String(localized: "Reached your \(Format.unitPrice(alert.threshold)) alert")
-        : String(localized: "Moved past your \(Self.percent(alert.threshold)) alert")
+        : String(localized: "Moved past your \(EngineMessage.percent(alert.threshold, .current)) alert")
     case .away(let alert, let percent, let below):
       let (distance, price) = (shownPercent(percent), Format.unitPrice(alert.threshold))
       return below
         ? String(localized: "\(distance) below your \(price) alert")
         : String(localized: "\(distance) above your \(price) alert")
     case .move(let alert):
-      let percent = Self.percent(alert.threshold)
+      let percent = EngineMessage.percent(alert.threshold, .current)
       return alert.condition == "up_pct"
         ? String(localized: "Alert if up \(percent) in a day") : String(localized: "Alert if down \(percent) in a day")
     }
-  }
-
-  private static func percent(_ value: Double) -> String {
-    (value / 100).formatted(.percent.precision(.fractionLength(0...2)))
   }
 }
 

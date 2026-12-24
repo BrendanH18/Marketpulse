@@ -252,6 +252,23 @@ def test_a_split_of_something_not_held_changes_nothing(tracker, store, days, acc
     assert shown(report) == (0.0, days.on(0)) and report["notes"] == []
 
 
+def test_a_one_for_one_split_keeps_a_real_price_move(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 100)
+    days.save(0, 19, ETF=100)
+    add_txn(store, account, TxnType.SPLIT, days.on(20), "ETF", ratio=1)
+    days.save(20, 60, ETF=104)
+    assert shown(performance_report(tracker)) == (4.0, days.on(0))
+
+
+def test_a_split_without_snapshot_metadata(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    days.save(0, 19)
+    store._exec("UPDATE snapshots SET detail = 'null' WHERE date = ?", (days.on(19),))
+    add_txn(store, account, TxnType.SPLIT, days.on(20), "ETF", ratio=2)
+    days.save(20, 60, ETF=20)
+    assert shown(performance_report(tracker)) == (0.0, days.on(0))
+
+
 def test_a_late_purchase_is_not_taken_for_a_split_coming_back(tracker, store, days, account):
     other = store.add_account(Account(name="Cedar RRSP", type=AccountType.RRSP))
     for owner in (account, other):
@@ -524,6 +541,36 @@ def test_taking_everything_out_and_starting_again(tracker, store, days, account)
     report = performance_report(tracker)
     assert shown(report) == (0.0, days.on(21))
     assert notes(report)["time_weighted_starts_later"]["reason"] == "large_flow"
+
+
+@pytest.mark.parametrize(
+    ("kind", "amount", "deposit", "expected"),
+    [
+        (TxnType.FEE, 1000, 0, None),
+        (TxnType.FEE, 1001, 0, None),
+        (TxnType.FEE, 1000, 50, None),  # a deposit conceals the loss
+        (TxnType.FEE, 999, 0, -99.9),
+        (TxnType.WITHDRAWAL, 1000, 0, 0.0),
+    ],
+)
+def test_a_total_loss_is_never_a_flat_return(tracker, store, days, kind, amount, deposit, expected):
+    margin = store.add_account(Account(name="Fictional Margin", type=AccountType.MARGIN, track_cash=True))
+    add_txn(store, margin, TxnType.DEPOSIT, days.on(0), amount=1000)
+    add_txn(store, margin, TxnType.BUY, days.on(0), "ETF", 1, 40)
+    days.save(0, 39)
+    if deposit:
+        add_txn(store, margin, TxnType.DEPOSIT, days.on(40), amount=deposit)
+    add_txn(store, margin, kind, days.on(40), amount=amount)
+    days.save(40)
+    report = performance_report(tracker)
+    assert report["points"][-1]["value"] == 1000 + deposit - amount
+    if expected is not None:
+        assert shown(report) == (expected, days.on(0))
+    else:
+        assert report["time_weighted"] is None
+        assert notes(report)["time_weighted_total_loss"] == {"date": days.on(40)}
+        assert report["months"] == report["years"] == []
+        assert all(point["index"] is None for point in report["points"])
 
 
 # ── F4: how often the app is opened ───────────────────────────────────────────
@@ -952,6 +999,24 @@ def test_an_increase_in_cost_that_nobody_paid_is_other(tracker, store, everythin
     assert balances(after) and after["other"] == 95.5
     assert after["held_gain"] == pytest.approx(before["held_gain"] - 95.5, abs=0.011)
     assert after["value"] == before["value"]
+
+
+@pytest.mark.parametrize(
+    ("rate", "entries", "worth"),
+    [
+        (0.2, [(TxnType.DEPOSIT, 100.02), (TxnType.INTEREST, 10.02), (TxnType.FEE, 0.01)], 22.01),
+        (0.24, [(TxnType.INTEREST, 200.03), (TxnType.WITHDRAWAL, 100.02)], 24.0),
+    ],
+)
+def test_statement_never_shows_positive_fees_or_negative_deposits(tracker, store, fake, rate, entries, worth):
+    account = store.add_account(Account(name="Birch Margin", track_cash=True))
+    for kind, amount in entries:
+        add_txn(store, account, kind, "2025-01-02", amount=amount, ccy="CNY")
+    fake.set_quote("CNYCAD=X", rate, rate, "CAD")
+    tracker.valuation(record=False)
+    report = performance_report(tracker)
+    assert report["money_weighted"]["value"] == worth
+    assert report["statement"] is None and "statement_rounding" in notes(report)
 
 
 # ── the command ───────────────────────────────────────────────────────────────

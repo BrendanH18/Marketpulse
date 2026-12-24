@@ -178,7 +178,7 @@ extension PerformanceReport {
       // The money-weighted return above has just said which exchange rate.
       let why =
         told("flows_without_rate") == nil
-        ? told("time_weighted_needs_snapshots", "time_weighted_needs_days")
+        ? told("time_weighted_needs_snapshots", "time_weighted_needs_days", "time_weighted_total_loss")
         : String(localized: "It needs that exchange rate too.")
       return ReturnMeasure(name, nil, detail: [why, rebuild].compactMap { $0 }.joined(separator: " "))
     }
@@ -239,9 +239,9 @@ extension PerformanceReport {
     return String(localized: "To work them out again, run \("marketpulse backfill") in Terminal.")
   }
 
-  /// What the lines leave out: a stretch without a value, or that none is being saved.
+  /// Missing values and sections, explained under the chart.
   var gaps: [String] {
-    var gaps = [told("snapshots_paused")].compactMap { $0 }
+    var gaps = [told("snapshots_paused"), told("statement_rounding")].compactMap { $0 }
     if let gap = coverage.longestGap, gap.days > 7 {
       gaps.append(
         String(

@@ -220,8 +220,8 @@ private struct SecurityDetails: View {
   }
 
   @ViewBuilder private var realized: some View {
-    if s.realized != 0 || !s.held {
-      let unrated = self.unrated(s.unconverted)
+    if s.realized != 0 || !s.held || !s.realizedUnrated.isEmpty {
+      let unrated = self.unrated(s.realizedUnrated)
       LedgerFact(
         name: String(localized: "Realized gain"), value: unrated != nil ? "—" : money(s.realized, sign: true),
         tint: unrated != nil ? Studio.text : Studio.change(s.realized, privacy: privacy)

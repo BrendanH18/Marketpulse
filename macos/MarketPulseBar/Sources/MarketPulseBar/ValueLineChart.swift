@@ -318,6 +318,8 @@ private struct FigureRoom {
 
 /// The caption, the figure and the notes. The chart's one stop for the keyboard and for VoiceOver.
 private struct ValueLineFigures: View {
+  // A new chart supplies a new set of series. Moving the pointer only reevaluates this view's body.
+  let audio = AudioRevision()
   let layout: FigureLayout
   let rest: ValueLineText
   let text: (Int?) -> ValueLineText
@@ -359,7 +361,8 @@ private struct ValueLineFigures: View {
         place: Double((index ?? span.shown.upperBound - 1) - span.shown.lowerBound)
           / Double(max(1, span.shown.count - 1)),
         line: span.isLine
-          ? ValueLineAudio(title: rest.caption, summary: summary, series: series, shown: span.shown) : nil,
+          ? ValueLineAudio(title: rest.caption, summary: summary, series: series, shown: span.shown, revision: audio)
+          : nil,
         move: move)
     )
     .help(help)
@@ -412,18 +415,24 @@ private struct SpokenLine: ViewModifier {
   }
 }
 
+/// The descriptor already filled with this chart's data, including all the contribution dates.
+private final class AudioRevision {
+  weak var descriptor: AXChartDescriptor?
+}
+
 /// The line as VoiceOver's audio graph.
 private struct ValueLineAudio: AXChartDescriptorRepresentable {
   let title: String
   let summary: String
   let series: [ValueLineSeries]
   let shown: Range<Int>
+  let revision: AudioRevision
 
   func makeChartDescriptor() -> AXChartDescriptor {
     let lines = series.map { (name: $0.name, points: $0.points[shown]) }
     let days = lines.first?.points.map(\.day) ?? []
     let values = lines.flatMap { $0.points.map(\.value) }
-    return AXChartDescriptor(
+    let descriptor = AXChartDescriptor(
       title: title, summary: summary,
       xAxis: AXNumericDataAxisDescriptor(
         title: String(localized: "Date"), range: Double(days.first ?? 0)...Double(days.last ?? 0),
@@ -437,15 +446,17 @@ private struct ValueLineAudio: AXChartDescriptorRepresentable {
         AXDataSeriesDescriptor(
           name: name, isContinuous: true, dataPoints: points.map { AXDataPoint(x: Double($0.day), y: $0.value) })
       })
+    revision.descriptor = descriptor
+    return descriptor
   }
 
   /// It's asked with every day pointed at, and only another range or history changes the graph.
   func updateChartDescriptor(_ descriptor: AXChartDescriptor) {
-    // The summary names the first and last values.
-    guard descriptor.summary != summary || descriptor.series.first?.dataPoints.count != shown.count else { return }
+    guard revision.descriptor !== descriptor else { return }
     let new = makeChartDescriptor()
     (descriptor.xAxis, descriptor.yAxis, descriptor.series) = (new.xAxis, new.yAxis, new.series)
     descriptor.summary = new.summary
+    revision.descriptor = descriptor
   }
 }
 

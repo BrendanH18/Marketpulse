@@ -174,15 +174,14 @@ struct TaxWorkspace: View {
     }
   }
 
-  /// The transfer that lacks a market price, when it's plain which one the issue is about.
+  /// An archived transfer can have the same symbol and date as a visible one.
   private func unpriced(_ issue: TaxIssue) -> DesktopTransaction? {
     guard !payload.demo, !payload.status.privacy, issue.code?.hasSuffix("_unpriced") == true,
-      let symbol = issue.args?["symbol"]?.text
+      let id = issue.transactionId, let symbol = issue.args?["symbol"]?.text
     else { return nil }
-    let transfers = payload.activity.filter {
-      $0.type == "TRANSFER" && $0.date == issue.date && $0.symbol == symbol && $0.price == 0
+    return payload.activity.first {
+      $0.id == id && $0.type == "TRANSFER" && $0.date == issue.date && $0.symbol == symbol && $0.price == 0
     }
-    return transfers.count == 1 ? transfers[0] : nil
   }
 
   /// The order of Accounts, then the types it doesn't have.

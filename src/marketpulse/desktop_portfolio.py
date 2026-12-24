@@ -141,6 +141,7 @@ def securities(store: Store, ledger: LedgerRead, view: PortfolioView, sums: dict
                 **made.in_base(view.fx),
                 # Without the gains: they can be in a currency nothing was paid in.
                 "income_unconverted": made.unrated(view.fx, INCOME),
+                "realized_unconverted": made.unrated(view.fx, ("realized",)),
                 "first_date": first[symbol],
                 "last_date": last[symbol],
             }

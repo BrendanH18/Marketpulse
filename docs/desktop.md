@@ -220,7 +220,8 @@ design](design.md) explains how the window is laid out.
   - **How you got to** your net worth is a statement that adds up to it: the money you put in less what you
     took out, the gain on what you still hold and on what you sold, dividends and interest, and account
     fees. Past sales use today's exchange rate, so their gain isn't the one in Tax, which uses each
-    trade's own.
+    trade's own. If rounding to cents would make a fee positive or a deposit negative, the app hides
+    the breakdown and explains why. Your net worth and gain are still shown.
   - **Returns and risk:** your *money-weighted* return is what your own money earned, counting when you
     added it. Your *time-weighted* return ignores when you added it, as funds report theirs, so it's the
     one to compare with a fund. Both are per year once there's a full year, and since the start before
@@ -231,7 +232,9 @@ design](design.md) explains how the window is laid out.
   - A figure that can't be worked out is a dash with its reason: too few saved values, a missing exchange
     rate, or deposits in an account that doesn't track its cash. When the saved values don't match your
     ledger, such as after an import, the time-weighted return starts later and says since when;
-    `marketpulse backfill` works them out again.
+    `marketpulse backfill` works them out again. If losses reach or exceed the portfolio's full value
+    after accounting for deposits and withdrawals, the app shows the date and leaves the time-weighted
+    return, largest drop, volatility and calendar returns blank. The net worth line stays visible.
 - **Holdings:** what you own and the cash beside it, under the account it's in. Each account has its
   total, and the last row adds everything up to your net worth. A row gives the quantity and the price
   of one, the value and its share of your net worth, the gain on cost, and today's change in dollars

@@ -42,9 +42,7 @@ final class PaletteDraft: ObservableObject {
   func update(_ catalog: PaletteCatalog) {
     guard isOpen else { return }
     self.catalog = catalog
-    let selection = selection
-    search()
-    if items.contains(where: { $0.id == selection }) { self.selection = selection }
+    search(keeping: selection)
   }
 
   @MainActor func close() {
@@ -80,9 +78,9 @@ final class PaletteDraft: ObservableObject {
     selection = id
   }
 
-  private func search() {
+  private func search(keeping previous: String? = nil) {
     sections = catalog?.sections(for: typed, recent: recent) ?? []
-    selection = items.first?.id
+    selection = items.contains { $0.id == previous } ? previous : items.first?.id
     pointer = NSEvent.mouseLocation
     let count = items.count
     let results =

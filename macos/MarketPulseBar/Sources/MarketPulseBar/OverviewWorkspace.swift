@@ -22,6 +22,12 @@ struct OverviewWorkspace: View {
         status: s, empty: payload.accounts.isEmpty, money: payload.moneyMoved,
         recorded: draft.recordedDays(payload.activity, ledger: ledger), notes: payload.figureNotes, draft: draft)
     } content: {
+      if !payload.accounts.isEmpty && s.history.count == 1 && !s.privacy {
+        Text("The line starts tomorrow. MarketPulse saves a value each day it runs.").foregroundStyle(Studio.muted)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      let notices = Notice.all(payload, show: show, showArchived: showArchived)
+      if !notices.isEmpty { WorthALook(notices: notices, draft: draft) }
       if payload.accounts.isEmpty {
         EmptyLine(
           String(localized: "Add an account, then record a transaction or import your broker's CSV.")
@@ -32,12 +38,6 @@ struct OverviewWorkspace: View {
           }
         }
       } else {
-        if s.history.count == 1 && !s.privacy {
-          Text("The line starts tomorrow. MarketPulse saves a value each day it runs.").foregroundStyle(Studio.muted)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        let notices = Notice.all(payload, show: show, showArchived: showArchived)
-        if !notices.isEmpty { WorthALook(notices: notices, draft: draft) }
         sections
       }
     }
@@ -204,7 +204,7 @@ struct OverviewWorkspace: View {
               + [money(moved.others, sign: true), money(s.dayChange, sign: true)]),
         ], in: width)
       LedgerSection(String(localized: "What moved today"), columns: columns) {
-        if moved.rows.isEmpty {
+        if moved.rows.isEmpty && (moved.others ?? 0) == 0 {
           EmptyLine(
             moved.others == nil
               ? LedgerCell.whyUnknown : String(localized: "The prices of what you hold haven't moved today."))
