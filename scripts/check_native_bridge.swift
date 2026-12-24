@@ -576,6 +576,7 @@ struct NativeBridgeCheck {
       let closed = snapshot.accounts.first { $0.id == codedCash }?.closedCurrencies
       precondition(closed == ["XEQT.TO": "CAD", "VCN.TO": "CAD"])
       precondition(snapshot.accounts.first { $0.id == codedTfsa }?.closedCurrencies == ["AAPL": "CAD"])
+      precondition(snapshot.activity.first { $0.type == "BUY" && $0.symbol == "AAPL" }?.nextBookCurrency == "")
     }
     let codedTransfers = coded.activity.filter { $0.type == "TRANSFER" }
     precondition(codedCash != nil && codedTfsa != nil && codedTransfers.count == 3)

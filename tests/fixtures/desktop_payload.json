@@ -240,6 +240,7 @@
       "value": 105.3,
       "direction": 0,
       "target_account": "Fictional Taxable",
+      "next_book_currency": "CAD",
       "revision": "00000000000000b2"
     }
   ],

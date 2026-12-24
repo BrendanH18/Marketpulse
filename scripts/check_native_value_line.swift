@@ -264,7 +264,7 @@ private func checkTold() {
     DesktopTransaction(
       id: 1, accountId: 1, date: date, type: type, symbol: symbol, quantity: quantity, price: price, amount: amount,
       fees: 0, currency: "CAD", note: "", ratio: 2, fxRate: nil, value: amount, direction: 1, targetAccount: "",
-      targetAccountId: nil, revision: nil)
+      targetAccountId: nil, nextBookCurrency: nil, revision: nil)
   }
   let days = [
     entry("2025-11-03", "SPLIT", "XEQT.TO", 0, 0, 0), entry("2025-11-02", "DIVIDEND", "XEQT.TO", 0, 0, 12.34),

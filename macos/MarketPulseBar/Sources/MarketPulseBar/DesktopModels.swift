@@ -905,6 +905,9 @@ struct DesktopTransaction: Decodable, Identifiable, Hashable {
   var shownTarget: String { targetAccount.isEmpty ? String(localized: "an archived account") : targetAccount }
   /// A transfer's destination account id.
   let targetAccountId: Int?
+  /// On a first purchase, the currency of the next acquisition or "" if it was the only one.
+  /// Absent on other entries and from older engines.
+  let nextBookCurrency: String?
   /// Sent back with an edit or delete, which the engine refuses if the entry changed since.
   /// Absent from older engines.
   let revision: String?

@@ -170,7 +170,7 @@ struct TransactionSheet: View {
         name,
         about: String(
           localized:
-            "Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it's the account's."
+            "Leave blank to use the currency shown. Trades and returns of capital keep the original currency even after a sale. A new symbol uses its listing currency. Without a symbol, the account's currency applies."
         ),
         note: note(.currency, form) ?? form.mixes.map(FormNote.caution) ?? form.heldIn.map(FormNote.help)
       ) {

@@ -176,6 +176,25 @@ def test_closed_positions_keep_their_book_currency_after_transfers(tracker, port
     assert by(reopened["positions"])["MOVED"]["currency"] == "CAD"
 
 
+def test_editing_the_first_purchase_compares_with_the_next_acquisition(tracker, portfolio, store):
+    tfsa, margin, hidden = portfolio
+    add_txn(store, hidden, TxnType.BUY, ago(50), "MOVED", 4, 10, ccy="USD")
+    # A same-day purchase precedes a transfer in replay, even if recorded second.
+    add_txn(store, hidden, TxnType.TRANSFER, ago(40), "MOVED", 4, 12, target_account_id=margin.saved_id)
+    first = add_txn(store, margin, TxnType.BUY, ago(40), "MOVED", 1, 15)
+    later = add_txn(store, margin, TxnType.BUY, ago(20), "MOVED", 1, 16)
+    only = add_txn(store, tfsa, TxnType.DRIP, ago(20), "MOVED", 1, 16)
+    rows = by(desktop.cached_snapshot(tracker)["activity"], "id")
+    assert rows[first.saved_id]["next_book_currency"] == "USD"
+    assert rows[only.saved_id]["next_book_currency"] == ""
+    assert "next_book_currency" not in rows[later.saved_id]
+    assert all(row["account_id"] != hidden.saved_id for row in rows.values())
+    # When a transfer came first, editing either purchase still uses the current book.
+    store.update_transaction(replace(first, date=ago(39)))
+    rows = by(desktop.cached_snapshot(tracker)["activity"], "id")
+    assert "next_book_currency" not in rows[first.saved_id]
+
+
 def test_the_last_twelve_months_leave_out_the_same_date_last_year(tracker, portfolio, store):
     year_ago = same_day_last_year(TODAY)
     for day, amount in ((year_ago, 1000), (year_ago + timedelta(days=1), 7)):

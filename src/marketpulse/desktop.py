@@ -40,7 +40,7 @@ from .desktop_portfolio import (
     with_todays,
 )
 from .files import open_private_text
-from .ledger import LedgerIssue
+from .ledger import LedgerIssue, sort_key, transaction_currency
 from .market import MarketData, MarketError
 from .models import (
     EPSILON,
@@ -158,7 +158,6 @@ def _payload(
     # those are archived, and restores. So an app that still has it needs none of the rows again.
     revision = _ledger_revision(tracker, generation, ledger)
     unchanged = known_revision == revision
-    visible = [] if unchanged else [t for t in reversed(txns) if t.account_id not in archived]
     targets = tracker.store.targets()
     # What each manual asset's value rests on: the valuation pricing uses, else the latest purchase.
     valued: dict[str, str] = {}
@@ -235,7 +234,7 @@ def _payload(
         "flows": flow_rows(ledger, view.fx),
         "late_flows": late_rows(ledger, view.fx, saved),
         "attention": attention(tracker.store, view, room, drifts, valued, today),
-        "activity": [activity_row(t, amap, generation) for t in visible],
+        "activity": [] if unchanged else _activity_rows(ledger, archived, generation),
         "activity_unchanged": unchanged,
         "allocation": [asdict(b) for b in view.by_class],
         # Asset-class targets (`allocation --target`) and how far the portfolio is from each, as
@@ -743,6 +742,45 @@ def archived_warning(name: str) -> str:
         f"Archived account {name} still holds investments or cash. They're left out of your totals, "
         "and daily snapshots are paused. Move or sell them, or unarchive the account."
     )
+
+
+def _activity_rows(ledger: LedgerRead, archived: set[int], generation: str) -> list[dict]:
+    """When correcting a first purchase, compare it with the next acquisition, never with itself.
+
+    A transfer brings its source's book currency, even from an archived account. Only the currency
+    reaches the receiving account's purchase row. Display order stays newest first by date and id.
+    """
+    first: dict[tuple[int, str], int | None] = {}
+    following: dict[int, str] = {}
+    skipped = {i.txn_id for i in ledger.state.issues if i.code == "transfer_nothing_held"}
+    for t in sorted(ledger.transactions, key=sort_key):
+        transfer = t.type is TxnType.TRANSFER
+        if not transfer and t.type not in (TxnType.BUY, TxnType.DRIP):
+            continue
+        account = t.target_account_id if transfer else t.account_id
+        if account is None or account in archived or t.id in skipped:
+            continue
+        key = (account, t.symbol)
+        if key not in first:
+            first[key] = None if transfer else t.saved_id
+            if not transfer:
+                following[t.saved_id] = ""  # no other purchase to compare with yet
+        elif (purchase := first[key]) is not None and not following[purchase]:
+            following[purchase] = (
+                ledger.state.holdings[t.account_id, t.symbol].currency
+                if transfer
+                else transaction_currency(t, ledger.accounts)
+            )
+
+    rows = [
+        activity_row(t, ledger.accounts, generation)
+        for t in reversed(ledger.transactions)
+        if t.account_id not in archived
+    ]
+    for row in rows:
+        if row["id"] in following:
+            row["next_book_currency"] = following[row["id"]]
+    return rows
 
 
 def activity_row(t: Transaction, accounts: dict[int, Account], generation: str = "") -> dict:

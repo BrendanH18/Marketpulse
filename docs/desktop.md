@@ -403,9 +403,10 @@ consolidation) and return of capital. The form shows only the fields that type u
   today's date; nothing is filled in by itself.
 - **Currency and exchange rate:** they appear when the symbol's currency isn't the account's, when the account
   holds the symbol in another currency than it trades in, or with **Different currency or rate**. Left blank, the
-  currency is the one in the field's hint: the one the account holds the symbol in, or else the symbol's own. A
-  holding has one cost base in one currency, which it keeps after you've sold all of it, so the form warns before
-  an entry in another one, which isn't converted. It also warns before a transfer to an account that has the
+  currency is the one in the field's hint. Purchases, sales, reinvestments and returns of capital use the
+  account's recorded currency for that symbol, even after the last shares were sold. For a new symbol,
+  the app uses its listing currency. The form warns about an entry in a different currency because the
+  ledger doesn't convert it. It also warns before a transfer to an account that has the
   symbol in another currency. These warnings still work after shares have passed through several
   accounts, even if the original account is archived.
 
@@ -658,7 +659,9 @@ The JSON holds the amounts even in privacy mode, as `status --json` does.
   unsigned; and `direction`, 1 for money that came into the account, -1 for money that left it and 0 for an
   entry that moves none. Its `revision` goes back with an edit or a deletion (`txn edit --revision`, `txn delete
   --revision`), so an entry that changed since is refused with "has changed since it was loaded" instead of
-  being overwritten; refresh and try again.
+  being overwritten; refresh and try again. When a purchase or reinvestment first established the holding,
+  `next_book_currency` gives the currency to compare it with during an edit. It's empty if no more shares
+  came in. Each account's `closed_currencies` maps symbols it no longer holds to their book currencies.
 - **`flows`** is the money put in (+) or taken out (-) on each day the ledger has any, or `null` when it isn't
   known. **`late_flows`** says where the values in `status.history` don't follow those days: an entry made after
   its date counts as less on that date, and as more on the day it was made. Where these don't cancel out, a

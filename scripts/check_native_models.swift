@@ -1414,7 +1414,7 @@ private func checkForms(_ data: Data) throws {
       "id": .number(7), "account_id": .number(2), "date": .text("2026-06-02"), "symbol": .text(""),
       "quantity": .number(0), "price": .number(0), "amount": .number(0), "fees": .number(0), "currency": .text("CAD"),
       "note": .text("Fictional"), "ratio": .number(0), "fx_rate": .null, "target_account": .text(""),
-      "target_account_id": .null,
+      "target_account_id": .null, "next_book_currency": .null,
     ]
     let entry = made(activity[0], usual.merging(fields) { $1 })
     return try decoder.decode(DesktopTransaction.self, from: JSONEncoder().encode(entry))
@@ -1558,7 +1558,7 @@ private func checkForms(_ data: Data) throws {
   // establish the book currency. A new purchase, a sale edit and a transfer in all use the ledger's.
   let previous = json["accounts"]
   json["accounts"] = .array([
-    made(account(1, "Everyday", "TFSA"), ["closed_currencies": .object(["MSFT": .text("USD")])]),
+    made(account(1, "Everyday", "TFSA"), ["closed_currencies": .object(["MSFT": .text("USD"), "GOOG": .text("USD")])]),
     made(account(2, "Trading", "NONREG"), ["closed_currencies": .object(["GOOG": .text("CAD")])]),
   ])
   let sale = try trade("SELL", "GOOG", "USD")
@@ -1569,6 +1569,26 @@ private func checkForms(_ data: Data) throws {
   correction.load(sale)
   precondition(reading(correction, sale, in: received).mixes != nil)
   precondition(reading(entered("TRANSFER", "MSFT", target: "1"), in: received).mixesTarget != nil)
+  // No quote for a previously sold US stock in a CAD account. The engine would default to CAD offline.
+  for type in ["BUY", "SELL", "DRIP", "ROC"] {
+    let again = entered(type, "GOOG")
+    again.account = "1"
+    again.amount = "25"
+    let form = reading(again, in: received)
+    precondition(form.problems.isEmpty && form.showsCurrency && form.code == "USD" && form.mixes == nil)
+    precondition(Recorded(form.entry.arguments()).currency == "USD")
+    again.typedCurrency = "CAD"
+    precondition(reading(again, in: received).mixes != nil)
+  }
+  // The first purchase can itself be corrected. A subsequent transfer can be invisible in Activity.
+  for (next, warned) in [("", false), ("USD", false), ("CAD", true)] {
+    let purchase = try trade("BUY", "MSFT", "CAD", ["next_book_currency": .text(next)])
+    let draft = TransactionSheetDraft()
+    draft.load(purchase)
+    draft.typedCurrency = "USD"
+    let form = reading(draft, purchase, in: try with([purchase]))
+    precondition((form.mixes != nil) == warned)
+  }
   json["accounts"] = previous
 
   // The security that paid interest goes with it, but not one left from another type.

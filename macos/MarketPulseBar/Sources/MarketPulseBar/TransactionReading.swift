@@ -70,7 +70,10 @@ struct TransactionReading {
     let held = desktop?.position(of: symbol, in: entry.account)
     // An entry being edited isn't compared with itself: its currency may be what's put right.
     let book = desktop?.bookCurrency(of: symbol, in: entry.account, besides: editing)
-    let holding = held == nil ? nil : book
+    let changes = ["BUY", "SELL", "DRIP", "ROC"].contains(entry.type)
+    // With no quote, the CLI could otherwise fall back to the account currency on a repurchase.
+    let closed = held == nil && changes && from?.closedCurrencies != nil && book != nil
+    let holding = held != nil || closed ? book : nil
     var code = FormSummary.currency(of: entry, account: from, holding: holding, assets: desktop?.assets, known: known)
     // The currency on screen goes with the entry. Left to work it out, the engine could find another one, as
     // for a symbol it has no quote for.
@@ -80,8 +83,8 @@ struct TransactionReading {
     let converted = held.map { ($0.kind ?? "market") == "market" && $0.currency != known?.currency } ?? false
     var (heldIn, mixes, mixesTarget): (String?, String?, String?)
     if let book, let name = from?.name {
-      let changes = ["BUY", "SELL", "DRIP", "ROC"].contains(entry.type)
-      if holding == nil {
+      if held == nil {
+        if closed { heldIn = String(localized: "\(name) has \(symbol) recorded in \(book).") }
         if changes, code != book, code != nil || !KnownSymbol.trades(symbol, in: book) {
           mixes = String(
             localized:
@@ -109,7 +112,7 @@ struct TransactionReading {
     let other = [code, known?.priceCurrency].contains { $0 != nil && $0 != from?.currency }
     showsCurrency =
       entry.usesCurrency
-      && (draft.asksCurrency || converted || mixes != nil || (other && from != nil) || !draft.fxRate.isEmpty)
+      && (draft.asksCurrency || converted || closed || mixes != nil || (other && from != nil) || !draft.fxRate.isEmpty)
     // There's nothing to convert in CAD.
     showsRate = showsCurrency && entry.usesFxRate && code != "CAD"
     if !showsRate { entry.fxRate = "" }
@@ -176,14 +179,14 @@ extension DesktopPayload {
     of symbol: String, in account: String, besides edited: DesktopTransaction? = nil
   ) -> String? {
     guard !symbol.isEmpty, let id = Int(account) else { return nil }
-    let changingPurchase =
-      edited?.accountId == id && edited?.symbol == symbol && (edited?.type == "BUY" || edited?.type == "DRIP")
-    if !changingPurchase {
-      if let held = position(of: symbol, in: account) { return held.currency }
-      if let closed = accounts.first(where: { $0.id == id })?.closedCurrencies { return closed[symbol] }
+    if let edited, edited.accountId == id, edited.symbol == symbol, let next = edited.nextBookCurrency {
+      return next.isEmpty ? nil : next
     }
-    // Only an edit to a purchase, or an older engine, needs the activity. A sale or transfer never
-    // changes which currency the ledger uses for an existing holding.
+    if let closed = accounts.first(where: { $0.id == id })?.closedCurrencies {
+      return position(of: symbol, in: account)?.currency ?? closed[symbol]
+    }
+    // An older engine gives only the visible activity to go by for a closed holding or a correction.
+    if edited == nil, let held = position(of: symbol, in: account) { return held.currency }
     func bought(_ t: DesktopTransaction, in account: Int) -> Bool {
       t.accountId == account && t.symbol == symbol && ["BUY", "DRIP"].contains(t.type) && t.id != edited?.id
     }
@@ -194,7 +197,6 @@ extension DesktopPayload {
     // Shares moved in kind come with the currency they were bought in, whatever their market price is in.
     if first.type != "TRANSFER" { return first.currency.isEmpty ? nil : first.currency }
     if let held = position(of: symbol, in: String(first.accountId)) { return held.currency }
-    if let closed = accounts.first(where: { $0.id == first.accountId })?.closedCurrencies { return closed[symbol] }
     let source = activity.last { bought($0, in: first.accountId) }
     return source.flatMap { $0.currency.isEmpty ? nil : $0.currency }
   }

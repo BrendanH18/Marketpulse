@@ -342,7 +342,8 @@
 "To account" = "Vers le compte";
 "Currency of the price" = "Devise du prix";
 "Automatic" = "Automatique";
-"Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it's the account's." = "Laissez vide pour utiliser la devise dans laquelle le compte détient le titre, ou sinon sa devise de cotation. Sans titre, c’est celle du compte.";
+"Leave blank to use the currency shown. Trades and returns of capital keep the original currency even after a sale. A new symbol uses its listing currency. Without a symbol, the account's currency applies." = "Laissez vide pour utiliser la devise affichée. Les opérations sur titres et les remboursements de capital conservent la devise d’origine, même après une vente. Un nouveau titre utilise sa devise de cotation. Sans titre, la devise du compte s’applique.";
+"%@ has %@ recorded in %@." = "Dans %1$@, le titre %2$@ est enregistré en %3$@.";
 "%@ holds %@ in %@." = "%1$@ détient %2$@ en %3$@.";
 "%@ holds %@ in %@. An entry in %@ isn't converted, so its gain would be wrong." = "%1$@ détient %2$@ en %3$@. Une opération en %4$@ n’est pas convertie : le gain serait faux.";
 "%@ has %@ recorded in %@. An entry in another currency isn't converted, so its gain would be wrong." = "Dans %1$@, le titre %2$@ est enregistré en %3$@. Une opération dans une autre devise n’est pas convertie : le gain serait faux.";
