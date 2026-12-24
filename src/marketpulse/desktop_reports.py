@@ -70,7 +70,7 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
     saved = [s for s in everything if s.currency == view.base]
     notes = Notes()
 
-    unrated = {c for c in tracker.currencies(ledger) if view.fx.rate(c) is None}
+    unrated = {c for c in tracker.currencies(ledger, view.quotes.values()) if view.fx.rate(c) is None}
     untracked = untracked_deposits(ledger)
     flows = None if untracked else flows_by_day(ledger.flows, view.fx.convert)
     for currency in sorted(unrated):
@@ -126,11 +126,14 @@ def performance_report(tracker: Tracker, *, demo: bool = False) -> dict:
 def unpriced(ledger: LedgerRead, view: PortfolioView, unrated: set[str]) -> tuple[int, int]:
     """How many holdings have no price, in active accounts and in archived ones. Without the ones only an
     exchange rate is missing for: `flows_without_rate` says so."""
-    count = sum(p.price is None and not (p.quote and p.quote.currency in unrated) for p in view.positions)
-    open_holdings = ledger.state.open_holdings()
-    rated = {(ledger.accounts[h.account_id].name, h.symbol) for h in open_holdings if h.currency not in unrated}
+    count = sum(p.price is None and p.quote is None for p in view.positions)
+    missing = {
+        (ledger.accounts[h.account_id].name, h.symbol)
+        for h in ledger.state.open_holdings()
+        if h.symbol not in view.quotes and h.currency not in unrated
+    }
     hidden = [args for code, args in view.excluded_items if code == "archived_holding"]
-    return count, sum((args["account"], args["symbol"]) in rated for args in hidden)
+    return count, sum((args["account"], args["symbol"]) in missing for args in hidden)
 
 
 def running_total(flows: list[tuple[str, float]] | None, saved: list[Snapshot]) -> list[float | None]:

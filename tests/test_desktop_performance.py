@@ -19,7 +19,7 @@ from marketpulse import analytics, desktop, desktop_reports, services, valuation
 from marketpulse.cli import main
 from marketpulse.db import Snapshot, Store
 from marketpulse.desktop_reports import performance_report
-from marketpulse.models import Account, AccountType, Asset, AssetKind, TxnType
+from marketpulse.models import Account, AccountType, Asset, AssetKind, Transaction, TxnType
 
 REAL_DATE = date
 START = date(2025, 3, 3)
@@ -652,6 +652,22 @@ def test_a_missing_rate_is_not_a_missing_price(tracker, store, fake, days):
     assert notes(report) == {**unrated, "holdings_excluded": {"count": 1, "archived": 0}}
 
 
+@pytest.mark.parametrize("archived", [False, True])
+def test_a_listing_without_a_rate_is_not_a_missing_price(tracker, store, fake, days, account, archived):
+    """A holding recorded in CAD that's listed in USD: only its price needs the rate."""
+    del fake.quotes["USDCAD=X"]
+    old = store.add_account(Account(name="Fictional old"))
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 10, 40)
+    add_txn(store, old if archived else account, TxnType.BUY, days.on(0), "AAPL", 10, 140)
+    if archived:
+        store.update_account(replace(old, archived=True))
+    days.save(0, 35, AAPL=100.0)
+    report = performance_report(tracker)
+    assert report["money_weighted"]["value"] is None and report["time_weighted"] is None
+    paused = {"snapshots_paused": {"account": "Fictional old"}} if archived else {}
+    assert notes(report) == {"flows_without_rate": {"currency": "USD"}, **paused}
+
+
 def test_cash_without_a_rate_is_not_a_holding_without_a_price(tracker, store, fake, days):
     account = store.add_account(Account(name="Birch Margin", type=AccountType.MARGIN, track_cash=True))
     add_txn(store, account, TxnType.DEPOSIT, days.on(0), amount=100, ccy="NOK")
@@ -716,7 +732,7 @@ def test_an_account_imported_later_is_no_gain(tracker, store, days, account):
     history = {row["date"]: row["value"] for row in payload["status"]["history"]}
     assert history[days.on(3)] - history[days.on(2)] == 50_000.0
     assert [row for row in payload["flows"] if row["date"] > days.on(0)] == []
-    assert payload["late_flows"] == [{"date": days.on(3), "value": 37_500.0}]  # at its cost
+    assert payload["late_flows"] == [{"date": days.on(3), "value": 37_500.0}]  # what was paid for it
 
 
 def test_an_entry_a_day_late_cancels_out_once_the_range_has_both_days(tracker, store, days, account):
@@ -725,6 +741,68 @@ def test_an_entry_a_day_late_cancels_out_once_the_range_has_both_days(tracker, s
     add_txn(store, account, TxnType.BUY, days.on(10), "ETF", 25, 40)  # made after day 10's value was saved
     days.save(11, 20)
     assert late(tracker) == {days.on(10): -1000.0, days.on(11): 1000.0}
+
+
+@pytest.mark.parametrize("dated", [-300, 4])
+def test_a_late_correction_of_the_cost_is_no_money(tracker, store, days, account, dated):
+    """As the box 42 of a T3 slip, entered in March for the year before."""
+    add_txn(store, account, TxnType.BUY, days.on(-700), "ETF", 250, 40)
+    days.save(0, 9)
+    add_txn(store, account, TxnType.ACB_INCREASE, days.on(dated), "ETF", amount=2_000)
+    days.save(10, 12)
+    assert late(tracker) == {}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        dict(type=TxnType.SELL, symbol="ETF", quantity=100, price=70),
+        dict(type=TxnType.BUY, symbol="ETF", quantity=100, price=20),
+        dict(type=TxnType.DIVIDEND, symbol="ETF", amount=900),
+        dict(type=TxnType.ROC, symbol="ETF", amount=900),
+        dict(type=TxnType.FEE, amount=900),
+    ],
+    ids=lambda entry: entry["type"].value,
+)
+def test_what_stays_in_an_account_that_tracks_its_cash_is_no_money_added(tracker, store, days, entry):
+    account = store.add_account(Account(name="Birch TFSA", type=AccountType.TFSA, track_cash=True))
+    add_txn(store, account, TxnType.DEPOSIT, days.on(-1), amount=20_000)
+    add_txn(store, account, TxnType.BUY, days.on(-1), "ETF", 250, 40)
+    days.save(0, 9)
+    store.add_transaction(Transaction(account_id=account.saved_id, date=days.on(4), currency="CAD", **entry))
+    days.save(10, 12)
+    assert late(tracker) == {}
+
+
+def test_a_payment_from_an_account_without_cash_left_on_its_own_day(tracker, store, days, account):
+    add_txn(store, account, TxnType.BUY, days.on(0), "ETF", 250, 40)
+    days.save(0, 9)
+    add_txn(store, account, TxnType.ROC, days.on(4), "ETF", amount=900)  # its cost comes down once it's entered
+    days.save(10, 12)
+    assert late(tracker) == {}
+
+
+def test_a_late_sale_counts_for_what_it_brought_in(tracker, store, days, account):
+    """Its shares left the value at their price, 38,000 with their cost at 100."""
+    add_txn(store, account, TxnType.BUY, days.on(-700), "XIU", 100, 1)
+    add_txn(store, account, TxnType.BUY, days.on(-700), "ETF", 250, 40)
+    days.save(0, 9, XIU=380.0)
+    add_txn(store, account, TxnType.SELL, days.on(4), "XIU", 100, 380)
+    days.save(10, 12)
+    assert late(tracker) == {days.on(4): 38_000.0, days.on(10): -38_000.0}
+
+
+def test_entries_made_late_together_each_count_for_their_money(tracker, store, days, account):
+    """As from a file imported once a month: what was entered on its day before it isn't among them."""
+    add_txn(store, account, TxnType.BUY, days.on(-700), "ETF", 250, 40)
+    days.save(0, 3)
+    add_txn(store, account, TxnType.BUY, days.on(4), "ETF", 10, 40)
+    days.save(4, 9)
+    add_txn(store, account, TxnType.BUY, days.on(2), "XIU", 50, 40)
+    add_txn(store, account, TxnType.SELL, days.on(6), "ETF", 26, 50)
+    add_txn(store, account, TxnType.DIVIDEND, days.on(6), "ETF", amount=75)
+    days.save(10, 12, XIU=40.0)
+    assert late(tracker) == {days.on(2): -2_000.0, days.on(6): 1_300.0, days.on(10): 700.0}
 
 
 def test_an_entry_deleted_later_was_in_the_values_until_then(tracker, store, days, account):

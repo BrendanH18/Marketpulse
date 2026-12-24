@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -216,6 +216,7 @@ HALF_CENT = 0.005
 # counts: how far a rate may have been from today's, and how far it may move from one day to the next.
 RATE_BAND = 0.25
 RATE_MOVE = 0.015
+NEGLIGIBLE = 0.0005  # the part of the value a change in cost can be and not matter
 UNEXPLAINED = 0.01  # the part of the value an unexplained change in cost must reach to matter
 SPLIT_MOVE = 0.03  # the part of the value a split entered late must move to be noticed
 SPLIT_DAYS = 7  # how far the date it was recorded for may be from the day its price changed
@@ -259,42 +260,126 @@ def _at_todays_rates(amounts: Mapping[str, float], fx: FxRates) -> tuple[float, 
     return sum(converted.values()), sum(abs(v) for c, v in converted.items() if c and c != fx.base)
 
 
+def _less(after: Mapping[str, float], before: Mapping[str, float]) -> dict[str, float]:
+    return {c: after.get(c, 0.0) - before.get(c, 0.0) for c in {*before, *after}}
+
+
 def _entered(
     old: Snapshot, new: Snapshot, before: Mapping[str, float], after: Mapping[str, float], fx: FxRates
 ) -> tuple[float, float]:
     """What the ledger's entries between two saved values did to the cost, from `before` to `after`, at today's
     rates, and how far from it exchange rates may have taken the cost that was saved."""
-    traded, foreign = _at_todays_rates({c: after.get(c, 0.0) - before.get(c, 0.0) for c in {*before, *after}}, fx)
+    traded, foreign = _at_todays_rates(_less(after, before), fx)
     days = (date.fromisoformat(new.date) - date.fromisoformat(old.date)).days
     moved = min(RATE_MOVE * math.sqrt(days), RATE_BAND) * _at_todays_rates(after, fx)[1]
     return traded, moved + RATE_BAND * foreign
 
 
-def late_costs(
-    saved: Sequence[Snapshot], costs: Sequence[dict[str, float]], fx: FxRates
+def late_flows(
+    transactions: Sequence[Transaction], accounts: dict[int, Account], saved: Sequence[Snapshot], fx: FxRates
 ) -> list[tuple[str, float]] | None:
-    """How far each saved cost moved from the one before beyond what the ledger's entries of those days
-    explain: the day and the amount, oldest first. None when a currency has no rate.
+    """The money that reached the saved values on another day than the ledger has it: the day and the amount,
+    oldest first. None when a currency has no rate. `saved` is in `fx.base`.
 
-    An entry made after its date is there twice: less its cost on its date, whose value was saved without
-    it, then its cost on the day it was made. Between two saved values these come to nothing when the
-    entry is dated and made between them; else the later value has money in it that the ledger counts at
-    another time. `saved` is in `fx.base`, and `costs` are the ledger's on its days (`cost_by_day`)."""
+    An entry made after its date is there twice: less its money on its date, whose value was saved without it,
+    then its money on the day it was made. Between two saved values these come to nothing when the entry is
+    dated and made between them; else the later value has money in it that the ledger counts at another time.
+
+    Nothing says when an entry was made, but the saved costs tell. Entries are numbered as they're made, so where
+    a cost moved by more than the entries of those days explain, it's by the last ones with an earlier date. When
+    they don't come to it, as once one was corrected or deleted, the change counts as money itself."""
+    days = [s.date for s in saved]
+    costs = cost_by_day(transactions, accounts, days)
     if any(fx.rate(currency) is None for currency in set().union(*costs)):
         return None
-    late: list[tuple[str, float]] = []
-    held: Mapping[str, float] = {}
+    left, slack = _unexplained(saved, costs, fx)
+    if all(abs(cost) <= most for cost, most in zip(left[1:], slack[1:], strict=True)):
+        return []
+    late: dict[str, float] = defaultdict(float)
+    made = _cost_of_each(transactions, accounts)
+    for i in range(len(saved) - 1, 0, -1):  # from the last ones made
+        if abs(left[i]) <= slack[i]:
+            continue
+        made = [entry for entry in made if entry[0].date <= days[i - 1]]
+        first = len(made) - _made_by(i, made, days, left, slack, fx)
+        if first == len(made):
+            late[days[i]] += left[i]
+        for t, cost in made[first:]:
+            on, money = bisect_left(days, t.date), _money_in(t, accounts, fx)
+            left[on] += _at_todays_rates(cost, fx)[0]
+            late[days[i]] += money
+            if on:  # no change starts before the first value
+                late[days[on]] -= money
+        del made[first:]
+    return [(day, amount) for day, amount in sorted(late.items()) if abs(amount) > HALF_CENT]
+
+
+def _unexplained(
+    saved: Sequence[Snapshot], costs: Sequence[dict[str, float]], fx: FxRates
+) -> tuple[list[float], list[float]]:
+    """How far each saved cost moved from the one before beyond what the ledger's entries of those days explain,
+    and how much of that may be exchange rates, or too little to matter. The first is compared with the ledger's."""
+    left, slack = [0.0] * len(saved), [0.0] * len(saved)
+    before: Mapping[str, float] = {}
     foreign = 0.0
-    for (old, new), (before, after) in zip(pairwise(saved), pairwise(costs), strict=True):
-        if after is not held:
-            held, foreign = after, _at_todays_rates(after, fx)[1]
-        change = new.book - old.book
-        if before is after and abs(change) <= HALF_CENT + RATE_MOVE * foreign:
-            continue  # nearly every day: nothing was entered, and only exchange rates have moved
-        traded, slack = _entered(old, new, before, after, fx)
-        if abs(change - traded) > HALF_CENT + slack:
-            late.append((new.date, change - traded))
-    return late
+    for i, (new, after) in enumerate(zip(saved, costs, strict=True)):
+        entered = after is not before
+        if entered:
+            held, foreign = _at_todays_rates(after, fx)
+        change = new.book - saved[i - 1].book if i else 0.0
+        little = HALF_CENT + NEGLIGIBLE * new.net_worth
+        if not i:
+            left[i], slack[i] = new.book - held, little + RATE_BAND * foreign
+        elif entered or abs(change) > little + RATE_MOVE * foreign:  # not so on nearly every day
+            traded, moved = _entered(saved[i - 1], new, before, after, fx)
+            left[i], slack[i] = change - traded, little + moved
+        before = after
+    return left, slack
+
+
+def _cost_of_each(
+    transactions: Sequence[Transaction], accounts: dict[int, Account]
+) -> list[tuple[Transaction, dict[str, float]]]:
+    """Every entry with what it did to the cost (`cost_by_currency`), in the order they were made."""
+    each: list[tuple[Transaction, dict[str, float]]] = []
+    before: dict[str, float] = {}
+    for t, state in replay_by_entry(transactions, accounts):
+        after = cost_by_currency(state, accounts)
+        each.append((t, _less(after, before)))
+        before = after
+    return sorted(each, key=lambda entry: entry[0].id or 0)
+
+
+def _made_by(
+    i: int,
+    made: Sequence[tuple[Transaction, dict[str, float]]],
+    days: Sequence[str],
+    left: Sequence[float],
+    slack: Sequence[float],
+    fx: FxRates,
+) -> int:
+    """How many of the last entries in `made` come to what's `left` to explain of value `i`, or 0."""
+    count, best = 0, math.inf
+    together: dict[str, float] = defaultdict(float)
+    for n, (t, cost) in enumerate(reversed(made), start=1):
+        on = bisect_left(days, t.date)
+        # One that was there on its date was made by then, and so were all before it.
+        if abs(left[on]) <= slack[on] and (count or abs(_at_todays_rates(cost, fx)[0]) > slack[on]):
+            break
+        for currency, amount in cost.items():
+            together[currency] += amount
+        total, foreign = _at_todays_rates(together, fx)
+        if (gap := abs(left[i] - total)) <= slack[i] + RATE_BAND * foreign and gap < best:
+            count, best = n, gap
+    return count
+
+
+def _money_in(t: Transaction, accounts: dict[int, Account], fx: FxRates) -> float:
+    """What came into the value as money put in, or left it as money taken out, once `t` was recorded, at today's
+    rates. A payment from an account whose cash isn't tracked left the value on its own date, recorded or not."""
+    if t.type in (TxnType.DIVIDEND, TxnType.INTEREST, TxnType.ROC):
+        return 0.0
+    return sum(amount * (fx.rate(currency) or 0.0) for _, amount, currency in external_flows([t], accounts))
 
 
 def agreed_since(

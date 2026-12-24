@@ -312,7 +312,7 @@ def paid(amount, day):
         # Split two for one: 0.30 on a unit is 0.15 on each of its halves, which cost 5.
         ([buy(100), paid(30, 200), (TxnType.SPLIT, 100, {"ratio": 2}), paid(30, 50)], 6.0),
         ([buy(100), sell(100, 20), paid(30, 10), buy(50, day=5)], 3.0),  # paid once they were sold
-        ([paid(30, 200), buy(100, day=100)], None),  # on units the ledger doesn't have
+        ([paid(30, 200), buy(100, day=100), paid(30, 50)], None),  # the first on units the ledger doesn't have
         ([buy(100), paid(30, 380)], None),  # over a year ago
     ],
 )
@@ -331,6 +331,15 @@ def test_a_yield_on_cost_over_two_accounts_with_a_split_in_each(tracker, store):
         add_txn(store, account, TxnType.DIVIDEND, ago(200), "XEQT.TO", amount=units * 0.3)
         add_txn(store, account, TxnType.SPLIT, ago(100), "XEQT.TO", ratio=2)
     add_txn(store, first, TxnType.TRANSFER, ago(50), "XEQT.TO", 80, 5, target_account_id=second.saved_id)
+    assert by(desktop.snapshot(tracker)["securities"])["XEQT.TO"]["yield_on_cost_pct"] == pytest.approx(3, abs=1e-4)
+
+
+def test_a_yield_on_cost_leaves_out_an_archived_account(tracker, store):
+    active, old = (store.add_account(Account(name=name, type=AccountType.TFSA)) for name in ("Birch", "Cedar"))
+    for account, amount in ((active, 30), (old, 60)):
+        add_txn(store, account, TxnType.BUY, ago(300), "XEQT.TO", 100, 10)
+        add_txn(store, account, TxnType.DIVIDEND, ago(200), "XEQT.TO", amount=amount)
+    store.update_account(replace(old, archived=True))
     assert by(desktop.snapshot(tracker)["securities"])["XEQT.TO"]["yield_on_cost_pct"] == pytest.approx(3, abs=1e-4)
 
 
@@ -376,6 +385,13 @@ def test_an_alert_has_the_price_it_is_checked_against(tracker, store, fake):
     assert not fake.calls and saved["VFV.TO"]["price"] is None and saved["AAPL"]["price"] == 200.0
     store.add_watch(["VFV.TO"])
     assert by(desktop.cached_snapshot(tracker)["alerts"])["VFV.TO"]["price"] == 150.0
+
+
+def test_the_price_beside_an_alert_is_never_asked_for(tracker, store, fake):
+    store.add_alert(Alert("GONE.TO", "above", 10))  # not listed, so there's no price to find in memory
+    desktop.snapshot(tracker)
+    asked = [params["symbols"] for _, params in fake.calls if "GONE.TO" in params.get("symbols", "")]
+    assert len(asked) == 1  # by the refresh, which checks the alert
 
 
 def test_the_last_twelve_months_start_after_the_same_date_last_year():

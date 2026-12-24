@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from datetime import date
 
-from .analytics import RebalanceRow, cost_by_day, flows_by_day, income_per_unit, late_costs
+from .analytics import RebalanceRow, flows_by_day, income_per_unit, late_flows
 from .db import Snapshot, Store
 from .ledger import RoomStatus
 from .models import AssetKind, FxRates
@@ -291,9 +291,9 @@ def with_todays(
 
 
 def late_rows(ledger: LedgerRead, fx: FxRates, saved: Sequence[Snapshot]) -> list[dict] | None:
-    """What reached the values in `saved` on another day than the ledger has it (`late_costs`), or None when
+    """What reached the values in `saved` on another day than the ledger has it (`late_flows`), or None when
     that can't be told. Over a time these don't cancel out in, `flow_rows` don't explain the change."""
-    late = late_costs(saved, cost_by_day(ledger.transactions, ledger.accounts, [s.date for s in saved]), fx)
+    late = late_flows(ledger.transactions, ledger.accounts, saved, fx)
     return None if late is None else [{"date": day, "value": money(amount)} for day, amount in late]
 
 
