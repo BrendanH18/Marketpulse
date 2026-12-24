@@ -5,6 +5,8 @@ struct OverviewWorkspace: View {
   let payload: DesktopPayload
   /// The model's version of the ledger, which what's worked out from every entry is kept by.
   let ledger: Int
+  /// The prices are old because the network couldn't be reached.
+  let offline: Bool
   let draft: OverviewDraft
   let newAccount: () -> Void
   let newTransaction: () -> Void
@@ -247,6 +249,10 @@ struct OverviewWorkspace: View {
                 "Since the markets' last close, without what exchange rates did. On a weekend or a holiday, it's the last trading day's change."
             ))
           if !payload.justBought().isEmpty { LedgerNote(DesktopPayload.justBoughtNote) }
+        }
+        if offline {
+          LedgerNote(
+            String(localized: "Cached prices are in use, so these may not be today's moves."), tint: Studio.caution)
         }
       }
     }

@@ -19,9 +19,10 @@ own minimum size, and a window can't grow past the screen. On a small screen (a 
 The ledger is fictional and lives in a scratch folder: three accounts, eleven positions in CAD
 and USD, a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
 allocation targets, a watchlist and alerts (one fired). OTHER_LEDGERS are smaller ones: an empty one,
-one on its first day, one with problems to put right and one with every type of entry. They are seeded
-through an in-process fake of Yahoo, so nothing is fetched, and the prices they save are stamped as
-just fetched before each launch. The app itself must not reach the network either:
+one on its first day, one with problems to put right, one offline since yesterday and one with every type
+of entry. They are seeded through an in-process fake of Yahoo, so nothing is fetched, and the prices they
+save are stamped as just fetched before each launch, or a day ago for `offline`. The app itself must not
+reach the network either:
 
 - `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
   refresh (`desktop snapshot --fresh`, with any other options) into `desktop snapshot --cached`,
@@ -429,6 +430,7 @@ OTHER_LEDGERS = {
             usual=1200,
         ),
     ],
+    "offline": [State("offline", ["workspace Overview"], [], widths=(1200,))],
     "entries": [
         State("entries", ["workspace Activity"], [], widths=(800, 1200), usual=1200),
         State(
@@ -758,8 +760,8 @@ def seed_entries(store: Store, today: date, history: dict[str, dict[str, float]]
 
 
 def seed_other(name: str, data: Path, config_path: Path) -> None:
-    """One of OTHER_LEDGERS: nothing at all, a portfolio on its first day, one with things to put right, or one
-    with every type of entry."""
+    """One of OTHER_LEDGERS: nothing at all, a portfolio on its first day, one with things to put right, an
+    ordinary one to show with old prices, or one with every type of entry."""
     today = date.today()
     history = price_history(today)
     data.mkdir(mode=0o700, parents=True)
@@ -813,14 +815,15 @@ def seed_other(name: str, data: Path, config_path: Path) -> None:
         store.close()
 
 
-def restamp(data: Path, providers: str) -> None:
-    """Mark the saved prices as just fetched, so the app shows them as current, not cached, and put
-    back the quote provider's status from the seeding (`providers`), as of now. A Tax report on the
-    last launch asked for quotes through the dead proxy, and its failure would show in Automation."""
+def restamp(data: Path, providers: str, age: float = 0) -> None:
+    """Mark the saved prices as just fetched, so the app shows them as current, not cached (or as fetched
+    `age` seconds ago, to show that), and put back the quote provider's status from the seeding (`providers`),
+    as of now. A Tax report on the last launch asked for quotes through the dead proxy, and its failure would
+    show in Automation."""
     store = Store(data / "marketpulse.db")
     try:
         now = time.time()
-        store.cache_quotes([replace(q, fetched_at=now) for q in store.all_cached_quotes().values()])
+        store.cache_quotes([replace(q, fetched_at=now - age) for q in store.all_cached_quotes().values()])
         stamp = datetime.fromtimestamp(now).isoformat(timespec="seconds")
         status = {
             name: {**fields, "last_attempt": stamp, "last_success": stamp}
@@ -1033,7 +1036,7 @@ def shoot(
                 run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
-                restamp(folder, providers[folder])
+                restamp(folder, providers[folder], age=86_400 if folder.name == "offline" else 0)
                 # With Canadian number formats, and scroll bars that show only while scrolling, as on a Mac
                 # with a trackpad, for this process only.
                 command = [str(binary), "-AppleLanguages", f"({language})", "-AppleLocale", f"{language}_CA"]

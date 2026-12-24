@@ -93,7 +93,7 @@ struct TransactionSheet: View {
         accountPicker(accountName, selection: $draft.account, .account, from: accounts)
       }
       if transfer {
-        FormRow(String(localized: "To account"), note: note(.target, form)) {
+        FormRow(String(localized: "To account"), note: note(.target, form) ?? form.mixesTarget.map(FormNote.caution)) {
           accountPicker(
             String(localized: "To account"), selection: $draft.target, .target,
             from: accounts.filter { String($0.id) != draft.account })

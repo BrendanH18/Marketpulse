@@ -74,6 +74,7 @@
 "Total today" = "Total du jour";
 "Since the markets' last close, without what exchange rates did. On a weekend or a holiday, it's the last trading day's change." = "Depuis la dernière clôture des marchés, sans l’effet des taux de change. La fin de semaine et les jours fériés, c’est la variation du dernier jour de bourse.";
 "Today's change for what you just bought starts from the previous close, not from the price you paid." = "La variation du jour de ce que vous venez d’acheter part de la clôture précédente, et non du prix payé.";
+"Cached prices are in use, so these may not be today's moves." = "Des cours en cache sont utilisés : ce ne sont peut-être pas les variations d’aujourd’hui.";
 "Show this transaction in Activity" = "Afficher cette opération dans Activité";
 "target %@" = "cible %@";
 "Your allocation will appear after your first transaction." = "Votre répartition apparaîtra après votre première opération.";
@@ -344,6 +345,8 @@
 "Leave blank to use the currency the account holds the symbol in, or else the one it trades in. Without a symbol, it's the account's." = "Laissez vide pour utiliser la devise dans laquelle le compte détient le titre, ou sinon sa devise de cotation. Sans titre, c’est celle du compte.";
 "%@ holds %@ in %@." = "%1$@ détient %2$@ en %3$@.";
 "%@ holds %@ in %@. An entry in %@ isn't converted, so its gain would be wrong." = "%1$@ détient %2$@ en %3$@. Une opération en %4$@ n’est pas convertie : le gain serait faux.";
+"%@ has %@ recorded in %@. An entry in another currency isn't converted, so its gain would be wrong." = "Dans %1$@, le titre %2$@ est enregistré en %3$@. Une opération dans une autre devise n’est pas convertie : le gain serait faux.";
+"%@ has %@ recorded in %@. The cost base arrives in %@ and isn't converted, so its gain would be wrong." = "Dans %1$@, le titre %2$@ est enregistré en %3$@. Le PBR arrive en %4$@ sans être converti : le gain serait faux.";
 "Its currency is looked up when you save." = "Sa devise est déterminée à l’enregistrement.";
 "Save transaction" = "Enregistrer l’opération";
 "Transaction updated" = "Opération mise à jour";

@@ -107,14 +107,14 @@ struct FormSummary: Equatable {
   /// known to trade in. The form sends it along. The engine picks the same one, but for the holding's: it
   /// doesn't look at that, nor convert an entry in another currency.
   static func currency(
-    of entry: TransactionEntry, account: DesktopAccount?, held: DesktopPosition?, assets: [DesktopAsset]?,
+    of entry: TransactionEntry, account: DesktopAccount?, holding: String?, assets: [DesktopAsset]?,
     known: KnownSymbol?
   ) -> String? {
     guard entry.usesCurrency else { return nil }
     if !entry.currencyCode.isEmpty { return entry.currencyCode }
     let symbol = entry.symbolCode
     if symbol.isEmpty { return entry.needsSymbol ? nil : account?.currency }
-    if let held { return held.currency }
+    if let holding { return holding }
     if let asset = assets?.first(where: { $0.symbol == symbol }) {
       if !asset.currency.isEmpty { return asset.currency }
       if asset.kind != "market" { return account?.currency }
@@ -193,7 +193,7 @@ struct KnownSymbol: Equatable {
 
   /// Whether a Yahoo symbol reads as one that trades in this currency: XEQT.TO in CAD, AAPL in USD, BTC-CAD
   /// in CAD. Other exchanges aren't told apart here.
-  private static func trades(_ symbol: String, in currency: String) -> Bool {
+  static func trades(_ symbol: String, in currency: String) -> Bool {
     if let dot = symbol.lastIndex(of: ".") {
       return currency == "CAD" && [".TO", ".V", ".NE", ".CN"].contains(symbol[dot...])
     }

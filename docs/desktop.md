@@ -207,7 +207,8 @@ design](design.md) explains how the window is laid out.
     targets. Click an account, a holding or a transaction to open it in its own workspace.
   - Today's change is what prices did since the markets' last close, at today's exchange rates. What
     the exchange rates did isn't in it, though it's in your net worth. What you bought today counts from
-    that close too, not from the price you paid, and a line under the list says so. Without a price or an
+    that close too, not from the price you paid, and a line under the list says so. Another says when the
+    prices come from the offline cache, as the moves may then be an earlier day's. Without a price or an
     exchange rate for something you hold, net worth leaves it out: Worth a look names it, and
     Accounts, Allocation and the popover say it under their totals.
 - **Performance:** how you got here, and how fast.
@@ -403,8 +404,9 @@ consolidation) and return of capital. The form shows only the fields that type u
 - **Currency and exchange rate:** they appear when the symbol's currency isn't the account's, when the account
   holds the symbol in another currency than it trades in, or with **Different currency or rate**. Left blank, the
   currency is the one in the field's hint: the one the account holds the symbol in, or else the symbol's own. A
-  holding has one cost base in one currency, so the form warns before an entry in another one, which isn't
-  converted.
+  holding has one cost base in one currency, which it keeps after you've sold all of it, so the form warns before
+  an entry in another one, which isn't converted. It also warns before a transfer to an account that has the
+  symbol in another currency.
 
 The line ruled off above the buttons says what will be saved and what it comes to: "Buy 10 XEQT.TO at 42.00 CAD
 + 9.99 fee", in Everyday TFSA, 429.99 CAD. What it says is exactly what's saved. When the app can't tell the

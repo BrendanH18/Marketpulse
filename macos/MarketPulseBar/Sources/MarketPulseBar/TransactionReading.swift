@@ -19,8 +19,10 @@ struct TransactionReading {
   let showsRate: Bool
   /// What currency the account holds the symbol in, when it may not be the one the symbol trades in.
   let heldIn: String?
-  /// That the entry is in another currency than the holding it changes.
+  /// That the entry is in another currency than the holding it changes, also one that's sold.
   let mixes: String?
+  /// That a transfer's cost arrives in another currency than the receiving account has the symbol in.
+  let mixesTarget: String?
   /// The app can't tell the entry's currency, so the engine works it out.
   let currencyUnknown: Bool
   let problems: [TransactionEntry.Field: String]
@@ -65,32 +67,53 @@ struct TransactionReading {
     }
     let symbol = entry.symbolCode
     let known = KnownSymbol(symbol, in: desktop)
-    let held = desktop?.positions.first { String($0.accountId) == entry.account && $0.symbol == symbol }
-    var code = FormSummary.currency(of: entry, account: from, held: held, assets: desktop?.assets, known: known)
-    let converted = held.map { ($0.kind ?? "market") == "market" && $0.currency != known?.currency } ?? false
-    let other = [code, known?.priceCurrency].contains { $0 != nil && $0 != from?.currency }
-    showsCurrency =
-      entry.usesCurrency && (draft.asksCurrency || converted || (other && from != nil) || !draft.fxRate.isEmpty)
-    // There's nothing to convert in CAD.
-    showsRate = showsCurrency && entry.usesFxRate && code != "CAD"
-    if !showsRate { entry.fxRate = "" }
+    let held = desktop?.position(of: symbol, in: entry.account)
+    // An entry being edited isn't compared with itself: its currency may be what's put right.
+    let book = desktop?.bookCurrency(of: symbol, in: entry.account, besides: editing)
+    let holding = held == nil ? nil : book
+    var code = FormSummary.currency(of: entry, account: from, holding: holding, assets: desktop?.assets, known: known)
     // The currency on screen goes with the entry. Left to work it out, the engine could find another one, as
     // for a symbol it has no quote for.
     if entry.currencyCode.isEmpty, let code { entry.currency = code }
     // Not while it's being typed.
     if let typed = code, !CurrencyInput.isValid(typed) { code = nil }
-    currencyUnknown = !symbol.isEmpty && entry.usesCurrency && entry.currencyCode.isEmpty
-    var (heldIn, mixes): (String?, String?)
-    if let held, let name = from?.name {
-      let currency = held.currency
-      if converted { heldIn = String(localized: "\(name) holds \(symbol) in \(currency).") }
-      if let code, code != currency, ["BUY", "SELL", "DRIP", "ROC"].contains(entry.type) {
-        mixes = String(
+    let converted = held.map { ($0.kind ?? "market") == "market" && $0.currency != known?.currency } ?? false
+    var (heldIn, mixes, mixesTarget): (String?, String?, String?)
+    if let book, let name = from?.name {
+      let changes = ["BUY", "SELL", "DRIP", "ROC"].contains(entry.type)
+      if holding == nil {
+        if changes, code != book, code != nil || !KnownSymbol.trades(symbol, in: book) {
+          mixes = String(
+            localized:
+              "\(name) has \(symbol) recorded in \(book). An entry in another currency isn't converted, so its gain would be wrong."
+          )
+        }
+      } else {
+        if converted { heldIn = String(localized: "\(name) holds \(symbol) in \(book).") }
+        if changes, let code, code != book {
+          mixes = String(
+            localized:
+              "\(name) holds \(symbol) in \(book). An entry in \(code) isn't converted, so its gain would be wrong.")
+        }
+      }
+      if entry.type == "TRANSFER", let to, let other = desktop?.bookCurrency(of: symbol, in: entry.target),
+        other != book
+      {
+        mixesTarget = String(
           localized:
-            "\(name) holds \(symbol) in \(currency). An entry in \(code) isn't converted, so its gain would be wrong.")
+            "\(to.name) has \(symbol) recorded in \(other). The cost base arrives in \(book) and isn't converted, so its gain would be wrong."
+        )
       }
     }
-    (self.heldIn, self.mixes) = (heldIn, mixes)
+    (self.heldIn, self.mixes, self.mixesTarget) = (heldIn, mixes, mixesTarget)
+    let other = [code, known?.priceCurrency].contains { $0 != nil && $0 != from?.currency }
+    showsCurrency =
+      entry.usesCurrency
+      && (draft.asksCurrency || converted || mixes != nil || (other && from != nil) || !draft.fxRate.isEmpty)
+    // There's nothing to convert in CAD.
+    showsRate = showsCurrency && entry.usesFxRate && code != "CAD"
+    if !showsRate { entry.fxRate = "" }
+    currencyUnknown = !symbol.isEmpty && entry.usesCurrency && entry.currencyCode.isEmpty
 
     self.entry = entry
     account = from
@@ -139,6 +162,31 @@ struct TransactionReading {
 
   private static func shares(_ quantity: Double) -> String {
     Format.units(quantity, decimals: 6)
+  }
+}
+
+extension DesktopPayload {
+  fileprivate func position(of symbol: String, in account: String) -> DesktopPosition? {
+    positions.first { String($0.accountId) == account && $0.symbol == symbol }
+  }
+
+  /// The currency the engine has an account's `symbol` in: its first purchase's, which it keeps once the last
+  /// is sold. It converts no later entry to it. Nil when nothing but `edited` brought the account any.
+  fileprivate func bookCurrency(
+    of symbol: String, in account: String, besides edited: DesktopTransaction? = nil
+  ) -> String? {
+    if edited == nil, let held = position(of: symbol, in: account) { return held.currency }
+    func bought(_ t: DesktopTransaction, in account: Int) -> Bool {
+      t.accountId == account && t.symbol == symbol && ["BUY", "DRIP"].contains(t.type) && t.id != edited?.id
+    }
+    guard let account = Int(account),
+      let first = activity.last(where: {
+        bought($0, in: account) || ($0.type == "TRANSFER" && $0.targetAccountId == account && $0.symbol == symbol)
+      })
+    else { return nil }
+    // Shares moved in kind come with the currency they were bought in, whatever their market price is in.
+    let source = first.type == "TRANSFER" ? activity.last { bought($0, in: first.accountId) } : first
+    return source.flatMap { $0.currency.isEmpty ? nil : $0.currency }
   }
 }
 
@@ -272,7 +320,8 @@ final class TransactionSheetDraft: ObservableObject {
     splitNew = entry.splitNew
     splitOld = entry.splitOld
     date = LedgerDate.date(entry.date) ?? date
-    original = (entry.symbolCode, entry.currencyCode)
+    // One typed in the palette before its symbol ("buy 10 at 560 cad") is for whichever symbol comes next.
+    if !entry.needsSymbol || !entry.symbolCode.isEmpty { original = (entry.symbolCode, entry.currencyCode) }
   }
 
   /// Ready for the next entry, of the same type in the same account on the same day.

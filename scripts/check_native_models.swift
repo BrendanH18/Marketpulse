@@ -835,8 +835,8 @@ private func checkHoldings(_ data: Data) throws {
     "\(names(merged))")
   precondition(merged.rows[0].value == 4000 && merged.rows[0].detail == "Everyday TFSA, Fictional Margin · BOTH Fund")
   precondition(merged.rows[5].value == 400 && merged.rows[5].quantity == 400)
-  let position = HoldingsRow.ID.position(account: 1, symbol: "BOTH")
-  precondition(merged.counterpart(of: position) == .security("BOTH") && table.counterpart(of: position) == position)
+  let row = HoldingsRow.ID.position(account: 1, symbol: "BOTH")
+  precondition(merged.counterpart(of: row) == .security("BOTH") && table.counterpart(of: row) == row)
   // Cash comes after the holdings, sorted like them.
   let least = whole.table(HoldingsFilter(grouped: false, sort: LedgerSort(column: .value, order: .forward)))
   precondition(
@@ -875,6 +875,11 @@ private func checkHoldings(_ data: Data) throws {
   // Filtered, the total is of the rows shown, with their part of net worth.
   let account = whole.table(HoldingsFilter(account: 1))
   precondition(names(account) == ["BOTH", "GIC", "SMALL", "Cash Canadian dollars"])
+  // Its cash is sorted like its holdings.
+  for (order, currencies) in [(SortOrder.reverse, ["US", "Canadian"]), (.forward, ["Canadian", "US"])] {
+    let sorted = whole.table(HoldingsFilter(account: 3, sort: LedgerSort(column: .value, order: order)))
+    precondition(Array(names(sorted).suffix(2)) == currencies.map { "Cash \($0) dollars" }, "\(names(sorted))")
+  }
   precondition(account.total.value == 2000.01 && account.total.weight == 20 && account.total.dayChange == 4.01)
   let found = whole.table(HoldingsFilter(search: "both", account: 1))
   precondition(found.total.value == 1000 && found.total.gain == 100 && found.total.dayChange == -5)
@@ -904,6 +909,27 @@ private func checkHoldings(_ data: Data) throws {
   precondition(kept.allSatisfy(whole.payload.has))
   let gone: [HoldingsRow.ID] = [.account(9), .security("NEVER"), .cash(account: 1, currency: "EUR")]
   precondition(!gone.contains(where: whole.payload.has))
+
+  // Two accounts can have a symbol in different currencies, or GICs at their own prices: a row for one of them
+  // has that one's.
+  let listed = (json["positions"], json["securities"])
+  json["positions"] = .array([
+    position(1, "BOTH", 1000), position(3, "BOTH", 1384, ["currency": .text("USD"), "price": .number(80)]),
+    position(1, "GIC", 500), position(3, "GIC", 900),
+  ])
+  json["securities"] = .array([
+    security("BOTH", 2384, accounts: 2, ["currency": .null, "price": .null]),
+    security("GIC", 1400, accounts: 2, ["price": .number(70)]),
+  ])
+  let mixed = try book()
+  for (search, prices) in [
+    ("", [nil, 70]), ("everyday", [100, 50]), ("margin", [80, 90]),
+  ] as [(String, [Double?])] {
+    let rows = mixed.table(HoldingsFilter(search: search, grouped: false)).rows.filter { !$0.isCash }
+    precondition(rows.map(\.title) == ["BOTH", "GIC"] && rows.map(\.price) == prices, "\(search): \(rows)")
+    precondition(rows[0].currency == ["": "", "everyday": "CAD", "margin": "USD"][search])
+  }
+  (json["positions"], json["securities"]) = listed
 
   // Money without an exchange rate is still in its own currency.
   json["cash"] = .array([
@@ -1311,9 +1337,12 @@ private func checkForms(_ data: Data) throws {
   ])
   let desktop = try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
   let names = ["1": "Everyday", "2": "Trading", "3": "Dollars"]
-  func reading(_ draft: TransactionSheetDraft, _ t: DesktopTransaction? = nil, privacy: Bool = false)
-    -> TransactionReading
-  { TransactionReading(draft, editing: t, desktop: desktop, privacy: privacy) }
+  func reading(
+    _ draft: TransactionSheetDraft, _ t: DesktopTransaction? = nil, in payload: DesktopPayload? = nil,
+    privacy: Bool = false
+  ) -> TransactionReading {
+    TransactionReading(draft, editing: t, desktop: payload ?? desktop, privacy: privacy)
+  }
   func shown(_ summary: FormSummary?) -> [String?] { summary.map { [$0.text, $0.place, $0.total] } ?? [] }
 
   // New entries, as they're filled in: the currency each is recorded in, or nil where only the engine knows.
@@ -1448,6 +1477,79 @@ private func checkForms(_ data: Data) throws {
   another.symbol = "MSFT"
   another.symbolChanged()
   precondition(another.currency == "GBP")
+
+  // One typed in the palette before the symbol is that symbol's.
+  for (type, currency, symbol) in [("BUY", "CAD", "GOOG"), ("DIVIDEND", "USD", "XEQT.TO")] {
+    let typed = TransactionSheetDraft()
+    typed.start(
+      TransactionEntry(type: type, account: "2", quantity: "10", price: "560", amount: "50", currency: currency),
+      in: desktop, accountFilter: 0)
+    for text in [String(symbol.prefix(1)), symbol] {
+      typed.symbol = text
+      typed.symbolChanged()
+    }
+    let form = reading(typed)
+    let sent = Recorded(form.entry.arguments())
+    precondition(sent.currency == currency && sent.symbol == symbol, "\(sent)")
+    precondition(shown(form.summary) == sent.said(names), "\(shown(form.summary))")
+  }
+
+  // An entry in another currency than what it adds to or takes from is warned about, whatever's left of it.
+  func with(_ entries: [DesktopTransaction]) throws -> DesktopPayload {
+    decoder.userInfo[.knownActivity] = Array(entries.reversed())
+    defer { decoder.userInfo[.knownActivity] = nil }
+    return try decoder.decode(DesktopPayload.self, from: JSONEncoder().encode(json))
+  }
+  func entered(_ type: String, _ symbol: String, _ currency: String = "", target: String = "")
+    -> TransactionSheetDraft
+  {
+    let draft = TransactionSheetDraft()
+    draft.start(
+      TransactionEntry(type: type, account: "2", target: target, symbol: symbol, quantity: "3", price: "560"),
+      in: desktop, accountFilter: 0)
+    if !currency.isEmpty { draft.typedCurrency = currency }
+    return draft
+  }
+  let (first, second) = (
+    try trade("BUY", "MSFT", "CAD", ["id": .number(1)]), try trade("BUY", "MSFT", "CAD", ["id": .number(2)])
+  )
+  let fix = TransactionSheetDraft()
+  fix.load(first)
+  fix.typedCurrency = "USD"
+  // The only purchase isn't in another currency than itself.
+  let alone = reading(fix, first, in: try with([first]))
+  precondition(alone.mixes == nil && alone.heldIn == nil && alone.showsCurrency)
+  let among = reading(fix, first, in: try with([first, second]))
+  precondition(among.mixes?.contains("holds MSFT in CAD. An entry in USD isn't converted") == true)
+  // Later ones were right all along.
+  let right = try trade("BUY", "MSFT", "USD", ["id": .number(3)])
+  let righted = try with([first, right])
+  precondition(reading(fix, first, in: righted).mixes == nil)
+
+  // All of it sold, and what was bought in kind sold after it moved.
+  let old = try trade("BUY", "GOOG", "CAD", ["id": .number(4)])
+  let sold = try with([old, try trade("SELL", "GOOG", "CAD", ["id": .number(5)])])
+  for typed in ["", "USD"] {
+    let again = reading(entered("BUY", "GOOG", typed), in: sold)
+    precondition(again.mixes?.hasPrefix("Trading has GOOG recorded in CAD.") == true && again.showsCurrency, typed)
+  }
+  precondition(reading(entered("BUY", "GOOG", "CAD"), in: sold).mixes == nil)
+  let dollar = try with([try trade("BUY", "GOOG", "USD"), try trade("SELL", "GOOG", "USD")])
+  precondition(reading(entered("BUY", "GOOG"), in: dollar).mixes == nil)
+  precondition(reading(entered("BUY", "GOOG", "CAD"), in: dollar).mixes != nil)
+  let elsewhere = try trade("BUY", "GOOG", "CAD", ["account_id": .number(1)])
+  let inKind: [String: JSON] = ["account_id": .number(1), "target_account_id": .number(2)]
+  let came = try with([elsewhere, try trade("TRANSFER", "GOOG", "USD", inKind)])
+  precondition(reading(entered("BUY", "GOOG", "USD"), in: came).mixes?.contains("recorded in CAD") == true)
+
+  // Moved in kind to an account that has it in another currency.
+  for (symbol, theirs, warned) in [("MSFT", "USD", true), ("MSFT", "CAD", false), ("XEQT.TO", "", false)] {
+    let there = try trade("BUY", "MSFT", theirs, ["account_id": .number(1)])
+    let form = reading(entered("TRANSFER", symbol, target: "1"), in: try with([there]))
+    precondition((form.mixesTarget?.hasPrefix("Everyday has MSFT recorded in USD.") == true) == warned, symbol)
+    precondition(form.mixes == nil)
+  }
+  precondition(reading(entered("TRANSFER", "MSFT", target: "3")).mixesTarget == nil)
 
   // The security that paid interest goes with it, but not one left from another type.
   let interest = TransactionSheetDraft()

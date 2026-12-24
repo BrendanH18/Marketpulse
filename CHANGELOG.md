@@ -133,7 +133,8 @@ the command line all do much less work.
   how a decimal such as "21,55" is read where decimals follow a comma, as in French.
 - The Mac app's transaction form saves an entry in the currency it shows. A purchase or sale of something the
   account already holds goes in the currency it's held in; left blank, it could be saved in another one and counted in
-  the holding's cost base without being converted. The form warns when you choose a different currency.
+  the holding's cost base without being converted. The form warns when you choose a different currency, also for
+  something you've sold all of, and when a transfer goes to an account that has the symbol in another one.
 - When the Mac app can't save something, the reason no longer starts with "Error:". Selling more than the account holds
   and a duplicate account name are explained in French too, and importing one transaction says "Imported 1 entry".
   The menu bar popover says why prices are missing in the app's words, no longer the engine's.

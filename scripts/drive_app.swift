@@ -31,6 +31,7 @@ import ApplicationServices
 //   drive_app <pid> wait-text <text>          wait until some text in the app contains <text>
 //   drive_app <pid> wait-gone <label>         wait until no control has this label
 //   drive_app <pid> wait-no-text <text>       wait until no text in the app contains <text>
+//   drive_app <pid> wait-unselected <text>    wait until there's a table row that reads this text, not selected
 //   drive_app <pid> settle                    wait until the windows stop changing and nothing is loading
 //   drive_app <pid> resize <width> <height>   move the window to the screen's top left and resize it
 //   drive_app <pid> window-id [sheet|popover] print the window's (or its open sheet's, or the popover's) number
@@ -502,6 +503,12 @@ case "wait-no-text":
     scope(app).flatMap(labels).contains { $0.contains(argument) } ? nil : true
   }
   print("Nothing says \"\(argument)\"")
+case "wait-unselected":
+  _ = waitFor(app, "a row with \"\(argument)\" that isn't selected") { () -> Bool? in
+    let row = tables(app).flatMap(\.rows).first { spoken($0).contains(argument) }
+    return row.map { (attribute($0, kAXSelectedAttribute) as? Bool) != true } == true ? true : nil
+  }
+  print("\"\(argument)\" isn't selected")
 case "settle":
   // Settled: three looks 0.3 s apart find the same elements with the same labels, none loading.
   // A table counts as one element with its row count.

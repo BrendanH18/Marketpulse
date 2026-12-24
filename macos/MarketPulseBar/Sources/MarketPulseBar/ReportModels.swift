@@ -18,10 +18,10 @@ struct DesktopSecurity: Decodable, Identifiable, Hashable {
   let accounts: Int
   /// The trading currency of `averageCost` and `price`. nil when nothing is held, or when its accounts
   /// recorded it in different ones.
-  let currency: String?
+  var currency: String?
   var quantity: Double
   let averageCost: Double?
-  let price: Double?
+  var price: Double?
   /// nil when any of its positions has no price: a partial sum would look complete.
   var value: Double?
   var book: Double?

@@ -10,7 +10,7 @@ this launches the app itself, drives it through the Accessibility API (scripts/d
 2. it opens and says so when the engine fails;
 3. it opens long after the portfolio has loaded, from the menu bar app, with the workspace's name for a title;
 4. the details panel closes with the selection, however quickly that goes, and when the selected entry is deleted by
-   something else or belongs to another portfolio;
+   something else or belongs to another portfolio, and an alert's selection goes with its portfolio too;
 5. in a narrow window, going to another workspace, recording an entry and the palette make the details' sheet close,
    and the palette gives the keyboard back to the list;
 6. Return says why an entry can't be edited, in its details;
@@ -234,6 +234,22 @@ def closes_for_demo(drive: Command, engine: Command) -> None:
     drive("wait-text", OLD)
 
 
+def forgets_alert_for_demo(drive: Command, engine: Command) -> None:
+    """an alert selected before the demo wasn't selected after it, when its number could be another's"""
+    engine("alerts", "add", "--", "FICT.TO", "above", "10")
+    engine("alerts", "pause", "1")  # so no refresh asks for its price
+    drive("workspace", "Watchlist")
+    drive("menu", "View", "Refresh")
+    drive("select", "FICT.TO")
+    drive("menu", "Help", "Explore a Demo Portfolio")
+    drive("wait-text", "Demo portfolio")
+    drive("wait-no-text", "FICT.TO")
+    drive("menu", "Help", "Leave the Demo")
+    drive("wait-text", "FICT.TO")
+    drive("settle")
+    drive("wait-unselected", "FICT.TO")
+
+
 def opens_month(drive: Command, engine: Command) -> None:
     """the Income chart opened its month's entries for VoiceOver"""
     drive("workspace", "Income")
@@ -309,6 +325,7 @@ USES = [
     closes_with_selection,
     closes_with_entry,
     closes_for_demo,
+    forgets_alert_for_demo,
     opens_month,
     names_older_engine,
     sheet_makes_way_for_workspace,

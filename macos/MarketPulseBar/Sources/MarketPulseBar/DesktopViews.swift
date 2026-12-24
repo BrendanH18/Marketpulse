@@ -385,8 +385,9 @@ struct PortfolioWindow: View {
     switch section {
     case .overview:
       OverviewWorkspace(
-        payload: p, ledger: model.ledgerVersion, draft: draft.overview, newAccount: { draft.sheet = .account },
-        newTransaction: { draft.record() }, welcome: { draft.sheet = .welcome }, show: draft.show,
+        payload: p, ledger: model.ledgerVersion, offline: model.showsStaleQuotes, draft: draft.overview,
+        newAccount: { draft.sheet = .account }, newTransaction: { draft.record() },
+        welcome: { draft.sheet = .welcome }, show: draft.show,
         showArchived: { model.showSettingsWindow(tab: SettingsWindowController.dataTab) })
     case .performance:
       PerformanceWorkspace(
@@ -498,6 +499,7 @@ private struct PortfolioPart<Content: View, Missing: View>: View {
   /// The model's versions of what each workspace shows, so none redraws for what only another does.
   private var versions: [Int] {
     switch section {
+    case .overview: [model.ledgerVersion, model.valuesVersion, model.showsStaleQuotes ? 1 : 0]
     case .performance: [model.ledgerVersion, model.valuesVersion, model.performanceReport.version]
     case .activity: [model.ledgerVersion]
     case .tax: [model.ledgerVersion, model.taxReport.version]

@@ -34,6 +34,10 @@ extension DesktopSecurity: Holding {
     part.quantity = positions.reduce(0) { $0 + $1.quantity }
     (part.value, part.book, part.gain, part.dayChange) = (sum(\.value), sum(\.book), sum(\.gain), sum(\.dayChange))
     part.gainPct = part.gain.flatMap { gain in part.book.flatMap { $0 == 0 ? nil : gain / $0 * 100 } }
+    // The accounts left out can have it in another currency, or a GIC bought at another price.
+    part.currency = Set(positions.map(\.currency)).count == 1 ? positions[0].currency : nil
+    let native = part.currency == nil ? nil : sum { p in p.price.map { $0 * p.quantity } }
+    part.price = native.map { $0 / part.quantity }
     part.weight = sum(\.weight)
     return part
   }
