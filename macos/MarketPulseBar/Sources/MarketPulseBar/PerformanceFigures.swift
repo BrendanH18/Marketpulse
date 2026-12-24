@@ -51,6 +51,12 @@ struct PerformanceLines {
 // MARK: - The gain
 
 extension PerformanceReport {
+  /// Even an empty ledger asks for more snapshots. Other notes can be the only evidence of an entry
+  /// when an archived account has deposits but doesn't track cash.
+  var hasHistory: Bool {
+    moneyWeighted != nil || !points.isEmpty || notes.contains { $0.code != "time_weighted_needs_snapshots" }
+  }
+
   /// Why there's no gain in money, in a few words to go under the net worth. The measures say it in full.
   var gainUnknown: String {
     for note in notes {

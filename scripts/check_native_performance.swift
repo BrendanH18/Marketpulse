@@ -104,6 +104,11 @@ private func checkMeasures() throws {
   precondition(rate.report.gainUnknown.contains("EUR"))
   let untracked = try report(notes: "[\(note("untracked_deposits", #"{"accounts":"Fictional Margin"}"#))]")
   precondition(untracked.gainUnknown.hasSuffix("cash isn't tracked in Fictional Margin"))
+  let noValues = note("time_weighted_needs_snapshots", #"{"snapshots":0,"needed":2}"#)
+  let empty = try report(notes: "[\(noValues)]")
+  let deposit = note("untracked_deposits", #"{"accounts":"","archived":1}"#)
+  let hidden = try report(notes: "[\(deposit),\(noValues)]")
+  precondition(!empty.hasHistory && hidden.hasHistory && hidden.gainUnknown.contains("an archived account"))
   let archived = try report(notes: "[\(note("holdings_excluded", #"{"count":0,"archived":1}"#))]")
   precondition(archived.gainUnknown.hasSuffix("a holding in an archived account has no price"))
   let new = PerformanceFigures(

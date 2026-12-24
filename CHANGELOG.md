@@ -28,6 +28,8 @@ the command line all do much less work.
   what you have. Then your money-weighted and time-weighted returns, your largest drop, your volatility and
   the return of every month, each explained in a line. A figure that can't be worked out says why.
   After a total loss, Performance shows the date and leaves the time-weighted return blank.
+  If an archived account has deposits but doesn't track cash, Performance explains why the return
+  is unavailable even when Activity is empty.
   When you change currencies, Performance and the investment planner hide old amounts until the new
   figures arrive.
 - **Holdings** in the Mac app adds up to your net worth: each account with its cash and its total, today's

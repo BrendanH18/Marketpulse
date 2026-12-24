@@ -645,8 +645,11 @@ struct NativeBridgeCheck {
     precondition(BackupInfo.reasonLabels == labels, "Backup reason labels differ from desktop.BACKUP_REASON_LABELS")
     let alerts = try decoder.decode(
       [DesktopAlert].self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[18])))
-    precondition(alerts.count == 4)
-    precondition(alerts.allSatisfy { $0.words != $0.description }, "An alert is in the engine's words")
+    precondition(
+      alerts.map(\.words) == [
+        "XEQT.TO at or above 1,234.50", "XEQT.TO at or below 30.00",
+        "AAPL up 2.5% or more in a day", "AAPL down 5% or more in a day",
+      ])
     precondition(AssetClassOption.all.map(\.localizedLabel) == AssetClassOption.all.map(\.label))
     precondition(TransactionEntry.title("BUY") == "Buy" && TransactionEntry.title("ROC") == "Return of capital")
     precondition(DesktopAccount.typeLabel("NONREG") == "Non-registered" && DesktopAccount.typeLabel("TFSA") == "TFSA")

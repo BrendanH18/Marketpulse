@@ -88,7 +88,7 @@ struct PerformanceWorkspace: View {
     guard let value = report.value, value.baseCurrency == s.base else {
       return !s.history.isEmpty || payload.archivedAccounts?.isEmpty == false
     }
-    return value.moneyWeighted != nil || !value.points.isEmpty
+    return value.hasHistory
   }
 
   /// Keep the previous report during a refresh only while its currency still matches.

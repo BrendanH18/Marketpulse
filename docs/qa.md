@@ -380,20 +380,20 @@ on-screen text). UNVERIFIED means your tool couldn't check it, not that it faile
       MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse transfer XEQT.TO 1 --from Spending --to TFSA --price 0 --currency CAD --quiet
       ```
 
-      Both views should ask for that price. In **Activity**, or under **Needs attention** in Tax,
-      choose **Edit…** on that transfer. The sheet says
-      only the market price, its currency and the exchange rate can change, the accounts, date, symbol,
-      quantity and note are text, and **Save changes** asks for a price above zero until there is one. Enter
-      42 and save. Confirm the remaining room reappears with another $42 deducted. Then transfer one
-      share back and sell it in the QA ledger.
+      In the QA app, press ⌘R (**View › Refresh**) and wait for Tax to reload. Both Accounts and Tax
+      should ask for that price. In **Activity**, or under **Needs attention** in Tax, choose **Edit…**
+      on that transfer. Only the market price, its currency and the exchange rate can change. The accounts,
+      date, symbol, quantity and note are read-only. **Save changes** asks for a price above zero. Enter 42
+      and save. Confirm the remaining room reappears with another $42 deducted. Then transfer one share
+      back and sell it in the QA ledger.
 
       ```bash
       MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse transfer XEQT.TO 1 --from TFSA --to Spending --price 0 --currency CAD --quiet
       MARKETPULSE_DATA="$TMPDIR/marketpulse-qa/data" MARKETPULSE_CONFIG="$TMPDIR/marketpulse-qa/config.toml" uv run --no-sync --locked marketpulse sell XEQT.TO 1 30 -a Spending -c CAD --quiet
       ```
 
-      Tax leaves that sale out of the totals and lists the transfer with **Edit…**. Set its price to 42
-      and save. The sale is back in the totals.
+      Press ⌘R again in the QA app and wait for Tax to reload. Tax leaves that sale out of the totals
+      and lists the transfer with **Edit…**. Set its price to 42 and save. The sale is back in the totals.
     - **Foreign property (T1135):** Add a CAD-denominated buy of a foreign-listed
       security in the scratch taxable account, dated January 2 of the year before the
       sale. Switch to that earlier year. Confirm the estimate appears, the year is
