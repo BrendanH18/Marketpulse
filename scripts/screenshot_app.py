@@ -430,7 +430,8 @@ OTHER_LEDGERS = {
             usual=1200,
         ),
     ],
-    "offline": [State("offline", ["workspace Overview"], [], widths=(1200,))],
+    # The first look at a line after a launch can find the pointer on it.
+    "offline": [State("offline", ["workspace Overview", "hover 0 0"], [], widths=(1200,))],
     "entries": [
         State("entries", ["workspace Activity"], [], widths=(800, 1200), usual=1200),
         State(
