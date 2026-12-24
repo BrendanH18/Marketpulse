@@ -21,15 +21,16 @@ struct AutomationWorkspace: View {
 
   var body: some View {
     let page = width - 2 * Studio.margin
+    let second = ((page - Studio.gap) * 0.46).rounded()
     LedgerPage {
       problems
       if width < Studio.twoColumns {
         states
         sources
       } else {
-        HStack(alignment: .top, spacing: Studio.gap) {
+        PageColumns(second: second) {
           states
-          sources.frame(width: ((page - Studio.gap) * 0.46).rounded())
+          sources
         }
       }
       AutomationRuns(history: payload.automationHistory, width: page, draft: draft)
@@ -40,9 +41,9 @@ struct AutomationWorkspace: View {
         scripts
         about
       } else {
-        HStack(alignment: .top, spacing: Studio.gap) {
+        PageColumns(second: second) {
           scripts
-          about.frame(width: ((page - Studio.gap) * 0.46).rounded())
+          about
         }
       }
     }

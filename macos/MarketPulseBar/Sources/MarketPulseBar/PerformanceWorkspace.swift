@@ -134,9 +134,9 @@ struct PerformanceWorkspace: View {
         table
         returns
       } else {
-        HStack(alignment: .top, spacing: Studio.gap) {
+        PageColumns(second: ((page - Studio.gap) * 0.46).rounded()) {
           table
-          returns.frame(width: ((page - Studio.gap) * 0.46).rounded())
+          returns
         }
       }
     } else {

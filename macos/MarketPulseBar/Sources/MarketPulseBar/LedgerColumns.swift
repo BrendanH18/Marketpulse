@@ -101,7 +101,7 @@ struct LedgerColumns<ID: Hashable> {
 
 /// Lays one row's cells out in the columns. Every row works its places out from the same numbers, so they
 /// line up without measuring each other.
-private struct LedgerColumnsLayout<ID: Hashable>: Layout {
+private struct LedgerColumnsLayout<ID: Hashable>: FixedLayout {
   let columns: LedgerColumns<ID>
   var alignment = VerticalAlignment.center
 

@@ -236,17 +236,20 @@ struct TaxDeniedLosses: View {
   var body: some View {
     let denied = year.rows.filter { ($0.denied ?? 0) > 0 }
     LedgerSection(String(localized: "Denied losses")) {
-      ForEach(denied) { row in
-        LedgerLine {
-          LedgerLabel(title(row), detail: reason(row))
-          Spacer(minLength: 0)
-          VStack(alignment: .trailing, spacing: 3) {
-            Text(verbatim: page.money(row.denied)).monospacedDigit()
-            if row.superficial, let gain = row.gain {
-              Text("of a \(page.money(-gain)) loss").font(Studio.detail).foregroundStyle(Studio.muted)
-            }
-          }.fixedSize()
-        }.textSelection(.enabled).accessibilityElement(children: .combine)
+      // Lazy: an active trader has dozens, and text that can be selected takes the longest to put on the page.
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(denied) { row in
+          LedgerLine {
+            LedgerLabel(title(row), detail: reason(row))
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 3) {
+              Text(verbatim: page.money(row.denied)).monospacedDigit()
+              if row.superficial, let gain = row.gain {
+                Text("of a \(page.money(-gain)) loss").font(Studio.detail).foregroundStyle(Studio.muted)
+              }
+            }.fixedSize()
+          }.textSelection(.enabled).accessibilityElement(children: .combine)
+        }
       }
       if denied.contains(where: \.superficial) {
         LedgerNote(

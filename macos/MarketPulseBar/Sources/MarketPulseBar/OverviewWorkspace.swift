@@ -85,9 +85,9 @@ struct OverviewWorkspace: View {
   private func columns<First: View, Second: View>(
     right: CGFloat, @ViewBuilder first: () -> First, @ViewBuilder second: () -> Second
   ) -> some View {
-    HStack(alignment: .top, spacing: Studio.gap) {
+    PageColumns(second: right) {
       first()
-      second().frame(width: right)
+      second()
     }
   }
 

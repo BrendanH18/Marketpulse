@@ -58,12 +58,12 @@ struct TaxWorkspace: View {
       if let property { TaxForeignProperty(year: property, privacy: page.privacy) }
       room(tax, page)
     } else {
-      HStack(alignment: .top, spacing: Studio.gap) {
+      PageColumns(second: ((page.width - Studio.gap) * 0.46).rounded()) {
         statement(year, selected: selected, page)
         VStack(alignment: .leading, spacing: 36) {
           if let property { TaxForeignProperty(year: property, privacy: page.privacy) }
           room(tax, page)
-        }.frame(width: ((page.width - Studio.gap) * 0.46).rounded())
+        }
       }
       issues(tax.issues)
       sales(tax, year, page)

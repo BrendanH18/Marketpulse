@@ -147,7 +147,7 @@ extension View {
 
   /// A text's colour in a row that can be selected: the selection's own colour while it is, since red
   /// or ink can't be read on the accent colour.
-  func ink(_ color: Color) -> some View { modifier(LedgerInk(color: color)) }
+  func ink(_ color: Color) -> some View { foregroundStyle(LedgerInk(color: color)) }
 }
 
 private struct LinkButton: ViewModifier {
@@ -158,11 +158,12 @@ private struct LinkButton: ViewModifier {
   }
 }
 
-private struct LedgerInk: ViewModifier {
-  @Environment(\.backgroundProminence) private var prominence
+/// A style rather than a modifier that reads the environment: a table has several of these in every row, and each
+/// would be a view of its own.
+private struct LedgerInk: ShapeStyle {
   let color: Color
-  func body(content: Content) -> some View {
-    content.foregroundStyle(prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : color)
+  func resolve(in environment: EnvironmentValues) -> Color {
+    environment.backgroundProminence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : color
   }
 }
 
@@ -292,13 +293,56 @@ struct IconMenu<Items: View>: View {
   }
 }
 
+/// A layout that sizes and places its views from numbers alone. SwiftUI would otherwise lay all of them out again
+/// each time a stack around it asks where its first line or its leading edge is.
+protocol FixedLayout: Layout {}
+
+extension FixedLayout {
+  func explicitAlignment(
+    of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+    cache: inout Cache
+  ) -> CGFloat? { nil }
+
+  func explicitAlignment(
+    of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache
+  ) -> CGFloat? { nil }
+}
+
+/// Two parts of a page with their tops on one line: the second one this wide, the first in the room that leaves.
+///
+/// An `HStack` looks the same, but measures every row of both some ten times to find out how narrow and how wide
+/// they could be, as the page opens and once more as it closes.
+struct PageColumns: FixedLayout {
+  let second: CGFloat
+
+  private func widths(_ width: CGFloat, _ subviews: Subviews) -> [CGFloat] {
+    subviews.count < 2 ? [width] : [max(0, width - Studio.gap - second), second]
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 1000
+    let heights = zip(subviews, widths(width, subviews)).map {
+      $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height
+    }
+    return CGSize(width: width, height: heights.max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var x = bounds.minX
+    for (view, width) in zip(subviews, widths(bounds.width, subviews)) {
+      view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: nil))
+      x += width + Studio.gap
+    }
+  }
+}
+
 /// Two views on one line when both fit at their natural width, else the second under the first. The second
 /// may grow into the room the first leaves, as a search field does. Make the first one fill the line to push
 /// the second to the end of it.
 ///
 /// `ViewThatFits` builds every arrangement, and measures them all again whenever the window around them
 /// redraws. With pickers in them that took most of a refresh.
-struct SideBySide: Layout {
+struct SideBySide: FixedLayout {
   var gap: CGFloat = 8
   var lineSpacing: CGFloat = 8
 
