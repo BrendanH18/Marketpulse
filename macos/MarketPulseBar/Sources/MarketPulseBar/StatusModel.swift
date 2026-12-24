@@ -1,5 +1,5 @@
-import Accessibility
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -8,10 +8,27 @@ import UniformTypeIdentifiers
 final class StatusModel: ObservableObject {
   @Published var status: StatusPayload? { didSet { revision += 1 } }
   @Published var desktop: DesktopPayload? { didSet { revision += 1 } }
-  /// Goes up whenever `status` or `desktop` is replaced, so a view can tell new data from a change
-  /// that isn't (a refresh starting, a message) without comparing payloads.
+  /// Goes up whenever `status` or `desktop` is replaced, for views that show when the last refresh ran.
+  /// The others redraw from the two versions below, so a refresh that finds nothing new costs nothing.
   private(set) var revision = 0
-  @Published private var operationFailure: (detail: String, privateDetail: String?)?
+  /// Goes up when the ledger changes: an entry, an account, contribution room, the base currency, the day.
+  private(set) var ledgerVersion = 0
+  /// Goes up when anything else on screen changes: prices, values, the watchlist, history, alerts.
+  private(set) var valuesVersion = 0
+  /// The keys the two versions last went up for (`LedgerSnapshot`). nil when neither ledger is showing.
+  private(set) var ledgerKey: Int?
+  private var valuesKey: Int?
+  /// The entries on screen, so a refresh doesn't read them again. Never the demo's.
+  private var held: LedgerEntries?
+  /// What a search in Activity looks through: `desktop.activity`, in its order.
+  private(set) var activityIndex: ActivityIndex?
+  /// What the menu bar item, the menus and the toolbar show; they don't follow this whole model.
+  let menu = MenuState()
+  private var menuUpdates: AnyCancellable?
+  private var menuUpdateQueued = false
+  @Published private var operationFailure: (detail: String, privateDetail: String?)? {
+    didSet { announce(operationError) }
+  }
   var operationError: String? {
     get {
       guard let failure = operationFailure else { return nil }
@@ -19,10 +36,15 @@ final class StatusModel: ObservableObject {
     }
     set { operationFailure = newValue.map { ($0, nil) } }
   }
-  @Published private(set) var refreshError: String?
+  @Published private(set) var refreshError: String? { didSet { if refreshAsked { announce(refreshError) } } }
+  /// Someone waits for the refresh that's running. The ones that run by themselves fail every minute without a
+  /// network, and VoiceOver would say so each time.
+  private var refreshAsked = false
   var errorMessage: String? { operationError ?? refreshError }
   private enum Confirmation {
     case text(String)
+    /// With what takes the change back.
+    case undoable(String, undo: () -> Void)
     case taxExport(TaxExportResult, year: Int, file: String)
   }
   @Published private var confirmation: Confirmation? { didSet { confirmationChanged() } }
@@ -31,13 +53,17 @@ final class StatusModel: ObservableObject {
   var message: String? {
     get {
       switch confirmation {
-      case .text(let text): return text
+      case .text(let text), .undoable(let text, _): return text
       case .taxExport(let result, let year, let file):
         return result.message(year: year, file: file, privacy: status?.privacy == true)
       case nil: return nil
       }
     }
     set { confirmation = newValue.map(Confirmation.text) }
+  }
+  /// Takes back the change the confirmation is about, when that's one step.
+  var undo: (() -> Void)? {
+    if case .undoable(_, let undo) = confirmation { undo } else { nil }
   }
   /// Why the confirmation is kept on screen for now; it counts down once nothing holds it.
   enum MessageHold { case pointer, sheet }
@@ -60,8 +86,9 @@ final class StatusModel: ObservableObject {
       appearance.apply()
     }
   }
-  @Published var loginEnabled = LoginItem.enabled
-  @Published var loginError: String?
+  /// Read when Settings opens: asking macOS takes a call to another process.
+  @Published var loginEnabled = false
+  @Published var loginError: String? { didSet { announce(loginError) } }
   @Published var importURL: URL?
   @Published var importName = ""
   @Published var importPreview: ImportPreview?
@@ -111,20 +138,16 @@ final class StatusModel: ObservableObject {
   /// Asks the portfolio window to show the welcome sheet. It stays pending while another sheet
   /// is open; the window clears it once the welcome is showing.
   @Published var welcomeRequest: WelcomeRequest?
-  /// Asks the portfolio window to switch workspace (Settings › Data › Show Backups).
+  /// Asks the portfolio window to switch workspace (Settings › Data › Show backups).
   @Published var workspaceRequest: Workspace?
-  /// Asks the portfolio window for a new transaction form (File › Record Transaction…).
-  @Published var transactionRequest = false
+  /// What a menu asks of the portfolio window.
+  enum WindowRequest { case transaction, palette, details }
+  @Published var windowRequest: WindowRequest?
   /// The Tax workspace's report. Loaded when the workspace opens, not on every refresh: it
   /// needs historical FX rates.
-  @Published private(set) var tax: TaxPayload?
-  @Published private(set) var taxLoading = false
-  @Published private(set) var taxError: String?
-  /// Identifies everything the tax report depends on in the last payload; see `ledgerKey`.
-  @Published private(set) var taxKey: Int?
-  /// The `taxKey` the shown (or loading) report was built from.
-  private var taxLoadedKey: Int?
-  private var taxGeneration = 0
+  @Published private(set) var taxReport = OnDemandReport<TaxPayload>()
+  /// The Performance workspace's report. Loaded when the workspace opens: its history is long.
+  @Published private(set) var performanceReport = OnDemandReport<PerformanceReport>()
   /// Verify Backups in the Automation workspace (AutomationViews.swift).
   private(set) lazy var backupVerifier = BackupVerifier()
   private var portfolioController: PortfolioWindowController?
@@ -152,8 +175,17 @@ final class StatusModel: ObservableObject {
 
   func newTransaction() {
     guard canEdit else { return }
+    ask(.transaction)
+  }
+
+  /// The command palette, which finds anything and does what the menus do.
+  func findAnything() { ask(.palette) }
+
+  func toggleDetails() { ask(.details) }
+
+  private func ask(_ request: WindowRequest) {
     showPortfolio()
-    transactionRequest = true
+    windowRequest = request
   }
 
   private var timer: Timer?
@@ -166,8 +198,9 @@ final class StatusModel: ObservableObject {
   /// still carries the old setting.
   private var pendingPrivacy: Bool?
   /// Real-ledger refreshes still running, superseded ones included: dropping a result doesn't stop
-  /// the backend from finishing its refresh.
-  @Published private var realReloads = 0
+  /// the backend from finishing its refresh. Not published: `loading` is true for as long as there's one,
+  /// and every view that follows the model would run once more for each refresh.
+  private var realReloads = 0
   /// What `wait(while:)` has suspended.
   private var waiting: [CheckedContinuation<Void, Never>] = []
   /// Entering the demo waits for every real refresh, which may still record snapshots, take
@@ -177,6 +210,11 @@ final class StatusModel: ObservableObject {
   var canEdit: Bool { !demo && !saving && desktop != nil }
 
   init() {
+    // Before anything else: the engine takes longer to answer than the app does to open.
+    let first: Task<LedgerSnapshot, Error>? =
+      demoOnly
+      ? nil
+      : Task.detached(priority: .userInitiated) { try await StatusModel.snapshot(["--cached"], held: nil) }
     demo = demoOnly
     let defaults = UserDefaults.standard
     hotKeyEnabled = defaults.object(forKey: "hotKeyEnabled") as? Bool ?? true
@@ -197,56 +235,43 @@ final class StatusModel: ObservableObject {
     }
     configureHotKey()
     schedule()
+    menuUpdates = objectWillChange.sink { [weak self] _ in self?.queueMenuUpdate() }
     _ = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didWakeNotification, object: nil, queue: nil
     ) { [weak self] _ in
       Task { @MainActor in await self?.refreshAfterWake() }
     }
     loading = true
-    Task { await reload() }
+    Task { await reload(first: first) }
     checkForUpdatesIfDue()
+  }
+
+  /// Once per turn of the main thread, however many values change in it, and after they have.
+  private func queueMenuUpdate() {
+    guard !menuUpdateQueued else { return }
+    menuUpdateQueued = true
+    Task {
+      menuUpdateQueued = false
+      menu.show(
+        MenuValues(
+          canEdit: canEdit, privacy: status?.privacy ?? false, demo: demo,
+          canLeaveDemo: demo && !demoOnly && !saving, canCheckForUpdates: checkForUpdates && !demo,
+          update: showUpdateBanner ? availableUpdate?.version : nil))
+      menu.refreshed.show(RefreshedValues(title: menuTitle, canEnterDemo: canEnterDemo))
+    }
   }
 
   var palette: Palette { Palette(status?.theme) }
   var menuTitle: String {
-    let title = localizedTitle ?? status?.title ?? (errorMessage == nil ? "MarketPulse" : "MarketPulse ⚠︎")
+    // The setting may have changed since a title that didn't come with it.
+    let display = statusFromSnapshot ? desktop?.settings?.menubarDisplay : nil
+    let title = status?.menuTitle(for: display) ?? (errorMessage == nil ? "MarketPulse" : "MarketPulse ⚠︎")
     // Fictional numbers in the menu bar must never pass for the user's own.
     return demo ? String(localized: "Demo \(title)") : title
   }
 
   /// `status` is the current snapshot's, not a `status --json` fallback beside an older one.
-  private var statusFromSnapshot = false
-
-  /// The engine formats the title in English ("▲ +5.25%"). In another language, rebuild the
-  /// numeric displays from the payload (5,25 %). A symbol's quote, a masked title, English, and
-  /// a status that didn't come with the current snapshot (whose display setting may be stale)
-  /// keep the engine's.
-  private var localizedTitle: String? {
-    guard !Loc.english, statusFromSnapshot, let s = status, !s.privacy,
-      let display = desktop?.settings?.menubarDisplay
-    else { return nil }
-    switch display {
-    case "day_pct":
-      return "\(Format.arrow(s.dayChange)) \(Format.pct(s.dayChangePct))"
-    case "day_change":
-      return
-        "\(Format.arrow(s.dayChange)) \(Format.money(s.dayChange, s.base, privacy: false, decimals: 0, sign: true))"
-    case "net_worth":
-      return s.netWorth.map { value in
-        // "412,5 k $": a compact number where the locale puts an amount (currency
-        // notation needs macOS 15).
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = s.base
-        f.maximumFractionDigits = 0
-        let compact = abs(value).formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
-        let one = f.string(from: 1) ?? "1"
-        return (value < 0 ? "-" : "") + one.replacingOccurrences(of: "1", with: compact)
-      }
-    default:
-      return nil
-    }
-  }
+  private(set) var statusFromSnapshot = false
 
   func schedule() {
     timer?.invalidate()
@@ -254,7 +279,7 @@ final class StatusModel: ObservableObject {
     let interval = TimeInterval(max(refreshSeconds, 15))
     timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
       Task { @MainActor in
-        self?.refresh()
+        self?.refresh(asked: false)
         self?.checkForUpdatesIfDue()
       }
     }
@@ -263,11 +288,12 @@ final class StatusModel: ObservableObject {
   }
 
   func refreshIfStale() {
-    guard let lastUpdated else { return refresh() }
-    if Date().timeIntervalSince(lastUpdated) > 20 { refresh() }
+    guard let lastUpdated else { return refresh(asked: false) }
+    if Date().timeIntervalSince(lastUpdated) > 20 { refresh(asked: false) }
   }
 
-  func refresh() {
+  func refresh(asked: Bool = true) {
+    if asked { refreshAsked = true }
     guard !loading && !saving && !showImport else { return }
     startRefresh()
   }
@@ -279,25 +305,27 @@ final class StatusModel: ObservableObject {
     try? await Task.sleep(nanoseconds: 5_000_000_000)
     guard !demo else { return }
     // One the sleep interrupted may have given up on the network, so another runs right after it.
-    if refreshing { refreshAgain = true } else { refresh() }
+    if refreshing { refreshAgain = true } else { refresh(asked: false) }
   }
 
   /// Shows the ledger as it is now, with the prices already saved, then refreshes in the
-  /// background. Nothing the user does waits for the network.
-  private func reload() async {
-    let shown = await showSaved()
+  /// background. Nothing the user does waits for the network. `first` is the launch's own reading,
+  /// already on its way.
+  private func reload(first: Task<LedgerSnapshot, Error>? = nil) async {
+    let shown = await showSaved(first)
     startRefresh()
     // An engine older than `--cached`: only the refresh can show what changed.
     if !shown { await wait { loading } }
   }
 
   /// Returns false when the engine couldn't say. The refresh that always follows reports why.
-  private func showSaved() async -> Bool {
+  private func showSaved(_ first: Task<LedgerSnapshot, Error>?) async -> Bool {
     reloadGeneration += 1
     let generation = reloadGeneration
     // The demo has no saved prices to show first: its refresh makes no requests.
     guard !demo else { return true }
-    guard let snapshot = try? await Self.snapshot(["--cached"]) else { return false }
+    let reading = first ?? Task { try await read(["--cached"]) }
+    guard let snapshot = try? await reading.value else { return false }
     if generation == reloadGeneration { show(snapshot) }
     return true
   }
@@ -318,6 +346,7 @@ final class StatusModel: ObservableObject {
         resumeWaiting()
       } while refreshAgain
       refreshing = false
+      refreshAsked = false
       // Otherwise a reload is reading the ledger and starts the next refresh, so it isn't over:
       // a window with nothing to show yet would say it couldn't load.
       if generation == reloadGeneration { loading = false }
@@ -344,11 +373,11 @@ final class StatusModel: ObservableObject {
     let desktopError: String
     var fallBack = !demo
     do {
-      let snapshot = try await Self.snapshot([demo ? "--demo" : "--fresh"])
+      let snapshot = try await read([demo ? "--demo" : "--fresh"])
       // One that started before an edit, or on the other side of the demo, shows the wrong ledger.
       guard generation == reloadGeneration else { return }
       show(snapshot)
-      refreshError = nil
+      if refreshError != nil { refreshError = nil }
       lastUpdated = Date()
       return
     } catch let error as DecodingError {
@@ -376,6 +405,8 @@ final class StatusModel: ObservableObject {
       guard generation == reloadGeneration else { return }
       status = fallback
       statusFromSnapshot = false
+      valuesKey = nil
+      valuesVersion += 1
       // The window keeps its last payload; it must still honour the current privacy setting.
       applyPrivacy(pendingPrivacy ?? fallback.privacy)
       lastUpdated = Date()
@@ -386,13 +417,22 @@ final class StatusModel: ObservableObject {
     }
   }
 
-  private func show(_ snapshot: Snapshot) {
+  private func show(_ snapshot: LedgerSnapshot) {
     let payload = snapshot.payload
     desktop = payload
     status = payload.status
     statusFromSnapshot = true
     if let pendingPrivacy { applyPrivacy(pendingPrivacy) }
-    if snapshot.ledgerKey != taxKey { taxKey = snapshot.ledgerKey }
+    held = demo ? nil : snapshot.entries
+    activityIndex = snapshot.entries.index
+    if snapshot.ledgerKey != ledgerKey {
+      ledgerKey = snapshot.ledgerKey
+      ledgerVersion += 1
+    }
+    if snapshot.valuesKey != valuesKey {
+      valuesKey = snapshot.valuesKey
+      valuesVersion += 1
+    }
     if !demo, let folder = payload.storage?.dataDir, folder != dataDir { dataDir = folder }
     if !demo && payload.ledgerEmpty && !UserDefaults.standard.bool(forKey: Self.welcomeShownKey) {
       welcomeRequest = welcomeRequest ?? .firstRun
@@ -403,20 +443,30 @@ final class StatusModel: ObservableObject {
     resumeWaiting()
   }
 
-  /// A payload and its `ledgerKey`, which goes through the whole ledger, so it's worked out off
-  /// the main thread too.
-  private struct Snapshot {
-    let payload: DesktopPayload
-    let ledgerKey: Int
+  /// Asks the engine for the ledger. After an answer that can't be used, the next one is read whole.
+  private func read(_ options: [String]) async throws -> LedgerSnapshot {
+    do {
+      return try await Self.snapshot(options, held: demo ? nil : held)
+    } catch {
+      held = nil
+      throw error
+    }
   }
 
-  private nonisolated static func snapshot(_ options: [String]) async throws -> Snapshot {
-    let payload = try await decode(
-      DesktopPayload.self, from: try await CLI.run(["desktop", "snapshot"] + options))
-    guard payload.version == 2 else {
+  /// A watched symbol has no quote, and the refresh that may bring one is running.
+  var awaitsWatchlistPrices: Bool {
+    guard loading, let symbols = desktop?.watchlistSymbols else { return false }
+    let priced = Set((status?.watchlist ?? []).map(\.symbol))
+    return symbols.contains { !priced.contains($0) }
+  }
+
+  private nonisolated static func snapshot(_ options: [String], held: LedgerEntries?) async throws -> LedgerSnapshot {
+    let data = try await CLI.run(["desktop", "snapshot"] + options + (held?.arguments ?? []))
+    let snapshot = try LedgerSnapshot(decoding: data, held: held, day: { shownDay($0) })
+    guard snapshot.payload.version == 2 else {
       throw CLIError.failed(String(localized: "Unsupported desktop bridge version. Reinstall the app."))
     }
-    return Snapshot(payload: payload, ledgerKey: ledgerKey(payload))
+    return snapshot
   }
 
   /// Off the main thread: a ledger of a few thousand entries takes long enough to drop frames.
@@ -457,7 +507,7 @@ final class StatusModel: ObservableObject {
       return
     }
     // VoiceOver users hear it even though it doesn't take the focus, and before it goes away.
-    AccessibilityNotification.Announcement(text).post()
+    announce(text)
     scheduleConfirmationDismissal()
   }
 
@@ -472,8 +522,9 @@ final class StatusModel: ObservableObject {
     confirmationTimer = nil
     guard confirmationDismissesItself, messageHolds.isEmpty, let text = message else { return }
     let generation = confirmationGeneration
-    // About 5 seconds, longer for a long message (up to 12), to leave time to read it.
-    let seconds = min(12, max(5, Double(text.count) / 15))
+    // About 5 seconds, longer for a long message (up to 12), to leave time to read it, and for one with an
+    // Undo to press.
+    let seconds = min(12, max(undo == nil ? 5 : 10, Double(text.count) / 15))
     confirmationTimer = Task { [weak self] in
       try? await Task.sleep(for: .seconds(seconds))
       guard let self, !Task.isCancelled, generation == self.confirmationGeneration else { return }
@@ -508,9 +559,15 @@ final class StatusModel: ObservableObject {
     runUpdateCheck(manual: false)
   }
 
-  /// Settings › Check Now and the app menu's Check for Updates.
+  /// Settings › Check Now.
   func checkForUpdatesNow() {
     runUpdateCheck(manual: true)
+  }
+
+  /// Checks, and shows the answer where Settings has it.
+  func checkForUpdatesInSettings() {
+    showSettingsWindow(tab: 0)
+    checkForUpdatesNow()
   }
 
   private func runUpdateCheck(manual: Bool) {
@@ -628,7 +685,13 @@ final class StatusModel: ObservableObject {
     operationError = nil
     message = nil
     lastUpdated = nil
-    clearTax()
+    held = nil
+    activityIndex = nil
+    (ledgerKey, valuesKey) = (nil, nil)
+    ledgerVersion += 1
+    valuesVersion += 1
+    taxReport.clear()
+    performanceReport.clear()
     backupVerifier.reset()
     schedule()
     pendingPrivacy = nil
@@ -639,9 +702,12 @@ final class StatusModel: ObservableObject {
     Task { await reload() }
   }
 
+  /// `success` is nil for a change that shows by itself.
   @discardableResult
-  func perform(_ args: [String], success: String, privateFailure: String? = nil) async -> Bool {
-    await perform(args, privateFailure: privateFailure) { _ in success }
+  func perform(
+    _ args: [String], success: String?, privateFailure: String? = nil, undo: (() -> Void)? = nil
+  ) async -> Bool {
+    await perform(args, privateFailure: privateFailure, undo: undo) { _ in success }
   }
 
   func recordTransaction(_ request: TransactionSaveRequest, success: String = String(localized: "Transaction recorded"))
@@ -669,7 +735,8 @@ final class StatusModel: ObservableObject {
   /// the command's output, or nil when the change speaks for itself. `input` goes to the
   /// command's stdin, for secrets that mustn't appear in its arguments.
   private func perform(
-    _ args: [String], input: Data? = nil, privateFailure: String? = nil, success: (Data) -> String?
+    _ args: [String], input: Data? = nil, privateFailure: String? = nil, undo: (() -> Void)? = nil,
+    success: (Data) -> String?
   ) async -> Bool {
     guard !demo && !saving else { return false }
     saving = true
@@ -677,7 +744,11 @@ final class StatusModel: ObservableObject {
     operationError = nil
     do {
       let output = try await CLI.run(args, input: input)
-      message = success(output)
+      if let text = success(output) {
+        confirmation = if let undo { .undoable(text, undo: undo) } else { .text(text) }
+      } else {
+        confirmation = nil
+      }
       await reload()
       return true
     } catch {
@@ -902,86 +973,86 @@ final class StatusModel: ObservableObject {
       let decoder = JSONDecoder()
       decoder.keyDecodingStrategy = .convertFromSnakeCase
       let added = (try? decoder.decode(ImportPreview.self, from: data))?.added ?? preview.added
-      return String(localized: "Imported \(added) entries. A safety backup was created first.")
+      return added == 1
+        ? String(localized: "Imported 1 entry. A safety backup was created first.")
+        : String(localized: "Imported \(added) entries. A safety backup was created first.")
     }
     // On failure the error stays on screen, and the stale preview must be redone.
     if imported { closeImport() } else { importPreview = nil }
   }
 
-  // MARK: Tax
-
-  /// Changes when anything the tax report reads changes: an entry, an account (archiving
-  /// included), contribution room, the base currency, or a restore (which changes every
-  /// revision). A timer refresh that changes none of them keeps the loaded report.
-  /// `ledgerRevision` also covers archived accounts' entries and the inclusion rate, which
-  /// the rest of the payload doesn't show.
-  private nonisolated static func ledgerKey(_ payload: DesktopPayload) -> Int {
-    var hasher = Hasher()
-    hasher.combine(payload.demo)
-    hasher.combine(payload.ledgerRevision)
-    hasher.combine(payload.status.base)
-    for t in payload.activity {
-      hasher.combine(t.id)
-      hasher.combine(t.revision)
-    }
-    for a in payload.accounts {
-      hasher.combine(a.id)
-      hasher.combine(a.revision)
-    }
-    for a in payload.archivedAccounts ?? [] {
-      hasher.combine(a.id)
-      hasher.combine(a.revision)
-    }
-    for r in payload.room {
-      hasher.combine(r.accountType)
-      hasher.combine(r.asOfYear)
-      hasher.combine(r.startingRoom)
-    }
-    return hasher.finalize()
-  }
+  // MARK: Reports
 
   /// Loads the tax report unless the one shown already matches the portfolio. `force`
   /// recalculates anyway (say, after FX rates were unavailable).
   func loadTax(force: Bool = false) {
-    guard let key = taxKey, force || key != taxLoadedKey else { return }
-    taxLoadedKey = key
-    taxGeneration += 1
-    let generation = taxGeneration
-    let demo = self.demo
-    taxLoading = true
-    taxError = nil
-    Task {
-      do {
-        let data = try await CLI.run(["desktop", "tax"] + (demo ? ["--demo"] : []))
-        let payload = try await Self.decode(TaxPayload.self, from: data)
-        guard payload.version == 2 else {
-          throw CLIError.failed(String(localized: "Unsupported tax report version. Reinstall the app."))
-        }
-        guard generation == taxGeneration else { return }
-        tax = payload
-      } catch {
-        // Entered or left the demo, or a newer load started: this result is for another ledger.
-        guard generation == taxGeneration else { return }
-        taxError =
-          error is DecodingError
-          ? String(
-            localized: "Unexpected tax report (\(String(describing: error))). Update MarketPulse and reinstall the app."
-          )
-          : error.localizedDescription
-        // So the next change, or Try Again, loads it again.
-        taxLoadedKey = nil
-      }
-      if generation == taxGeneration { taxLoading = false }
+    let unsupported = String(localized: "Unsupported tax report version. Reinstall the app.")
+    load(\.taxReport, "tax", force: force, unsupported: unsupported) {
+      String(localized: "Unexpected tax report (\($0)). Update MarketPulse and reinstall the app.")
     }
   }
 
-  private func clearTax() {
-    taxGeneration += 1
-    tax = nil
-    taxKey = nil
-    taxLoadedKey = nil
-    taxError = nil
-    taxLoading = false
+  /// Loads the performance report unless the one shown already matches the ledger. `force` works it out
+  /// again, for today's value after prices moved.
+  func loadPerformance(force: Bool = false) {
+    load(
+      \.performanceReport, "performance", force: force,
+      unsupported: String(localized: "Unsupported performance report version. Reinstall the app.")
+    ) {
+      String(localized: "Unexpected performance report (\($0)). Update MarketPulse and reinstall the app.")
+    }
+  }
+
+  /// Runs `desktop <command>` for the ledger on screen, and keeps the last report until it answers.
+  private func load<Report: VersionedReport>(
+    _ report: ReferenceWritableKeyPath<StatusModel, OnDemandReport<Report>>, _ command: String, force: Bool,
+    unsupported: String, unexpected: @escaping (String) -> String
+  ) {
+    // Asked first: changing the report, even to the same one, would redraw the window.
+    guard let key = ledgerKey, force || !self[keyPath: report].covers(key) else { return }
+    let ticket = self[keyPath: report].start(key)
+    let demo = self.demo
+    Task {
+      do {
+        let data = try await CLI.run(["desktop", command] + (demo ? ["--demo"] : []))
+        let loaded = try await Self.decode(Report.self, from: data)
+        guard loaded.version == Report.supportedVersion else { throw CLIError.failed(unsupported) }
+        // Entered or left the demo, or a newer load started: this one is for another ledger.
+        guard self[keyPath: report].awaits(ticket) else { return }
+        self[keyPath: report].finish(loaded)
+      } catch {
+        guard self[keyPath: report].awaits(ticket) else { return }
+        self[keyPath: report].fail(
+          error is DecodingError ? unexpected(String(describing: error)) : error.localizedDescription)
+      }
+    }
+  }
+
+  /// Where new money would bring the portfolio closest to its targets (`desktop invest`). `amount` is as
+  /// typed. `fromCash` spends cash the ledger already has, rather than money not recorded yet. Records
+  /// nothing, and makes no request.
+  func investPlan(amount: String, fromCash: Bool) async -> Result<InvestPlan, CLIError> {
+    guard let value = NumberInput.parse(amount), value > 0 else {
+      return .failure(.failed(String(localized: "Enter an amount greater than zero.")))
+    }
+    let options = (demo ? ["--demo"] : []) + (fromCash ? ["--from-cash"] : [])
+    do {
+      let data = try await CLI.run(["desktop", "invest"] + options + ["--", String(value)])
+      let plan = try await Self.decode(InvestPlan.self, from: data)
+      guard plan.version == InvestPlan.supportedVersion else {
+        return .failure(.failed(String(localized: "Unsupported investment plan version. Reinstall the app.")))
+      }
+      return .success(plan)
+    } catch let error as DecodingError {
+      return .failure(
+        .failed(
+          String(
+            localized:
+              "Unexpected investment plan (\(String(describing: error))). Update MarketPulse and reinstall the app.")))
+    } catch {
+      return .failure(
+        .failed(InvestPlan.refusal(error.localizedDescription, privacy: status?.privacy ?? false)))
+    }
   }
 
   /// One year's dispositions as CSV for an accountant (`marketpulse desktop tax-csv`). Reads
@@ -1001,7 +1072,7 @@ final class StatusModel: ObservableObject {
         operationError = nil
         confirmation = .taxExport(result, year: year, file: url.lastPathComponent)
         // The export found other issues than the shown report: it's out of date.
-        if result.issues != tax?.issues { loadTax(force: true) }
+        if result.issues != taxReport.value?.issues { loadTax(force: true) }
       } catch {
         operationError = error.localizedDescription
       }
@@ -1016,6 +1087,13 @@ final class StatusModel: ObservableObject {
     panel.allowedContentTypes = [.commaSeparatedText]
     guard panel.runModal() == .OK, let url = panel.url else { return }
     Task { await perform(["export", url.path], success: String(localized: "Ledger exported")) }
+  }
+
+  /// A safety copy of the ledger. The window says whether it was made, wherever it was asked for.
+  func backUp() {
+    guard canEdit else { return }
+    showPortfolio()
+    Task { await perform(["backup", "now"], success: String(localized: "Safety backup created")) }
   }
 
   func openTUI() {

@@ -109,6 +109,7 @@ private final class CommandOutput: @unchecked Sendable {
   let pipe = Pipe()
   private var data = Data()
   private var source: DispatchSourceRead?
+  private var buffer = [UInt8](repeating: 0, count: 65_536)
 
   /// Keeps the pipe from filling up, which would stop the command until someone read it.
   func start(on queue: DispatchQueue) {
@@ -138,7 +139,6 @@ private final class CommandOutput: @unchecked Sendable {
   private func take() -> Bool {
     guard source != nil else { return false }
     let descriptor = pipe.fileHandleForReading.fileDescriptor
-    var buffer = [UInt8](repeating: 0, count: 65_536)
     let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
     if count > 0 {
       data.append(contentsOf: buffer[..<count])

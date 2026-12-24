@@ -67,8 +67,14 @@ def desktop_transaction_status(app: App, request_id) -> None:
 @click.option("--fresh", is_flag=True, help="Bypass in-process quote cache.")
 @click.option("--cached", is_flag=True, help="Saved prices only: no refresh, alert check, snapshot or daily backup.")
 @click.option("--demo", is_flag=True, help="Fictional read-only portfolio; no real ledger or network access.")
+@click.option(
+    "--known-revision",
+    default="",
+    metavar="REV",
+    help="Send `activity` empty, and `activity_unchanged`, if `ledger_revision` is still REV. Ignored for the demo.",
+)
 @click.pass_obj
-def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
+def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool, known_revision: str) -> None:
     """JSON portfolio state; includes a refresh, alert check, and safety backup."""
     from ..desktop import cached_snapshot, demo_snapshot, snapshot
 
@@ -78,12 +84,9 @@ def desktop_snapshot(app: App, fresh: bool, cached: bool, demo: bool) -> None:
         if demo:
             payload = demo_snapshot()
         elif cached:
-            from ..services import Tracker
-
-            # The refresh that follows takes the daily backup; the app shouldn't wait for it here.
-            payload = cached_snapshot(Tracker.open(app.config, backup=False))
+            payload = cached_snapshot(app.reader(), known_revision=known_revision)
         else:
-            payload = snapshot(app.tracker, fresh=fresh)
+            payload = snapshot(app.tracker, fresh=fresh, known_revision=known_revision)
         output = json.dumps(payload, allow_nan=False)
     except (ValueError, OSError) as e:
         fail(str(e))
@@ -139,6 +142,44 @@ def desktop_tax(app: App, demo: bool) -> None:
         # lookups. The report is out and the plan only reads, so end now.
         sys.stdout.flush()
         os._exit(0)
+
+
+@desktop.command("performance")
+@click.option("--demo", is_flag=True, help="The fictional demo portfolio's returns; no real ledger or network access.")
+@click.pass_obj
+def desktop_performance(app: App, demo: bool) -> None:
+    """JSON returns and the saved history behind them, from saved prices. Records nothing."""
+    from ..desktop import demo_performance
+    from ..desktop_reports import performance_report
+
+    try:
+        payload = demo_performance() if demo else performance_report(app.reader())
+    except (ValueError, OSError) as e:
+        fail(str(e))
+    click.echo(json.dumps(payload, ensure_ascii=False, allow_nan=False))
+
+
+@desktop.command("invest")
+@click.argument("amount")
+@click.option("--from-cash", is_flag=True, help="Invest cash the portfolio already holds, instead of new money.")
+@click.option("--demo", is_flag=True, help="Plan for the fictional demo portfolio; no real ledger or network access.")
+@click.pass_obj
+def desktop_invest(app: App, amount: str, from_cash: bool, demo: bool) -> None:
+    """JSON plan: how to divide AMOUNT over the asset classes to get nearest your targets without selling."""
+    from ..desktop import demo_invest
+    from ..desktop_reports import invest_report
+
+    try:
+        value = float(amount)
+    except ValueError:
+        value = 0.0  # refused like any other amount that can't be invested
+    try:
+        payload = (
+            demo_invest(value, from_cash=from_cash) if demo else invest_report(app.reader(), value, from_cash=from_cash)
+        )
+    except (ValueError, OSError) as e:
+        fail(str(e))
+    click.echo(json.dumps(payload, ensure_ascii=False, allow_nan=False))
 
 
 @desktop.command("tax-csv")

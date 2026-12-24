@@ -50,6 +50,12 @@
       "expect": {"type": "ROC", "account_id": 2, "symbol": "XEQT.TO", "amount": 12.5, "currency": "CAD"}
     },
     {
+      "entry": {"type": "INTEREST", "account": "2", "date": "2024-12-31", "symbol": "XEQT.TO", "amount": "4", "currency": "USD"},
+      "valid": true,
+      "arguments": ["interest", "--account", "2", "--date", "2024-12-31", "--note", "", "--symbol", "XEQT.TO", "--currency", "USD", "--", "4.0"],
+      "expect": {"type": "INTEREST", "account_id": 2, "symbol": "XEQT.TO", "amount": 4, "currency": "USD"}
+    },
+    {
       "entry": {"type": "DEPOSIT", "account": "2", "date": "2024-01-03", "amount": "500", "currency": "usd", "fxRate": " 1.3612"},
       "valid": true,
       "arguments": ["deposit", "--account", "2", "--date", "2024-01-03", "--note", "", "--currency", "USD", "--fx-rate", "1.3612", "--", "500.0"],

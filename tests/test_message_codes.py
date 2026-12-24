@@ -154,7 +154,7 @@ def test_tax_report_issues_carry_codes(tracker):
     taxable = store.add_account(Account(name="Fictional Taxable"))
     tfsa = store.add_account(Account(name="Fictional TFSA", type=AccountType.TFSA))
     store.add_transaction(txn(None, TxnType.BUY, "2024-01-02", "XEQT.TO", 10, 30, account=taxable.saved_id))
-    store.add_transaction(
+    transfer = store.add_transaction(
         txn(
             None,
             TxnType.TRANSFER,
@@ -168,6 +168,7 @@ def test_tax_report_issues_carry_codes(tracker):
     issues = tax_report(tracker)["issues"]
     assert issues == [
         {
+            "transaction_id": transfer.saved_id,
             "date": "2024-02-01",
             "message": "Transfer of XEQT.TO into a registered account is a deemed sale at market value — "
             "add the price per unit to the transfer to include it in the tax report",

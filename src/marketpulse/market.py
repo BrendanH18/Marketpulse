@@ -18,12 +18,10 @@ import sqlite3
 import threading
 import time
 from collections.abc import Iterable, Iterator
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import quote as urlquote
 
 from .models import Bar, FxRates, Quote, guess_currency
 
@@ -505,6 +503,8 @@ class MarketData:
                 return dict.fromkeys(chunk, (None, str(e)))
             return {sym: got.get(sym, (None, None)) for sym in chunk}
 
+        from concurrent.futures import ThreadPoolExecutor  # slow to load, and few portfolios need it
+
         with ThreadPoolExecutor(max_workers=min(len(chunks), 4)) as pool:
             return {sym: answer for answers in pool.map(run, chunks) for sym, answer in answers.items()}
 
@@ -618,6 +618,8 @@ class MarketData:
     # ── history ───────────────────────────────────────────────────────────────
 
     def _chart(self, symbol: str, params: dict[str, Any], *, timeout: float | None = None) -> dict:
+        from urllib.parse import quote as urlquote
+
         url = CHART_URL.format(symbol=urlquote(symbol.upper(), safe=""))
         payload = self._request(url, params, timeout=timeout)
         if message := _yahoo_error(payload, "chart", "finance")[1]:

@@ -10,10 +10,12 @@ final class PortfolioWindowController: NSWindowController {
     let host = NSHostingController(rootView: PortfolioWindow(model: model))
     // NSHostingView alone drops SwiftUI toolbars, which hold refresh, privacy and ⌘N.
     host.sceneBridgingOptions = [.toolbars, .title]
-    let window = NSWindow(contentViewController: host)
-    window.title = "MarketPulse"
+    let window = LedgerWindow(contentViewController: host)
+    // SwiftUI names the window at its first update after this, and until then AppKit calls it "Untitled".
+    window.title = Workspace.overview.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.isReleasedWhenClosed = false
+    window.titlebarSeparatorStyle = .none
     window.tabbingMode = .disallowed
     window.setContentSize(NSSize(width: 1200, height: 850))
     window.center()
@@ -30,6 +32,16 @@ final class PortfolioWindowController: NSWindowController {
     showWindow(nil)
     window.makeKeyAndOrderFront(nil)
     NSApp.activate()
+  }
+}
+
+/// Without the title bar's own line, which `PortfolioWindow` draws. SwiftUI asks for the automatic style again and
+/// again, and a window that has it draws a line for whichever workspace's scroll view last asked for one.
+private final class LedgerWindow: NSWindow {
+  override var titlebarSeparatorStyle: NSTitlebarSeparatorStyle {
+    get { super.titlebarSeparatorStyle }
+    // AppKit draws what's stored here, so an answer of `.none` alone isn't enough.
+    set { super.titlebarSeparatorStyle = .none }
   }
 }
 

@@ -11,9 +11,9 @@ macOS app, a keyboard-first terminal interface, market data, and Canadian accoun
 [Native app](docs/desktop.md) · [Configuration](docs/configuration.md) · [Roadmap](docs/roadmap.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![Native MarketPulse dashboard with a sample portfolio](docs/assets/desktop.png)
+![The Mac app's Overview: net worth on its line, accounts, and what moved today](docs/assets/desktop.png)
 
-*The dashboard above uses fictional accounts and market data.*
+*The accounts and prices above are fictional.*
 
 ## What it does
 
@@ -25,8 +25,9 @@ macOS app, a keyboard-first terminal interface, market data, and Canadian accoun
   contribution-room tracking and estimated capital gains using pooled ACB.
 - **A terminal workspace:** eight views, braille charts, a command palette,
   watchlists, price alerts, and bundled Omarchy themes.
-- **A native macOS app:** portfolio charts, searchable holdings and activity,
-  account and transaction forms, CSV previews, watchlists, and automation status.
+- **A native macOS app:** your net worth and what moved it, returns, holdings and
+  activity with their details, targets and where new money should go, income, tax,
+  watchlists, CSV previews, and one field that finds anything. English and French.
 - **Routine maintenance:** automatic refresh, alert checks, daily snapshots,
   and backups while the app runs, plus a scriptable automation worker.
 - **Scriptable commands:** CSV import and export, JSON status, backups, and
@@ -240,9 +241,10 @@ To build the companion against current `main` instead, clone without
 so Python and Swift still come from the same commit.
 
 The companion shows portfolio status in the menu bar and a popover with accounts,
-top movers, your watchlist, and triggered alerts. Press `⌥⌘M` to open the TUI. Its **…** menu opens **Settings**
-(⌘,): what the menu bar shows, refresh interval, terminal selection, launch at login,
-light or dark appearance, and portfolio defaults.
+the holdings that moved most, triggered alerts, and watched symbols you don't own.
+Press `⌥⌘M` to open the TUI. Its **…** menu opens **Settings** (⌘,): what the menu bar
+shows, refresh interval, terminal selection, launch at login, light or dark appearance,
+and portfolio defaults.
 
 On Omarchy, `theme = "auto"` follows your active theme. Elsewhere, it defaults
 to Tokyo Night. Select a bundled palette with `marketpulse theme set kanagawa`.

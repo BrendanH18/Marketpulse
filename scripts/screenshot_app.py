@@ -1,33 +1,40 @@
 """Screenshot every workspace of a packaged MarketPulse.app on a fictional ledger, offline.
 
     uv run --locked python scripts/screenshot_app.py --app path/to/MarketPulse.app --out shots
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --all                 # every state
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --appearance dark --size 1440x900
     uv run --locked python scripts/screenshot_app.py --app ... --out shots --display 1920x1080   # as CI does
+    uv run --locked python scripts/screenshot_app.py --app ... --out shots --language fr         # in French
 
 For each appearance (light, dark) the app is launched once; at each window size (800x680, the
 smallest; 1200x850, the size it opens at; and 1440x900 points) it is shown every workspace, and
 the portfolio window alone is saved as `<appearance>-<width>-<workspace>.png`, e.g.
-`light-800-overview.png`. At the widest size the Record Transaction sheet is saved too.
+`light-800-overview.png`. Then come the states in STATES, such as an open sheet or privacy mode, as
+`<appearance>-<width>-<state>.png`: the few that show the most, or with --all every one of them at every
+size it names.
 `index.md` in --out lists the files, with the size each window actually got: the app keeps its
 own minimum size, and a window can't grow past the screen. On a small screen (a CI runner's is
 1024x768), --display switches the main display to a bigger mode for the run and back afterwards.
 
-The ledger is fictional and lives in a scratch folder: three accounts, ten positions in CAD and USD,
-a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
-allocation targets, a watchlist and alerts (one fired). It is seeded through an in-process fake
-of Yahoo, so nothing is fetched, and the prices it saves are stamped as just fetched before each
-launch. The app itself must not reach the network either:
+The ledger is fictional and lives in a scratch folder: three accounts, eleven positions in CAD
+and USD, a GIC, a year of trades, dividends, interest and daily net-worth history, contribution room,
+allocation targets, a watchlist and alerts (one fired). OTHER_LEDGERS are smaller ones: an empty one,
+one on its first day, one with problems to put right, one offline since yesterday and one with every type
+of entry. They are seeded through an in-process fake of Yahoo, so nothing is fetched, and the prices they
+save are stamped as just fetched before each launch, or a day ago for `offline`. The app itself must not
+reach the network either:
 
 - `MARKETPULSE_CLI` points the app at a wrapper around its own bundled CLI that turns the
-  refresh (`desktop snapshot --fresh`) into `desktop snapshot --cached`, the saved prices;
+  refresh (`desktop snapshot --fresh`, with any other options) into `desktop snapshot --cached`,
+  the saved prices;
 - the proxy variables name a port nothing listens on, so any other request (the Tax workspace's
   quotes, for one) fails at once and the engine falls back to the saved prices, marked cached;
 - the update check reads a local feed that names this version.
 
 macOS only. It drives the app through the Accessibility API (scripts/drive_app.swift) and saves
 windows with `screencapture -l`, so the terminal or CI runner needs the Accessibility and Screen
-Recording permissions. It takes about three minutes, and puts back the app's own defaults
-(dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
+Recording permissions. It takes about six minutes, or 12 to 15 with --all, and puts back the app's own
+defaults (dev.marketpulse.app) afterwards. CI runs it in the menubar job and uploads --out as the
 `app-screenshots` artifact. `--seed-only DIR` just seeds a scratch ledger in DIR, which must be a
 new folder (any platform), for looking at it with the CLI: MARKETPULSE_DATA=DIR/data
 MARKETPULSE_CONFIG=DIR/config.toml.
@@ -46,7 +53,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 from pathlib import Path
@@ -72,9 +79,14 @@ from marketpulse.services import Tracker
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ID = "dev.marketpulse.app"
-WORKSPACES = ["Overview", "Holdings", "Allocation", "Activity", "Accounts", "Watchlist", "Income", "Tax", "Automation"]
+WORKSPACES = [  # in the sidebar's order
+    "Overview", "Performance", "Holdings", "Allocation", "Watchlist",
+    "Activity", "Accounts", "Income", "Tax", "Automation",
+]  # fmt: skip
 APPEARANCES = ["light", "dark"]
 SIZES = ["800x680", "1200x850", "1440x900"]
+# macOS's own French, for the menus and the item the app doesn't name itself.
+SYSTEM_MENUS = {"File": "Fichier", "Edit": "Édition", "View": "Présentation", "Help": "Aide", "Close": "Fermer"}
 DAYS = 400  # of price history; the first trade is a little after its start
 NOWHERE = "http://127.0.0.1:9"  # a proxy nothing listens on, so a request fails at once
 PROXIES = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY")  # curl reads these
@@ -97,6 +109,362 @@ LISTINGS: dict[str, tuple[str, str, str, str, float, float, float]] = {
     "GOOGL": ("Alphabet Inc.", "EQUITY", "NasdaqGS", "USD", 165.0, 198.4, 0.015),
     "COST": ("Costco Wholesale Corporation", "EQUITY", "NasdaqGS", "USD", 880.0, 951.0, 0.011),
     "USDCAD=X": ("USD/CAD", "CURRENCY", "CCY", "CAD", 1.358, 1.384, 0.003),
+}
+
+
+@dataclass(frozen=True)
+class State:
+    """Something to shoot besides a workspace as it opens. `steps` and `back` are drive_app commands, each
+    as it would be typed after the process id; `back` puts the app as it was for the next state."""
+
+    name: str
+    steps: list[str]
+    back: list[str]
+    sheet: bool = False  # shoot the open sheet rather than the window
+    popover: bool = False  # shoot the menu bar item's popover
+    window: str = ""  # shoot the window with this title, such as Settings with one of its tabs
+    widths: tuple[int, ...] = ()  # the widest one when empty
+    once: bool = False  # in the first appearance alone, when the other shows nothing new
+    usual: int = 0  # the width it's taken at without --all, if it is
+
+
+FIND = 'menu Edit "Find Anything…"'
+RECORD = 'menu File "Record Transaction…"'
+BROKER_CSV = "broker.csv"  # a step can name it; `write_csv` puts one there
+# What goes to whatever has the keyboard's focus, or is under the pointer. Every other command waits for what it names.
+BLIND = {"key", "type", "hover", "click", "drag", "adjust"}
+# A line here is all a new state needs.
+STATES = [
+    State(
+        "holdings-details",
+        ["workspace Holdings", "select AAPL", "key down"],
+        ["deselect NVDA"],
+        widths=(1200, 1440),
+        usual=1200,
+    ),
+    State(
+        "holdings-details",
+        ["workspace Holdings", "select NVDA", "key space"],
+        ["press Done", "deselect NVDA"],
+        sheet=True,
+        widths=(800,),
+        usual=800,
+    ),
+    State(
+        "holdings-two-accounts",
+        ["workspace Holdings", 'choose Grouping "Not grouped"', "select VFV.TO"],
+        ["deselect VFV.TO", 'choose Grouping "Grouped by account"'],
+        widths=(1200, 1440),
+    ),
+    State("holdings-cash", ["workspace Holdings", 'select "US dollars"'], ['deselect "US dollars"'], widths=(1200,)),
+    State(
+        "holdings-account",
+        ["workspace Holdings", 'choose Account "Retirement RRSP"'],
+        ['choose Account "All accounts"'],
+        widths=(800,),
+    ),
+    State(
+        "holdings-no-match",
+        ["workspace Holdings", "key find", "type zinc"],
+        ["key escape", "key escape"],
+        widths=(800,),
+    ),
+    State(
+        "holdings-privacy",
+        ["workspace Holdings", "select NVDA", 'press "Hide amounts"'],
+        ['press "Show amounts"', "deselect NVDA"],
+        widths=(1200,),
+    ),
+    State(
+        "activity-details", ["workspace Activity", "select INTC"], ["deselect INTC"], widths=(1200, 1440), usual=1200
+    ),
+    State(
+        "activity-details",
+        ["workspace Activity", "select INTC", "key space"],
+        ["press Done", "deselect INTC"],
+        sheet=True,
+        widths=(800,),
+    ),
+    State(
+        "holdings-sold",
+        ["workspace Activity", "select INTC", 'press "Show INTC in Holdings"'],
+        # Another selection takes its place, since it has no row to deselect.
+        ["select NVDA", "deselect NVDA", "workspace Activity", "deselect INTC"],
+        widths=(1200,),
+        once=True,
+    ),
+    State(
+        "activity-filtered",
+        ["workspace Activity", 'choose Account "Everyday TFSA"', 'choose Dates "This year"'],
+        ['choose Account "All accounts"', 'choose Dates "All dates"'],
+        widths=(800, 1200),
+        once=True,
+    ),
+    State(
+        "activity-several",
+        ["workspace Activity", "select VFV.TO", "key extend"],
+        ["key escape"],
+        widths=(1200,),
+        once=True,
+    ),
+    State(
+        "accounts-details",
+        ["workspace Accounts", 'press-prefix "US Investing"', "key down", "key up"],
+        ["key escape"],
+        widths=(1200, 1440),
+        usual=1200,
+    ),
+    State(
+        "accounts-details",
+        ["workspace Accounts", 'press-prefix "Everyday TFSA"'],
+        ["press Done", "key escape"],
+        sheet=True,
+        widths=(800,),
+    ),
+    State(
+        "income-month",
+        ["workspace Income"] + ['adjust "Monthly income chart" down'] * 2,
+        ["workspace Overview"],
+        widths=(1200,),
+    ),
+    State(
+        "watchlist-add",
+        ["workspace Watchlist", "focus Symbol", "type v"],
+        ["key escape", "key escape"],
+        widths=(800, 1200),
+        once=True,
+    ),
+    State(
+        "watchlist-moved",
+        ["workspace Watchlist", "drag COST SHOP.TO"],
+        # Then selects a row only for Escape to let go of it.
+        ["drag COST NVDA", "click 50 20", "key escape"],
+        widths=(1200,),
+        once=True,
+    ),
+    State(
+        "alert-edit",
+        ["workspace Watchlist", 'press-prefix "NVDA "'],
+        ["press Cancel", "key escape"],
+        sheet=True,
+        widths=(1200,),
+        once=True,
+        usual=1200,
+    ),
+    State(
+        "accounts-privacy",
+        ["workspace Accounts", 'press "Hide amounts"', 'press-prefix "US Investing"'],
+        ["key escape", 'press "Show amounts"'],
+        widths=(1200,),
+        once=True,
+    ),
+    State(
+        "income-privacy",
+        ["workspace Income", 'press "Hide amounts"'],
+        ['press "Show amounts"'],
+        widths=(1200,),
+        once=True,
+    ),
+    State(
+        "activity-privacy",
+        ["workspace Activity", 'press "Hide amounts"', "select INTC"],
+        ["deselect INTC", 'press "Show amounts"'],
+        widths=(1200,),
+        once=True,
+    ),
+    State("overview-pointing", ["workspace Overview", "hover 58 30"], ["hover 0 0"], widths=(800, 1200), usual=1200),
+    State("overview-all", ["workspace Overview", "press All"], ["press 6M"], widths=(1200,)),
+    State(
+        "overview-keyboard",
+        ["workspace Overview", "click 90 30", "key left", "key left"],
+        ["key escape", "hover 0 0"],
+        widths=(1200,),
+    ),
+    State("performance-pointing", ["workspace Performance", "hover 58 30"], ["hover 0 0"], widths=(800, 1200)),
+    State("performance-6m", ["workspace Performance", "press 6M"], ["press All"], widths=(1200,)),
+    State(
+        "allocation-plan",
+        [
+            "workspace Allocation",
+            'focus "Amount to invest"',
+            "type 5000",
+            'wait-text "Record a purchase…"',
+        ],
+        ["key escape"],
+        widths=(800, 1200),
+        usual=1200,
+    ),
+    State(
+        "allocation-targets",
+        ["workspace Allocation", 'press "Change targets…"'],
+        ["press Cancel"],
+        sheet=True,
+        usual=1440,
+    ),
+    State(
+        "privacy", ["workspace Overview", 'press "Hide amounts"'], ['press "Show amounts"'], widths=(1200,), usual=1200
+    ),
+    State("demo", ['menu Help "Explore a Demo Portfolio"'], ['press "Leave the demo"'], widths=(1200,)),
+    State("record-transaction", [RECORD], ["press Cancel"], sheet=True, usual=1440),
+    State(
+        "record-buy",
+        [RECORD, "focus Symbol", "type xeqt.to", "focus Quantity", "type 10", "focus Price", "type 35", "focus Fees"]
+        + ["type 9.99"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+        usual=1440,
+    ),
+    State(
+        "record-sell",
+        [RECORD, 'choose Account "US Investing"', "press Sell", "focus Symbol", "type nvda", "focus Quantity"]
+        + ["type 50", 'press "Save transaction"'],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(  # in another currency than the holding, which adds it to its cost base as it is
+        "record-currency",
+        [RECORD, 'choose Account "Retirement RRSP"', "focus Symbol", "type msft", "focus Quantity", "type 2"]
+        + ["focus Price", "type 640", "focus Currency", "type cad"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(  # a symbol the app has no quote of, so it can't tell the currency
+        "record-unknown",
+        [RECORD, "focus Symbol", "type abcd", "focus Quantity", "type 2", "focus Price", "type 640"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-transfer",
+        [RECORD, 'choose Account "US Investing"', 'choose "Other types of transaction" "Transfer in kind"']
+        + ['choose "To account" "Retirement RRSP"', "focus Symbol", "type voo", "focus Quantity", "type 5"],
+        ["press Cancel"],
+        sheet=True,
+    ),
+    State(
+        "record-split",
+        [RECORD, 'choose "Other types of transaction" "Stock split"', "focus Symbol", "type vfv.to", "focus Note"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "record-edit",
+        ["workspace Activity", "select INTC", "press Edit…"],
+        ["press Cancel", "deselect INTC"],
+        sheet=True,
+        once=True,
+    ),
+    State("account-new", ["workspace Accounts", 'press "Add account…"'], ["press Cancel"], sheet=True, once=True),
+    State("room", ["workspace Accounts", 'press "Update TFSA room"'], ["press Cancel"], sheet=True, once=True),
+    State(
+        "asset-gic",
+        ["workspace Holdings", 'choose "Add asset" "GIC or bond…"', "focus Symbol", "type gic-2", 'press "Add asset"'],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    State(
+        "import",
+        ['menu File "Import CSV…"', f"choose-file {BROKER_CSV}", 'wait-text "New transactions"'],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+        usual=1440,
+    ),
+    State(
+        "restore",
+        ["workspace Automation", 'press-prefix "Restore the backup from"', "wait-enabled Restore"],
+        ["press Cancel"],
+        sheet=True,
+        once=True,
+    ),
+    # INTC is the most recent sale, so it's in the selected year even when NVDA sold last year.
+    State(
+        "tax-sales", ["workspace Tax", 'press-prefix "INTC, 1 sale"'], ['press-prefix "INTC, 1 sale"'], widths=(1200,)
+    ),
+    State("settings-general", ['menu MarketPulse "Settings…"'], [], window="General", usual=1440),
+    State("settings-appearance", ["press Appearance"], [], window="Appearance", once=True),
+    State("settings-portfolio", ["press Portfolio"], [], window="Portfolio", once=True),
+    State("settings-data", ["press Data"], ["press General", "menu File Close"], window="Data", once=True),
+    State("palette", ["workspace Holdings", FIND], ["key escape"], widths=(800, 1200)),
+    State("palette-search", ["workspace Holdings", FIND, "type nv"], ["key escape"], widths=(1200,), usual=1200),
+    State("palette-entry", ["workspace Holdings", FIND, 'type "buy 10 xeqt 35.10"'], ["key escape"], widths=(1200,)),
+    State(  # two entries in French, which can write 1250 that way
+        "palette-numbers",
+        ["workspace Holdings", FIND, 'type "vendre 1 250 xeqt"'],
+        ["key escape"],
+        widths=(1200,),
+        once=True,
+    ),
+    State("popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, usual=1440),
+    State("popover-pointing", ["menu-bar-item", "hover 60 18 popover"], ["menu-bar-item", "hover 0 0"], popover=True),
+]
+# The same on other ledgers (`seed_other`), each in a launch of its own.
+OTHER_LEDGERS = {
+    "empty": [
+        State("welcome", [], [], sheet=True, usual=1200),
+        State("first-run", ['press "Not now"'], [], usual=1200),
+        *(
+            State(f"empty-{name.lower()}", [f"workspace {name}"], [])
+            for name in ("Performance", "Allocation", "Watchlist", "Activity", "Accounts", "Income")
+        ),
+    ],
+    "new": [
+        State("first-day", ["workspace Overview"], []),
+        State("first-day-performance", ["workspace Performance"], []),
+        State("first-day-allocation", ["workspace Allocation"], []),
+    ],
+    "problems": [
+        State("problems", ["workspace Overview"], [], usual=1200),
+        State("problems-performance", ["workspace Performance"], []),
+        State("problems-accounts", ["workspace Accounts"], []),
+        State("problems-tax", ["workspace Tax"], [], widths=(800, 1200), usual=1200),
+        State(
+            "problems-automation",
+            ["workspace Automation", 'press "Verify backups"'],
+            [],
+            widths=(800, 1200),
+            usual=1200,
+        ),
+    ],
+    "offline": [State("offline", ["workspace Overview"], [], widths=(1200,))],
+    "entries": [
+        State("entries", ["workspace Activity"], [], widths=(800, 1200), usual=1200),
+        State(
+            "entries-transfer",
+            ["workspace Activity", 'select "Transfer, ENB.TO"', "key down"],
+            ["key escape"],
+            widths=(1200,),
+        ),
+        # NEWCO.TO has no price, so every total is short of it.
+        State("entries-overview", ["workspace Overview"], [], widths=(1200,)),
+        State("entries-accounts", ["workspace Accounts"], [], widths=(1200,)),
+        State(
+            "entries-allocation",
+            [
+                "workspace Allocation",
+                'focus "Amount to invest"',
+                "type 5000",
+                'wait-text "Record a purchase…"',
+            ],
+            ["key escape"],
+            widths=(1200,),
+        ),
+        State("entries-popover", ["menu-bar-item"], ["menu-bar-item"], popover=True, widths=(1200,)),
+        State(
+            "entries-value",
+            ["workspace Holdings", "select CABIN", 'press "Update value…"'],
+            ["press Cancel", "deselect CABIN"],
+            sheet=True,
+            widths=(1200,),
+        ),
+        State("entries-watchlist", ["workspace Watchlist"], [], widths=(800, 1200), usual=1200),
+    ],
 }
 
 
@@ -221,17 +589,23 @@ def seed(data: Path, config_path: Path) -> None:
         txns: list[Transaction] = []
 
         # USD entries carry the broker's rate, so tax and contribution room need no rate lookups.
-        def trade(account: int, kind: TxnType, ago: int, symbol: str, quantity: float) -> None:
+        def trade(account: int, kind: TxnType, ago: int, symbol: str, quantity: float, note: str = "") -> None:
             ccy = LISTINGS[symbol][3]
             price, fee, rate = close(symbol, ago), 4.95 if account == usd else 0.0, fx(ago) if ccy == "USD" else None
             txns.append(
-                Transaction(account, kind, day(ago), symbol, quantity, price, fees=fee, currency=ccy, fx_rate=rate)
+                Transaction(
+                    account, kind, day(ago), symbol, quantity, price, fees=fee, currency=ccy, fx_rate=rate, note=note
+                )
             )
 
-        def cash(account: int, kind: TxnType, ago: int, amount: float, ccy: str, symbol: str = "") -> None:
+        def cash(
+            account: int, kind: TxnType, ago: int, amount: float, ccy: str, symbol: str = "", note: str = ""
+        ) -> None:
             rate = fx(ago) if ccy == "USD" and kind.uses_fx_rate else None
             txns.append(
-                Transaction(account, kind, day(ago), symbol, amount=round(amount, 2), currency=ccy, fx_rate=rate)
+                Transaction(
+                    account, kind, day(ago), symbol, amount=round(amount, 2), currency=ccy, fx_rate=rate, note=note
+                )
             )
 
         # Everyday TFSA: contributions, three ETFs, their distributions.
@@ -240,9 +614,9 @@ def seed(data: Path, config_path: Path) -> None:
         cash(tfsa, TxnType.DEPOSIT, 345, 7000, "CAD")
         trade(tfsa, TxnType.BUY, 344, "VFV.TO", 30)
         trade(tfsa, TxnType.BUY, 300, "ZAG.TO", 120)
-        cash(tfsa, TxnType.DEPOSIT, 180, 3500, "CAD")
+        cash(tfsa, TxnType.DEPOSIT, 180, 3500, "CAD", note="Half of this year's room")
         trade(tfsa, TxnType.BUY, 178, "XEQT.TO", 90)
-        trade(tfsa, TxnType.BUY, 90, "VFV.TO", 10)
+        trade(tfsa, TxnType.BUY, 90, "VFV.TO", 10, "Topped up after a dip")
         for ago in (330, 240, 150, 60):
             cash(tfsa, TxnType.DIVIDEND, ago, (180 if ago > 178 else 270) * 0.19, "CAD", "XEQT.TO")
         for ago in (310, 220, 130, 40):
@@ -253,18 +627,21 @@ def seed(data: Path, config_path: Path) -> None:
         trade(rrsp, TxnType.BUY, 390, "XIC.TO", 200)
         trade(rrsp, TxnType.BUY, 380, "ENB.TO", 80)
         trade(rrsp, TxnType.BUY, 370, "MSFT", 12)
+        trade(rrsp, TxnType.BUY, 210, "VFV.TO", 20)  # which the TFSA has too
         txns.append(Transaction(rrsp, TxnType.BUY, gic_start.isoformat(), "GIC-3Y", 1, 10000, currency="CAD"))
         for ago in (320, 230, 140, 50):
             cash(rrsp, TxnType.DIVIDEND, ago, 80 * 0.9425, "CAD", "ENB.TO")
             cash(rrsp, TxnType.DIVIDEND, ago + 25, 12 * 0.83, "USD", "MSFT")
+        for ago in (130, 40):
+            cash(rrsp, TxnType.DIVIDEND, ago, 20 * 0.52, "CAD", "VFV.TO")
         # US Investing, non-registered in USD: a sale at a gain and one at a loss for the Tax workspace.
         cash(usd, TxnType.DEPOSIT, 385, 24000, "USD")
         trade(usd, TxnType.BUY, 384, "AAPL", 30)
         trade(usd, TxnType.BUY, 383, "NVDA", 60)
         trade(usd, TxnType.BUY, 360, "VOO", 15)
         trade(usd, TxnType.BUY, 250, "INTC", 120)
-        trade(usd, TxnType.SELL, 120, "NVDA", 20)
-        trade(usd, TxnType.SELL, 45, "INTC", 120)
+        trade(usd, TxnType.SELL, 120, "NVDA", 20, "Trimmed back to target")
+        trade(usd, TxnType.SELL, 45, "INTC", 120, "Closed at a loss for this year's taxes")
         for ago in (340, 250, 160, 70):
             cash(usd, TxnType.DIVIDEND, ago, 30 * 0.25, "USD", "AAPL")
         for ago in (280, 190, 100, 10):
@@ -296,14 +673,159 @@ def seed(data: Path, config_path: Path) -> None:
         store.close()
 
 
-def restamp(data: Path, providers: str) -> None:
-    """Mark the saved prices as just fetched, so the app shows them as current, not cached, and put
-    back the quote provider's status from the seeding (`providers`), as of now. A Tax report on the
-    last launch asked for quotes through the dead proxy, and its failure would show in Automation."""
+def write_csv(path: Path) -> None:
+    """A broker's export for the import sheet: new transactions, two that `seed` recorded and two lines that
+    can't be read."""
+
+    def day(ago: int) -> str:
+        d = date.today() - timedelta(days=ago)
+        return (d - timedelta(days=max(0, d.weekday() - 4))).isoformat()
+
+    path.write_text(
+        "Date,Account,Type,Symbol,Quantity,Price,Amount,Currency\n"
+        f"{day(395)},Everyday TFSA,Deposit,,,,7000,CAD\n"
+        f"{day(345)},Everyday TFSA,Deposit,,,,7000,CAD\n"
+        f"{day(35)},Everyday TFSA,Deposit,,,,1200,CAD\n"
+        f"{day(34)},Everyday TFSA,Buy,XEQT.TO,30,34.62,,CAD\n"
+        f"{day(33)},Everyday TFSA,Buy,ZAG.TO,,13.90,,CAD\n"
+        f"{day(20)},Everyday TFSA,Dividend,VFV.TO,,,20.80,CAD\n"
+        f"{day(12)},Everyday TFSA,Journal,,,,41.15,CAD\n"
+        f"{day(9)},Spousal RRSP,Deposit,,,,2500,CAD\n",
+        encoding="utf-8",
+    )
+
+
+def seed_entries(store: Store, today: date, history: dict[str, dict[str, float]]) -> None:
+    """Every type of entry, an asset valued by hand, a symbol without a price, long names and an archived
+    account."""
+
+    def day(ago: int) -> str:
+        return (today - timedelta(days=ago)).isoformat()
+
+    def close(symbol: str, ago: int) -> float:
+        return history[symbol][max(d for d in history[symbol] if d <= day(ago))]
+
+    tfsa = store.add_account(
+        Account(name="Everyday TFSA", type=AccountType.TFSA, institution="Wealthsimple", track_cash=True)
+    ).saved_id
+    joint = store.add_account(
+        Account(
+            name="Joint investments with Alex Example",
+            type=AccountType.NONREG,
+            institution="Fictional National Direct Brokerage",
+        )
+    ).saved_id
+    old = store.add_account(Account(name="Old brokerage", type=AccountType.NONREG, archived=True)).saved_id
+    store.upsert_asset(
+        Asset(symbol="CABIN", kind=AssetKind.MANUAL, name="Cabin by the lake", asset_class=AssetClass.REAL_ESTATE)
+    )
+    kinds = TxnType
+    store.add_transactions(
+        [
+            Transaction(tfsa, kinds.DEPOSIT, day(395), amount=24000, note="Moved over from my savings account"),
+            Transaction(joint, kinds.BUY, day(392), "ENB.TO", 100, close("ENB.TO", 392), fees=9.99),
+            Transaction(tfsa, kinds.BUY, day(390), "XEQT.TO", 200, close("XEQT.TO", 390)),
+            Transaction(tfsa, kinds.BUY, day(388), "ZAG.TO", 1234.5678, close("ZAG.TO", 388)),
+            Transaction(old, kinds.BUY, day(380), "RY.TO", 10, close("RY.TO", 380)),
+            Transaction(old, kinds.DIVIDEND, day(200), "RY.TO", amount=14.8),
+            Transaction(tfsa, kinds.DRIP, day(300), "XEQT.TO", 1.2345, close("XEQT.TO", 300)),
+            Transaction(tfsa, kinds.ROC, day(210), "ZAG.TO", amount=61.73),
+            Transaction(tfsa, kinds.SPLIT, day(150), "XEQT.TO", ratio=1.5),
+            Transaction(
+                joint,
+                kinds.TRANSFER,
+                day(120),
+                "ENB.TO",
+                40,
+                close("ENB.TO", 120),
+                currency="CAD",
+                target_account_id=tfsa,
+            ),
+            Transaction(joint, kinds.TRANSFER, day(110), "ENB.TO", 10, currency="CAD", target_account_id=old),
+            Transaction(joint, kinds.ACB_INCREASE, day(100), "ENB.TO", amount=25),
+            Transaction(joint, kinds.DIVIDEND, day(95), "ENB.TO", amount=47.13),
+            Transaction(joint, kinds.BUY, day(90), "CABIN", 1, 182000, note="My half, at the notary's figure"),
+            Transaction(joint, kinds.VALUATION, day(60), "CABIN", price=188500),
+            Transaction(joint, kinds.BUY, day(45), "NEWCO.TO", 100, 4.2, note="Private placement, not listed yet"),
+            Transaction(tfsa, kinds.WITHDRAWAL, day(30), amount=500),
+            Transaction(tfsa, kinds.FEE, day(20), amount=1.5),
+            Transaction(tfsa, kinds.INTEREST, day(5), amount=3.21),
+        ]
+    )
+    store.set_targets({"etf": 40, "equity": 20, "real_estate": 40})
+    store.set_room("TFSA", today.year, 7000)
+    store.set_room("RESP", today.year, 2500)
+    store.add_watch(["RY.TO", "NEWCO.TO", "XEQT.TO", "AAPL"])
+    store.add_alert(Alert(symbol="RY.TO", condition="above", threshold=205, active=False))
+    store.add_alert(Alert(symbol="AAPL", condition="up_pct", threshold=5))
+    store.add_alert(Alert(symbol="XEQT.TO", condition="below", threshold=33.25, note="Buy more"))
+
+
+def seed_other(name: str, data: Path, config_path: Path) -> None:
+    """One of OTHER_LEDGERS: nothing at all, a portfolio on its first day, one with things to put right, an
+    ordinary one to show with old prices, or one with every type of entry."""
+    today = date.today()
+    history = price_history(today)
+    data.mkdir(mode=0o700, parents=True)
+    config = Config.load(config_path)
+    store = Store(data / "marketpulse.db")
+    try:
+        if name == "empty":
+            return
+        if name == "entries":
+            seed_entries(store, today, history)
+            tracker = Tracker(store, MarketData(transport=FakeYahoo(history), store=store), config)
+            run_cycle(tracker, fresh=True, notify=False, trigger=TRIGGER_APP)
+            return
+        days = 0 if name == "new" else 60
+        start = (today - timedelta(days=days)).isoformat()
+        tfsa = store.add_account(
+            Account(name="Everyday TFSA", type=AccountType.TFSA, institution="Wealthsimple", track_cash=True)
+        ).saved_id
+        price = history["XEQT.TO"][max(d for d in history["XEQT.TO"] if d <= start)]
+        entries = [
+            Transaction(tfsa, TxnType.DEPOSIT, start, amount=7000),
+            Transaction(tfsa, TxnType.BUY, start, "XEQT.TO", 190, price),
+        ]
+        if name == "problems":
+
+            def day(ago: int) -> str:
+                return (today - timedelta(days=ago)).isoformat()
+
+            # Overdrawn, over its room, a sale of more than is held, and deposits to an account whose cash
+            # isn't tracked, so what was put in isn't known. For Tax, a loss denied in part because of a
+            # purchase just after it, and a move into the TFSA without the market price it needs.
+            other = store.add_account(Account(name="Fictional Margin", type=AccountType.MARGIN)).saved_id
+            entries += [
+                Transaction(tfsa, TxnType.BUY, start, "VFV.TO", 12, 130),
+                Transaction(other, TxnType.DEPOSIT, start, amount=2500),
+                Transaction(other, TxnType.BUY, start, "RY.TO", 10, 170),
+                Transaction(other, TxnType.BUY, start, "SHOP.TO", 10, 131.4),
+                Transaction(other, TxnType.SELL, day(20), "ENB.TO", 5, 60),
+                Transaction(other, TxnType.SELL, day(18), "RY.TO", 5, 158.1),
+                Transaction(other, TxnType.TRANSFER, day(12), "SHOP.TO", 10, target_account_id=tfsa),
+                Transaction(other, TxnType.BUY, day(8), "RY.TO", 2, 159.3),
+            ]
+            store.set_room("TFSA", today.year, 5000)
+            store.add_alert(Alert(symbol="RY.TO", condition="above", threshold=100))
+        store.add_transactions(entries)
+        tracker = Tracker(store, MarketData(transport=FakeYahoo(history), store=store), config)
+        if days:
+            tracker.backfill()
+        run_cycle(tracker, fresh=True, notify=False, trigger=TRIGGER_APP)
+    finally:
+        store.close()
+
+
+def restamp(data: Path, providers: str, age: float = 0) -> None:
+    """Mark the saved prices as just fetched, so the app shows them as current, not cached (or as fetched
+    `age` seconds ago, to show that), and put back the quote provider's status from the seeding (`providers`),
+    as of now. A Tax report on the last launch asked for quotes through the dead proxy, and its failure would
+    show in Automation."""
     store = Store(data / "marketpulse.db")
     try:
         now = time.time()
-        store.cache_quotes([replace(q, fetched_at=now) for q in store.all_cached_quotes().values()])
+        store.cache_quotes([replace(q, fetched_at=now - age) for q in store.all_cached_quotes().values()])
         stamp = datetime.fromtimestamp(now).isoformat(timespec="seconds")
         status = {
             name: {**fields, "last_attempt": stamp, "last_success": stamp}
@@ -354,40 +876,101 @@ def size_arg(text: str) -> str:
 class Shooter:
     """Drives one running copy of the app and saves its window."""
 
-    def __init__(self, driver: Path, pid: int, out: Path, debug: bool):
+    def __init__(self, driver: Path, pid: int, out: Path, debug: bool, words: dict[str, str] | None = None):
         self.driver, self.pid, self.out, self.debug = driver, pid, out, debug
+        self.words = words or {}  # the app's language, by the English that the steps are written in
         self.rows: list[dict[str, str]] = []
 
     def drive(self, *args: str, check: bool = True) -> str:
+        if args[0] == "workspace":
+            args = (*args, "Workspace")
+        if self.words and args[0] not in ("key", "type"):
+            command, *labels = args
+            words = [arg if arg in ("up", "down") else translated(arg, self.words) for arg in labels]
+            if command == "menu":
+                words = [SYSTEM_MENUS.get(label, word) for label, word in zip(labels, words, strict=True)]
+            args = (command, *words)
         done = run(self.driver, str(self.pid), *args, check=False, capture_output=True, text=True, timeout=90)
         output = done.stdout.strip()
         if done.returncode != 0 and check:
-            raise RuntimeError(f"drive_app {' '.join(args)} failed ({done.returncode}): {output[-3000:]}")
+            why, _, tree = output.partition("\n")
+            raise RuntimeError(f"drive_app {' '.join(args)} failed ({done.returncode}): {why}\n{tree[-3000:]}")
         if self.debug or done.returncode != 0:
             print(f"  drive_app {' '.join(args)}: {output.splitlines()[-1] if output else '(no output)'}", flush=True)
         return output
 
     def settle(self) -> str:
+        """What kept changing, or "" once the app is still."""
         settled = self.drive("settle", check=False)
-        time.sleep(0.6)  # charts animate in after the accessibility tree is complete
         return "" if settled.endswith("Settled") else settled.splitlines()[-1].removeprefix("WARNING: ")
 
-    def capture(self, name: str, target: str, note: str, **row: str) -> None:
+    def play(self, steps: list[str], *, check: bool = True) -> None:
+        before = ""
+        for step in steps:
+            command, *args = shlex.split(step)
+            if command in BLIND and not (command == "type" and before == "focus"):
+                self.settle()
+            self.drive(command, *args, check=check)
+            before = command
+
+    def capture(self, name: str, target: str, **row: str) -> None:
         path = self.out / f"{name}.png"
         path.unlink(missing_ok=True)  # from an earlier run into the same folder
+        note = self.settle()
+        time.sleep(0.3)  # what fades in is in the accessibility tree from its start
         try:
             number = self.drive("window-id", *([target] if target else [])).splitlines()[-1]
             run("screencapture", "-x", "-o", f"-l{number}", path, capture_output=True, timeout=30)
         except (RuntimeError, subprocess.SubprocessError) as e:
-            note = f"{note}; not captured: {e}".strip("; ")
-            print(f"FAILED {path.name}: {e}", flush=True)
+            self.missed(name, f"{note}; {e}".strip("; "), **row)
         else:
             print(f"Saved {path.name}" + (f" ({note})" if note else ""), flush=True)
-        self.rows.append({"file": path.name if path.exists() else "", "note": note, **row})
+            self.rows.append({"file": path.name, "note": note, **row})
+
+    def missed(self, name: str, why: str, **row: str) -> None:
+        (self.out / f"{name}.png").unlink(missing_ok=True)  # setup can fail before capture runs
+        print(f"FAILED {name}: {why}", flush=True)
+        self.rows.append({"file": "", "note": f"not captured: {why.splitlines()[0]}", **row})
+
+
+def french() -> dict[str, str]:
+    """The app's own translations."""
+    strings = ROOT / "macos" / "MarketPulseBar" / "Localization" / "fr.lproj" / "Localizable.strings"
+    text = r'"((?:[^"\\]|\\.)*)"'
+    pairs = re.findall(f"^{text} = {text};", strings.read_text(encoding="utf-8"), re.MULTILINE)
+    return dict(pairs)
+
+
+def translated(label: str, words: dict[str, str]) -> str:
+    """What the app calls the control that a step names in English, by its whole label or the start of it."""
+    if label in words:
+        return words[label]
+    if ", " in label:  # a row, as VoiceOver reads it
+        return ", ".join(translated(part, words) for part in label.split(", "))
+    for english, french in words.items():
+        start, hole, end = english.partition("%@")
+        if not start or not hole or "%@" in end:
+            continue
+        if label == start.strip():
+            return french.split("%@")[0].strip()
+        if end and label.startswith(start) and label.endswith(end):
+            return translated(label.removeprefix(start).removesuffix(end), words).join(french.split("%@"))
+    return label
+
+
+def chosen(states: list[State], every: bool) -> list[State]:
+    return states if every else [replace(state, widths=(state.usual,)) for state in states if state.usual]
 
 
 def shoot(
-    app: Path, out: Path, appearances: list[str], sizes: list[str], display: str | None, debug: bool
+    app: Path,
+    out: Path,
+    appearances: list[str],
+    sizes: list[str],
+    display: str | None,
+    debug: bool,
+    language: str = "en",
+    every: bool = False,
 ) -> list[dict[str, str]]:
     binary = app / "Contents" / "MacOS" / "MarketPulseBar"
     cli = app / "Contents" / "Resources" / "backend" / "bin" / "marketpulse"
@@ -397,16 +980,30 @@ def shoot(
         data, config = scratch / "data", scratch / "config.toml"
         started = time.monotonic()
         seed(data, config)
-        providers = provider_status(data)
-        print(f"Seeded the fictional ledger in {time.monotonic() - started:.1f} s", flush=True)
+        write_csv(scratch / BROKER_CSV)
+        # Which appearance, ledger, sizes, workspaces and states each launch is for.
+        runs = [(appearance, data, sizes, WORKSPACES, chosen(STATES, every)) for appearance in appearances]
+        for name, states in OTHER_LEDGERS.items():
+            if not (states := chosen(states, every)):
+                continue
+            seed_other(name, scratch / name, config)
+            asked = {width for state in states for width in state.widths}
+            wanted = [size for size in sizes if int(size.split("x")[0]) in asked] or sizes[1:2] or sizes
+            runs.append((appearances[0], scratch / name, wanted, [], states))
+        providers = {folder: provider_status(folder) for _, folder, *_ in runs}
+        print(f"Seeded the fictional ledgers in {time.monotonic() - started:.1f} s", flush=True)
         feed = scratch / "update-feed.json"  # the update check reads this instead of GitHub
         feed.write_text(json.dumps({"tag_name": f"v{__version__}", "prerelease": False, "draft": False}))
         wrapper = scratch / "marketpulse"
         wrapper.write_text(
             "#!/bin/sh\n"
             "# The app's refresh reads the prices saved on this computer; every other command runs as is.\n"
-            'if [ $# -eq 3 ] && [ "$1 $2 $3" = "desktop snapshot --fresh" ]; then\n'
-            "  set -- desktop snapshot --cached\n"
+            'if [ "$1 $2" = "desktop snapshot" ]; then\n'
+            "  for argument; do\n"
+            "    shift\n"
+            '    [ "$argument" = --fresh ] && argument=--cached\n'
+            '    set -- "$@" "$argument"\n'
+            "  done\n"
             "fi\n"
             f'exec {shlex.quote(str(cli))} "$@"\n'
         )
@@ -414,7 +1011,6 @@ def shoot(
         env = {
             "PATH": "/usr/bin:/bin",
             "HOME": os.environ["HOME"],
-            "MARKETPULSE_DATA": str(data),
             "MARKETPULSE_CONFIG": str(config),
             "MARKETPULSE_UPDATE_FEED": str(feed),
             "MARKETPULSE_CLI": str(wrapper),
@@ -436,43 +1032,57 @@ def shoot(
                 before = m.group(1) if (m := re.search(r"was (\d+x\d+)", switched)) else ""
                 print(switched, flush=True)
             print(screen.drive("screen", check=False), flush=True)
-            for appearance in appearances:
+            for appearance, folder, asked, workspaces, states in runs:
                 # A clean slate each launch: no remembered window frame, this appearance, no update check.
                 run("defaults", "delete", BUNDLE_ID, check=False, capture_output=True)
                 run("defaults", "write", BUNDLE_ID, "appearance", "-string", appearance)
                 run("defaults", "write", BUNDLE_ID, "checkForUpdates", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "hotKeyEnabled", "-bool", "false")
                 run("defaults", "write", BUNDLE_ID, "refreshSeconds", "-int", "300")  # none during the run
-                restamp(data, providers)
-                # English, with Canadian number formats, and scroll bars that show only while scrolling, as
-                # on a Mac with a trackpad, for this process only.
-                command = [str(binary), "-AppleLanguages", "(en)", "-AppleLocale", "en_CA"]
+                restamp(folder, providers[folder], age=86_400 if folder.name == "offline" else 0)
+                # With Canadian number formats, and scroll bars that show only while scrolling, as on a Mac
+                # with a trackpad, for this process only.
+                command = [str(binary), "-AppleLanguages", f"({language})", "-AppleLocale", f"{language}_CA"]
                 command += ["-AppleShowScrollBars", "WhenScrolling"]
-                process = subprocess.Popen(command, env=env, cwd="/")
-                shooter = Shooter(driver, process.pid, out, debug)
+                process = subprocess.Popen(command, env={**env, "MARKETPULSE_DATA": str(folder)}, cwd="/")
+                shooter = Shooter(driver, process.pid, out, debug, french() if language == "fr" else None)
                 try:
                     shooter.settle()  # the window is up
                     wait_for_backend(quiet=1.0)  # and has shown the ledger, then refreshed
-                    for size in sizes:
+                    for size in asked:
                         width, height = size.split("x")
                         got = shooter.drive("resize", width, height).splitlines()[-1]
                         window = m.group(1) if (m := re.search(r"(\d+x\d+)", got)) else "?"
                         print(f"{appearance} {size}: {got}", flush=True)
+                        # Off the line: the last launch can have left the pointer where this window opened.
+                        shooter.drive("hover", "0", "0")
                         meta = {"appearance": appearance, "asked": size, "window": window}
-                        for workspace in WORKSPACES:
+                        for workspace in workspaces:
                             shooter.drive("workspace", workspace)
-                            note = shooter.settle()
-                            name = f"{appearance}-{width}-{workspace.lower()}"
-                            shooter.capture(name, "", note, view=workspace, **meta)
+                            shooter.capture(f"{appearance}-{width}-{workspace.lower()}", "", view=workspace, **meta)
                             if debug and workspace == WORKSPACES[0]:
                                 run("screencapture", "-x", out / f"debug-screen-{appearance}-{width}.png")
-                        if size == sizes[-1]:
-                            shooter.drive("menu", "File", "Record Transaction…")
-                            note = shooter.settle()
-                            sheet = f"{appearance}-{width}-record-transaction"
-                            shooter.capture(sheet, "sheet", note, view="Record Transaction sheet", **meta)
-                            shooter.drive("press", "Cancel", check=False)
-                            shooter.settle()
+                        for state in states:
+                            if int(width) not in (state.widths or (int(asked[-1].split("x")[0]),)):
+                                continue
+                            if state.once and appearance != appearances[0]:
+                                continue
+                            name = f"{appearance}-{width}-{state.name}"
+                            try:
+                                shooter.play(
+                                    [step.replace(BROKER_CSV, str(scratch / BROKER_CSV)) for step in state.steps]
+                                )
+                            except RuntimeError as e:
+                                # The next ones may still work.
+                                shooter.missed(name, str(e), view=state.name, **meta)
+                            else:
+                                target = state.window or (
+                                    "sheet" if state.sheet else "popover" if state.popover else ""
+                                )
+                                shooter.capture(name, target, view=state.name, **meta)
+                            if state.back:
+                                shooter.play(state.back, check=False)
+                                shooter.settle()
                 except (RuntimeError, subprocess.SubprocessError) as e:
                     print(f"FAILED in {appearance}: {e}", flush=True)
                 finally:
@@ -515,8 +1125,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--app", type=Path, help="The MarketPulse.app that build_app.py produced.")
     parser.add_argument("--out", type=Path, help="Where to save the PNGs and index.md (created if missing).")
+    parser.add_argument("--all", action="store_true", help="Every state in STATES, not only the usual ones.")
     parser.add_argument("--appearance", nargs="+", choices=APPEARANCES, default=APPEARANCES)
     parser.add_argument("--size", nargs="+", type=size_arg, default=SIZES, help="Window sizes in points.")
+    parser.add_argument("--language", choices=["en", "fr"], default="en", help="The app's language.")
     parser.add_argument(
         "--display",
         type=size_arg,
@@ -551,7 +1163,7 @@ def main() -> None:
     out: Path = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug)
+    rows = shoot(app, out, args.appearance, args.size, args.display, args.debug, args.language, args.all)
     seconds = time.monotonic() - started
     write_index(out, rows, seconds)
     saved = len([r for r in rows if r["file"]])

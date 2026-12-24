@@ -1,8 +1,7 @@
-import Foundation
+import AppKit
 import SwiftUI
 
-// The Automation workspace's run history and backup check (issue #266). `AutomationWorkspace`
-// in AutomationWorkspace.swift puts each in a `Surface`.
+// The Automation workspace's tables: its run history, and the backups with their check (issue #266).
 
 /// Runs `marketpulse desktop verify-backups` and keeps the latest result. The check runs in the
 /// CLI's own process, started off the main thread (`CLI.run`); it reads each backup through a
@@ -51,142 +50,218 @@ final class BackupVerifier: ObservableObject {
   }
 }
 
+private enum RunColumn { case when, trigger, did, result }
+
 /// The newest automation runs, each with what started it and what it did.
-struct AutomationHistoryList: View {
-  @ObservedObject var model: StatusModel
-  @StateObject private var draft = AutomationHistoryDraft()
+struct AutomationRuns: View {
+  /// nil until the first refresh.
+  let history: AutomationHistory?
+  /// The page's, without its margins.
+  let width: CGFloat
+  @ObservedObject var draft: AutomationDraft
   private static let collapsedCount = 5
 
   var body: some View {
-    let history = model.desktop?.automationHistory
     let runs = history?.runs ?? []
-    VStack(alignment: .leading, spacing: 14) {
-      if let summary = history?.summary, summary.runs > 0 {
-        Text(totals(summary)).font(.system(size: 11))
-          .foregroundStyle(summary.failed > 0 ? Studio.warn : Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
+    let columns = LedgerColumns<RunColumn>(
+      [
+        .text(.when, String(localized: "When"), width: width < 600 ? nil : 200),
+        .text(.trigger, String(localized: "Started by"), width: 150, from: 600),
+        .text(.did, String(localized: "What it did"), from: 600),
+        LedgerColumn(id: .result, title: String(localized: "Result"), width: 90, alignment: .trailing),
+      ], in: width)
+    LedgerSection(String(localized: "Recent runs")) {
+      if runs.isEmpty {
+        EmptyLine(
+          history == nil
+            ? String(localized: "Run history appears here after the next refresh.")
+            : String(localized: "No runs yet. Each refresh is listed here, and so is each run a script starts."))
+      } else {
+        LedgerHeader(columns).padding(.top, 8)
       }
-      if history == nil {
-        Text("Run history appears here after the next refresh.").foregroundStyle(Studio.muted)
-      } else if runs.isEmpty {
-        Text("No automation runs yet. Each refresh, and each marketpulse automation run, is listed here.")
-          .foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-      }
-      ForEach(draft.showAll ? runs : Array(runs.prefix(Self.collapsedCount))) { row($0) }
+      ForEach(draft.showsAllRuns ? runs : Array(runs.prefix(Self.collapsedCount))) { row($0, columns) }
       if runs.count > Self.collapsedCount {
-        Button(draft.showAll ? String(localized: "Show fewer") : String(localized: "Show all \(runs.count)")) {
-          draft.showAll.toggle()
-        }
+        Button(draft.showsAllRuns ? String(localized: "Show fewer") : String(localized: "Show all \(runs.count)")) {
+          draft.showsAllRuns.toggle()
+        }.padding(.top, 10)
+      }
+    } trailing: {
+      if let summary = history?.summary, summary.runs > 0 {
+        Text(verbatim: totals(summary)).foregroundStyle(summary.failed > 0 ? Studio.caution : Studio.muted)
       }
     }
   }
 
   private func totals(_ summary: AutomationSummary) -> String {
-    var parts = [String(localized: "\(summary.succeeded) succeeded, \(summary.failed) failed")]
-    if summary.runs == 1 {
-      parts.insert(String(localized: "1 run kept"), at: 0)
-    } else {
-      parts.insert(String(localized: "\(summary.runs) runs kept"), at: 0)
-    }
+    var parts = [
+      summary.runs == 1 ? String(localized: "1 run kept") : String(localized: "\(summary.runs) runs kept")
+    ]
+    if summary.failed > 0 { parts.append(String(localized: "\(summary.failed) failed")) }
     if let failure = summary.lastFailureDate {
       parts.append(String(localized: "Last failure \(BridgeDate.relative(failure))"))
     }
     return parts.joined(separator: " · ")
   }
 
-  private func row(_ run: AutomationRunRow) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: run.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-        .foregroundStyle(run.failed ? Studio.red : Studio.mint).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(run.when).font(.system(size: 13, weight: .medium))
-        Text(run.detail).font(.system(size: 11)).foregroundStyle(Studio.muted)
-          .fixedSize(horizontal: false, vertical: true)
-        ForEach(run.errors, id: \.self) {
-          Text($0).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      Spacer()
+  private func row(_ run: AutomationRunRow, _ columns: LedgerColumns<RunColumn>) -> some View {
+    let wide = columns.contains(.did)
+    let errors = run.errors.isEmpty ? nil : run.errors.joined(separator: "\n")
+    return LedgerRow(columns) { column in
+      switch column {
+      case .when:
+        LedgerCell(
+          run.date.map(BridgeDate.row) ?? run.ranAt,
+          detail: wide ? nil : [run.detail, errors].compactMap { $0 }.joined(separator: "\n"), detailLines: 5)
+      case .trigger: LedgerCell(run.triggerLabel ?? "—", tint: Studio.muted)
+      case .did: LedgerCell(run.did, detail: errors, detailTint: Studio.loss, detailLines: 4)
       // The word, not just the colour, carries the outcome.
-      Text(run.outcomeLabel).font(.system(size: 11, weight: .medium))
-        .foregroundStyle(run.failed ? Studio.red : Studio.mint)
-    }
-    .accessibilityElement(children: .combine)
+      case .result: LedgerCell(run.outcomeLabel, tint: run.failed ? Studio.loss : Studio.muted)
+      }
+    }.help(errors ?? "")
   }
 }
 
-private final class AutomationHistoryDraft: ObservableObject {
-  @Published var showAll = false
-}
+private enum BackupColumn { case when, reason, size, check, restore }
 
-/// Verify Backups: checks every backup in the folder and lists the result for each.
-struct BackupVerificationPanel: View {
-  @ObservedObject var model: StatusModel
+/// The backups folder: each backup with a preview of restoring it, and a check that they all can be.
+struct BackupsPanel: View {
+  let demo: Bool
+  let storage: StorageInfo?
+  /// The page's, without its margins.
+  let width: CGFloat
+  @ObservedObject var draft: AutomationDraft
   @ObservedObject var verifier: BackupVerifier
+  let previewRestore: (BackupInfo, String) -> Void
+  private static let collapsedCount = 6
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(
-        "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
-      ).font(.system(size: 11)).foregroundStyle(Studio.muted).fixedSize(horizontal: false, vertical: true)
-      if model.demo {
-        Text("The demo has no backups to verify.").foregroundStyle(Studio.muted)
+    let backups = storage?.backups ?? []
+    let checks = Dictionary((verifier.result?.backups ?? []).map { ($0.name, $0) }) { first, _ in first }
+    // A backup that can't be restored shows however old it is.
+    let shown = backups.enumerated().filter {
+      draft.showsAllBackups || $0.offset < Self.collapsedCount || checks[$0.element.name]?.ok == false
+    }.map(\.element)
+    let columns = tableColumns(checked: !checks.isEmpty)
+    LedgerSection(String(localized: "Backups")) {
+      if demo {
+        EmptyLine(String(localized: "The demo has no backups. Your own portfolio's backups appear here."))
+      } else if backups.isEmpty {
+        EmptyLine(
+          storage?.backupDir == nil
+            ? String(localized: "Backups appear here after the next refresh.")
+            : String(
+              localized:
+                "No backups yet. One is made each day once your portfolio has transactions, and before every import."
+            ))
+      } else {
+        LedgerHeader(columns).padding(.top, 8)
       }
-      HStack(spacing: 10) {
-        Button("Verify backups") { verifier.verify() }.disabled(model.demo || verifier.running)
-        if verifier.running {
-          ProgressView().controlSize(.small)
-          Text("Verifying backups…").font(.system(size: 11)).foregroundStyle(Studio.muted)
+      ForEach(shown) { row($0, checks[$0.name], columns) }
+      if !demo {
+        controls(backups.count)
+        result
+        LedgerNote(
+          String(
+            localized:
+              "Restoring replaces your portfolio with the backup. Your current portfolio is backed up first, so a restore can be undone by restoring that backup. Settings aren't part of a backup and don't change."
+          ))
+      }
+    } trailing: {
+      Text("Kept on this Mac")
+    }
+    // Read from disk, so only when the list may have changed.
+    .onChange(of: [storage?.backupDir ?? ""] + backups.map(\.name), initial: true) { _, _ in
+      let exists = storage?.backupDir.map { FileManager.default.fileExists(atPath: $0) } ?? false
+      // Publishing what's already known would draw the whole page again as it opens.
+      if exists != draft.backupFolderExists { draft.backupFolderExists = exists }
+    }
+  }
+
+  private func tableColumns(checked: Bool) -> LedgerColumns<BackupColumn> {
+    var columns: [LedgerColumn<BackupColumn>] = [
+      .text(.when, String(localized: "Taken"), width: width < 600 ? nil : 200),
+      .text(.reason, String(localized: "Reason"), from: 600),
+      .figure(.size, String(localized: "Size"), width: 80, from: 600),
+    ]
+    if checked {
+      columns.append(LedgerColumn(id: .check, title: String(localized: "Check"), width: 160, alignment: .trailing))
+    }
+    columns.append(LedgerColumn(id: .restore, title: "", width: 90, alignment: .trailing))
+    return LedgerColumns(columns, in: width)
+  }
+
+  private func row(
+    _ backup: BackupInfo, _ check: BackupVerification.Item?, _ columns: LedgerColumns<BackupColumn>
+  ) -> some View {
+    let when = backup.when
+    let size = ByteCountFormatter.string(fromByteCount: Int64(backup.size), countStyle: .file)
+    let url = storage?.backupDir.map { URL(fileURLWithPath: $0).appendingPathComponent(backup.name) }
+    return LedgerRow(columns, combined: false) { column in
+      switch column {
+      case .when:
+        LedgerCell(
+          backup.date.map(BridgeDate.row) ?? backup.name,
+          detail: columns.contains(.reason) ? nil : "\(backup.reasonLabel) · \(size)")
+      case .reason: LedgerCell(backup.reasonLabel, tint: Studio.muted)
+      case .size: LedgerCell(size, tint: Studio.muted)
+      case .check:
+        // The word, not just the colour, carries the result.
+        LedgerCell(
+          check.map { $0.ok ? String(localized: "Can be restored") : String(localized: "Can't be restored") } ?? "—",
+          detail: check?.error, tint: check?.ok == false ? Studio.loss : Studio.muted, detailTint: Studio.loss,
+          detailLines: 3)
+      case .restore:
+        Button("Restore…") {
+          if let url { previewRestore(backup, url.path) }
+        }.disabled(url == nil).needsEditing()
+          .accessibilityLabel("Restore the backup from \(when)")
+      }
+    }
+    .contentShape(Rectangle())
+    // Copies taken in the same minute read the same; the file's name tells them apart.
+    .help(check?.error ?? backup.name)
+    .contextMenu {
+      Button("Show in Finder") { reveal(url) }
+    }
+    .accessibilityAction(named: Text("Show in Finder")) { reveal(url) }
+  }
+
+  private func reveal(_ url: URL?) {
+    if let url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+  }
+
+  private func controls(_ count: Int) -> some View {
+    HStack(spacing: 8) {
+      if count > Self.collapsedCount {
+        Button(draft.showsAllBackups ? String(localized: "Show fewer") : String(localized: "Show all \(count)")) {
+          draft.showsAllBackups.toggle()
         }
       }
-      if let error = verifier.error {
-        Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
+      Button("Show in Finder") {
+        if let folder = storage?.backupDir { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
+      }.disabled(!draft.backupFolderExists)
+      Button("Verify backups") { verifier.verify() }.disabled(verifier.running)
+        .help(
+          "Checks that each backup in the folder could be restored, the way a restore checks it, on a temporary copy. Your portfolio and the backups aren't changed."
+        )
+      if verifier.running {
+        ProgressView().controlSize(.small)
+        Text("Verifying backups…").font(Studio.detail).foregroundStyle(Studio.muted)
       }
-      if let result = verifier.result, !model.demo {
-        overall(result)
-        ForEach(result.backups) { row($0) }
-      }
-    }
+    }.padding(.top, 10)
   }
 
-  private func checked(_ result: BackupVerification) -> String {
-    BridgeDate.parse(result.checkedAt).map { BridgeDate.relative($0) } ?? result.checkedAt
-  }
-
-  private func overall(_ result: BackupVerification) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: result.ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-        .foregroundStyle(result.ok ? Studio.mint : Studio.red).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(result.summary).font(.system(size: 13, weight: .medium))
-        Text("Checked \(checked(result))").font(.system(size: 11)).foregroundStyle(Studio.muted)
+  /// What the check came to. A backup the list doesn't have yet is named with its error.
+  @ViewBuilder private var result: some View {
+    if let error = verifier.error { LedgerNote(error, tint: Studio.loss) }
+    if let result = verifier.result {
+      let when = BridgeDate.parse(result.checkedAt).map { BridgeDate.relative($0) } ?? result.checkedAt
+      let listed = Set((storage?.backups ?? []).map(\.name))
+      Text(verbatim: result.summary + " " + String(localized: "Checked \(when)."))
+        .foregroundStyle(result.ok ? Studio.text : Studio.loss).textSelection(.enabled).padding(.top, 10)
+      ForEach(result.backups.filter { !$0.ok && !listed.contains($0.name) }) { item in
+        LedgerNote([item.name, item.error].compactMap { $0 }.joined(separator: ": "), tint: Studio.loss)
       }
-      Spacer()
     }
-    .accessibilityElement(children: .combine)
-  }
-
-  private func row(_ item: BackupVerification.Item) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: item.ok ? "checkmark.circle" : "xmark.octagon")
-        .foregroundStyle(item.ok ? Studio.mint : Studio.red).frame(width: 24).accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(item.backup.when).font(.system(size: 13, weight: .medium))
-        Text(item.backup.reasonLabel).font(.system(size: 11)).foregroundStyle(Studio.muted)
-        // Copies taken in the same minute share a time and reason; the file name tells them apart.
-        Text(item.name).font(.system(size: 11)).foregroundStyle(Studio.muted).textSelection(.enabled)
-        if let error = item.error {
-          Text(error).font(.system(size: 11)).foregroundStyle(Studio.red).textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      Spacer()
-      // The word, not just the colour, carries the result.
-      Text(item.ok ? String(localized: "Can be restored") : String(localized: "Can't be restored"))
-        .font(.system(size: 11, weight: .medium)).foregroundStyle(item.ok ? Studio.mint : Studio.red)
-    }
-    .accessibilityElement(children: .combine)
   }
 }

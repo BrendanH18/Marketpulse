@@ -23,7 +23,8 @@ class Holding:
     quantity: float = 0.0
     book: float = 0.0  # total adjusted cost base, in `currency`
     currency: str = ""
-    first_date: str = ""
+    first_date: str = ""  # when it reached this account: a fixed-income holding accrues from then
+    held_since: str = ""  # the same, but moving it between accounts doesn't start it over
 
     @property
     def avg_cost(self) -> float:
@@ -185,7 +186,7 @@ def _apply(state: LedgerState, txn: Transaction, accounts: dict[int, Account]) -
     if t in (TxnType.BUY, TxnType.DRIP):
         h = _holding(state, acct, txn.symbol, ccy)
         if h.quantity <= EPSILON:
-            h.quantity, h.book, h.first_date = 0.0, 0.0, txn.date
+            h.quantity, h.book, h.first_date, h.held_since = 0.0, 0.0, txn.date, txn.date
         cost = txn.quantity * txn.price + txn.fees
         h.quantity += txn.quantity
         h.book += cost
@@ -306,7 +307,9 @@ def _apply(state: LedgerState, txn: Transaction, accounts: dict[int, Account]) -
         h.book -= moved_book
         dest = _holding(state, txn.target_account_id, txn.symbol, h.currency)
         if dest.quantity <= EPSILON:
-            dest.first_date = txn.date
+            dest.first_date, dest.held_since = txn.date, h.held_since
+        else:
+            dest.held_since = min(dest.held_since, h.held_since)
         dest.quantity += qty
         dest.book += moved_book
         source = accounts.get(acct)
@@ -402,6 +405,17 @@ def replay_by_day(
             i += 1
         yield iso, state
         day += timedelta(days=1)
+
+
+def replay_by_entry(
+    transactions: Iterable[Transaction], accounts: dict[int, Account]
+) -> Iterator[tuple[Transaction, LedgerState]]:
+    """Yield each entry with the ledger's state once it's applied: one state, changed in place, as in
+    `replay_by_day`."""
+    state = LedgerState()
+    for txn in sorted(transactions, key=sort_key):
+        _apply(state, txn, accounts)
+        yield txn, state
 
 
 # ── Contribution room ─────────────────────────────────────────────────────────

@@ -770,7 +770,7 @@ def test_transaction_form_commands_record_what_the_app_shows(cli, store):
 def test_asset_form_commands_value_holdings_as_the_cli_does(cli, store, tracker):
     """The commands the Mac app's asset and targets forms send (checked on the Swift side by
     scripts/check_native_bridge.swift) record what the forms describe, and the snapshot the
-    app shows values them exactly as `marketpulse` does."""
+    app shows values them as `marketpulse` does."""
     from marketpulse.desktop import snapshot
 
     forms = json.loads((Path(__file__).parent / "fixtures/asset_forms.json").read_text())
@@ -798,7 +798,8 @@ def test_asset_form_commands_value_holdings_as_the_cli_does(cli, store, tracker)
     assert values == {"GIC-2025": pytest.approx(gic), "COTTAGE": pytest.approx(380000)}
     view = tracker.valuation(record=False)
     assert payload["status"]["net_worth"] == pytest.approx(view.net_worth) == pytest.approx(gic + 380000)
-    assert {p.symbol: p.value_base for p in view.positions} == values
+    # The app gets values to the cent, as it shows them.
+    assert {p.symbol: round(p.value_base, 2) for p in view.positions} == values
     rows = {r["bucket"]: r for r in payload["rebalance"]}
     assert payload["targets"] == [{"bucket": "etf", "weight": 60}, {"bucket": "fixed_income", "weight": 30}]
     assert rows["fixed_income"]["delta"] == pytest.approx(0.3 * (gic + 380000) - gic)

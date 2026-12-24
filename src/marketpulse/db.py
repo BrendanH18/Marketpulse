@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
-import shutil
+import re
 import sqlite3
 import stat
 import threading
@@ -16,7 +15,6 @@ from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from hashlib import file_digest, sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
@@ -153,6 +151,30 @@ AUTO_BACKUP_KEEP = 14  # automatic backups kept per reason (daily, import, ...)
 AUTO_BACKUP_MAX_AGE_HOURS = 24.0  # take a fresh daily backup when the newest is older than this
 AUTOMATION_LAST_FAILURE_KEY = "automation_last_failure"
 AUTOMATION_RUNS_KEEP = 50  # automation cycle reports kept in `automation_runs` (see Store.record_automation_run)
+_BACKUP_STAMP = re.compile("([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})")
+
+# `logging`, `shutil` and `tempfile` are imported where they're used: only a restore, a backup check or a
+# problem with a backup needs them, and they take longer to load than the ledger takes to open.
+
+
+def _warn(message: str, *args: object) -> None:
+    import logging
+
+    logging.getLogger(__name__).warning(message, *args)
+
+
+def _copyfile(source: Path, dest: Path) -> None:
+    import shutil
+
+    shutil.copyfile(source, dest)
+
+
+@contextmanager
+def _scratch(purpose: str) -> Iterator[str]:
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory(prefix=f"marketpulse-{purpose}-") as folder:
+        yield folder
 
 
 class SchemaError(RuntimeError):
@@ -347,15 +369,15 @@ def backup_verification_error(source: Path) -> str | None:
     """
     try:
         source = source.resolve()  # a link's -wal file is beside its target
-        with TemporaryDirectory(prefix="marketpulse-verify-") as scratch:
+        with _scratch("verify") as scratch:
             original = Path(scratch) / "original"
             original.mkdir()
             copy = original / source.name  # keeps the name the preflight's messages use
-            shutil.copyfile(source, copy)
+            _copyfile(source, copy)
             for suffix in ("-wal", "-journal"):
                 companion = source.with_name(source.name + suffix)
                 if companion.is_file():
-                    shutil.copyfile(companion, copy.with_name(copy.name + suffix))
+                    _copyfile(companion, copy.with_name(copy.name + suffix))
             _stage_restore(copy, Path(scratch) / "checked.db")
     except (RestoreError, OSError, RuntimeError, sqlite3.Error) as problem:
         return str(problem)
@@ -402,7 +424,7 @@ def _prepared_restore(current: Path, source: Path) -> Iterator[Path]:
         raise RestoreError(f"{source} doesn't exist or isn't a file.")
     if source.resolve() == current.resolve():
         raise RestoreError(f"{source} is the ledger itself.")
-    with TemporaryDirectory(prefix="marketpulse-restore-") as scratch:
+    with _scratch("restore") as scratch:
         staged = Path(scratch) / "marketpulse.db"
         try:
             _stage_restore(source, staged)
@@ -477,7 +499,7 @@ def _preview_copy(source: Path, directory: Path) -> Path:
         before = revisions()
         try:
             for path in before:
-                shutil.copyfile(path, snapshot / path.name)
+                _copyfile(path, snapshot / path.name)
         except FileNotFoundError:
             continue  # SQLite can remove a sidecar after a checkpoint.
         if source in before and before == revisions():
@@ -510,7 +532,7 @@ def _current_restore_state(current: Path, scratch: Path, *, confirming: bool = F
 
 def _check_restore_preview(current: Path, staged: Path, fingerprint: str) -> str:
     try:
-        with TemporaryDirectory(prefix="marketpulse-preview-") as scratch:
+        with _scratch("preview") as scratch:
             _, live_revision = _current_restore_state(current, Path(scratch), confirming=True)
         if _restore_fingerprint(staged, live_revision) != fingerprint:
             raise RestoreError("The backup or ledger changed since the preview. Preview again before restoring.")
@@ -524,7 +546,7 @@ def preview_restore(current: Path, source: Path, *, require_ready: bool = False)
     try:
         if current.exists() and source.is_file() and current.samefile(source):
             raise RestoreError(f"{source} is the ledger itself.")
-        with TemporaryDirectory(prefix="marketpulse-preview-") as scratch:
+        with _scratch("preview") as scratch:
             staged = Path(scratch) / "checked.db"
             _stage_restore(_preview_copy(source, Path(scratch) / "backup"), staged)
             before, live_revision = _current_restore_state(current, Path(scratch), confirming=require_ready)
@@ -625,6 +647,35 @@ def _tighten_file(path: Path) -> None:
 def _tighten_database(path: Path) -> None:
     for suffix in ("", "-wal", "-shm", "-journal"):
         _tighten_file(Path(f"{path}{suffix}"))
+
+
+TXN_COLUMNS = ", ".join(f.name for f in fields(Transaction))  # in the model's own order
+_TXN_TYPES = {t.value: t for t in TxnType}
+
+
+def transactions_from(rows: list[tuple]) -> list[Transaction]:
+    """`Store.transaction_rows` as transactions. A long ledger is read on every refresh, so this skips
+    the constructor and repeats its normalizing: the type, and capitals for the symbol and currency."""
+    new, types = object.__new__, _TXN_TYPES
+    out = []
+    for account, kind, day, symbol, quantity, price, amount, fees, currency, note, ratio, target, id_, fx in rows:
+        t = new(Transaction)
+        t.account_id = account
+        t.type = types[kind] if kind in types else TxnType(kind)  # an unknown type raises as ever
+        t.date = day
+        t.symbol = symbol.upper()
+        t.quantity = quantity
+        t.price = price
+        t.amount = amount
+        t.fees = fees
+        t.currency = currency.upper()
+        t.note = note
+        t.ratio = ratio
+        t.target_account_id = target
+        t.id = id_
+        t.fx_rate = fx
+        out.append(t)
+    return out
 
 
 class Store:
@@ -792,9 +843,9 @@ class Store:
                     try:
                         _tighten_file(path)
                     except OSError as e:
-                        logging.getLogger(__name__).warning("Could not secure backup %s: %s", path, e)
+                        _warn("Could not secure backup %s: %s", path, e)
         except OSError as e:
-            logging.getLogger(__name__).warning("Could not secure backup directory %s: %s", self.backup_dir, e)
+            _warn("Could not secure backup directory %s: %s", self.backup_dir, e)
 
     def _secure_backup_dir(self) -> None:
         directory = self.backup_dir
@@ -898,7 +949,7 @@ class Store:
             try:
                 p.unlink(missing_ok=True)
             except OSError as e:
-                logging.getLogger(__name__).warning("Could not delete old backup %s: %s", p, e)
+                _warn("Could not delete old backup %s: %s", p, e)
             else:
                 removed.append(p)
         return removed
@@ -922,8 +973,13 @@ class Store:
     @staticmethod
     def backup_time(path: Path) -> datetime | None:
         """When a backup in the backups directory was taken, from its name."""
+        # Not `strptime`, whose first call loads the locale and the calendar: every refresh dates the backups.
+        stamp = _BACKUP_STAMP.fullmatch(path.name[12:27])
+        if stamp is None:
+            return None
+        year, month, day, hour, minute, second = map(int, stamp.groups())
         try:
-            return datetime.strptime(path.name[12:27], "%Y%m%d-%H%M%S")
+            return datetime(year, month, day, hour, minute, second)
         except ValueError:
             return None
 
@@ -998,6 +1054,12 @@ class Store:
                 self._conn.execute("DETACH DATABASE restored")
         assert safety is not None
         return safety
+
+    @property
+    def data_version(self) -> int:
+        """Changes when another process (or connection) commits a write, but not with this store's own:
+        SQLite's way to ask whether something read earlier is still current. Read it first."""
+        return int(self._query("PRAGMA data_version")[0][0])
 
     @property
     def restore_id(self) -> str:
@@ -1268,24 +1330,20 @@ class Store:
 
     # ── transactions ──────────────────────────────────────────────────────────
 
-    @staticmethod
-    def _txn(row: sqlite3.Row) -> Transaction:
-        return Transaction(
-            id=row["id"],
-            account_id=row["account_id"],
-            date=row["date"],
-            type=TxnType(row["type"]),
-            symbol=row["symbol"],
-            quantity=row["quantity"],
-            price=row["price"],
-            amount=row["amount"],
-            fees=row["fees"],
-            currency=row["currency"],
-            note=row["note"],
-            ratio=row["ratio"],
-            target_account_id=row["target_account_id"],
-            fx_rate=row["fx_rate"],
-        )
+    def transaction_rows(self, where: str = "", params: tuple = ()) -> list[tuple]:
+        """Stored transactions as plain tuples of `TXN_COLUMNS`, oldest first."""
+        with self._lock:
+            cursor = self._conn.cursor()
+            cursor.row_factory = None  # not `sqlite3.Row`, which is slower to unpack
+            where = f" WHERE {where}" if where else ""
+            return cursor.execute(f"SELECT {TXN_COLUMNS} FROM transactions{where} ORDER BY date, id", params).fetchall()
+
+    def get_transaction(self, txn_id: int) -> Transaction | None:
+        try:
+            rows = self.transaction_rows("id = ?", (txn_id,))
+        except OverflowError:  # too large for SQLite, so no entry has it
+            return None
+        return transactions_from(rows)[0] if rows else None
 
     def transactions(self, account_id: int | None = None, symbol: str | None = None) -> list[Transaction]:
         where: list[str] = []
@@ -1294,21 +1352,16 @@ class Store:
             where.append("(account_id = ? OR target_account_id = ?)")
             params += [account_id, account_id]
         if symbol:
-            where.append("symbol = ?")
+            where.append("symbol = ? COLLATE NOCASE")  # a ledger edited by hand can hold lower case
             params.append(symbol.upper())
-        sql = "SELECT * FROM transactions" + (f" WHERE {' AND '.join(where)}" if where else "")
-        return [self._txn(r) for r in self._query(sql + " ORDER BY date, id", tuple(params))]
+        return transactions_from(self.transaction_rows(" AND ".join(where), tuple(params)))
 
     def activity_snapshot(self) -> tuple[list[Account], list[Transaction]]:
         """Read active accounts and their originating transactions from one ledger snapshot."""
         with self._read_snapshot():
             accounts = self.accounts()
-            rows = self._query(
-                "SELECT t.* FROM transactions t JOIN accounts a ON a.id = t.account_id "
-                "WHERE a.archived = 0 ORDER BY t.date, t.id"
-            )
-        transactions = [self._txn(row) for row in rows]
-        return accounts, transactions
+            rows = self.transaction_rows("account_id IN (SELECT id FROM accounts WHERE archived = 0)")
+        return accounts, transactions_from(rows)
 
     def _txn_params(self, txn: Transaction) -> tuple:
         txn.date = parse_date(txn.date)
@@ -1564,12 +1617,25 @@ class Store:
         with self._write():
             self._conn.executemany(_SNAPSHOT_UPSERT, [self._snapshot_params(s) for s in snaps])
 
+    def saved_values(self) -> list[Snapshot]:
+        """Every daily snapshot, oldest first, without decoding their breakdowns: `detail` is empty."""
+        rows = self._query("SELECT date, net_worth, book, contributions, currency FROM snapshots ORDER BY date")
+        return [Snapshot(r[0], r[1], r[2], r[3], r[4], {}) for r in rows]
+
     def snapshots(self, since: str | None = None) -> list[Snapshot]:
         rows = self._query(
             "SELECT * FROM snapshots" + (" WHERE date >= ?" if since else "") + " ORDER BY date",
             (since,) if since else (),
         )
         return [self._snapshot(r) for r in rows]
+
+    def net_worth_history(self, currency: str, since: str | None = None) -> list[tuple[str, float]]:
+        """The date and net worth of each daily snapshot in `currency`, without decoding their breakdowns."""
+        rows = self._query(
+            "SELECT date, net_worth FROM snapshots WHERE currency = ? AND date >= ? ORDER BY date",
+            (currency, since or ""),
+        )
+        return [(r["date"], r["net_worth"]) for r in rows]
 
     def latest_snapshot(self, before: str | None = None) -> Snapshot | None:
         """Most recent snapshot, optionally strictly before an ISO date."""

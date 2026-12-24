@@ -12,7 +12,9 @@ the parts that matter:
   specifier in the key, since its type picks the specifier (%@, %lld, %lf).
 - A translation keeps its key's format specifiers (same kinds, same count), or the app would
   read the wrong argument or crash.
-- No key appears twice with different translations, and none is empty.
+- No key appears twice, and no translation is empty.
+- In French, the space before `:`, `;`, `?`, `!`, `%` and `»`, and the one after `«`, doesn't break (U+00A0), or a
+  mark could start a line by itself.
 
 It can't see a string that reaches the screen without a lookup (`Text(verbatim:)`, a `String`
 variable passed to `Text`): the French QA run catches those.
@@ -77,6 +79,8 @@ SPECIFIER = re.compile(
     r"%(?:\d+\$)?[-+ #0']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|q|L|z|t|j)?[@dDuUxXoOfFeEgGcCsSpaA]"
 )
 PLACEHOLDER = "\0"
+# A % that begins a format specifier (` %@`) isn't a percent sign; a doubled one (` %%`) is.
+FRENCH_BREAK = re.compile(r" (?=[:;?!»]|%(?:%|[^\w@.*$+#'-]|$))|(?<=«) ")
 
 
 @dataclass(frozen=True)
@@ -242,13 +246,17 @@ def check(sources: Path = SOURCES, localization: Path = LOCALIZATION, *, unused:
             except ValueError as e:
                 errors.append(str(e))
                 continue
-            seen: dict[str, str] = {}
+            seen: dict[str, int] = {}
             for key, value, line in entries:
-                if key in seen and seen[key] != value:
-                    errors.append(f"{label}:{line}: {key!r} is translated twice, differently")
-                seen[key] = value
+                if key in seen:
+                    errors.append(f"{label}:{line}: {key!r} is translated twice (first on line {seen[key]})")
+                seen.setdefault(key, line)
                 if not value.strip():
                     errors.append(f"{label}:{line}: {key!r} has an empty translation")
+                if lang == "fr" and FRENCH_BREAK.search(value):
+                    errors.append(
+                        f"{label}:{line}: {value!r} needs a non-breaking space (U+00A0) before : ; ? ! % » and after «"
+                    )
                 if specifiers(key) != specifiers(value):
                     errors.append(
                         f"{label}:{line}: {value!r} must keep the format specifiers of {key!r} "

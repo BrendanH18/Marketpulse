@@ -109,7 +109,10 @@ def missing_inputs(store, fake):
 
 
 def test_incomplete_rows_name_the_missing_rate_or_transfer_price(tracker, missing_inputs):
-    (y2025,) = tax_report(tracker)["years"]
+    report = tax_report(tracker)
+    sources = {issue["transaction_id"] for issue in report["issues"]}
+    assert sources == {missing_inputs["transfer"], missing_inputs["both"]}
+    (y2025,) = report["years"]
     rows = {r["symbol"]: r for r in y2025["rows"]}
     complete = rows["XEQT.TO"]
     assert complete["complete"] and not complete["missing_rate"] and not complete["missing_price"]

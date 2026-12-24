@@ -123,17 +123,27 @@ struct FormSymbolField: View {
   var account = ""
   /// Suggest only what the market prices, for a price alert.
   var priced = false
+  /// Symbols not to suggest: the ones already in the list it adds to.
+  var excluded: Set<String> = []
+  /// What's in the empty field, already in the user's language.
+  var prompt = "XEQT.TO"
+  /// Takes a suggestion that was picked, instead of leaving it in the field for the form to save.
+  var chosen: ((String) -> Void)?
   @Environment(\.isEnabled) private var isEnabled
   @StateObject private var catalog = FormSymbolCatalog()
 
   private var suggestions: [SymbolSuggestion] {
     guard isEnabled, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-    return SymbolSuggestions.matching(text, in: catalog.symbols(in: desktop, account: account, priced: priced))
+    var known = catalog.symbols(in: desktop, account: account, priced: priced)
+    if !excluded.isEmpty { known.removeAll { excluded.contains($0.symbol) } }
+    return SymbolSuggestions.matching(text, in: known)
   }
 
   var body: some View {
     let shown = suggestions
-    TextField("Symbol", text: $text, prompt: Text(verbatim: "XEQT.TO"))
+    TextField("Symbol", text: $text, prompt: Text(verbatim: prompt)).fieldEdge()
+      // Outside a form, nothing else says what it's for.
+      .accessibilityLabel("Symbol")
       .focused(focus)
       .onKeyPress(.downArrow) { move(1, in: shown) }
       .onKeyPress(.upArrow) { move(-1, in: shown) }
@@ -167,14 +177,18 @@ struct FormSymbolField: View {
           use(suggestion)
         } label: {
           HStack(spacing: 8) {
-            Text(verbatim: suggestion.symbol).fontWeight(.medium)
+            Text(verbatim: suggestion.symbol).fontWeight(.medium).ink(Studio.text)
             if !suggestion.name.isEmpty {
-              Text(verbatim: suggestion.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+              Text(verbatim: suggestion.name).ink(Studio.muted).lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 0)
           }
           .padding(.horizontal, 6).padding(.vertical, 3)
-          .background(chosen ? Studio.mint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+          .environment(\.backgroundProminence, chosen ? .increased : .standard)
+          .background(
+            chosen ? Color(nsColor: .selectedContentBackgroundColor) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 5)
+          )
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -185,7 +199,7 @@ struct FormSymbolField: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
       }
     }
-    .font(.callout)
+    .font(Studio.detail)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Matching symbols")
   }
@@ -199,6 +213,7 @@ struct FormSymbolField: View {
     text = suggestion.symbol
     highlight = nil
     focus.wrappedValue = true
+    chosen?(suggestion.symbol)
   }
 
   /// ↓ from the field chooses the first suggestion; ↑ from the first goes back to the field.

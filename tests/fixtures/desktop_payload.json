@@ -1,0 +1,450 @@
+{
+  "version": 2,
+  "demo": false,
+  "cached": false,
+  "status": {
+    "version": 1,
+    "generated_at": "2026-11-20T10:00:00",
+    "title": "▲ +0.49%",
+    "base": "CAD",
+    "privacy": false,
+    "stale": false,
+    "market_state": "CLOSED",
+    "net_worth": 142217.04,
+    "day_change": 692.48,
+    "day_change_pct": 0.4893,
+    "unrealized": 16757.05,
+    "unrealized_pct": 14.8239,
+    "income_ytd": 308.35,
+    "accounts": [
+      {
+        "name": "Future RRSP",
+        "type": "RRSP",
+        "value": 68204.75,
+        "day_change": 432.36,
+        "day_change_pct": 0.638,
+        "weight": 47.96
+      }
+    ],
+    "movers": [
+      {
+        "symbol": "NVDA",
+        "name": "NVIDIA Corporation",
+        "price": 138.2,
+        "change_pct": -1.3562,
+        "currency": "USD"
+      }
+    ],
+    "watchlist": [
+      {
+        "symbol": "AAPL",
+        "name": "Apple Inc.",
+        "price": 228.4,
+        "change_pct": 0.7055,
+        "currency": "USD",
+        "spark": [
+          226.8
+        ]
+      }
+    ],
+    "history": [
+      {
+        "date": "2026-11-20",
+        "value": 142217.04
+      }
+    ],
+    "alerts": [
+      {
+        "symbol": "XEQT.TO",
+        "description": "XEQT.TO above 40.00",
+        "triggered": true
+      }
+    ],
+    "fired": [
+      "XEQT.TO above 40.00"
+    ],
+    "theme": {
+      "name": "tokyo-night",
+      "dark": true,
+      "accent": "#7aa2f7",
+      "up": "#9ece6a",
+      "down": "#f7768e",
+      "background": "#1a1b26",
+      "foreground": "#a9b1d6",
+      "muted": "#5e6896"
+    },
+    "errors": [
+      "Fictional error"
+    ]
+  },
+  "watchlist_symbols": [
+    "AAPL"
+  ],
+  "accounts": [
+    {
+      "name": "Everyday TFSA",
+      "type": "TFSA",
+      "currency": "CAD",
+      "institution": "Fictional Broker",
+      "track_cash": false,
+      "id": 1,
+      "archived": false,
+      "created_at": "2026-01-02T09:00:00",
+      "registered": true,
+      "revision": "e4aa27e8fc48fb97",
+      "closed_currencies": {
+        "SOLD.TO": "USD"
+      },
+      "value": 53135.4,
+      "day_change": 376.4,
+      "gain": 8088.4,
+      "gain_pct": 17.9555,
+      "cash": 120.5,
+      "holdings": 53014.9,
+      "weight": 37.3622
+    }
+  ],
+  "archived_accounts": [
+    {
+      "id": 9,
+      "name": "Old RRSP",
+      "type": "RRSP",
+      "revision": "00000000000000a9"
+    }
+  ],
+  "positions": [
+    {
+      "id": "1:VFV.TO",
+      "account_id": 1,
+      "account": "Everyday TFSA",
+      "symbol": "VFV.TO",
+      "name": "Vanguard S&P 500 Index ETF",
+      "asset_class": "ETF",
+      "kind": "market",
+      "quantity": 140.0,
+      "average_cost": 124.3,
+      "price": 143.26,
+      "currency": "CAD",
+      "listing": {"price": 143.26, "currency": "CAD"},
+      "value": 20056.4,
+      "book": 17402.0,
+      "gain": 2654.4,
+      "gain_pct": 15.2534,
+      "day_change": 148.4,
+      "day_change_pct": 0.7454,
+      "weight": 14.1027,
+      "first_date": "2026-01-05",
+      "held_since": "2025-06-02",
+      "stale": true,
+      "quote_source": "yahoo",
+      "quote_age_seconds": 7300.0
+    }
+  ],
+  "securities": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "kind": "market",
+      "asset_class": "equity",
+      "held": true,
+      "accounts": 1,
+      "currency": "USD",
+      "quantity": 90.0,
+      "average_cost": 196.2,
+      "price": 228.4,
+      "value": 27956.16,
+      "book": 24014.88,
+      "gain": 3941.28,
+      "gain_pct": 16.4118,
+      "day_change": 195.84,
+      "day_change_pct": 0.7055,
+      "weight": 19.6574,
+      "stale": false,
+      "yield_on_cost_pct": 0.4512,
+      "week52_low": 169.2,
+      "week52_high": 237.5,
+      "income_ytd": 108.35,
+      "income_trailing": 112.4,
+      "income_total": 230.1,
+      "realized": 310.25,
+      "realized_ytd": 45.5,
+      "unconverted": [
+        "EUR"
+      ],
+      "income_unconverted": [
+        "NOK"
+      ],
+      "realized_unconverted": [
+        "EUR"
+      ],
+      "first_date": "2026-01-05",
+      "last_date": "2026-11-02"
+    }
+  ],
+  "income_other": [
+    {
+      "kind": "interest",
+      "income_ytd": 12.5,
+      "income_trailing": 14.0,
+      "income_total": 40.25,
+      "unconverted": [
+        "EUR"
+      ]
+    }
+  ],
+  "cash": [
+    {
+      "account_id": 3,
+      "currency": "USD",
+      "amount": 9131.65,
+      "value": 12419.04,
+      "rate": 1.36
+    }
+  ],
+  "flows": [
+    {
+      "date": "2026-01-05",
+      "value": 8000.0
+    }
+  ],
+  "late_flows": [
+    {
+      "date": "2026-02-10",
+      "value": 1250.0
+    }
+  ],
+  "attention": [
+    {
+      "code": "off_target",
+      "severity": "info",
+      "args": {
+        "bucket": "etf",
+        "drift": -17.6378,
+        "classes": 3
+      },
+      "text": "ETF is 17.6 points below its target."
+    }
+  ],
+  "activity": [
+    {
+      "account_id": 1,
+      "type": "TRANSFER",
+      "date": "2026-11-02",
+      "symbol": "XEQT.TO",
+      "quantity": 3.0,
+      "price": 35.1,
+      "amount": 0.0,
+      "fees": 1.5,
+      "currency": "CAD",
+      "note": "Fictional note",
+      "ratio": 0.0,
+      "target_account_id": 2,
+      "id": 12,
+      "fx_rate": 1.35,
+      "value": 105.3,
+      "direction": 0,
+      "target_account": "Fictional Taxable",
+      "next_book_currency": "CAD",
+      "revision": "00000000000000b2"
+    }
+  ],
+  "activity_unchanged": false,
+  "allocation": [
+    {
+      "key": "equity",
+      "label": "Equity",
+      "value": 68484.5,
+      "weight": 48.15491981507506,
+      "day_change": 315.1799999999973,
+      "book": 59993.94676923077
+    }
+  ],
+  "targets": [
+    {
+      "bucket": "equity",
+      "weight": 35.0
+    }
+  ],
+  "rebalance": [
+    {
+      "bucket": "etf",
+      "label": "ETF",
+      "value": 53135.399999999994,
+      "weight": 37.36219036923595,
+      "target": 55.0,
+      "delta": 25083.970200692114,
+      "drift": -17.637809630764053
+    }
+  ],
+  "assets": [
+    {
+      "symbol": "GIC-DEMO",
+      "kind": "fixed_income",
+      "name": "Fictional 2-year GIC",
+      "asset_class": "fixed_income",
+      "currency": "CAD",
+      "rate": 4.1,
+      "compounding": "annual",
+      "start_date": "2026-01-05",
+      "maturity_date": "2028-01-05",
+      "foreign_property": true,
+      "asset_class_label": "Fixed Income",
+      "valued_on": "2026-11-01"
+    }
+  ],
+  "identical_property": [
+    {
+      "symbol": "FICT.TO",
+      "pool": "FICT"
+    }
+  ],
+  "income_months": [
+    {
+      "date": "2026-11",
+      "value": 112.8
+    }
+  ],
+  "room": [
+    {
+      "account_type": "TFSA",
+      "as_of_year": 2026,
+      "starting_room": 18000.0,
+      "contributions": 1000.0,
+      "withdrawals_added_back": 200.0,
+      "new_limits": 7000.0,
+      "remaining": 18000.0,
+      "forfeited": 5.0,
+      "missing_fx": [
+        {
+          "date": "2026-03-02",
+          "currency": "EUR"
+        }
+      ],
+      "missing_transfer_values": 1
+    }
+  ],
+  "alerts": [
+    {
+      "symbol": "XEQT.TO",
+      "condition": "above",
+      "threshold": 40.0,
+      "note": "Fictional note",
+      "id": 3,
+      "triggered_at": "2026-11-20T10:00:00",
+      "active": true,
+      "description": "XEQT.TO above 40.00",
+      "price": 40.55,
+      "currency": "CAD"
+    }
+  ],
+  "automation": {
+    "last_run": "2026-11-20T10:00:00",
+    "stale": true,
+    "stale_count": 1,
+    "stale_since": "2026-11-20T08:00:00",
+    "snapshot_date": "2026-11-20",
+    "backup": "marketpulse-20261120-090000-daily.db",
+    "backup_taken": "marketpulse-20261120-090000-daily.db",
+    "trigger": "app",
+    "fired": [
+      "XEQT.TO above 40.00"
+    ],
+    "errors": [
+      "Fictional error"
+    ],
+    "quote_errors": [
+      "Fictional quote error"
+    ]
+  },
+  "automation_history": {
+    "runs": [
+      {
+        "id": 1,
+        "ran_at": "2026-11-20T10:00:00",
+        "failed": false,
+        "trigger": "app",
+        "backup_taken": "marketpulse-20261120-090000-daily.db",
+        "fired": [
+          "XEQT.TO above 40.00"
+        ],
+        "errors": [
+          "Fictional error"
+        ],
+        "quote_error_count": 0,
+        "stale_count": 0
+      }
+    ],
+    "summary": {
+      "runs": 1,
+      "failed": 0,
+      "succeeded": 1,
+      "quote_errors": 0,
+      "alerts_fired": 0,
+      "first_run": "2026-11-20T10:00:00",
+      "last_run": "2026-11-20T10:00:00",
+      "last_failure": "2026-11-20T09:00:00"
+    }
+  },
+  "providers": [
+    {
+      "name": "yahoo",
+      "label": "Yahoo Finance",
+      "role": "primary",
+      "configured": true,
+      "ok": false,
+      "last_attempt": "2026-11-20T10:00:00",
+      "last_success": "2026-11-20T08:00:00",
+      "last_error": "Fictional error",
+      "quotes": 0
+    }
+  ],
+  "backend": {
+    "version": "3.2.0",
+    "python": "3.14.0"
+  },
+  "storage": {
+    "data_dir": "/tmp/marketpulse",
+    "empty": false,
+    "backup_dir": "/tmp/marketpulse/backups",
+    "backups": [
+      {
+        "name": "marketpulse-20261120-090000-daily.db",
+        "reason": "daily",
+        "taken_at": "2026-11-20T09:00:00",
+        "size": 4096
+      }
+    ],
+    "restore_revision": "00000000000000d4"
+  },
+  "settings": {
+    "base_currency": "CAD",
+    "privacy": false,
+    "default_account": "Everyday TFSA",
+    "default_account_id": 1,
+    "menubar_display": "day_pct",
+    "menubar_symbol": "XEQT.TO",
+    "config_path": "/tmp/config.toml",
+    "quote_provider": "fictional",
+    "quote_provider_key_set": false,
+    "quote_providers_available": [
+      {
+        "name": "fictional",
+        "label": "Fictional Quotes",
+        "signup_url": "https://example.com/signup"
+      }
+    ]
+  },
+  "ledger_revision": "00000000000000c3",
+  "warnings": [
+    "Excluded from totals: NOPRICE"
+  ],
+  "warning_items": [
+    {
+      "code": "excluded_unpriced",
+      "args": {
+        "symbol": "NOPRICE"
+      },
+      "text": "Excluded from totals: NOPRICE"
+    }
+  ]
+}

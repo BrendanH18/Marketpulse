@@ -6,14 +6,14 @@ import hashlib
 import json
 import math
 import os
-import platform
+import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
+from itertools import accumulate, pairwise
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import __version__
@@ -21,11 +21,39 @@ from .analytics import DISPOSITION_NOTES, disposition_note, income_by_month, reb
 from .automation import TRIGGER_APP, history_summary, last_report, run_cycle
 from .brokers import PROFILES, skip_reasons
 from .config import Config, config_path
-from .db import BACKUP_DIRNAME, AutomationRun, Snapshot, Store, list_backups, managed_backup_error
+from .db import BACKUP_DIRNAME, AutomationRun, Store, list_backups, managed_backup_error
+from .desktop_portfolio import (
+    NO_HOLDINGS,
+    account_figures,
+    alert_rows,
+    archived_ids,
+    attention,
+    cash_rows,
+    flow_rows,
+    income_and_gains,
+    income_other,
+    late_rows,
+    money,
+    per_unit,
+    percent,
+    securities,
+    with_todays,
+)
 from .files import open_private_text
-from .ledger import LedgerIssue
-from .market import CachedMarket, MarketData, MarketError
-from .models import Account, AccountType, Asset, AssetClass, AssetKind, Quote, Transaction, TxnType, record_revision
+from .ledger import LedgerIssue, sort_key, transaction_currency
+from .market import MarketData, MarketError
+from .models import (
+    EPSILON,
+    Account,
+    AccountType,
+    Asset,
+    AssetClass,
+    AssetKind,
+    Quote,
+    Transaction,
+    TxnType,
+    record_revision,
+)
 from .providers import PROVIDERS
 from .services import LedgerRead, Tracker
 from .tax import (
@@ -56,30 +84,52 @@ def plan_still_running() -> bool:
     return any(t.name == PLAN_THREAD and t.is_alive() for t in threading.enumerate())
 
 
-def snapshot(tracker: Tracker, *, fresh: bool = False) -> dict:
+def snapshot(tracker: Tracker, *, fresh: bool = False, known_revision: str = "") -> dict:
     """Everything the app shows, after a refresh: new prices, an alert check, today's snapshot
-    and the daily backup."""
+    and the daily backup. `known_revision` is the `ledger_revision` of the payload the app holds."""
     # Read before anything the app shows: a restore during the snapshot then makes its activity
     # revisions stale, so nothing shown from the replaced ledger can be edited or deleted.
     generation = tracker.store.restore_id
     cycle = run_cycle(tracker, fresh=fresh, trigger=TRIGGER_APP)
-    # Read again, after the cycle's quote fetch, to include anything recorded while it waited.
-    ledger = tracker.read_ledger()
+    # Read again if another process wrote anything while the cycle waited for quotes, and value that:
+    # beside the old holdings, a purchase just made would look sold. What the cycle itself writes is
+    # never an entry or an account.
+    ledger, view = cycle.ledger, cycle.view
+    if tracker.store.data_version != ledger.version:
+        ledger = tracker.read_ledger()
+        view = tracker.valuation(record=False, ledger=ledger)
     # Alerts were already evaluated by the cycle; report what it fired, as `status --json` does.
-    return _payload(tracker, generation, ledger, cycle.view, cycle.report, fired=cycle.report["fired"], cached=False)
+    return _payload(
+        tracker,
+        generation,
+        ledger,
+        view,
+        cycle.report,
+        fired=cycle.report["fired"],
+        cached=False,
+        known_revision=known_revision,
+    )
 
 
-def cached_snapshot(tracker: Tracker) -> dict:
+def cached_snapshot(tracker: Tracker, *, known_revision: str = "") -> dict:
     """The same payload from the ledger and the prices already on this computer, so the app can
     show itself at launch, or a change it just saved, without waiting for the network.
 
     Reads only: it runs no automation cycle, so it records no snapshot, checks no alert, makes no
     request, and doesn't wait for a refresh that's running. `cached` is true in the payload."""
-    market = CachedMarket(store=tracker.store, fallback=tracker.market.fallback)
-    tracker = Tracker(tracker.store, market, tracker.config)
+    tracker = tracker.offline()
     ledger = tracker.read_ledger()
     view = tracker.valuation(record=False, ledger=ledger)
-    return _payload(tracker, ledger.restore_id, ledger, view, last_report(tracker), fired=[], cached=True)
+    return _payload(
+        tracker,
+        ledger.restore_id,
+        ledger,
+        view,
+        last_report(tracker),
+        fired=[],
+        cached=True,
+        known_revision=known_revision,
+    )
 
 
 def _payload(
@@ -91,15 +141,23 @@ def _payload(
     *,
     fired: list[str],
     cached: bool,
+    known_revision: str,
 ) -> dict:
     txns, amap, state = ledger.transactions, ledger.accounts, ledger.state
-    status = tracker.status_payload(view, history_days=None, evaluate_alerts=False)
+    today = date.today()
+    status = tracker.status_payload(view, history_days=0, evaluate_alerts=False)
     status["fired"] = fired
+    # Every day, and today as the ledger has it now: `status --json` only reads what was saved.
+    every = with_todays(tracker.store.saved_values(), tracker, ledger, view, today)
+    saved = [s for s in every if s.currency == view.base]
+    status["history"] = [{"date": s.date, "value": money(s.net_worth)} for s in saved]
     # Archived accounts never appear in the app (valuation already leaves out their
     # holdings); their own transactions are hidden too, though the ledger keeps them.
-    archived = {i for i, a in amap.items() if a.archived}
-    # Hidden entries still contribute to the Tax revision. Serialize and hash each entry once.
-    rows = [activity_row(t, amap, generation) for t in txns]
+    archived = archived_ids(ledger)
+    # It covers all an activity row is made of: the entries, the names of their accounts and which of
+    # those are archived, and restores. So an app that still has it needs none of the rows again.
+    revision = _ledger_revision(tracker, generation, ledger)
+    unchanged = known_revision == revision
     targets = tracker.store.targets()
     # What each manual asset's value rests on: the valuation pricing uses, else the latest purchase.
     valued: dict[str, str] = {}
@@ -108,6 +166,17 @@ def _payload(
             valued[t.symbol] = t.date
     valued.update({symbol: day for symbol, (day, _) in state.valuations.items()})
     warnings = warning_items(state.issues, view)
+    room = [r for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)]
+    drifts = rebalance(view.by_class, targets, view.net_worth) if targets else []
+    figures = account_figures(view)
+    # A closed holding keeps its book currency. The form can't infer it from visible activity
+    # when shares came through other accounts, especially an archived one.
+    closed: dict[int, dict[str, str]] = {}
+    for h in state.holdings.values():
+        if h.quantity <= EPSILON and h.account_id not in archived:
+            closed.setdefault(h.account_id, {})[h.symbol] = h.currency
+    by_symbol, elsewhere = income_and_gains(ledger, archived, today)
+    watchlist = tracker.store.watchlist()
     return {
         "version": 2,
         "demo": False,
@@ -115,12 +184,19 @@ def _payload(
         "cached": cached,
         "status": status,
         # Saved order includes symbols whose quotes are unavailable; status only has priced rows.
-        "watchlist_symbols": tracker.store.watchlist(),
+        "watchlist_symbols": watchlist,
         # Each with the revision an edit, archive or unarchive sends back (`accounts edit --revision`).
         "accounts": [
             # `registered`: tax-sheltered, so an in-kind transfer across that line needs a market price.
-            {**asdict(a), "registered": a.type.registered, "revision": a.revision(generation)}
-            for a in tracker.store.accounts()
+            {
+                **asdict(a),
+                "registered": a.type.registered,
+                "revision": a.revision(generation),
+                "closed_currencies": closed.get(a.saved_id, {}),
+                **figures.get(a.saved_id, NO_HOLDINGS),
+            }
+            for a in amap.values()
+            if not a.archived
         ],
         "archived_accounts": archived_accounts(amap, generation),
         "positions": [
@@ -131,15 +207,24 @@ def _payload(
                 "symbol": p.symbol,
                 "name": p.name,
                 "asset_class": p.asset_class.label,
+                "kind": p.kind.value,
                 "quantity": p.quantity,
+                "average_cost": per_unit(p.avg_cost),  # per unit, in `currency`
                 "price": p.price,
                 "currency": p.currency,
-                "value": p.value_base,
-                "book": p.book_base,
-                "gain": p.gain_base,
-                "gain_pct": p.gain_pct,
+                # An alert compares the unconverted quote, even when the position is in another currency.
+                "listing": {"price": p.quote.price, "currency": p.quote.currency}
+                if p.kind is AssetKind.MARKET and p.quote and p.quote.currency
+                else None,
+                "value": money(p.value_base),
+                "book": money(p.book_base),
+                "gain": money(p.gain_base),
+                "gain_pct": percent(p.gain_pct),
+                "day_change": money(p.day_change_base),
                 "day_change_pct": p.day_change_pct,
                 "weight": p.weight,
+                "first_date": p.first_date,  # in this account
+                "held_since": p.held_since,  # in any: moving it between accounts doesn't start it over
                 "stale": p.stale,
                 # Who supplied the price ("" for manual and fixed-income assets) and how old it is.
                 "quote_source": p.quote.source if p.quote else "",
@@ -147,31 +232,36 @@ def _payload(
             }
             for p in view.positions
         ],
-        "activity": [row for row in reversed(rows) if row["account_id"] not in archived],
+        "securities": securities(tracker.store, ledger, view, by_symbol, today),
+        "income_other": income_other(elsewhere, view.fx),
+        "cash": cash_rows(view),
+        "flows": flow_rows(ledger, view.fx),
+        "late_flows": late_rows(ledger, view.fx, saved),
+        "attention": attention(tracker.store, view, room, drifts, valued, today),
+        "activity": [] if unchanged else _activity_rows(ledger, archived, generation),
+        "activity_unchanged": unchanged,
         "allocation": [asdict(b) for b in view.by_class],
         # Asset-class targets (`allocation --target`) and how far the portfolio is from each, as
         # `marketpulse allocation` shows them. Suggestions only: MarketPulse never trades.
         "targets": [{"bucket": k, "weight": w} for k, w in targets.items()],
-        "rebalance": [{**asdict(r), "drift": r.drift} for r in rebalance(view.by_class, targets, view.net_worth)]
-        if targets
-        else [],
+        "rebalance": [{**asdict(r), "drift": r.drift} for r in drifts],
         "assets": [asset_row(a, valued) for a in tracker.store.assets().values()],
         # Listings linked into one ACB pool (`marketpulse tax link`), as `tax links --json` lists
         # them. Tax reads a linked listing's settings, such as its T1135 one, from its pool.
         "identical_property": [{"symbol": s, "pool": p} for s, p in sorted(tracker.store.identical_property().items())],
         "income_months": [{"date": d, "value": v} for d, v in income_by_month(state, view.fx.convert)],
-        "room": [asdict(r) for r, _ in tracker.room(fx_budget=ROOM_FX_BUDGET_SECONDS, state=state)],
-        "alerts": [{**asdict(a), "description": a.describe()} for a in tracker.store.alerts()],
+        "room": [asdict(r) for r in room],
+        "alerts": alert_rows(tracker, view, watchlist),
         "automation": report,
         # The newest recorded cycles (this one included) and totals over every kept run.
         "automation_history": automation_history(tracker.store),
         # Yahoo, then the fallback provider when one is set up, with each one's latest attempt.
         "providers": [asdict(st) for st in tracker.market.provider_status()],
         # Which engine answered: the app shows it, and release builds check it matches the tag.
-        "backend": {"version": __version__, "python": platform.python_version()},
+        "backend": {"version": __version__, "python": sys.version.split()[0]},
         "storage": storage_info(tracker.store),
         "settings": settings_info(tracker),
-        "ledger_revision": _ledger_revision(tracker, generation, [row["revision"] for row in rows]),
+        "ledger_revision": revision,
         # English text, as before; `warning_items` has the same warnings with codes for the app.
         "warnings": [w["text"] for w in warnings],
         "warning_items": warnings,
@@ -197,7 +287,13 @@ def warning_items(issues: list[LedgerIssue], view: PortfolioView) -> list[dict]:
 
 def issue_row(issue: LedgerIssue) -> dict:
     """A tax report issue: English `message`, and `code` and `args` for the app's translation."""
-    return {"date": issue.date, "message": issue.message, "code": issue.code, "args": issue.args}
+    return {
+        "transaction_id": issue.txn_id,
+        "date": issue.date,
+        "message": issue.message,
+        "code": issue.code,
+        "args": issue.args,
+    }
 
 
 def asset_row(a: Asset, valued: dict[str, str]) -> dict:
@@ -215,16 +311,16 @@ def ledger_revision(tracker: Tracker, generation: str = "") -> str:
     """Changes whenever anything a tax report reads does, archived accounts and their entries
     included (the snapshot leaves those out): the app reloads its Tax workspace only then.
     That includes the day: room rolls over on January 1, and superficial-loss windows close."""
-    return _ledger_revision(tracker, generation, [t.revision(generation) for t in tracker.store.transactions()])
+    return _ledger_revision(tracker, generation, tracker.read_ledger())
 
 
-def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: list[str]) -> str:
-    """Use the same transaction revisions as Activity when assembling a snapshot."""
+def _ledger_revision(tracker: Tracker, generation: str, ledger: LedgerRead) -> str:
     store = tracker.store
     parts = [
         date.today().isoformat(),
-        *transaction_revisions,
-        *(a.revision(generation) for a in store.accounts(include_archived=True)),
+        generation,
+        ledger.digest,
+        *(a.revision(generation) for a in ledger.accounts.values()),
         json.dumps(sorted(store.rooms().items())),
         tracker.base,
         repr(tracker.config.capital_gains_inclusion),
@@ -243,8 +339,8 @@ def _ledger_revision(tracker: Tracker, generation: str, transaction_revisions: l
     if priced_otherwise := sorted(a.symbol for a in store.assets().values() if a.kind is not AssetKind.MARKET):
         parts.append(json.dumps(priced_otherwise))
     # Linked symbols share an ACB pool, so linking or unlinking changes the tax figures.
-    if links := store.identical_property():
-        parts.append(json.dumps(sorted(links.items())))
+    if ledger.identical:
+        parts.append(json.dumps(sorted(ledger.identical.items())))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
@@ -658,6 +754,45 @@ def archived_warning(name: str) -> str:
     )
 
 
+def _activity_rows(ledger: LedgerRead, archived: set[int], generation: str) -> list[dict]:
+    """When correcting a first purchase, compare it with the next acquisition, never with itself.
+
+    A transfer brings its source's book currency, even from an archived account. Only the currency
+    reaches the receiving account's purchase row. Display order stays newest first by date and id.
+    """
+    first: dict[tuple[int, str], int | None] = {}
+    following: dict[int, str] = {}
+    skipped = {i.txn_id for i in ledger.state.issues if i.code == "transfer_nothing_held"}
+    for t in sorted(ledger.transactions, key=sort_key):
+        transfer = t.type is TxnType.TRANSFER
+        if not transfer and t.type not in (TxnType.BUY, TxnType.DRIP):
+            continue
+        account = t.target_account_id if transfer else t.account_id
+        if account is None or account in archived or t.id in skipped:
+            continue
+        key = (account, t.symbol)
+        if key not in first:
+            first[key] = None if transfer else t.saved_id
+            if not transfer:
+                following[t.saved_id] = ""  # no other purchase to compare with yet
+        elif (purchase := first[key]) is not None and not following[purchase]:
+            following[purchase] = (
+                ledger.state.holdings[t.account_id, t.symbol].currency
+                if transfer
+                else transaction_currency(t, ledger.accounts)
+            )
+
+    rows = [
+        activity_row(t, ledger.accounts, generation)
+        for t in reversed(ledger.transactions)
+        if t.account_id not in archived
+    ]
+    for row in rows:
+        if row["id"] in following:
+            row["next_book_currency"] = following[row["id"]]
+    return rows
+
+
 def activity_row(t: Transaction, accounts: dict[int, Account], generation: str = "") -> dict:
     """A ledger entry for the app; `value` is unsigned and `direction` gives its sign."""
     target = accounts.get(t.target_account_id) if t.target_account_id is not None else None
@@ -666,7 +801,8 @@ def activity_row(t: Transaction, accounts: dict[int, Account], generation: str =
         **values,
         "value": t.gross_value,
         "direction": t.cash_direction,
-        "target_account": target.name if target else "",
+        # Empty for an archived account too: nothing names one but Settings.
+        "target_account": target.name if target and not target.archived else "",
         # Sent back with an edit or delete (`txn edit --revision`), which is refused if the entry changed.
         "revision": record_revision(values, generation),
     }
@@ -679,21 +815,24 @@ class DemoMarket(MarketData):
 
     def quotes(self, symbols, *, use_cache=True):
         data = {
-            "XEQT.TO": (34.82, 34.58, "CAD", "iShares Core Equity ETF Portfolio", "ETF"),
-            "VFV.TO": (143.26, 142.20, "CAD", "Vanguard S&P 500 Index ETF", "ETF"),
-            "AAPL": (228.40, 226.80, "USD", "Apple Inc.", "EQUITY"),
-            "MSFT": (428.75, 425.60, "USD", "Microsoft Corporation", "EQUITY"),
-            "NVDA": (138.20, 140.10, "USD", "NVIDIA Corporation", "EQUITY"),
-            "USDCAD=X": (1.36, 1.36, "CAD", "USD/CAD", "CURRENCY"),
+            # price, previous close, 52-week low and high
+            "XEQT.TO": (34.82, 34.58, 28.15, 35.02, "CAD", "iShares Core Equity ETF Portfolio", "ETF"),
+            "VFV.TO": (143.26, 142.20, 117.40, 145.10, "CAD", "Vanguard S&P 500 Index ETF", "ETF"),
+            "AAPL": (228.40, 226.80, 169.20, 237.50, "USD", "Apple Inc.", "EQUITY"),
+            "MSFT": (428.75, 425.60, 366.50, 468.35, "USD", "Microsoft Corporation", "EQUITY"),
+            "NVDA": (138.20, 140.10, 98.60, 152.90, "USD", "NVIDIA Corporation", "EQUITY"),
+            "USDCAD=X": (1.36, 1.36, None, None, "CAD", "USD/CAD", "CURRENCY"),
         }
         out = {}
         for sym in symbols:
             if sym in data:
-                price, prev, ccy, name, kind = data[sym]
+                price, prev, low, high, ccy, name, kind = data[sym]
                 out[sym] = Quote(
                     symbol=sym,
                     price=price,
                     prev_close=prev,
+                    week52_low=low,
+                    week52_high=high,
                     currency=ccy,
                     name=name,
                     instrument_type=kind,
@@ -703,20 +842,40 @@ class DemoMarket(MarketData):
         return out, {s: "No demo quote" for s in symbols if s not in out}
 
     def daily_closes(self, symbol: str, start: str, *, timeout: float | None = None) -> tuple[dict[str, float], str]:
-        """A fictional, gently rising USD/CAD rate, so the demo's tax report has trade-date FX."""
-        if symbol != "USDCAD=X":
+        """Fictional closes since `start`, the same on every run: for USD/CAD a gently rising rate, so the
+        demo's tax report has trade-date FX, and for the demo's holdings a walk that passes through the
+        prices they were traded at and ends on the quotes above."""
+        import random
+
+        first, today = date.fromisoformat(start), date.today()
+        days = max((today - first).days, 1)
+        if symbol == "USDCAD=X":
+            return {
+                (first + timedelta(days=i)).isoformat(): round(1.34 + 0.03 * i / days, 4) for i in range(days + 1)
+            }, "CAD"
+        quote = self.quotes([symbol])[0].get(symbol)
+        if quote is None:
             raise MarketError(f"No demo history for {symbol}")
-        first = date.fromisoformat(start)
-        days = max((date.today() - first).days, 1)
-        return {
-            (first + timedelta(days=i)).isoformat(): round(1.34 + 0.03 * i / days, 4) for i in range(days + 1)
-        }, "CAD"
+        trades = self.store.transactions(symbol=symbol) if self.store else []
+        traded = {(date.fromisoformat(t.date) - first).days: t.price for t in trades if t.price}
+        pins = {0: quote.prev_close, **traded, days - 1: quote.prev_close, days: quote.price}
+        walk = random.Random(symbol)
+        closes = {}
+        for (a, begins), (b, ends) in pairwise(sorted(pins.items())):
+            steps = list(accumulate(walk.gauss(0, 0.009) for _ in range(b - a)))
+            for i, wandered in enumerate([0.0, *steps]):
+                along = i / (b - a)
+                close = begins * (ends / begins) ** along * math.exp(wandered - along * steps[-1])
+                closes[(first + timedelta(days=a + i)).isoformat()] = round(close, 4)
+        return closes, quote.currency
 
 
 @contextmanager
 def demo_tracker() -> Iterator[Tracker]:
     """A fictional portfolio in a temporary folder. Never opens the user's ledger, fetches
     quotes, or sends notifications; the folder is deleted afterwards."""
+    from tempfile import TemporaryDirectory
+
     with TemporaryDirectory(prefix="marketpulse-demo-") as tmp:
         store = Store(Path(tmp) / "demo.db")
         try:
@@ -777,7 +936,6 @@ def demo_tracker() -> Iterator[Tracker]:
                     )
                 )
             # A GIC valued by accrual, and targets for the Allocation workspace.
-            gic_start = date.today() - timedelta(days=200)
             store.upsert_asset(
                 Asset(
                     symbol="GIC-DEMO",
@@ -786,15 +944,15 @@ def demo_tracker() -> Iterator[Tracker]:
                     asset_class=AssetClass.FIXED_INCOME,
                     currency="CAD",
                     rate=4.1,
-                    start_date=gic_start.isoformat(),
-                    maturity_date=(gic_start + timedelta(days=730)).isoformat(),
+                    start_date=start,
+                    maturity_date=(date.fromisoformat(start) + timedelta(days=730)).isoformat(),
                 )
             )
             store.add_transaction(
                 Transaction(
                     account_id=rrsp.saved_id,
                     type=TxnType.BUY,
-                    date=gic_start.isoformat(),
+                    date=start,
                     symbol="GIC-DEMO",
                     quantity=1,
                     price=8000,
@@ -812,20 +970,7 @@ def demo_tracker() -> Iterator[Tracker]:
 def demo_snapshot() -> dict:
     """Never open the user's ledger, fetch quotes, or send notifications."""
     with demo_tracker() as tracker:
-        store = tracker.store
-        view = tracker.valuation(record=False)
-        for i in range(180):
-            value = view.net_worth * (0.82 + 0.18 * i / 180 + 0.011 * math.sin(i / 9))
-            store.upsert_snapshot(
-                Snapshot(
-                    (date.today() - timedelta(days=180 - i)).isoformat(),
-                    value,
-                    view.invested,
-                    view.invested,
-                    "CAD",
-                    {"fictional": True},
-                )
-            )
+        tracker.backfill()
         # Same serializer, with notifications suppressed by having no demo alerts.
         payload = snapshot(tracker)
         payload["demo"] = True
@@ -843,3 +988,21 @@ def demo_tax() -> dict:
     """The demo portfolio's tax report, from the same fictional ledger as `demo_snapshot`."""
     with demo_tracker() as tracker:
         return {**tax_report(tracker), "demo": True}
+
+
+def demo_performance() -> dict:
+    """The demo portfolio's returns; the same fictional ledger and history as `demo_snapshot`."""
+    from .desktop_reports import performance_report
+
+    with demo_tracker() as tracker:
+        tracker.backfill()
+        tracker.valuation()  # today's value, as `demo_snapshot` records it
+        return performance_report(tracker, demo=True)
+
+
+def demo_invest(amount: float, *, from_cash: bool = False) -> dict:
+    """A plan for new money in the demo portfolio, against its own targets."""
+    from .desktop_reports import invest_report
+
+    with demo_tracker() as tracker:
+        return invest_report(tracker, amount, from_cash=from_cash, demo=True)

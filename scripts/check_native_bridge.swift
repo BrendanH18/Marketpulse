@@ -16,6 +16,9 @@ struct NativeBridgeCheck {
     precondition(payload.automation.errors.isEmpty && payload.automation.quoteErrors.isEmpty)
     precondition(payload.status.netWorth! > 0)
     precondition(payload.positions.allSatisfy { $0.value != nil })
+    // VFV.TO is held but isn't watched, so the alert sheet gets its listing from the position.
+    precondition(KnownSymbol("VFV.TO", in: payload)?.listing == ListingQuote(price: 143.26, currency: "CAD"))
+    precondition(KnownSymbol("GIC-DEMO", in: payload)?.listing == nil)
     precondition(payload.backend?.version.isEmpty == false && payload.backend?.python.isEmpty == false)
     precondition(payload.ledgerRevision?.count == 16)  // the Tax workspace reloads when it changes
     // The demo's folder is temporary and never shown; a populated ledger never offers the welcome.
@@ -77,7 +80,7 @@ struct NativeBridgeCheck {
       from: Data(
         #"[{"id":2,"ran_at":"2026-03-01T04:00:00","failed":true,"trigger":"runner","backup_taken":"marketpulse-20260301-040000-daily.db","fired":["AAPL ≥ 150.00","MSFT ≥ 390.00"],"errors":["Backup failed: fictional disk full"],"quote_error_count":1,"stale_count":0},{"id":1,"ran_at":"2026-03-01T03:00:00","failed":false,"fired":[],"errors":[],"quote_error_count":0},{"id":0,"ran_at":"2026-03-01T02:00:00","failed":true,"fired":[],"errors":["Fictional error"],"quote_error_count":0}]"#
           .utf8))
-    precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 quote unavailable")
+    precondition(runs[0].detail == "Automation runner · Backup taken · 2 alerts triggered · 1 price unavailable")
     precondition(runs[0].outcomeLabel == "Failed" && runs[0].errors == ["Backup failed: fictional disk full"])
     precondition(runs[1].trigger == nil && runs[1].triggerLabel == nil && runs[1].staleCount == nil)
     precondition(runs[1].detail == "Prices refreshed" && runs[1].outcomeLabel == "Succeeded")
@@ -94,6 +97,7 @@ struct NativeBridgeCheck {
         #"{"id":"1:FAKE","account_id":1,"account":"TFSA","symbol":"FAKE","name":"Fictional Co","asset_class":"equity","quantity":1,"price":10,"currency":"CAD","value":10,"book":9,"gain":1,"gain_pct":11.1,"day_change_pct":null,"weight":100,"stale":true,"quote_source":"fictional","quote_age_seconds":5400.0}"#
           .utf8))
     precondition(position.quoteSource == "fictional" && position.quoteAgeSeconds == 5400)
+    precondition(position.listing == nil)
     // Before quote_source, the asset definitions distinguished public quotes from accrued prices.
     var legacyJSON = try JSONSerialization.jsonObject(with: data) as! [String: Any]
     legacyJSON["positions"] = (legacyJSON["positions"] as! [[String: Any]]).map { fields in
@@ -291,10 +295,10 @@ struct NativeBridgeCheck {
       from: Data(#"{"exported":1,"issues":[{"date":"2024-07-02","message":"No price"}]}"#.utf8))
     precondition(
       withIssue.message(year: 2024, file: "g.csv")
-        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it: 2024-07-02 No price")
+        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it: \(shownDay("2024-07-02")) No price")
     precondition(
       withIssue.message(year: 2024, file: "g.csv", privacy: true)
-        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of this file. Details are hidden in privacy mode."
+        == "Saved 1 sale from 2024 to g.csv. 1 issue may leave sales out of it. Details are hidden in privacy mode."
     )
 
     let transactions = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
@@ -312,7 +316,7 @@ struct NativeBridgeCheck {
       let converts = ["BUY", "SELL", "DRIP", "DEPOSIT", "WITHDRAWAL", "ROC", "ACB_INCREASE", "TRANSFER"]
       let expectedFxRate: Double? = converts.contains(row.transaction.type) ? 1.35 : nil
       precondition(row.transaction.fxRate == expectedFxRate, "FX rate differs for \(row.transaction.type)")
-      precondition(row.transaction.fxRateLabel == expectedFxRate.map { _ in "1.35 CAD per USD" })
+      precondition(row.transaction.fxRateLabel == expectedFxRate.map { _ in "1.3500 CAD per USD" })
     }
     precondition(payload.activity.contains { $0.type == "BUY" && $0.signedValue < 0 })
     precondition(payload.activity.contains { $0.type == "DIVIDEND" && $0.signedValue > 0 })
@@ -356,6 +360,8 @@ struct NativeBridgeCheck {
     precondition(NumberInput.cli("12,5", locale: french) == "12.5")
     precondition(NumberInput.hint("12.50", locale: english) == nil)
     precondition(NumberInput.hint("1.000", locale: german)?.hasPrefix("Reads as") == true)
+    precondition(NumberInput.hint("1234,50", locale: german) == nil)
+    precondition(NumberInput.hint("1,000", locale: german)?.hasPrefix("Reads as") == true)
     precondition(NumberInput.hint("12,5", locale: english)?.hasPrefix("Enter a number") == true)
     // The edit form prefills stored numbers; they must read back unchanged, with no hint.
     for locale in [french, german, english] {
@@ -461,7 +467,8 @@ struct NativeBridgeCheck {
     // The rate recorded for USD can't follow the entry to EUR (fx_rate_currency_changed).
     edited.currency = "EUR"
     let changed = EngineMessage.fxRateCurrencyChanged(from: "USD", to: "EUR")
-    precondition(edited.validationMessage(locale: us) == changed && changed.hasPrefix("This entry has an FX rate"))
+    precondition(
+      edited.problems(locale: us)[.fxRate] == changed && changed.hasPrefix("This entry has an exchange rate"))
     edited.fxRate = "1.47"
     precondition(edited.isValid(locale: us))
     var unrated = TransactionEntry(
@@ -500,7 +507,7 @@ struct NativeBridgeCheck {
     // Assets and allocation: the demo's GIC and targets, and the forms' commands.
     let gic = payload.assets?.first { $0.symbol == "GIC-DEMO" }
     precondition(payload.assets?.count == 1 && gic?.fixedIncome == true && gic?.assetClass == "fixed_income")
-    precondition(gic?.valuedOn == nil && gic?.summary?.hasPrefix("4.1% annual · matures ") == true)
+    precondition(gic?.valuedOn == nil && gic?.shownRate == "4.1%" && gic?.compounding == "annual")
     precondition(payload.positions.contains { $0.symbol == "GIC-DEMO" && ($0.value ?? 0) > 8000 })
     precondition(payload.targets?.map(\.bucket) == ["equity", "etf", "fixed_income"])
     let rebalance = payload.rebalance ?? []
@@ -511,7 +518,7 @@ struct NativeBridgeCheck {
       from: Data(
         #"{"symbol":"COTTAGE","kind":"manual","name":"Cottage","asset_class":"real_estate","asset_class_label":"Real Estate","currency":"CAD","rate":0,"compounding":"annual","start_date":"","maturity_date":"","valued_on":"2024-06-01"}"#
           .utf8))
-    precondition(manual.manual && manual.summary == "Valued by you · 2024-06-01")
+    precondition(manual.manual && manual.valuedOn == "2024-06-01")
     let classes = try JSONDecoder().decode(
       [[String]].self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[13])))
     precondition(AssetClassOption.all.map { [$0.key, $0.label] } == classes, "Asset classes differ from Python's")
@@ -552,6 +559,7 @@ struct NativeBridgeCheck {
     precondition(payload.warningItems?.isEmpty == true)
     let olderEngine = try decoder.decode(
       TaxIssue.self, from: Data(#"{"date":"2025-01-02","message":"Something new"}"#.utf8))
+    precondition(olderEngine.transactionId == nil)
     precondition(olderEngine.code == nil && olderEngine.localizedMessage == "Something new")
     let unknownCode = try decoder.decode(
       DesktopWarning.self, from: Data(#"{"code":"from_the_future","args":{"x":1},"text":"Later"}"#.utf8))
@@ -569,6 +577,12 @@ struct NativeBridgeCheck {
     // Editing a transfer keeps its destination, which the engine's row gives (`target_account_id`).
     let codedCash = coded.accounts.first { $0.name == "Fictional Cash" }?.id
     let codedTfsa = coded.accounts.first { $0.name == "Fictional TFSA" }?.id
+    for snapshot in [coded, saved] {
+      let closed = snapshot.accounts.first { $0.id == codedCash }?.closedCurrencies
+      precondition(closed == ["XEQT.TO": "CAD", "VCN.TO": "CAD"])
+      precondition(snapshot.accounts.first { $0.id == codedTfsa }?.closedCurrencies == ["AAPL": "CAD"])
+      precondition(snapshot.activity.first { $0.type == "BUY" && $0.symbol == "AAPL" }?.nextBookCurrency == "")
+    }
     let codedTransfers = coded.activity.filter { $0.type == "TRANSFER" }
     precondition(codedCash != nil && codedTfsa != nil && codedTransfers.count == 3)
     precondition(
@@ -580,9 +594,14 @@ struct NativeBridgeCheck {
       "archived_account_value",
     ]
     precondition(Set(items.map(\.code)) == expectedCodes, "Warning codes: \(items.map(\.code))")
+    // The engine's text as the app words it: its days as everywhere else, and "exchange rate" for "FX rate".
+    func shown(_ text: String) -> String {
+      text.replacing(#/\d{4}-\d{2}-\d{2}/#) { shownDay(String($0.output), locale: enUS) }
+        .replacing(#/^FX rate/#, with: "Exchange rate").replacing("n FX rate", with: "n exchange rate")
+    }
     let worded = coded.localizedWarnings(locale: enUS)
-    for (got, want) in zip(worded, coded.warnings) { precondition(got == want, "\(got) != \(want)") }
-    precondition(worded.contains("2025-01-03: Sell of 2,000.0000 XEQT.TO exceeds 1,234.5000 held"))
+    for (got, want) in zip(worded, coded.warnings.map(shown)) { precondition(got == want, "\(got) != \(want)") }
+    precondition(worded.contains("Jan 3, 2025: Sell of 2,000.0000 XEQT.TO exceeds 1,234.5000 held"))
     precondition(
       coded.localizedWarnings(locale: Locale(identifier: "fr_CA")).contains {
         $0.contains("2\u{202F}000,0000") || $0.contains("2\u{A0}000,0000")
@@ -593,12 +612,16 @@ struct NativeBridgeCheck {
       Set(codedTax.issues.compactMap(\.code)) == [
         "transfer_to_registered_unpriced", "transfer_from_registered_unpriced",
       ])
+    for issue in codedTax.issues {
+      let source = codedTransfers.first { $0.id == issue.transactionId }
+      precondition(source != nil && source?.date == issue.date && source?.symbol == issue.args?["symbol"]?.text)
+    }
     precondition(codedTax.issues.allSatisfy { $0.localizedMessage(locale: enUS) == $0.message })
     precondition(codedTax.localizedNotes == codedTax.notes)
     let withCodedIssue = TaxExportResult(exported: 1, issues: [codedTax.issues[0]])
     precondition(
       withCodedIssue.message(year: 2025, file: "g.csv", locale: enUS)
-        == "Saved 1 sale from 2025 to g.csv. 1 issue may leave sales out of it: \(codedTax.issues[0].date) \(codedTax.issues[0].message)"
+        == "Saved 1 sale from 2025 to g.csv. 1 issue may leave sales out of it: \(shownDay(codedTax.issues[0].date, locale: enUS)) \(codedTax.issues[0].message)"
     )
     let badRows = try decoder.decode(
       ImportPreview.self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[16])))
@@ -612,9 +635,8 @@ struct NativeBridgeCheck {
       rowIssues.allSatisfy { $0.code?.isEmpty == false },
       "Uncoded: \(rowIssues.filter { $0.code?.isEmpty != false }.map(\.reason))")
     for issue in rowIssues + issues {
-      precondition(
-        issue.localizedReason(locale: enUS) == issue.reason, "\(issue.localizedReason(locale: enUS)) != \(issue.reason)"
-      )
+      let (got, want) = (issue.localizedReason(locale: enUS), shown(issue.reason))
+      precondition(got == want, "\(got) != \(want)")
     }
     precondition(issues.contains { $0.code == "not_imported" } && issues.contains { $0.code == "negative_amount" })
     precondition(broker.localizedProfileLabel == "Questrade" && ImportProfile.all.map(\.label).last == "Generic CSV")
@@ -623,11 +645,11 @@ struct NativeBridgeCheck {
     precondition(BackupInfo.reasonLabels == labels, "Backup reason labels differ from desktop.BACKUP_REASON_LABELS")
     let alerts = try decoder.decode(
       [DesktopAlert].self, from: try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[18])))
-    precondition(alerts.count == 4)
-    for alert in alerts {
-      precondition(
-        alert.localizedDescription(locale: enUS) == alert.description, alert.localizedDescription(locale: enUS))
-    }
+    precondition(
+      alerts.map(\.words) == [
+        "XEQT.TO at or above 1,234.50", "XEQT.TO at or below 30.00",
+        "AAPL up 2.5% or more in a day", "AAPL down 5% or more in a day",
+      ])
     precondition(AssetClassOption.all.map(\.localizedLabel) == AssetClassOption.all.map(\.label))
     precondition(TransactionEntry.title("BUY") == "Buy" && TransactionEntry.title("ROC") == "Return of capital")
     precondition(DesktopAccount.typeLabel("NONREG") == "Non-registered" && DesktopAccount.typeLabel("TFSA") == "TFSA")
@@ -646,9 +668,16 @@ struct NativeBridgeCheck {
       from: Data(
         #"{"version":1,"checked_at":"2026-03-01T04:00:00","backup_dir":"/tmp/backups","ok":true,"backups":[]}"#.utf8))
     precondition(noBackups.ok && noBackups.summary == "There are no backups to verify yet.")
+    try checkModels(demo: data, full: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[24])))
+    // The entries left out for an app that holds them, and the reports loaded on demand.
+    try checkUnchanged(
+      saved: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[23])),
+      unchanged: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[25])))
+    try checkPerformance(Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[26])))
+    try checkPlan(Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[27])))
 
     print(
-      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs"
+      "Native bridge checks passed: real Python demo, storage and backups, restore preview, archived accounts, room, tax report and year-end plan, settings, quote providers, activity values, import result, broker import preview and profiles, privacy formatting, number entry, editable numbers and dates, transaction save recovery, transaction form commands, assets, allocation targets and rebalancing, asset and targets form commands, engine messages by code, automation history, backup verification, excluded sales' missing inputs, which field redraws what, kept entries, activity search, performance and investment reports, attention, derived figures, typed entries, the value line, command palette"
     )
   }
 }

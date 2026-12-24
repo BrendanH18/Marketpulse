@@ -184,6 +184,10 @@ def _show_targets(app: App, as_json: bool) -> None:
     "--threshold", type=float, callback=_percent, metavar="PCT", help="Only rebalancing rows drifting more than PCT."
 )
 @click.option("--exit-code", is_flag=True, help="Exit 1 when any class drifts more than --threshold.")
+@click.option(
+    "--invest", type=float, metavar="AMOUNT", help="Show how to divide AMOUNT of new money to get nearest your targets."
+)
+@click.option("--from-cash", is_flag=True, help="With --invest: the money is cash you already hold.")
 @pass_app
 def allocation(
     app: App,
@@ -209,6 +213,8 @@ def allocation(
     drift_only: bool,
     threshold: float | None,
     exit_code: bool,
+    invest: float | None,
+    from_cash: bool,
 ) -> None:
     """Allocation breakdown and rebalancing against asset-class targets."""
     from ..analytics import rebalance
@@ -254,6 +260,12 @@ def allocation(
         raise click.UsageError(f"--sort {sort_by} requires --drift-only.")
     if exit_code and threshold is None:
         raise click.UsageError("--exit-code needs --threshold PCT.")
+    if from_cash and invest is None:
+        raise click.UsageError("--from-cash needs --invest AMOUNT.")
+    if invest is not None and (
+        by != "class" or changing or quiet or show_targets or as_jsonl or as_csv or count_only or view_options
+    ):
+        raise click.UsageError("--invest only combines with --from-cash and --json.")
     if (min_weight is not None or max_weight is not None) and drift_only:
         raise click.UsageError("--min-weight and --max-weight filter the breakdown; use --threshold with --drift-only.")
     if min_weight is not None and max_weight is not None and min_weight > max_weight:
@@ -298,6 +310,17 @@ def allocation(
         view = app.tracker.valuation()
     breakdown = {"class": view.by_class, "account": view.by_account, "currency": view.by_currency}[by]
     current_targets = store.targets()
+    plan = None
+    if invest is not None:
+        from ..desktop_reports import invest_payload
+
+        try:
+            plan = invest_payload(view, current_targets, invest, from_cash=from_cash, privacy=app.privacy)
+        except ValueError as e:
+            fail(str(e))
+        if not as_json:
+            app.console.print(render.invest_table(plan, privacy=app.privacy))
+            return
     needle = search.strip().casefold() if search else ""
     excluded_set = {item.strip().casefold() for item in excludes}
 
@@ -362,6 +385,7 @@ def allocation(
                 "total": view.net_worth,
                 "rows": [{f: getattr(b, f) for f in BREAKDOWN_FIELDS} for b in rows],
                 "rebalance": rebalance_rows,
+                **({"invest": plan} if plan else {}),
             }
         )
         click.echo(json.dumps(payload, ensure_ascii=False))

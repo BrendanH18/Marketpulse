@@ -64,10 +64,12 @@ private struct TransactionSaveStatus: Decodable {
 
 /// The transaction form's fields as typed, and the CLI command they become.
 struct TransactionEntry {
-  /// Every type the form records.
+  /// Every type the form records. The first four are the ones people record most, so the form shows them and
+  /// keeps the others in a menu.
   static let types = [
-    "BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
+    "BUY", "SELL", "DIVIDEND", "DEPOSIT", "WITHDRAWAL", "INTEREST", "FEE", "DRIP", "TRANSFER", "SPLIT", "ROC",
   ]
+  static let usualTypes = Array(types.prefix(4))
   /// The ones it can also edit; the others can be deleted and recorded again. Of a transfer, only
   /// its market price, the price's currency and the FX rate (`editArguments`).
   static let editableTypes = ["BUY", "SELL", "DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "FEE", "TRANSFER"]
@@ -89,9 +91,23 @@ struct TransactionEntry {
     case "SPLIT": return String(localized: "Split")
     case "ROC": return String(localized: "ROC")
     case "VALUATION": return String(localized: "Valuation")
-    case "ACB_INCREASE": return String(localized: "Cost base increase")
+    case "ACB_INCREASE": return String(localized: "ACB increase")
     default: return type.capitalized
     }
+  }
+  /// For a table with room for it: `label` without its abbreviations.
+  static func words(_ type: String) -> String {
+    switch type {
+    case "DRIP": return String(localized: "Reinvested dividend")
+    case "ROC": return String(localized: "Return of capital")
+    case "ACB_INCREASE": return String(localized: "Cost base increase")
+    default: return label(type)
+    }
+  }
+  /// `words`, unless they're too long for a column, as some are in French.
+  static func column(_ type: String) -> String {
+    let words = words(type)
+    return words.count > 20 ? label(type) : words
   }
   /// For the form's type picker.
   static func title(_ type: String) -> String {
@@ -99,8 +115,7 @@ struct TransactionEntry {
     case "DRIP": return String(localized: "Reinvested dividend (DRIP)")
     case "TRANSFER": return String(localized: "Transfer in kind")
     case "SPLIT": return String(localized: "Stock split")
-    case "ROC": return String(localized: "Return of capital")
-    default: return label(type)
+    default: return words(type)
     }
   }
 
@@ -151,39 +166,42 @@ struct TransactionEntry {
     return new / old
   }
 
-  func isValid(locale: Locale = .current) -> Bool {
-    validationMessage(locale: locale) == nil
-  }
+  /// A part of the form, in the order they're filled in.
+  enum Field: CaseIterable { case account, target, symbol, quantity, price, fees, ratio, amount, currency, fxRate }
 
-  func validationMessage(locale: Locale = .current) -> String? {
+  func isValid(locale: Locale = .current) -> Bool { problems(locale: locale).isEmpty }
+
+  /// What has to change before the entry can be saved, by the field it's about.
+  func problems(locale: Locale = .current) -> [Field: String] {
     func positive(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? 0) > 0 }
     func nonnegative(_ value: String) -> Bool { (NumberInput.parse(value, locale: locale) ?? -1) >= 0 }
-    if account.isEmpty { return String(localized: "Choose an account for this transaction.") }
+    var problems: [Field: String] = [:]
+    if account.isEmpty { problems[.account] = String(localized: "Choose an account for this transaction.") }
     if type == "TRANSFER" && (target.isEmpty || target == account) {
-      return String(localized: "Choose a different account to receive the shares.")
+      problems[.target] = String(localized: "Choose a different account to receive the shares.")
     }
-    if needsSymbol && symbolCode.isEmpty { return String(localized: "Enter the asset symbol.") }
+    if needsSymbol && symbolCode.isEmpty { problems[.symbol] = String(localized: "Enter the asset symbol.") }
     if usesCurrency && !currencyCode.isEmpty && !CurrencyInput.isValid(currencyCode) {
-      return String(localized: "Enter a three-letter currency code or leave it blank.")
+      problems[.currency] = String(localized: "Enter a three-letter currency code or leave it blank.")
     }
-    if let message = fxRateMessage(locale: locale) { return message }
+    problems[.fxRate] = fxRateMessage(locale: locale)
     switch type {
     case "BUY", "SELL", "DRIP", "TRANSFER":
-      if !positive(quantity) { return String(localized: "Enter a quantity greater than zero.") }
+      if !positive(quantity) { problems[.quantity] = String(localized: "Enter a quantity greater than zero.") }
       if type == "TRANSFER" && priceRequired {
-        if !positive(price) { return String(localized: "Enter a market price greater than zero.") }
+        if !positive(price) { problems[.price] = String(localized: "Enter a price greater than zero.") }
       } else if !(type == "TRANSFER" && price.trimmingCharacters(in: .whitespaces).isEmpty) && !nonnegative(price) {
-        return String(localized: "Enter a price of zero or more.")
+        problems[.price] = String(localized: "Enter a price of zero or more.")
       }
-      if trade && !nonnegative(fees) { return String(localized: "Enter fees of zero or more.") }
+      if trade && !nonnegative(fees) { problems[.fees] = String(localized: "Enter fees of zero or more.") }
     case "SPLIT":
-      guard let ratio = ratio(locale: locale), ratio != 1 else {
-        return String(localized: "Enter two different, positive share counts.")
+      if (ratio(locale: locale) ?? 1) == 1 {
+        problems[.ratio] = String(localized: "Enter two different, positive share counts.")
       }
     default:
-      if !positive(amount) { return String(localized: "Enter an amount greater than zero.") }
+      if !positive(amount) { problems[.amount] = String(localized: "Enter an amount greater than zero.") }
     }
-    return nil
+    return problems
   }
 
   /// Why the FX rate can't be saved as typed, as the engine would refuse it, or nil.
@@ -193,7 +211,9 @@ struct TransactionEntry {
       return EngineMessage.fxRateNotPositive
     }
     // The rate is per unit of the entry's currency, so the form needs to know which one that is.
-    if currencyCode.isEmpty { return String(localized: "Enter the currency this FX rate converts, or clear the rate.") }
+    if currencyCode.isEmpty {
+      return String(localized: "Enter the currency this exchange rate converts, or clear the rate.")
+    }
     // `txn edit` would refuse a recorded rate carried to another currency (fx_rate_currency_changed),
     // in English: say so here, before saving.
     let original = CurrencyInput.normalize(recordedCurrency)
@@ -230,8 +250,10 @@ struct TransactionEntry {
         "DIVIDEND": "dividend", "INTEREST": "interest", "FEE": "fee",
       ][type]!
       let fees = trade ? ["--fees", number(self.fees)] : []
+      // The security that paid it, if any.
+      let payer = type == "INTEREST" && !symbolCode.isEmpty ? ["--symbol", symbolCode] : []
       let values = (needsSymbol ? [symbolCode] : []) + (trade ? [quantity, price] : [amount]).map(number)
-      return [command, "--account", account] + common + fees + currency + rate + ["--"] + values
+      return [command, "--account", account] + common + fees + payer + currency + rate + ["--"] + values
     }
   }
 
@@ -349,6 +371,8 @@ struct AssetClassOption: Identifiable, Equatable {
   let label: String
   /// `label` in the user's language.
   var localizedLabel: String { Loc.backend(label) }
+  /// In place of a target. Its own key: French agrees with what there's none of.
+  static var noTarget: String { String(localized: "None (target)", defaultValue: "None") }
   /// Python's `AssetClass`, in its order; scripts/check_native_bridge.py checks they match.
   static let all = [
     AssetClassOption(key: "equity", label: "Equity"),
@@ -362,6 +386,11 @@ struct AssetClassOption: Identifiable, Equatable {
     AssetClassOption(key: "alternative", label: "Alternative"),
     AssetClassOption(key: "other", label: "Other"),
   ]
+
+  /// A class in the user's language. `engine` is the English to translate for a key the app doesn't know.
+  static func localizedLabel(_ key: String, engine: String? = nil) -> String {
+    all.first { $0.key == key }?.localizedLabel ?? Loc.backend(engine ?? key)
+  }
 }
 
 /// The targets form: a percentage per asset class as typed, blank for none.
@@ -398,7 +427,7 @@ struct TargetsEntry {
 /// Versioned `marketpulse desktop snapshot`; separate from the stable status API.
 /// A listing that shares another's ACB pool (`marketpulse tax link`). Tax reads its settings,
 /// such as whether it's T1135 foreign property, from the pool symbol.
-struct IdenticalLink: Decodable, Equatable {
+struct IdenticalLink: Decodable, Hashable {
   let symbol: String
   let pool: String
   /// The symbol whose tax settings apply to `symbol`: its pool when it's linked, else itself.
@@ -420,7 +449,26 @@ struct DesktopPayload: Decodable {
   /// Only Settings › Data lists these, to unarchive them. Absent from older engines.
   let archivedAccounts: [ArchivedAccount]?
   let positions: [DesktopPosition]
-  let activity: [DesktopTransaction]
+  /// Every symbol recorded in an active account, held ones first. Absent from older engines, like the
+  /// five after it.
+  let securities: [DesktopSecurity]?
+  /// Income that belongs to no symbol in `securities`.
+  let incomeOther: [DesktopIncomeOther]?
+  /// Each cash balance, by account and currency.
+  let cash: [DesktopCash]?
+  /// What the user should look at, worst first.
+  let attention: [AttentionItem]?
+  /// Money put in and taken out, per day. nil too when it can't be trusted: a flow has no exchange
+  /// rate, or an account whose cash isn't tracked has deposits or withdrawals.
+  let flows: [LedgerFlow]?
+  /// Where the saved values and the ledger's dates differ (`MoneyMoved`). nil when that can't be told, and
+  /// from older engines.
+  let lateFlows: [LedgerFlow]?
+  /// Newest first. Entries the app already holds aren't decoded again (LedgerSnapshot.swift).
+  @KnownActivity var activity: [DesktopTransaction]
+  /// The engine left `activity` out, because the ledger is still at the `--known-revision` it was
+  /// given. Absent from engines older than that option.
+  let activityUnchanged: Bool?
   let allocation: [AllocationBucket]
   /// Asset-class targets, and how far the portfolio is from them (empty without targets).
   /// Absent from older engines.
@@ -450,7 +498,6 @@ struct DesktopPayload: Decodable {
   /// Absent from older engines.
   let ledgerRevision: String?
   let warnings: [String]
-
   /// `warnings` with a code for each, in the same order. Absent from older engines.
   let warningItems: [DesktopWarning]?
 
@@ -553,7 +600,7 @@ struct QuoteProvider: Decodable, Identifiable {
 }
 
 /// A fallback quote provider the engine can use once the user gives it an API key.
-struct QuoteProviderOption: Decodable, Identifiable, Equatable {
+struct QuoteProviderOption: Decodable, Identifiable, Hashable {
   var id: String { name }
   let name: String
   let label: String
@@ -569,46 +616,43 @@ struct QuoteProviderOption: Decodable, Identifiable, Equatable {
 /// Times the engine writes: local ISO times without a zone ("2026-11-05T14:02:11"), with or
 /// without fractional seconds, or full ISO 8601 with an offset.
 enum BridgeDate {
-  /// Making a formatter takes far longer than using one, and Automation reads the time of every
-  /// run and backup each time it redraws, so they're kept.
-  private static let lock = NSLock()
+  static func parse(_ raw: String) -> Date? {
+    let text = raw.trimmingCharacters(in: .whitespaces)
+    // The engine writes its own times without a zone, and Automation shows one per run and backup:
+    // reading the numbers takes a fraction of what a date formatter does.
+    if let date = local(text) { return date }
+    guard !text.isEmpty else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    return isoFormatters.lazy.compactMap { $0.date(from: text) }.first
+  }
+
+  /// For the times with a zone. Making a formatter takes far longer than using one.
   private static let isoFormatters: [ISO8601DateFormatter] = {
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions.insert(.withFractionalSeconds)
     return [ISO8601DateFormatter(), fractional]
   }()
-  /// For times without a zone, with the time zone they were made for.
-  private static var localFormatters: (zone: TimeZone, formatters: [DateFormatter])?
+  private static let lock = NSLock()
 
-  static func parse(_ raw: String) -> Date? {
-    let text = raw.trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty else { return nil }
-    lock.lock()
-    defer { lock.unlock() }
-    for formatter in isoFormatters {
-      if let date = formatter.date(from: text) { return date }
+  /// "2026-11-05T14:02:11", with or without a fraction of a second, or with a space for the T.
+  private static func local(_ text: String) -> Date? {
+    let characters = Array(text.utf8)
+    guard characters.count >= 19, characters[10] == UInt8(ascii: "T") || characters[10] == UInt8(ascii: " "),
+      characters[13] == UInt8(ascii: ":"), characters[16] == UInt8(ascii: ":"),
+      let hour = LedgerDate.number(characters[11..<13]), hour < 24,
+      let minute = LedgerDate.number(characters[14..<16]), minute < 60,
+      let second = LedgerDate.number(characters[17..<19]), second < 60,
+      var parts = LedgerDate.components(characters[..<10])
+    else { return nil }
+    if characters.count > 19 {
+      let fraction = characters[20...]
+      guard characters[19] == UInt8(ascii: "."), fraction.count <= 9, let digits = LedgerDate.number(fraction)
+      else { return nil }
+      parts.nanosecond = (fraction.count..<9).reduce(digits) { value, _ in value * 10 }
     }
-    for formatter in formatters(in: .current) {
-      if let date = formatter.date(from: text) { return date }
-    }
-    return nil
-  }
-
-  private static func formatters(in zone: TimeZone) -> [DateFormatter] {
-    if let saved = localFormatters, saved.zone == zone { return saved.formatters }
-    let formats = [
-      "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS", "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss",
-    ]
-    let made = formats.map { format -> DateFormatter in
-      let formatter = DateFormatter()
-      formatter.locale = Locale(identifier: "en_US_POSIX")
-      formatter.calendar = Calendar(identifier: .gregorian)
-      formatter.timeZone = zone
-      formatter.dateFormat = format
-      return formatter
-    }
-    localFormatters = (zone, made)
-    return made
+    (parts.hour, parts.minute, parts.second) = (hour, minute, second)
+    return LedgerDate.calendar.date(from: parts)
   }
 
   /// "5 minutes ago", for labels VoiceOver reads too.
@@ -617,6 +661,26 @@ enum BridgeDate {
     if abs(date.timeIntervalSince(now)) < 60 { return String(localized: "just now") }
     return min(date, now).formatted(.relative(presentation: .named, unitsStyle: .wide))
   }
+
+  /// "Dec 20 at 7:56 PM", with its year when that isn't this one, like `shownDay`.
+  static func shown(_ date: Date) -> String {
+    let time = Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()
+    return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? time : time.year())
+  }
+
+  /// "Today at 7:56 PM", "Yesterday at 7:56 PM", or `shown`: for a table's rows.
+  static func row(_ date: Date) -> String {
+    let recent = Calendar.current.isDateInToday(date) || Calendar.current.isDateInYesterday(date)
+    return recent ? recentFormatter.string(from: date).startingALine : shown(date)
+  }
+
+  private static let recentFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .short
+    formatter.doesRelativeDateFormatting = true
+    return formatter
+  }()
 }
 
 /// The engine that produced the payload.
@@ -639,9 +703,9 @@ struct StorageInfo: Decodable {
 }
 
 /// The engine configuration the Settings window edits with `marketpulse config set`.
-struct SettingsInfo: Decodable {
+struct SettingsInfo: Decodable, Hashable {
   let baseCurrency: String
-  let privacy: Bool
+  var privacy: Bool
   /// As written in the config: a name, id or account type. Empty for none.
   let defaultAccount: String
   /// The active account `defaultAccount` picks, if any.
@@ -670,7 +734,7 @@ struct BackupInfo: Decodable, Identifiable, Equatable {
 
   var date: Date? { takenAt.flatMap(BridgeDate.parse) }
 
-  var when: String { date?.formatted(date: .abbreviated, time: .shortened) ?? name }
+  var when: String { date.map(BridgeDate.shown) ?? name }
 
   /// How the app names each reason, in English; `desktop.BACKUP_REASON_LABELS` matches it
   /// (scripts/check_native_bridge.py checks), so Backend.strings translates them. "pre-v"
@@ -713,7 +777,7 @@ struct RestorePreview: Decodable {
   }
 }
 
-struct DesktopAccount: Decodable, Identifiable {
+struct DesktopAccount: Decodable, Identifiable, Hashable {
   /// Every type `marketpulse accounts add --type` accepts.
   static let types = [
     "TFSA", "RRSP", "FHSA", "RESP", "LIRA", "RRIF", "NONREG", "MARGIN", "CRYPTO", "CASH", "OTHER",
@@ -747,12 +811,25 @@ struct DesktopAccount: Decodable, Identifiable {
   /// Sent back with an edit or archive, which the engine refuses if the account changed since.
   /// Absent from older engines.
   let revision: String?
+  /// Book currencies by symbol after the last shares were sold or transferred out. Absent from older engines.
+  let closedCurrencies: [String: String]?
+  /// What it's worth, today's change, the unrealized gain and the cash, in the base currency. nil when a
+  /// price or an exchange rate is missing, and from older engines.
+  let value: Double?
+  let dayChange: Double?
+  let gain: Double?
+  let gainPct: Double?
+  let cash: Double?
+  /// What it holds is worth, without its cash.
+  let holdings: Double?
+  /// Percent of net worth.
+  let weight: Double?
   /// `accounts edit` options that make the change apply only to the account as shown.
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
 /// An archived account: hidden everywhere, left out of totals, history kept.
-struct ArchivedAccount: Decodable, Identifiable {
+struct ArchivedAccount: Decodable, Identifiable, Hashable {
   let id: Int
   let name: String
   let type: String
@@ -761,7 +838,13 @@ struct ArchivedAccount: Decodable, Identifiable {
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
-struct DesktopPosition: Decodable, Identifiable {
+/// A price in the listing's own currency, as checked by price alerts.
+struct ListingQuote: Decodable, Hashable {
+  let price: Double
+  let currency: String
+}
+
+struct DesktopPosition: Decodable, Identifiable, Hashable {
   let id: String
   let accountId: Int
   let account: String
@@ -771,6 +854,8 @@ struct DesktopPosition: Decodable, Identifiable {
   let quantity: Double
   let price: Double?
   let currency: String
+  /// Before conversion to the holding's currency. Absent from older engines.
+  let listing: ListingQuote?
   let value: Double?
   let book: Double?
   let gain: Double?
@@ -782,12 +867,22 @@ struct DesktopPosition: Decodable, Identifiable {
   /// Absent from older engines.
   let quoteSource: String?
   /// How old the quote was when the snapshot was built. Absent from older engines.
-  let quoteAgeSeconds: Double?
+  var quoteAgeSeconds: Double?
+  /// Per unit, in `currency`. Absent from older engines, like the three after it.
+  let averageCost: Double?
+  /// In the base currency.
+  let dayChange: Double?
+  /// The day it reached this account: a GIC or a bond accrues from then.
+  let firstDate: String?
+  /// The day the current holding was bought, in whichever account. Absent from older engines.
+  let heldSince: String?
+  /// market, fixed_income, manual or cash.
+  let kind: String?
   /// `assetClass` (the engine's English label) in the user's language.
   var localizedAssetClass: String { Loc.backend(assetClass) }
 }
 
-struct DesktopTransaction: Decodable, Identifiable {
+struct DesktopTransaction: Decodable, Identifiable, Hashable {
   let id: Int
   let accountId: Int
   let date: String
@@ -803,10 +898,10 @@ struct DesktopTransaction: Decodable, Identifiable {
   /// The FX rate the broker charged (CAD per unit of `currency`), if one was recorded.
   /// Absent from older engines.
   let fxRate: Double?
-  /// The recorded FX rate as the app shows it ("1.3612 CAD per USD"), or nil without one.
+  /// The recorded FX rate as the app shows it ("1.3610 CAD per USD"), or nil without one.
   var fxRateLabel: String? {
     guard let fxRate else { return nil }
-    let rate = fxRate.formatted(.number.precision(.fractionLength(0...6)))
+    let rate = fxRate.formatted(.number.precision(.fractionLength(4...max(6, Format.places(fxRate)))))
     return String(localized: "\(rate) CAD per \(currency)")
   }
   /// Unsigned headline value, computed by the Python ledger (`Transaction.gross_value`).
@@ -814,8 +909,13 @@ struct DesktopTransaction: Decodable, Identifiable {
   /// +1 money into the account, -1 money out, 0 for share-only entries (DRIP, split, transfer).
   let direction: Int
   let targetAccount: String
+  /// The account a transfer went to. An archived one is hidden everywhere, so it has no name.
+  var shownTarget: String { targetAccount.isEmpty ? String(localized: "an archived account") : targetAccount }
   /// A transfer's destination account id.
   let targetAccountId: Int?
+  /// On a first purchase, the currency of the next acquisition or "" if it was the only one.
+  /// Absent on other entries and from older engines.
+  let nextBookCurrency: String?
   /// Sent back with an edit or delete, which the engine refuses if the entry changed since.
   /// Absent from older engines.
   let revision: String?
@@ -824,7 +924,7 @@ struct DesktopTransaction: Decodable, Identifiable {
   var revisionArguments: [String] { revision.map { ["--revision", $0] } ?? [] }
 }
 
-struct AllocationBucket: Decodable, Identifiable {
+struct AllocationBucket: Decodable, Identifiable, Hashable {
   var id: String { key }
   let key: String
   let label: String
@@ -834,7 +934,7 @@ struct AllocationBucket: Decodable, Identifiable {
   var localizedLabel: String { Loc.backend(label) }
 }
 
-struct AllocationTarget: Decodable, Identifiable {
+struct AllocationTarget: Decodable, Identifiable, Hashable {
   var id: String { bucket }
   /// An `AssetClassOption` key.
   let bucket: String
@@ -843,7 +943,7 @@ struct AllocationTarget: Decodable, Identifiable {
 }
 
 /// One asset class against its target, as `marketpulse allocation` shows it.
-struct RebalanceRow: Decodable, Identifiable {
+struct RebalanceRow: Decodable, Identifiable, Hashable {
   var id: String { bucket }
   let bucket: String
   let label: String
@@ -858,13 +958,11 @@ struct RebalanceRow: Decodable, Identifiable {
   let delta: Double
   /// `label` (the engine's English asset class) in the user's language. Found by `bucket`,
   /// since the engine titles a target class it holds nothing of from its key ("Etf").
-  var localizedLabel: String {
-    AssetClassOption.all.first { $0.key == bucket }?.localizedLabel ?? Loc.backend(label)
-  }
+  var localizedLabel: String { AssetClassOption.localizedLabel(bucket, engine: label) }
 }
 
 /// A symbol's saved details (`marketpulse asset list`).
-struct DesktopAsset: Decodable, Identifiable {
+struct DesktopAsset: Decodable, Identifiable, Hashable {
   var id: String { symbol }
   let symbol: String
   /// fixed_income (valued by accrual), manual (valued by hand), market (a class override), or cash.
@@ -872,12 +970,10 @@ struct DesktopAsset: Decodable, Identifiable {
   let name: String
   /// An `AssetClassOption` key, or nil for the class the market reports.
   let assetClass: String?
-  let assetClassLabel: String?
   let currency: String
-  /// Fixed income: annual percent, compounding, and `yyyy-MM-dd` term.
+  /// Fixed income: annual percent, compounding, and the `yyyy-MM-dd` it matures.
   let rate: Double
   let compounding: String
-  let startDate: String
   let maturityDate: String
   /// Manual: the date of the valuation (or purchase) its value rests on.
   let valuedOn: String?
@@ -886,25 +982,11 @@ struct DesktopAsset: Decodable, Identifiable {
 
   var fixedIncome: Bool { kind == "fixed_income" }
   var manual: Bool { kind == "manual" }
-  /// `assetClassLabel` (the engine's English asset class) in the user's language.
-  var localizedAssetClassLabel: String? { assetClassLabel.map(Loc.backend) }
-  /// Shown under the asset's name in Holdings.
-  var summary: String? { summary() }
-
-  func summary(locale: Locale = .current) -> String? {
-    if fixedIncome {
-      let rate = (self.rate / 100).formatted(.percent.locale(locale).precision(.fractionLength(0...3)))
-      let compounding = AssetEntry.compoundingLabel(self.compounding)
-      return String(localized: "\(rate) \(compounding) · matures \(maturityDate)")
-    }
-    if manual, let valuedOn { return String(localized: "Valued by you · \(valuedOn)") }
-    return nil
-  }
 }
 
 /// Room CRA works out in Canadian dollars, whatever currency totals are shown in.
-struct ContributionRoom: Decodable, Identifiable {
-  struct MissingRate: Decodable {
+struct ContributionRoom: Decodable, Identifiable, Hashable {
+  struct MissingRate: Decodable, Hashable {
     let date: String
     let currency: String
   }
@@ -1242,42 +1324,32 @@ struct TaxExportResult: Decodable {
 
   /// The confirmation: what was saved, and any issue that may have left a sale out.
   func message(year: Int, file: String, privacy: Bool = false, locale: Locale = .current) -> String {
-    let one = exported == 1
     let year = String(year)  // a year, never "2,025"
-    if issues.isEmpty || (privacy && issues.count == 1) {
-      let receipt =
-        one
-        ? String(localized: "Saved 1 sale from \(year) to \(file)")
-        : String(localized: "Saved \(exported) sales from \(year) to \(file)")
-      if issues.isEmpty { return receipt }
-      return receipt + ". "
-        + String(localized: "1 issue may leave sales out of this file. Details are hidden in privacy mode.")
-    }
-    switch issues.count {
-    case 1:
-      let date = issues[0].date
-      let issue = issues[0].localizedMessage(locale: locale)
-      return one
-        ? String(localized: "Saved 1 sale from \(year) to \(file). 1 issue may leave sales out of it: \(date) \(issue)")
-        : String(
+    let saved =
+      switch exported {
+      case 0: String(localized: "\(file) has no sales from \(year)")
+      case 1: String(localized: "Saved 1 sale from \(year) to \(file)")
+      default: String(localized: "Saved \(exported) sales from \(year) to \(file)")
+      }
+    guard let issue = issues.first else { return saved }
+    let doubt =
+      if issues.count > 1 {
+        String(localized: "\(issues.count) issues, listed under Needs attention, may leave sales out of it.")
+      } else if privacy {
+        String(localized: "1 issue may leave sales out of it. Details are hidden in privacy mode.")
+      } else {
+        String(
           localized:
-            "Saved \(exported) sales from \(year) to \(file). 1 issue may leave sales out of it: \(date) \(issue)")
-    case let n:
-      return one
-        ? String(
-          localized:
-            "Saved 1 sale from \(year) to \(file). \(n) issues, listed under Needs attention, may leave sales out of it."
+            "1 issue may leave sales out of it: \(shownDay(issue.date, locale: locale)) \(issue.localizedMessage(locale: locale))"
         )
-        : String(
-          localized:
-            "Saved \(exported) sales from \(year) to \(file). \(n) issues, listed under Needs attention, may leave sales out of it."
-        )
-    }
+      }
+    return "\(saved). \(doubt)"
   }
 }
 
 struct TaxIssue: Decodable, Identifiable, Equatable {
-  var id: String { date + message }
+  var id: String { "\(transactionId ?? 0) \(date) \(message)" }
+  let transactionId: Int?
   let date: String
   /// English, as `marketpulse tax` shows it.
   let message: String
@@ -1293,7 +1365,7 @@ struct TaxIssue: Decodable, Identifiable, Equatable {
   }
 }
 
-struct DesktopAlert: Decodable, Identifiable {
+struct DesktopAlert: Decodable, Identifiable, Hashable {
   let id: Int
   let symbol: String
   let condition: String
@@ -1302,19 +1374,20 @@ struct DesktopAlert: Decodable, Identifiable {
   let active: Bool
   let triggeredAt: String
   let description: String
-  /// `description` in the user's language, built from the condition as `models.Alert.describe`
-  /// builds it; the engine's English for a condition the app doesn't know.
-  var localizedDescription: String { localizedDescription() }
-
-  func localizedDescription(locale: Locale = .current) -> String {
-    if Loc.english { return description }  // the engine's wording, exactly
-    let price = threshold.formatted(.number.locale(locale).precision(.fractionLength(2)))
-    let percent = EngineMessage.percent(threshold, locale)
+  /// The listing's latest price, in the currency its threshold is in too. nil for a symbol no refresh asks
+  /// about, and from older engines.
+  let price: Double?
+  let currency: String?
+  /// What it waits for, the same wherever an alert is named: "NVDA at or above 164.00". `description` is the
+  /// engine's own English, for a condition the app doesn't know.
+  var words: String {
+    let price = Format.unitPrice(threshold)
+    let percent = EngineMessage.percent(threshold, .current)
     switch condition {
-    case "above": return "\(symbol) ≥ \(price)"
-    case "below": return "\(symbol) ≤ \(price)"
-    case "up_pct": return String(localized: "\(symbol) up \(percent) today")
-    case "down_pct": return String(localized: "\(symbol) down \(percent) today")
+    case "above": return String(localized: "\(symbol) at or above \(price)")
+    case "below": return String(localized: "\(symbol) at or below \(price)")
+    case "up_pct": return String(localized: "\(symbol) up \(percent) or more in a day")
+    case "down_pct": return String(localized: "\(symbol) down \(percent) or more in a day")
     default: return description
     }
   }
@@ -1380,9 +1453,8 @@ struct ImportRowIssue: Decodable, Identifiable, Equatable {
   let line: Int
   /// The import field at fault (date, type, symbol, quantity, …); empty when no single one is.
   let field: String
-  /// `field` as the import sheet's columns name it, in the user's language.
+  /// `field` as the app names it.
   var localizedField: String {
-    if Loc.english { return field }  // the engine's name, as `marketpulse import` shows it
     switch field {
     case "date": return String(localized: "Date")
     case "account": return String(localized: "Account")
@@ -1472,6 +1544,11 @@ enum NumberInput {
       return String(localized: "Enter a number, like \(example).")
     }
     if Double(text) == value { return nil }
+    // As plain as "21.55": "21,55" where decimals follow a comma. After three of them, thousands may be meant.
+    if let decimal = locale.decimalSeparator, decimal != "." {
+      let parts = text.components(separatedBy: decimal)
+      if parts.count == 2, parts[1].count != 3, Double(parts.joined(separator: ".")) == value { return nil }
+    }
     let reading = value.formatted(.number.locale(locale).precision(.fractionLength(0...8)))
     return String(localized: "Reads as \(reading)")
   }
@@ -1483,31 +1560,112 @@ enum NumberInput {
   /// A stored number as the user would type it, with the fewest decimals that read back as
   /// exactly the same value, so saving an edit never rounds a field the user didn't touch.
   static func editable(_ value: Double, locale: Locale = .current) -> String {
-    func text(_ digits: Int) -> String {
-      value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...digits)))
+    for digits in 0...20 {
+      let text = value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(0...digits)))
+      if parse(text, locale: locale) == value { return text }
     }
-    // Then Swift's shortest exact form ("1e-21"), for values no plain decimal reaches.
-    let candidates = (0...20).lazy.map(text) + [String(value)]
-    return candidates.first { parse($0, locale: locale) == value } ?? String(value)
+    // Swift's shortest exact form ("1e-21"), for values no plain decimal reaches.
+    return String(value)
   }
 }
 
 /// Ledger dates are plain `yyyy-MM-dd` days, read and written in the user's own time zone.
 enum LedgerDate {
-  private static func formatter(_ format: String) -> DateFormatter {
-    let f = DateFormatter()
-    f.dateFormat = format
-    f.locale = Locale(identifier: "en_US_POSIX")
-    return f
-  }
+  /// Follows the Mac's time zone, and counts years as the ledger does whatever calendar the Mac uses.
+  static let calendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .autoupdatingCurrent
+    return calendar
+  }()
 
   static func string(_ date: Date) -> String { Format.isoDay(date) }
   /// Noon on that day: midnight doesn't exist on some daylight-saving days.
-  static func date(_ string: String) -> Date? { formatter("yyyy-MM-dd HH:mm").date(from: string + " 12:00") }
+  static func date(_ string: String) -> Date? {
+    guard var parts = components(Array(string.utf8)[...]) else { return nil }
+    parts.hour = 12
+    return calendar.date(from: parts)
+  }
+
+  /// "Thursday, November 5, 2026": a day on a line of its own.
+  static func full(_ string: String, locale: Locale = .current) -> String {
+    guard let date = date(string) else { return string }
+    let text = date.formatted(Date.FormatStyle(locale: locale).weekday(.wide).month(.wide).day().year())
+    // French writes weekdays small, also where a line starts.
+    return text.prefix(1).localizedUppercase + text.dropFirst()
+  }
+
+  /// The year, month and day of "2026-11-05", or nil for anything else, a day that doesn't exist included.
+  static func components(_ text: ArraySlice<UInt8>) -> DateComponents? {
+    let start = text.startIndex
+    guard text.count == 10, text[start + 4] == UInt8(ascii: "-"), text[start + 7] == UInt8(ascii: "-"),
+      let year = number(text[start..<start + 4]), year > 0, let month = number(text[start + 5..<start + 7]),
+      let day = number(text[start + 8..<start + 10]), day > 0
+    else { return nil }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    guard (1...12).contains(month), day <= days[month - 1] else { return nil }
+    return DateComponents(year: year, month: month, day: day)
+  }
+
+  /// The value of ASCII digits, or nil when there are none or anything else is among them.
+  static func number(_ digits: ArraySlice<UInt8>) -> Int? {
+    guard !digits.isEmpty else { return nil }
+    var value = 0
+    for digit in digits {
+      guard digit >= UInt8(ascii: "0"), digit <= UInt8(ascii: "9") else { return nil }
+      value = value * 10 + Int(digit - UInt8(ascii: "0"))
+    }
+    return value
+  }
 }
 
-/// A value filling in an engine message: text (a symbol, an account) or a number (a quantity).
-enum MessageArg: Decodable, Equatable {
+/// Ledger days as they're read: "Nov 5" in the year it is now, "Nov 5, 2025" in another, in the user's
+/// language. Writing one out takes far longer than looking one up, and tables and the search ask for the
+/// same days again and again, so each is kept.
+final class ShownDays: @unchecked Sendable {
+  static let shared = ShownDays()
+
+  private let locale: Locale
+  private let now: () -> Date
+  private let lock = NSLock()
+  private var texts: [String: String] = [:]
+  /// The year `texts` were written in.
+  private var year: DateInterval?
+
+  init(locale: Locale = .current, now: @escaping () -> Date = { .now }) {
+    (self.locale, self.now) = (locale, now)
+  }
+
+  /// `raw` as it is when it isn't a day.
+  func text(_ raw: String) -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    let now = now()
+    if year.map({ !$0.contains(now) }) ?? true {
+      year = LedgerDate.calendar.dateInterval(of: .year, for: now)
+      texts = [:]
+    }
+    if let known = texts[raw] { return known }
+    guard let date = LedgerDate.date(raw) else { return raw }
+    let day = Date.FormatStyle(locale: locale).month(.abbreviated).day()
+    let text = date.formatted(year?.contains(date) == true ? day : day.year())
+    texts[raw] = text
+    return text
+  }
+}
+
+/// A day of the ledger as the app writes it, but for one that has a line of its own (`LedgerDate.full`).
+func shownDay(_ raw: String, locale: Locale = .current) -> String {
+  (locale == .current ? ShownDays.shared : ShownDays(locale: locale)).text(raw)
+}
+
+/// A percentage given out of 100 ("12.5"), in the user's format: "12.5%", "12,5 %".
+func shownPercent(_ value: Double) -> String {
+  (value / 100).formatted(.percent.precision(.fractionLength(1)))
+}
+
+/// A value filling in an engine message: text (a symbol, an account, a list of them) or a number (a quantity).
+enum MessageArg: Decodable, Hashable {
   case text(String)
   case number(Double)
 
@@ -1515,6 +1673,8 @@ enum MessageArg: Decodable, Equatable {
     let c = try decoder.singleValueContainer()
     if let text = try? c.decode(String.self) {
       self = .text(text)
+    } else if let names = try? c.decode([String].self) {
+      self = .text(names.formatted(.list(type: .and)))
     } else {
       self = .number(try c.decode(Double.self))
     }
@@ -1531,7 +1691,7 @@ enum MessageArg: Decodable, Equatable {
 }
 
 /// One of the snapshot's `warnings`, with the code the app words it from.
-struct DesktopWarning: Decodable, Equatable {
+struct DesktopWarning: Decodable, Hashable {
   /// "" for a warning without a code: the app shows `text`.
   let code: String
   let args: [String: MessageArg]
@@ -1570,13 +1730,19 @@ struct DesktopWarning: Decodable, Equatable {
           "Archived account \(account) still holds investments or cash. They're left out of your totals, and daily snapshots are paused. Move or sell them, or unarchive the account."
       )
     default:
-      // A ledger issue, dated as `warnings` dates it.
+      // A ledger issue, with its day first as in `warnings`.
       guard let date = value("date"), let message = EngineMessage.issue(code, args, locale: locale) else {
         return text
       }
-      return String(localized: "\(date): \(message)")
+      return String(localized: "\(shownDay(date, locale: locale)): \(message)")
     }
   }
+}
+
+extension String {
+  /// With a capital first: French writes "aujourd'hui" and weekdays small, and the engine its reasons, also
+  /// where they start a line.
+  var startingALine: String { prefix(1).localizedUppercase + dropFirst() }
 }
 
 /// The engine's coded messages in the user's language. Each English template mirrors the
@@ -1670,9 +1836,9 @@ enum EngineMessage {
     case "future_date": return String(localized: "Date cannot be in the future.")
     case "not_a_number": return String(localized: "expected a number like 1234.56")
     case "fx_rate_not_positive": return fxRateNotPositive
-    case "fx_rate_unused": return type.map { String(localized: "\($0) doesn't use an FX rate.") }
+    case "fx_rate_unused": return type.map { String(localized: "\($0) doesn't use an exchange rate.") }
     case "fx_rate_cad_entry":
-      return String(localized: "An FX rate only applies to an entry in a currency other than CAD.")
+      return String(localized: "An exchange rate only applies to an entry in a currency other than CAD.")
     case "questrade_unsupported_activity":
       return value.map { String(localized: "Questrade activity type '\($0)' isn't supported") }
     case "questrade_unsupported_action":
@@ -1688,22 +1854,23 @@ enum EngineMessage {
       guard let id = args["txn_id"]?.text, let date = args["date"]?.text, let inner = args["issue_code"]?.text,
         let message = issue(inner, args, locale: locale)
       else { return nil }
-      return String(localized: "transaction #\(id) on \(date) would no longer add up (\(message))")
+      return String(
+        localized: "transaction #\(id) on \(shownDay(date, locale: locale)) would no longer add up (\(message))")
     case "breaks_later_row":
       // A row that would leave another row of the same file short.
       guard let line = args["line"]?.text, let date = args["date"]?.text, let inner = args["issue_code"]?.text,
         let message = issue(inner, args, locale: locale)
       else { return nil }
-      return String(localized: "line \(line) on \(date) would no longer add up (\(message))")
+      return String(localized: "line \(line) on \(shownDay(date, locale: locale)) would no longer add up (\(message))")
     default:
-      // A row that falls short at its own date: a ledger issue, dated as `warnings` dates it.
+      // A row that falls short at its own date: a ledger issue, with its day first as in `warnings`.
       guard let date = args["date"]?.text, let message = issue(code, args, locale: locale) else { return nil }
-      return String(localized: "\(date): \(message)")
+      return String(localized: "\(shownDay(date, locale: locale)): \(message)")
     }
   }
 
-  /// `fx_rate_not_positive`: a recorded FX rate must be a positive number.
-  static var fxRateNotPositive: String { String(localized: "FX rate must be a positive number.") }
+  /// `fx_rate_not_positive`, for an entry being typed too.
+  static var fxRateNotPositive: String { String(localized: "Exchange rate must be a positive number.") }
 
   /// `fx_rate_currency_changed`: an edit that moves an entry with a recorded FX rate to another
   /// currency, keeping the rate. The CLI refuses it with the transaction's number, in English; the
@@ -1711,8 +1878,36 @@ enum EngineMessage {
   static func fxRateCurrencyChanged(from: String, to: String) -> String {
     String(
       localized:
-        "This entry has an FX rate for \(from), and this edit changes its currency to \(to). Enter a new rate, or remove it."
+        "This entry has an exchange rate for \(from), and this edit changes its currency to \(to). Enter a new rate, or remove it."
     )
+  }
+
+  /// For a command this engine doesn't have: one named in MARKETPULSE_CLI or found on the PATH can be older than the app.
+  static var outdated: String {
+    String(localized: "This version of the engine is too old for this. Update MarketPulse.")
+  }
+
+  /// What a command that failed says, without the "Error: " the CLI starts it with, and the refusals people
+  /// meet most in the user's language. The others come without a code, in English.
+  static func refusal(_ output: String, locale: Locale = .current) -> String {
+    let message = output.trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("Error: ")
+    if let sale = message.wholeMatch(
+      of: #/Cannot sell ([0-9.,]+) (.+) — only ([0-9.,]+) held in this account on (\d{4}-\d{2}-\d{2})\./#)
+    {
+      func units(_ text: Substring) -> String {
+        Double(text.replacing(",", with: "")).map {
+          $0.formatted(.number.locale(locale).precision(.fractionLength(0...4)))
+        } ?? String(text)
+      }
+      let (sold, held, day) = (units(sale.1), units(sale.3), shownDay(String(sale.4), locale: locale))
+      return String(localized: "Can't sell \(sold) \(String(sale.2)): only \(held) held in this account on \(day).")
+    }
+    if let account = message.wholeMatch(of: #/An account named '(.+)' already exists\./#) {
+      return String(localized: "An account named “\(String(account.1))” already exists.")
+    }
+    // The CLI may print its usage first.
+    if output.contains("Error: No such command") { return outdated }
+    return String(message)
   }
 
   /// Two listings sent as "A B".

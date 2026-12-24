@@ -19,7 +19,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
-from zoneinfo import ZoneInfo
 
 from .market import CurlTransport, MarketError, QuoteProvider, Transport, finite, positive
 from .models import Quote
@@ -42,7 +41,12 @@ _AV_SUFFIXES = {".TO": (".TRT", "CAD"), ".V": (".TRV", "CAD")}
 _FX = re.compile(r"^([A-Z]{3})([A-Z]{3})=X$")
 _CRYPTO = re.compile(r"^([A-Z0-9]{2,10})-([A-Z]{3})$")
 _PLAIN = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
-_NEW_YORK = ZoneInfo("America/New_York")
+
+
+def _zone(name: str) -> Any:
+    from zoneinfo import ZoneInfo
+
+    return ZoneInfo(name)
 
 
 class AlphaVantage:
@@ -98,7 +102,7 @@ class AlphaVantage:
         market_time = None
         try:  # its "latest trading day": the price is that day's close
             day = datetime.strptime(str(row["07. latest trading day"]), "%Y-%m-%d")
-            market_time = day.replace(hour=16, tzinfo=_NEW_YORK).timestamp()
+            market_time = day.replace(hour=16, tzinfo=_zone("America/New_York")).timestamp()
         except (KeyError, ValueError):
             pass
         volume = finite(row.get("06. volume"))
@@ -127,7 +131,7 @@ class AlphaVantage:
         market_time = None
         try:
             stamp = datetime.strptime(str(row["6. Last Refreshed"]), "%Y-%m-%d %H:%M:%S")
-            market_time = stamp.replace(tzinfo=ZoneInfo(str(row.get("7. Time Zone") or "UTC"))).timestamp()
+            market_time = stamp.replace(tzinfo=_zone(str(row.get("7. Time Zone") or "UTC"))).timestamp()
         except (KeyError, ValueError):
             pass
         crypto = not symbol.endswith("=X")

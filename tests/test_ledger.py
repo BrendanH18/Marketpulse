@@ -24,6 +24,28 @@ def txn(kind, day, symbol="", qty=0.0, price=0.0, amount=0.0, fees=0.0, account=
     )
 
 
+@pytest.mark.parametrize(
+    ("moved", "bought", "first", "since"),
+    [
+        (10, None, "2024-03-01", "2024-01-01"),  # all of it
+        (4, None, "2024-03-01", "2024-01-01"),  # part of it
+        (10, "2024-02-01", "2024-02-01", "2024-01-01"),  # to some bought later than it
+        (10, "2023-02-01", "2023-02-01", "2023-02-01"),  # and earlier
+    ],
+)
+def test_a_transfer_starts_the_accrual_over_but_not_how_long_it_was_held(moved, bought, first, since):
+    entries = [txn(TxnType.BUY, "2024-01-01", "A", 10, 10)]
+    if bought:
+        entries.append(txn(TxnType.BUY, bought, "A", 3, 10, account=2))
+    entries.append(txn(TxnType.TRANSFER, "2024-03-01", "A", moved, target_account_id=2))
+    state = replay(entries, ACCOUNTS)
+    assert (state.holdings[2, "A"].first_date, state.holdings[2, "A"].held_since) == (first, since)
+    # Sold and bought again, it's held since the second purchase.
+    entries += [txn(TxnType.SELL, "2024-04-01", "A", 13, 10, account=2)]
+    entries += [txn(TxnType.BUY, "2024-05-01", "A", 1, 10, account=2)]
+    assert replay(entries, ACCOUNTS).holdings[2, "A"].held_since == "2024-05-01"
+
+
 def test_buys_blend_average_cost_including_fees():
     s = replay(
         [txn(TxnType.BUY, "2024-01-01", "A", 10, 30, fees=5), txn(TxnType.BUY, "2024-02-01", "A", 10, 40)], ACCOUNTS

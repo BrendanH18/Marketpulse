@@ -16,14 +16,15 @@ struct ShellBannerAction: Identifiable {
   }
 }
 
-/// One notice above the workspace: an error, a confirmation, an available update, the demo, cached
-/// quotes or ledger checks. Every banner has the header's 30-point inset and wraps long text rather
-/// than cutting it off. Its buttons follow the text when everything fits on one line, else go under it.
+/// One notice above the workspace: an error, a confirmation, an available update or the demo. A ruled strip
+/// in ink, with only its symbol in colour. It wraps long text rather than cut it off. Its buttons follow the
+/// text when everything fits on one line, else go under it.
 struct ShellBanner: View {
   /// Already in the user's language.
   let text: String
   let icon: String
-  let tint: Color
+  /// The symbol's colour: loss when something is wrong.
+  var tint = Studio.muted
   var actions: [ShellBannerAction] = []
   /// The close button's tooltip and what VoiceOver calls it.
   var dismissHelp = String(localized: "Dismiss")
@@ -54,20 +55,19 @@ struct ShellBanner: View {
         close
       }
     }
-    .padding(.horizontal, 30).padding(.vertical, 8)
+    .padding(.horizontal, Studio.margin).padding(.vertical, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
-    // At most 10% of the tint: tests/test_palette_contrast.py checks text on it at that strength.
-    .background(tint.opacity(0.08))
+    .overlay(alignment: .bottom) { Hairline(color: Studio.line) }
     .accessibilityElement(children: .contain)
   }
 
   private var symbol: some View {
-    Image(systemName: icon).font(.system(size: 12)).foregroundStyle(tint).frame(width: 16)
+    Image(systemName: icon).font(Studio.detail).foregroundStyle(tint).frame(width: 16)
       .accessibilityHidden(true)
   }
 
   private var message: some View {
-    Text(text).font(.system(size: 12)).foregroundStyle(tint)
+    Text(text).font(Studio.detail).foregroundStyle(Studio.text)
   }
 
   private var buttons: some View {
@@ -86,6 +86,49 @@ struct ShellBanner: View {
         Image(systemName: "xmark")
       }
       .buttonStyle(.plain).foregroundStyle(Studio.muted).help(dismissHelp).accessibilityLabel(dismissLabel)
+    }
+  }
+}
+
+/// The notices above the workspace.
+struct ShellBanners: View {
+  @ObservedObject var model: StatusModel
+
+  var body: some View {
+    if let error = model.errorMessage {
+      ShellBanner(
+        text: error, icon: "exclamationmark.triangle", tint: Studio.loss,
+        dismiss: model.operationError == nil ? nil : { model.operationError = nil })
+    }
+    if let message = model.message {
+      // Goes away by itself after a few seconds (StatusModel), unless the pointer is over it.
+      ShellBanner(
+        text: message, icon: "checkmark.circle",
+        actions: model.undo.map {
+          [ShellBannerAction(String(localized: "Undo"), disabled: !model.canEdit, action: $0)]
+        } ?? [], dismiss: { model.message = nil }
+      )
+      .onHover { model.holdMessage(.pointer, $0) }
+    }
+    if model.showUpdateBanner, let update = model.availableUpdate {
+      ShellBanner(
+        text: String(localized: "MarketPulse \(update.version) is available."), icon: "arrow.down.circle",
+        actions: [
+          ShellBannerAction(String(localized: "Release notes")) { model.openReleaseNotes() },
+          ShellBannerAction(
+            String(localized: "Copy install command"),
+            help: String(localized: "Paste it into Terminal to install the update. Your portfolio isn't changed.")
+          ) { model.copyInstallCommand() },
+        ],
+        dismissHelp: String(localized: "Hide until the next version"),
+        dismissLabel: String(localized: "Hide update notice"), dismiss: { model.dismissUpdate() })
+    }
+    if model.desktop?.demo == true {
+      ShellBanner(
+        text: String(localized: "Demo portfolio · Fictional data · Read-only"), icon: "sparkles",
+        actions: model.demoOnly
+          ? []
+          : [ShellBannerAction(String(localized: "Leave the demo"), disabled: model.saving) { model.leaveDemo() }])
     }
   }
 }

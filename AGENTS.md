@@ -17,10 +17,11 @@ the app's decisions in [docs/app-plan.md](docs/app-plan.md).
 | --- | --- |
 | `src/marketpulse/` | Engine and CLI. `models.py`, `ledger.py`, `valuation.py`, `services.py` (core); `csvio.py` (import/export); `market.py` (quotes); `db.py` (SQLite, backups, migrations); `cli/`; `tui/` |
 | `src/marketpulse/desktop.py`, `automation.py` | Desktop JSON bridge and the shared refresh/backup/alert cycle |
+| `src/marketpulse/desktop_portfolio.py`, `desktop_reports.py` | The bridge's figures per security and account, and its reports loaded on demand (`desktop performance`, `desktop invest`) |
 | `macos/MarketPulseBar/` | SwiftUI app (menu bar + portfolio window), `AppIcon.icns` |
-| `scripts/` | Bridge, coverage and localization checks; QA and standalone app builders; the packaged app's restore smoke (`smoke_restore_app.py`, `drive_app.swift`) and CI screenshots (`screenshot_app.py`); release, benchmark, installer, icon and README-preview scripts |
+| `scripts/` | Bridge, coverage and localization checks; QA and standalone app builders; the packaged app's window and restore smokes (`smoke_window_app.py`, `smoke_restore_app.py`, `drive_app.swift`) and CI screenshots (`screenshot_app.py`); release, benchmark, installer, icon and README-preview scripts |
 | `tests/` | pytest with isolated data, fake Yahoo transport, mocked notifications |
-| `docs/` | User guides, plan, QA checklist, roadmap |
+| `docs/` | User guides, the Mac app's design system (`design.md`), plan, QA checklist, roadmap |
 
 ## Start of every session
 
@@ -34,7 +35,7 @@ the app's decisions in [docs/app-plan.md](docs/app-plan.md).
 
 - **GitHub Actions use standard GitHub-hosted runners.** MarketPulse is public.
   Use `ubuntu-24.04` for Linux x86_64, `macos-26` for Apple silicon, and
-  `macos-15-intel` to verify the Intel build.
+  `macos-15-intel` to verify the Intel build and to open the app on macOS 15.
 - **Python checks run locally.** The maintainer decided on 2026-11-21 that
   MarketPulse is an exception to the rule that agent compute runs in Boat
   sandboxes, for the Python checks only. Run `uv sync --locked --dev` and the
@@ -81,7 +82,9 @@ full suite once on each pushed commit: Ruff lint and format, mypy, pytest on Lin
 (Python 3.12–3.14) and macOS (3.14, including the darwin-only tests), the coverage
 floors, the package build and install smoke, and, when the Mac app is affected, the
 `menubar` job (Swift format, `swift build`, the bridge check, the standalone app build
-with its smoke test, and the restore-sheet drive). The maintainer decided on
+with its smoke test, the restore-sheet drive, and the window opened and used) and the
+`macos-15` job, which opens and uses the window on macOS 15: SwiftUI's windows differ there,
+and one that opened on macOS 26 crashed at every launch. The maintainer decided on
 2026-11-22 that agents don't rerun all of that themselves:
 
 - While working, run targeted checks: the tests that cover the code you changed, and
@@ -126,9 +129,10 @@ item as passing that you didn't see.
 Without a Mac, look at the app through CI: the `menubar` job uploads an `app-screenshots`
 artifact with every workspace of the packaged app, light and dark, at 800×680, 1200×850
 (the size the window opens at) and 1440×900, on a fictional offline ledger (`scripts/screenshot_app.py`; see
-[docs/qa.md](docs/qa.md#screenshots-from-ci)). A dispatched run
-(`gh workflow run ci.yml --ref <branch>`) makes them without a pull request. They show only
-the top of each workspace and no interaction, so they count as seeing only what they show.
+[docs/qa.md](docs/qa.md#screenshots-from-ci)). A pull request gets those and the states that show the most, in
+about 6 minutes. A dispatched run (`gh workflow run ci.yml --ref <branch>`, with `-f screenshot_language=fr` for
+French) takes every state, in 12 to 15 (about 20 for the whole job): use it once a visible change is done. They
+show only the top of each workspace and no interaction, so they count as seeing only what they show.
 
 ## Commands
 
@@ -163,7 +167,7 @@ Python package in `src/marketpulse/` (Python ≥3.11, deps: click, rich, textual
 - **CLI (`cli/`):** one Click group, `main` in `cli/root.py`; each module (`accounts.py`, `recording.py`, `native.py`…) adds one area's commands. `root.MODULES` maps each module to the commands it adds, and running a command loads only the modules that name it, so add every new command there (a test checks the list is complete). `App` (in `cli/base.py`, with `fail` and the shared options) is the context object; it lazily opens the `Tracker`. Account resolution for `-a` is `Store.get_account` (id, case-insensitive name, or unique account type). Table renderers take `width` and drop low-priority columns under 110 columns.
 - **Offline reports (`cli/reports.py`, `cli/summaries.py`):** `report SOURCE` and `summarize SOURCE` share the dataset adapters registered in `reports.SOURCE_MODULES`; each `report_*` adapter module exposes `GROUP`, `SOURCES` (ordered field schemas), `DESCRIPTIONS` and `load_source`. Adapters are read-only, offline and hide archived accounts. `report_derive.py` computes `--derive` columns after loading and before filters. The dataset × operation matrices in `tests/` parametrize over `reports.SOURCES`, so a new dataset or operation extends them; `docs/cli-report-derived-datasets.md` is checked against the code.
 - **Report discovery:** `report report-fields` catalogs source names, groups and ordered field positions directly from `reports.SOURCE_MODULES`, including its own schema, without opening the tracker.
-- **Native app (`macos/MarketPulseBar`, `menubar.py`, `desktop.py`):** the Swift app (menu bar + portfolio window) refreshes with `marketpulse desktop snapshot`, the versioned desktop JSON bridge built in `desktop.py` (decoded with `convertFromSnakeCase` in `DesktopModels.swift`). Nothing the user does waits for the network: at launch and after each write, the app shows `desktop snapshot --cached` (the ledger with the prices already saved; read-only, no requests), then refreshes in the background. If a refresh fails, the menu bar falls back to `marketpulse status --json` (`Tracker.status_payload`, `Models.swift`), a separate stable contract. Writes shell out to ordinary CLI commands with user text after `--`. Changing either payload requires updating the Swift models and `scripts/check_native_bridge.*`. `menubar install` builds with SwiftPM, assembles `~/Applications/MarketPulse Bar.app`, and stores the CLI path in `defaults` (`dev.marketpulse.bar cliPath`). Don't use SwiftUI `@State` — the Command Line Tools toolchain lacks the macro plugin; use `ObservableObject` state instead.
+- **Native app (`macos/MarketPulseBar`, `menubar.py`, `desktop.py`):** the Swift app (menu bar + portfolio window) refreshes with `marketpulse desktop snapshot`, the versioned desktop JSON bridge built in `desktop.py` (decoded with `convertFromSnakeCase` in `DesktopModels.swift`). Nothing the user does waits for the network: at launch and after each write, the app shows `desktop snapshot --cached` (the ledger with the prices already saved; read-only, no requests), then refreshes in the background. If a refresh fails, the menu bar falls back to `marketpulse status --json` (`Tracker.status_payload`, `Models.swift`), a separate stable contract. Writes shell out to ordinary CLI commands with user text after `--`. Changing either payload requires updating the Swift models and `scripts/check_native_bridge.*`. `menubar install` builds with SwiftPM, assembles `~/Applications/MarketPulse Bar.app`, and stores the CLI path in `defaults` (`dev.marketpulse.bar cliPath`). Don't use SwiftUI `@State` — the Command Line Tools toolchain lacks the macro plugin; use `ObservableObject` state instead. Read [docs/design.md](docs/design.md) before changing how a screen looks; its tokens and shared pieces are in `Studio.swift`, `LedgerColumns.swift` and `LedgerTable.swift`. Workspaces redraw on `ledgerVersion` and `valuesVersion` (`LedgerSnapshot.swift`), never on the whole model; controls that write end with `.needsEditing()`. See [What redraws, and when](docs/design.md#what-redraws-and-when).
 - **Tax in the app:** tax loads on demand through `desktop tax`, invalidates on the snapshot's `ledger_revision`, and exports through `desktop tax-csv`. Tax includes anonymized archived taxable entries as the engine requires; ordinary portfolio views still hide archived accounts.
 - **Platforms:** macOS (app, CLI, TUI) and Linux (CLI, TUI). There is no Windows build ([ADR 0002](docs/adr/0002-no-windows-build.md)); the engine keeps its portability code (explicit UTF-8, `tzdata` on Windows), but nothing is built or tested there.
 - **Legacy migration:** `db.migrate_legacy_json` imports 0.1 `~/.marketpulse/*.json` portfolios once (guarded by a `meta` key), reconciling positions removed without a sell via a zero-gain SELL.

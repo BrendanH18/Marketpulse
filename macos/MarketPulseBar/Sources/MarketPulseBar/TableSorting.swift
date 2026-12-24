@@ -1,122 +1,93 @@
 import Foundation
 
-/// How the Holdings table is sorted: the column whose header was clicked last, and which way.
-/// Saved as text ("value:reverse") so the choice is kept across launches.
-struct HoldingsOrder: SortComparator, RawRepresentable {
-  enum Column: String {
-    case symbol, account, value, gain, today, weight
-  }
-
-  var column: Column
+/// Which column a table is sorted by, and which way.
+struct LedgerSort<ID: Hashable>: Equatable {
+  var column: ID
   var order: SortOrder
+}
 
-  /// Value, largest first.
-  static let standard = HoldingsOrder(.value, .reverse)
-
-  init(_ column: Column, _ order: SortOrder = .forward) {
-    self.column = column
-    self.order = order
-  }
-
+/// Saved as text ("value:reverse"), so a sort can be kept across launches.
+extension LedgerSort: RawRepresentable where ID: RawRepresentable, ID.RawValue == String {
   init?(rawValue: String) {
     let parts = rawValue.split(separator: ":").map(String.init)
-    guard parts.count == 2, let column = Column(rawValue: parts[0]) else { return nil }
-    self.init(column, parts[1] == "reverse" ? .reverse : .forward)
+    guard parts.count == 2, let column = ID(rawValue: parts[0]) else { return nil }
+    self.init(column: column, order: parts[1] == "reverse" ? .reverse : .forward)
   }
 
   var rawValue: String { "\(column.rawValue):\(order == .reverse ? "reverse" : "forward")" }
+}
 
-  /// The order to sort rows in. Without weights (`weighted` false: net worth isn't positive, and
-  /// the column shows "—"), every position ties on Weight, so the tie-breaks alone decide.
-  func sorting(weighted: Bool) -> HoldingsOrder { column == .weight && !weighted ? HoldingsOrder(.symbol) : self }
+enum HoldingsColumn: String {
+  case symbol, quantity, value, gain, today
+}
 
-  /// The amount a column sorts by, or nil for a position without one (no price, or no change
-  /// today), which goes last whichever way the column sorts. nil for the text columns.
-  private func amount(_ p: DesktopPosition) -> Double? {
+extension LedgerSort where ID == HoldingsColumn {
+  /// Value, largest first.
+  static var standard: LedgerSort { LedgerSort(column: .value, order: .reverse) }
+
+  /// The amount a column sorts by, or nil for a holding without one (no price, or no change
+  /// today), which goes last whichever way the column sorts. nil for the columns without an amount.
+  private func amount<H: Holding>(_ h: H) -> Double? {
     switch column {
-    case .value: p.value
-    case .gain: p.gain
-    case .today: p.dayChangePct
-    // The engine leaves the weight at 0 without a value; that's missing, not small.
-    case .weight: p.value == nil ? nil : p.weight
-    case .symbol, .account: nil
+    case .value: h.value
+    case .gain: h.gain
+    case .today: h.dayChange
+    case .symbol, .quantity: nil
     }
   }
 
-  func compare(_ a: DesktopPosition, _ b: DesktopPosition) -> ComparisonResult {
-    let first: ComparisonResult
-    switch column {
-    case .symbol:
-      first = a.symbol.localizedStandardCompare(b.symbol)
-    case .account:
-      first = a.account.localizedStandardCompare(b.account)
-    case .value, .gain, .today, .weight:
-      switch (amount(a), amount(b)) {
-      case (nil, nil): first = .orderedSame
-      case (nil, _): return .orderedDescending
-      case (_, nil): return .orderedAscending
-      case (let x?, let y?): first = compared(x, y)
+  /// Cash balances, which have no gain and no change today: by currency under Holding, and by value otherwise.
+  func sorted(_ balances: [DesktopCash]) -> [DesktopCash] {
+    balances.sorted { a, b in
+      if column != .symbol, a.value != b.value {
+        guard let x = a.value, let y = b.value else { return b.value == nil }
+        return column == .value && order == .forward ? x < y : x > y
       }
+      return column == .symbol && order == .reverse ? a.currency > b.currency : a.currency < b.currency
     }
-    if first != .orderedSame { return directed(first, order) }
+  }
+
+  func compare<H: Holding>(_ a: H, _ b: H) -> ComparisonResult {
     // Ties read A to Z by symbol, then account, whichever way the column sorts.
     let symbol = a.symbol.localizedStandardCompare(b.symbol)
+    switch (amount(a), amount(b)) {
+    case (nil, nil):
+      if column == .symbol && symbol != .orderedSame { return directed(symbol, order) }
+    case (nil, _): return .orderedDescending
+    case (_, nil): return .orderedAscending
+    case (let x?, let y?):
+      if x != y { return directed(compared(x, y), order) }
+    }
     if symbol != .orderedSame { return symbol }
     let account = a.account.localizedStandardCompare(b.account)
-    if account != .orderedSame { return account }
-    return compared(a.id, b.id)
+    return account != .orderedSame ? account : compared(a.id, b.id)
   }
 }
 
-/// How the Activity table is sorted. Its standard order is the one `payload.activity` arrives
-/// in: newest first, and entries of the same day latest recorded first.
-struct ActivityOrder: SortComparator {
-  enum Column: String {
-    case date, type, symbol, account
-  }
+enum ActivityColumn: String {
+  case date, type, symbol, quantity, account, note, amount
+}
 
-  var column: Column
-  var order: SortOrder
-
+extension LedgerSort where ID == ActivityColumn {
   /// Newest first, as the engine sends it.
-  static let standard = ActivityOrder(.date, .reverse)
-
-  init(_ column: Column, _ order: SortOrder = .forward) {
-    self.column = column
-    self.order = order
-  }
-
-  /// For `SortComparator`. The table sorts with `sorted(_:accounts:)` instead, which works each
-  /// row's key out once; unlike that, this orders accounts by id rather than by name.
-  func compare(_ a: DesktopTransaction, _ b: DesktopTransaction) -> ComparisonResult {
-    let first: ComparisonResult
-    switch column {
-    case .date: first = compared(a.date, b.date)
-    case .type: first = TransactionEntry.label(a.type).localizedStandardCompare(TransactionEntry.label(b.type))
-    case .symbol: first = a.symbol.localizedStandardCompare(b.symbol)
-    case .account: first = compared(a.accountId, b.accountId)
-    }
-    if first != .orderedSame { return directed(first, order) }
-    // Newest first, then latest recorded first, as the ledger is shown.
-    let day = compared(b.date, a.date)
-    return day != .orderedSame ? day : compared(b.id, a.id)
-  }
+  static var standard: LedgerSort { LedgerSort(column: .date, order: .reverse) }
 
   /// `rows`, in the order the engine sends them or a filtered part of it, sorted this way.
   /// Entries with the same key stay newest first, and those without a symbol go last either way.
   /// Each row's key is worked out once and ranked, so a long ledger sorts by comparing integers.
   func sorted(_ rows: [DesktopTransaction], accounts: [DesktopAccount]) -> [DesktopTransaction] {
     switch column {
-    case .date:
-      return order == .reverse ? rows : rows.reversed()
     case .type:
-      let labels = Dictionary(Set(rows.map(\.type)).map { ($0, TransactionEntry.label($0)) }) { first, _ in first }
+      let labels = Dictionary(Set(rows.map(\.type)).map { ($0, TransactionEntry.words($0)) }) { first, _ in first }
       return ranked(rows, keys: rows.map { labels[$0.type] ?? $0.type })
     case .symbol:
       return ranked(rows, keys: rows.map(\.symbol))
     case .account:
       let names = Dictionary(accounts.map { ($0.id, $0.name) }) { first, _ in first }
       return ranked(rows, keys: rows.map { names[$0.accountId] ?? String(localized: "Account #\($0.accountId)") })
+    // Amounts are in each entry's own currency, so they don't sort against each other.
+    case .date, .quantity, .note, .amount:
+      return order == .reverse ? rows : rows.reversed()
     }
   }
 
@@ -147,8 +118,8 @@ enum ActivityKind: String, CaseIterable, Identifiable {
     switch self {
     case .all: String(localized: "All types")
     case .trades: String(localized: "Buys and sells")
-    case .income: String(localized: "Income")
-    case .cash: String(localized: "Deposits, withdrawals and fees")
+    case .income: String(localized: "Dividends and interest")
+    case .cash: String(localized: "Deposits, withdrawals, fees")
     case .adjustments: String(localized: "Transfers and adjustments")
     }
   }

@@ -19,11 +19,8 @@ from pathlib import Path
 from typing import Any
 
 import click
-from rich.console import Console
-from rich.text import Text
-from rich.theme import Theme as RichTheme
 
-from .. import fmt, render
+from .. import fmt
 from ..config import data_dir
 from ..ledger import LedgerState, replay
 from ..market import MarketError
@@ -54,7 +51,11 @@ def _loss_notes(app: App, purchase: Transaction) -> list[str]:
         sales = app.tracker.losses_cancelled(purchase)
     except Exception:  # the entry is already saved, so a failed check mustn't look like a failed save
         return []
-    return [render.loss_cancelled_text(sales, privacy=app.privacy)] if sales else []
+    if not sales:
+        return []
+    from ..render import loss_cancelled_text
+
+    return [loss_cancelled_text(sales, privacy=app.privacy)]
 
 
 # ── Opt-in recording options (#130) ───────────────────────────────────────────
@@ -263,6 +264,9 @@ def recording_extras(*, total: bool = False, per_unit: bool = False, extra: tupl
             ctx.meta[_META_KEY] = extras
             if extras.json or extras.quiet:
                 # Keep stdout to the receipt or id: warnings and spinners go to stderr.
+                from rich.console import Console
+                from rich.theme import Theme as RichTheme
+
                 app = ctx.ensure_object(App)
                 app.console = Console(theme=RichTheme(rich_styles(app.palette)), highlight=False, stderr=True)
             return f(*args, **kwargs)
@@ -385,7 +389,8 @@ def _normalize(app: App, txn: Transaction) -> None:
 
 
 # Describes a saved (or tried) entry: its confirmation line and any follow-up warnings.
-# The second argument reads and replays the ledger with the entry in it, for those that need it.
+# The second argument reads and replays the ledger with the entry in it, for those that need it: at least
+# the entries for its symbol.
 Describe = Callable[[Transaction, Callable[[], LedgerState]], tuple[str, list[str]]]
 
 
@@ -544,6 +549,8 @@ def _receipt(app: App, out: Outcome, *, dry_run: bool, duplicate: bool = False) 
 
 
 def _show(app: App, out: Outcome, ex: Extras, *, dry_run: bool) -> None:
+    from rich.text import Text
+
     if dry_run:
         app.console.print(Text("○ ", style="accent") + Text("Dry run, not saved: ", style="muted") + Text(out.message))
     else:
@@ -604,7 +611,10 @@ def _finish(app: App, txn: Transaction, accounts: list[Account], describe: Descr
     ex = _extras()
     if ex.plain:
         saved = record(app, txn)
-        message, notes = describe(saved, app.store.ledger)
+        # What's held of one symbol follows from its own entries, however long the rest of the ledger is.
+        message, notes = describe(
+            saved, lambda: replay(app.store.transactions(symbol=saved.symbol), app.store.account_map())
+        )
         app.ok(message)
         for note in notes:
             app.warn(note)

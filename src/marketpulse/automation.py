@@ -8,7 +8,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 
-from .services import SNAPSHOT_UNSAVED, Tracker
+from .services import SNAPSHOT_UNSAVED, LedgerRead, Tracker
 from .valuation import PortfolioView
 
 # What started a cycle, as its report's `trigger` says: a refresh in the Mac app, or
@@ -21,6 +21,7 @@ TRIGGER_RUNNER = "runner"
 class Cycle:
     view: PortfolioView
     report: dict
+    ledger: LedgerRead  # what `view` was valued from
 
 
 def run_cycle(tracker: Tracker, *, fresh: bool = False, notify: bool = True, trigger: str | None = None) -> Cycle:
@@ -112,7 +113,7 @@ def _run_cycle(tracker: Tracker, *, fresh: bool, notify: bool, trigger: str | No
             tracker.store.record_automation_run(report)
     except sqlite3.Error as e:
         errors.append(f"This refresh's report wasn't saved: {e}")
-    return Cycle(view, report)
+    return Cycle(view, report, ledger)
 
 
 def last_report(tracker: Tracker) -> dict:

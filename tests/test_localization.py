@@ -52,7 +52,8 @@ def test_checker_matches_interpolations_to_specifiers(checker, tmp_path):
         tmp_path / "loc" / "fr.lproj" / "Localizable.strings",
         '"Updated %@" = "Mis à jour %@";\n"Delete %lld rows" = "Supprimer %lld lignes";\n'
         '/* comment */ "Saved" = "Enregistré";\n"Net worth" = "Valeur nette";\n'
-        '"Up 5%" = "Hausse de 5 %";\n"Up %lld%%" = "Hausse de %lld %%";\n"Down %lld%" = "Baisse de %lld %%";\n',
+        '"Up 5%" = "Hausse de 5\u00a0%";\n"Up %lld%%" = "Hausse de %lld\u00a0%%";\n'
+        '"Down %lld%" = "Baisse de %lld\u00a0%%";\n',
     )
     errors = checker.check(tmp_path / "src", tmp_path / "loc")
     assert errors == [
@@ -72,6 +73,16 @@ def test_checker_flags_bad_translations(checker, tmp_path):
     assert "must keep the format specifiers" in errors[0] and "'B %@'" in errors[0]
     assert "empty translation" in errors[1]
     assert "translated twice" in errors[2]
+
+
+def test_checker_wants_french_marks_kept_with_their_word(checker, tmp_path):
+    write(tmp_path / "src" / "A.swift", "")
+    kept = {"A": "Coût\u00a0: %@", "B": "«\u00a0À vérifier\u00a0»", "C": "%lld\u00a0%% de %@", "D": "Prêt; %@ et %lld?"}
+    broken = {"E": "Coût : %@", "F": "« À vérifier\u00a0»", "G": "5 % de moins", "H": "%lld %%", "I": "Vraiment ?"}
+    rows = "".join(f'"{key}" = "{value}";\n' for key, value in (kept | broken).items())
+    write(tmp_path / "loc" / "fr.lproj" / "Localizable.strings", rows)
+    errors = [e for e in checker.check(tmp_path / "src", tmp_path / "loc") if "U+00A0" in e]
+    assert [e.split(":")[1] for e in errors] == ["5", "6", "7", "8", "9"]
 
 
 def test_checker_reports_syntax_errors(checker, tmp_path):
